@@ -66,9 +66,6 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
       s T :=
   net_on_time_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit run
 
-#print axioms net_meets_rfc
-#print axioms net_on_time
-
 /-- **Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
 plugs `LinkLayerNdBridge.link_meets_rfc` and
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (full `TcpHostCall` user API over
@@ -138,8 +135,5 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   net_on_time_open_of_link LinkLayerNdBridge.link_meets_rfc
     medium address mtu source st key tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit run
-
-#print axioms net_meets_rfc_open
-#print axioms net_on_time_open
 
 end NetTop

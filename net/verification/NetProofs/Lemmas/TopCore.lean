@@ -52,9 +52,6 @@ open fictionet_stack
 open scoped TcpLayerTop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 namespace NetTopCore
 
@@ -275,8 +272,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
     intro l
     unfold fictionet_layer_link.Link.broadcast4
     have hne_max : ¬ (0#u32 = core.num.U32.MAX) := by decide +revert
-    have hand : ((0#u32 &&& 3#u32) != 3#u32) = true := by decide +revert
-    simp [hne_max, lift, hand]
+    simp [hne_max, lift]
   have hlen_nb : ∀ (l : ArrayLink),
       fictionet_layer_link.Link.neighbours_len LinkMem l = ok 8#usize := by
     intro l
@@ -369,7 +365,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
       exact ih idx1 (by omega)
   unfold fictionet_layer_link.Link.set_ipv4_broadcasts fictionet_layer_link.Link.next_arp
   rw [hloop_bcast 8 0#usize rfl]
-  simp only [Std.bind_tc_ok, Std.bind_ok, hlen_nb, hloop_arp 8 0#usize rfl]
+  simp only [Std.bind_ok, hlen_nb, hloop_arp 8 0#usize rfl]
   cases link
   simp_all
 
@@ -571,7 +567,7 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : Arr
   simp only [h1, Bool.false_eq_true, ↓reduceIte]
   have his_empty : core.slice.Slice.is_empty (emptySlice fictionet_layer_ip.Cidr6) = ok true := by
     unfold core.slice.Slice.is_empty emptySlice
-    simp [Slice.len]
+    simp
   rw [his_empty, Std.bind_ok]
   simp only [↓reduceIte, Std.bind_ok]
   have h2 : (((stackIpConfig mtu).mtu < 576#usize) ||
@@ -970,18 +966,16 @@ theorem stack_new_parts
       unfold Stack.sync_link_due at hconf
       have hst_fields : stack_out.link = self1.link ∧ stack_out.ip = self1.ip ∧ stack_out.last_now = self1.last_now := by
         by_cases hlt_due : self1.link.due < self1.link.arp_due
-        · simp only [hlt_due, ↓reduceIte, Std.bind_ok] at hconf
+        · simp only [hlt_due, ↓reduceIte] at hconf
           have heq := TcpLayerArrive.ok_inj hconf
           rw [← heq]; exact ⟨rfl, rfl, rfl⟩
-        · simp only [hlt_due, ↓reduceIte, Std.bind_ok] at hconf
+        · simp only [hlt_due, ↓reduceIte] at hconf
           have heq := TcpLayerArrive.ok_inj hconf
           rw [← heq]; exact ⟨rfl, rfl, rfl⟩
       rw [hst_fields.1, hself1_link, hst_fields.2.1, hself1_ip, hst_fields.2.2, hself1_now]
       exact ⟨⟨larenas, hlarenas, hlink_new⟩,
         ip_build_of_ip_new_and_configured mtu ip ip_cfg hmtu_lo hmtu_hi hipl hip_configured,
         rfl⟩
-
-#print axioms stack_new_parts
 
 /-! ## 2. Seam compatibility & `sizedDown` upgrade lemmas -/
 
@@ -1586,9 +1580,6 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     (udp_recoverable_of_meetsRfc m₄ start₄)
     run
 
-#print axioms net_meets_rfc_of_link
-#print axioms net_on_time_of_link
-
 /-! ## 6. Open-API initialization bundle & parameterized theorems -/
 
 /-- Open-API initialization bundle connecting `Stack.new`, `Tcp.new` on the
@@ -1746,8 +1737,5 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     TcpProtoSpec.HostCalls.tcp_recoverable_empty
     (udp_recoverable_of_meetsRfc m₄ start₄)
     run
-
-#print axioms net_meets_rfc_open_of_link
-#print axioms net_on_time_open_of_link
 
 end NetTopCore

@@ -38,9 +38,6 @@ open fictionet_stack
 open TableProofs (ok_of_spec)
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 namespace NetFacade
 
@@ -102,7 +99,7 @@ theorem micros_to_ms_spec (micros : I64) :
     obtain ⟨q, hq, hqv⟩ := ok_of_spec
       (U64.div_spec (x := IScalar.hcast .U64 micros) (y := 1000#u64) (by scalar_tac))
     refine ⟨q, ?_, ?_, ?_⟩
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hq]
+    · simp only [lift, Std.bind_ok, hq]
     · intro hlt; omega
     · intro _
       have : (IScalar.hcast .U64 micros).val = micros.val.toNat := by omega
@@ -148,7 +145,7 @@ theorem ms_to_micros_spec (ms : U64) :
     have hu_eq : u.val = (ms.val : Int) * 1000 := by
       simpa [hcast] using huv
     refine ⟨u, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hu]
+    · simp only [lift, Std.bind_ok, hu]
     · omega
     · rw [max_instant_micros_val]; omega
     · intro _; exact hu_eq
@@ -183,7 +180,7 @@ theorem clamp_micros_spec (prev_micros : I64) (last_now_ms : U64) (raw_micros : 
       (ct.ms_advanced = false → prev_micros.val ≤ ct.micros.val) := by
   obtain ⟨raw_ms, hraw, _, _⟩ := micros_to_ms_spec raw_micros
   unfold facade.clamp_micros
-  simp only [hraw, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hraw, Std.bind_ok]
   split
   · rename_i hgt
     have hlt : last_now_ms.val < raw_ms.val := hgt
@@ -205,7 +202,7 @@ theorem clamp_micros_spec (prev_micros : I64) (last_now_ms : U64) (raw_micros : 
         refine ⟨raw_ms, ⟨raw_micros, last_now_ms, false⟩, rfl, rfl,
           le_refl _, by rw [heq], by simp, fun _ => hge⟩
     · obtain ⟨floor, hfloor, _, _, _, _⟩ := ms_to_micros_spec last_now_ms
-      simp only [hfloor, Std.bind_tc_ok, Std.bind_ok]
+      simp only [hfloor, Std.bind_ok]
       split
       · refine ⟨raw_ms, ⟨prev_micros, last_now_ms, false⟩, rfl, rfl,
           le_refl _, hle, by simp, fun _ => le_refl _⟩
@@ -227,7 +224,7 @@ theorem effective_micros_spec (last_now_ms : U64) (raw_micros : I64) :
   obtain ⟨raw_ms, hraw, _, hraw_nn⟩ := micros_to_ms_spec raw_micros
   obtain ⟨floor, hfloor, hfl_nn, _, hfl_eq, _⟩ := ms_to_micros_spec last_now_ms
   unfold facade.effective_micros
-  simp only [hraw, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hraw, Std.bind_ok]
   split
   · exact ⟨floor, floor, hfloor, hfloor, hfl_nn, fun _ => le_refl _⟩
   · rename_i hnot
@@ -253,7 +250,7 @@ theorem poll_at_micros_spec (base_micros : I64) (next_ms : Option U64) :
     intro w hw; cases hw
   | some at_ms =>
     obtain ⟨w, hw, _, _, _, _⟩ := ms_to_micros_spec at_ms
-    simp only [hw, Std.bind_tc_ok, Std.bind_ok]
+    simp only [hw, Std.bind_ok]
     split
     · refine ⟨some base_micros, rfl, ?_⟩
       intro x hx; cases hx; exact le_refl _
@@ -296,7 +293,7 @@ theorem poll_delay_micros_spec (base_micros wake_micros : I64) :
         (I64.sub_spec (x := wake_micros) (y := base_micros) hdiff_bounds.1 hdiff_bounds.2)
       have hcast := iscalar_hcast_u64_val d (by omega)
       refine ⟨IScalar.hcast .U64 d, ?_, fun h => by omega, fun _ => by rw [hcast, hdv]⟩
-      simp only [hd, Std.bind_tc_ok, Std.bind_ok]
+      simp only [hd, Std.bind_ok]
     · rename_i hdiff
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hdiff
       have hb_neg : base_micros.val < 0 := by have : ¬ (0 ≤ base_micros.val) := hdiff.1; omega
@@ -314,7 +311,7 @@ theorem poll_delay_micros_spec (base_micros wake_micros : I64) :
         (U64.add_spec (x := s1) (y := 1#u64) (by scalar_tac))
       have hs2_val : s2.val = s1.val + 1 := by simpa using hs2v
       refine ⟨s2, ?_, fun h => by omega, ?_⟩
-      · simp only [hneg_i, lift, Std.bind_tc_ok, Std.bind_ok, hs1, hs2]
+      · simp only [hneg_i, lift, Std.bind_ok, hs1, hs2]
       · intro _
         have : (s2.val : Int) = (s1.val : Int) + 1 := by omega
         have : (s1.val : Int) = ((IScalar.hcast .U64 wake_micros).val : Int) +
@@ -383,7 +380,7 @@ theorem udp_rel_to_abs_spec (b : facade.SlotBounds) (hord : b.udp_start.val ≤ 
       (res = none ↔ b.udp_end.val - b.udp_start.val ≤ rel.val) := by
   unfold facade.SlotBounds.udp_rel_to_abs
   obtain ⟨span, hspan, hspanv⟩ := udp_span_spec b
-  simp only [hspan, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hspan, Std.bind_ok]
   split
   · rename_i hge
     have hge' : b.udp_end.val - b.udp_start.val ≤ rel.val := by
@@ -534,7 +531,7 @@ theorem note_add_tcp_preserves_inv_and_udp_rel
   have he1_eq : e1.val = index.val + 1 := by
     have h1 : (1#usize).val = 1 := rfl
     have hev := he1v; omega
-  simp only [hc1, he1, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hc1, he1, Std.bind_ok]
   split
   · refine ⟨{ b with tcp_count := c1, tcp_end := e1 }, rfl,
       ⟨by dsimp only; omega, hinv.udp_count_le, by dsimp only; omega, hinv.udp_ordered, hinv.udp_end_le, hinv.rev_end⟩,
@@ -576,7 +573,7 @@ theorem note_add_udp_reverse_preserves_inv_and_rel
   split
   · rename_i hlt
     have hlt' : index.val < b.udp_start.val := hlt
-    simp only [Std.bind_tc_ok, Std.bind_ok, hc1]
+    simp only [Std.bind_ok, hc1]
     let b' : facade.SlotBounds := { b with udp_count := c1, udp_start := index }
     refine ⟨decide (b.udp_count = 0#usize) && !has_send_error, b', by simp [b', hrev],
       ⟨hinv.tcp_count_le, by dsimp only [b']; omega, hinv.tcp_end_le,
@@ -607,7 +604,7 @@ theorem note_add_udp_reverse_preserves_inv_and_rel
   · rename_i hnot
     have hge_idx : b.udp_start.val ≤ index.val := by
       have : ¬ (index.val < b.udp_start.val) := hnot; omega
-    simp only [Std.bind_tc_ok, Std.bind_ok, hc1]
+    simp only [Std.bind_ok, hc1]
     let b' : facade.SlotBounds := { b with udp_count := c1, udp_start := b.udp_start }
     refine ⟨decide (b.udp_count = 0#usize) && !has_send_error, b', by simp [b', hrev],
       ⟨hinv.tcp_count_le, by dsimp only [b']; omega, hinv.tcp_end_le, hinv.udp_ordered, hinv.udp_end_le,
@@ -641,12 +638,12 @@ theorem note_add_udp_forward_preserves_inv_and_rel
   dsimp only
   split
   · rename_i hfresh
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hfresh
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hfresh
     obtain ⟨e1, he1, he1v⟩ := ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
     have he1_eq : e1.val = index.val + 1 := by
       have h1 : (1#usize).val = 1 := rfl
       have hev := he1v; omega
-    simp only [he1, Std.bind_tc_ok, Std.bind_ok]
+    simp only [he1, Std.bind_ok]
     let b' : facade.SlotBounds :=
       { b with udp_count := 1#usize, udp_start := index, udp_end := e1 }
     refine ⟨true, b', by simp [b', hfwd],
@@ -676,11 +673,11 @@ theorem note_add_udp_forward_preserves_inv_and_rel
     have hc1_eq : c1.val = b.udp_count.val + 1 := by
       have h1 : (1#usize).val = 1 := rfl
       have hcv := hc1v; omega
-    simp only [hnot_lt, ↓reduceIte, he1, Std.bind_tc_ok, Std.bind_ok]
+    simp only [hnot_lt, ↓reduceIte, he1, Std.bind_ok]
     split
     · rename_i hgrow
       have hgrow' : b.udp_end.val < e1.val := hgrow
-      simp only [hc1, Std.bind_tc_ok, Std.bind_ok]
+      simp only [hc1, Std.bind_ok]
       let b' : facade.SlotBounds :=
         { b with udp_count := c1, udp_start := b.udp_start, udp_end := e1 }
       refine ⟨false, b', by simp [b', hfwd],
@@ -711,7 +708,7 @@ theorem note_add_udp_forward_preserves_inv_and_rel
     · rename_i hnot_grow
       have hle_end : e1.val ≤ b.udp_end.val := by
         have : ¬ (b.udp_end.val < e1.val) := hnot_grow; omega
-      simp only [hc1, Std.bind_tc_ok, Std.bind_ok]
+      simp only [hc1, Std.bind_ok]
       let b' : facade.SlotBounds :=
         { b with udp_count := c1, udp_start := b.udp_start, udp_end := b.udp_end }
       refine ⟨false, b', by simp [b', hfwd],
@@ -734,7 +731,7 @@ private theorem clamp_udp_turn_ok (b' : facade.SlotBounds) (ntt udp_turn : Usize
           ok ({ tcp_turn := ntt, udp_turn := udp_turn : facade.ClampedTurns }, b')) =
       ok ({ tcp_turn := ntt, udp_turn := nut : facade.ClampedTurns }, b') := by
   obtain ⟨sp, hsp, _⟩ := udp_span_spec b'
-  simp only [hsp, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hsp, Std.bind_ok]
   split
   · exact ⟨0#usize, rfl⟩
   · exact ⟨udp_turn, rfl⟩
@@ -764,7 +761,7 @@ theorem apply_recomputed_preserves_inv_and_rel
   set ntt := if tcp_turn ≥ scan.tcp_end then 0#usize else tcp_turn
   have hntt : (if tcp_turn ≥ scan.tcp_end then ok 0#usize else ok tcp_turn) = ok ntt := by
     by_cases h : tcp_turn ≥ scan.tcp_end <;> simp [ntt, h]
-  simp only [hntt, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hntt, Std.bind_ok]
   cases hlay : b.udp_layout with
   | Forward =>
     by_cases herr : scan.has_send_error = true
@@ -786,7 +783,7 @@ theorem apply_recomputed_preserves_inv_and_rel
         ⟨hinv.tcp_count_le, hinv.udp_count_le, htcp, le_trans hinv.udp_ordered hne_ge, hne_le,
           fun h => by simp [b', hlay] at h⟩,
         fun _ => by simp [b']; omega, ?_⟩
-      · simp only [herr, ↓reduceIte, hne, Std.bind_tc_ok, Std.bind_ok]
+      · simp only [herr, ↓reduceIte, hne, Std.bind_ok]
         simpa [b', hlay] using hnut
       · intro _ old_abs hge1 hlt1 hge2 hlt2
         obtain ⟨r1, hr1, hp1, hn1⟩ := udp_abs_to_rel_spec b' old_abs
@@ -815,7 +812,7 @@ theorem apply_recomputed_preserves_inv_and_rel
           ⟨hinv.tcp_count_le, hinv.udp_count_le, htcp, le_refl _, Nat.zero_le _,
             fun h => by simp [b', hlay] at h⟩,
           fun h => absurd h herr, fun hne => absurd hzero hne⟩
-        simp only [herr, Bool.false_eq_true, ↓reduceIte, hzero, Std.bind_tc_ok, Std.bind_ok]
+        simp only [herr, Bool.false_eq_true, ↓reduceIte, hzero, Std.bind_ok]
         simpa [b', hlay, hzero] using hnut
       · set ne := if scan.max_udp_end ≥ b.udp_start then scan.max_udp_end else b.udp_start
         have hne : (if scan.max_udp_end ≥ b.udp_start then ok scan.max_udp_end else ok b.udp_start) = ok ne := by
@@ -835,7 +832,7 @@ theorem apply_recomputed_preserves_inv_and_rel
           ⟨hinv.tcp_count_le, hinv.udp_count_le, htcp, hne_ge, hne_le,
             fun h => by simp [b', hlay] at h⟩,
           fun h => absurd h herr, ?_⟩
-        · simp only [herr, Bool.false_eq_true, ↓reduceIte, hzero, hne, Std.bind_tc_ok, Std.bind_ok]
+        · simp only [herr, Bool.false_eq_true, ↓reduceIte, hzero, hne, Std.bind_ok]
           simpa [b', hlay] using hnut
         · intro _ old_abs hge1 hlt1 hge2 hlt2
           obtain ⟨r1, hr1, hp1, hn1⟩ := udp_abs_to_rel_spec b' old_abs
@@ -877,7 +874,7 @@ theorem apply_recomputed_preserves_inv_and_rel
     refine ⟨⟨ntt, nut⟩, b', ?_,
       ⟨hinv.tcp_count_le, hinv.udp_count_le, htcp, hns_le, le_refl _, fun _ => rfl⟩,
       ?_, ?_⟩
-    · simp only [hns, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [hns, Std.bind_ok]
       simpa [b', hlay] using hnut
     · intro herr
       simp [b', ns, herr, hend]
@@ -897,7 +894,7 @@ theorem apply_recomputed_preserves_inv_and_rel
             apply UScalar.eq_of_val_eq
             have h1 := hr1eq hlay
             have h2 := hr2eq hlay
-            simp [b', hend] at h1
+            simp [b'] at h1
             rw [hend] at h2
             omega
           rw [heq]
@@ -917,11 +914,11 @@ theorem select_transport_wake_spec
   unfold facade.select_transport_wake
   split
   · rename_i htcp_on
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    simp only [Std.bind_ok]
     simp only [Bool.or_eq_true, decide_eq_true_eq] at htcp_on
     split
     · rename_i hudp_on
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       split
       · rename_i hlt
         have : tcp_wake.val < udp_wake.val := hlt
@@ -936,7 +933,7 @@ theorem select_transport_wake_spec
         intro ⟨_, _, h3⟩
         have : 0 < udp_count.val := hudp_on; omega
     · rename_i hudp_off
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       split
       · refine ⟨tcp_wake, rfl, (fun _ => le_refl _), ?_, ?_⟩
         · intro h; exact absurd h hudp_off
@@ -949,11 +946,11 @@ theorem select_transport_wake_spec
           have : ¬ (tcp_wake.val < core.num.U64.MAX.val) := hnot; omega
         refine ⟨core.num.U64.MAX, rfl, (fun _ => hge), (fun h => absurd h hudp_off), (fun _ => rfl)⟩
   · rename_i htcp_off
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    simp only [Std.bind_ok]
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at htcp_off
     split
     · rename_i hudp_on
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       split
       · rename_i hlt
         have hlt' : core.num.U64.MAX.val < udp_wake.val := hlt
@@ -967,7 +964,7 @@ theorem select_transport_wake_spec
           | inr h2 => exact absurd h2 htcp_off.2
         · intro ⟨_, _, h3⟩; have : 0 < udp_count.val := hudp_on; omega
     · rename_i hudp_off
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       split
       · refine ⟨core.num.U64.MAX, rfl, ?_, (fun h => absurd h hudp_off), (fun _ => rfl)⟩
         intro h; cases h with
@@ -992,7 +989,7 @@ theorem aux_gen_flag_roundtrip (gen : U64) (flag : Bool)
   cases flag with
   | true =>
     refine ⟨gen ||| 9223372036854775808#u64, by simp, ?_, ?_⟩
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [lift, Std.bind_ok]
       have hbv : ((gen ||| 9223372036854775808#u64) &&& 9223372036854775808#u64) =
           9223372036854775808#u64 := by
         rw [UScalar.eq_equiv_bv_eq]
@@ -1002,7 +999,7 @@ theorem aux_gen_flag_roundtrip (gen : U64) (flag : Bool)
         simp only [BitVec.getElem_and, BitVec.getElem_or]
         cases (9223372036854775808#64)[i] <;> simp
       rw [hbv]; congr 1
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [lift, Std.bind_ok]
       have hbv : ((gen ||| 9223372036854775808#u64) &&& ~~~9223372036854775808#u64) = gen := by
         rw [UScalar.eq_equiv_bv_eq]
         have hcbv : gen.bv &&& 9223372036854775808#64 = 0#64 := congrArg UScalar.bv hclear
@@ -1015,7 +1012,7 @@ theorem aux_gen_flag_roundtrip (gen : U64) (flag : Bool)
       rw [hbv]; simp
   | false =>
     refine ⟨gen &&& ~~~9223372036854775808#u64, by simp [lift], ?_, ?_⟩
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [lift, Std.bind_ok]
       have hbv : ((gen &&& ~~~9223372036854775808#u64) &&& 9223372036854775808#u64) = 0#u64 := by
         rw [UScalar.eq_equiv_bv_eq]
         change (gen.bv &&& ~~~9223372036854775808#64) &&& 9223372036854775808#64 = 0#64
@@ -1023,7 +1020,7 @@ theorem aux_gen_flag_roundtrip (gen : U64) (flag : Bool)
         simp only [BitVec.getElem_and, BitVec.getElem_not, BitVec.getElem_zero]
         cases (9223372036854775808#64)[i] <;> simp
       rw [hbv]; congr 1
-    · simp only [lift, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [lift, Std.bind_ok]
       have hbv : ((gen &&& ~~~9223372036854775808#u64) &&& ~~~9223372036854775808#u64) = gen := by
         rw [UScalar.eq_equiv_bv_eq]
         have hcbv : gen.bv &&& 9223372036854775808#64 = 0#64 := congrArg UScalar.bv hclear
@@ -1055,7 +1052,7 @@ theorem config_gen_hash_valid (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
     (U128.ShiftRight_IScalar_spec v6 64#i32 (by scalar_tac) (by scalar_tac))
   obtain ⟨r2, hr2⟩ := rotl64_total (UScalar.cast .U64 v6hi) 17#u32 (by decide) (by decide)
   obtain ⟨r3, hr3⟩ := rotl64_total (UScalar.cast .U64 s6) 49#u32 (by decide) (by decide)
-  simp only [lift, Std.bind_tc_ok, Std.bind_ok, hr1, hv6hi, hr2, hr3, aux_gen_bit_eq]
+  simp only [lift, Std.bind_ok, hr1, hv6hi, hr2, hr3, aux_gen_bit_eq]
   set base : U64 := (((UScalar.cast .U64 v4 ^^^ r1) ^^^ UScalar.cast .U64 v6) ^^^ r2) ^^^ r3
   refine ⟨(base ||| 1#u64) &&& ~~~9223372036854775808#u64, rfl, ?_, ?_⟩
   · intro h0
@@ -1063,7 +1060,7 @@ theorem config_gen_hash_valid (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
       congrArg UScalar.bv h0
     have hbit0 := congrArg (fun x : BitVec 64 => x[0]) hbv
     change ((base.bv ||| 1#64) &&& ~~~9223372036854775808#64)[0] = (0#64)[0] at hbit0
-    simp [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_not] at hbit0
+    simp [BitVec.getElem_and, BitVec.getElem_or] at hbit0
   · rw [UScalar.eq_equiv_bv_eq]
     change ((base.bv ||| 1#64) &&& ~~~9223372036854775808#64) &&& 9223372036854775808#64 = 0#64
     ext i
@@ -1106,14 +1103,14 @@ theorem emit_tcp_ip_short_buf_safe
     {M B Rn R O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O)
     (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O)
     (plan : tx.IpPlan) (out : Slice U8)
-    (hno_adv : tcp.advice_owed = false)
+    (_hno_adv : tcp.advice_owed = false)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
   unfold tx.Stack.emit_tcp_ip
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
-    simp [h1, h2, hno_adv]
-  · simp [h1, hno_adv]
+    simp [h1, h2]
+  · simp [h1]
 
 /-- `emit_udp_ip` safely returns `ok (s, udp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
@@ -1137,8 +1134,8 @@ theorem deliver_frame_ip_empty_safe
     Stack.deliver_frame_ip inst s upper frame = ok (s, upper) := by
   unfold Stack.deliver_frame_ip
   have his : core.slice.Slice.is_empty frame = ok true := by
-    simp [core.slice.Slice.is_empty, Slice.len, hempty]
-  simp only [his, Std.bind_tc_ok, Std.bind_ok, ↓reduceIte]
+    simp [core.slice.Slice.is_empty, hempty]
+  simp only [his, Std.bind_ok, ↓reduceIte]
 
 /-- End-to-end `net/` facade summary theorem: given lawful backing storage
     (`Machines.Storage.SliceLawful`, `Machines.Storage.RowsLawful`), any
@@ -1168,15 +1165,6 @@ theorem net_facade_invariants_summary
         facade_clock_forwarding_sound s prev_micros raw_micros
       exact ⟨raw_ms, ct, next_ms, s', h1, h2, h3, h4, h5⟩,
     config_gen_hash_valid v4 v6 s4 s6⟩
-
-#print axioms facade_clock_forwarding_sound
-#print axioms udp_rel_abs_roundtrip
-#print axioms udp_abs_rel_roundtrip
-#print axioms note_add_tcp_preserves_inv_and_udp_rel
-#print axioms note_add_udp_reverse_preserves_inv_and_rel
-#print axioms note_add_udp_forward_preserves_inv_and_rel
-#print axioms apply_recomputed_preserves_inv_and_rel
-#print axioms net_facade_invariants_summary
 
 /-- Device output is external to the translated stack. These premises describe
 one Ready token and the separate supply of such tokens; they do not assert
@@ -1228,8 +1216,5 @@ theorem emit_link_ready_token_commits (consume : ReadyConsume Stack)
         ok (next, sent ++ [filled.val]) ∧ P next filled :=
   ready_token_commits consume contract plan.frame_len sent
     (tx.Stack.emit_link s plan) P certificate
-
-#print axioms ready_token_commits
-#print axioms emit_link_ready_token_commits
 
 end NetFacade
