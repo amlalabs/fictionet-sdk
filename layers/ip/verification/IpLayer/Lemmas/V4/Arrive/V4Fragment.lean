@@ -871,7 +871,7 @@ theorem v4_fragment_spec
               simp [r_new, hz_o, z0, zeroIf4, hg_s_ne]
           have hmatch3 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
             v4_fragment_slot_matches c e4 e6 g4 g6 link p h hkey_eq atIdx r0 hat_lt0 ss0
-              bs0 hcnt0_le hblen0 hvl0 q_base hkey0 hmatch0 hhd0_0 hzero0 newTot htot1 ecn'
+              bs0 hcnt0_le hblen0 hvl0 q_base hkey0 hmatch0 hzero0 newTot htot1 ecn'
               hecn'_fold hecn'_nmix ss3 bs3 newReach hbs3_len hbs3_hd hvl3 hsl3_eq hfrags_new hreach_new
               hlw_new hblks_new hdat_new hrnew_z
           have hrinv3 : ReasmInv mem (hostOf c e4 e6 g4 g6) r3 q1.reasm :=

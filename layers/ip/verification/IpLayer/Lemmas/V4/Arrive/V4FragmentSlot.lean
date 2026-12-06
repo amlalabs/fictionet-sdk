@@ -724,7 +724,6 @@ theorem v4_fragment_slot_matches
           fragments := q_base.fragments ++ [g],
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
-    ∀ (hhd0_0 : UScalar.val ss0.val[UScalar.val atIdx].head = 0 ↔ q_base.zero = none),
     ∀ (hzero0 : ∀ (z : Host.Zero),
           q_base.zero = some z →
             0 < UScalar.val ss0.val[UScalar.val atIdx].head ∧
@@ -814,7 +813,7 @@ theorem v4_fragment_slot_matches
     r_new.zero = q_base.zero →
     SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
   intro key hkey_eq atIdx r0 hat_lt0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hkey0
-    hmatch0 k g z0 r_new hhd0_0 hzero0 newTot htot1 ecn' hecn'_fold hecn'_nmix ss3 bs3 newReach
+    hmatch0 k g z0 r_new hzero0 newTot htot1 ecn' hecn'_fold hecn'_nmix ss3 bs3 newReach
     hbs3_len hbs3_hd hvl3 hsl3_eq hfrags_new hreach_new hlw_new hblks_new hdat_new hrnew_z
   rw [hsl3_eq]
   refine hmatch0.frame [.slot .total, .slot .ecn, .slot .reach, .entry .fragments, .entry .last,
@@ -822,49 +821,51 @@ theorem v4_fragment_slot_matches
   reasm_rest
   case lastWitness => exact fun _ => hlw_new
   case gathering =>
-    intro _
-    refine
-      { total_last := htot1
-        reach_eq := hreach_new
-        fragments_ok := hfrags_new
-        blocks_marked := hblks_new
-        data_held := hdat_new
-        ecn_eq := hecn'_fold
-        ecn_no_mix := hecn'_nmix
-        head_zero_iff := by rw [hrnew_z]; exact hhd0_0
-        zero_kept := fun z hz => ?_ }
-    rw [hrnew_z] at hz
-    obtain ⟨hpos, hle128, hlg, hv4m⟩ := hzero0 z hz
-    refine ⟨hpos, hle128, hlg, ?_⟩
-    rw [hkey0] at hv4m ⊢; dsimp only [key] at hv4m ⊢
-    obtain ⟨hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, hecnf⟩ := hv4m
-    have hhead_same : slotHeadBytes bs3 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val =
-        slotHeadBytes bs0 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val := by
-      unfold slotHeadBytes
-      have hsb : slotBase r0.data_max.val atIdx.val + 128 ≤ bs0.val.length := by
-        have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hblen0
-        unfold slotBase slotBytesNat at hsb0 ⊢; rw [Nat.succ_mul] at hsb0
-        simp only [Slice.length] at hsb0; omega
-      have hsb3 : slotBase r0.data_max.val atIdx.val + 128 ≤ bs3.val.length := by
-        simp only [Slice.length] at hbs3_len; omega
-      apply List.ext_getElem
-      · simp only [List.slice_length, hbs3_len]
-      · intro j hj1 hj2
-        have hj_lt : j < (ss0.val[atIdx.val]'hvl0).head.val := by
-          rw [List.slice_length] at hj1
-          have : min (slotBase r0.data_max.val atIdx.val + 128) bs3.val.length =
-              slotBase r0.data_max.val atIdx.val + 128 := Nat.min_eq_left hsb3
-          omega
-        have h1 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
-          (slotBase r0.data_max.val atIdx.val + 128) j bs3.val ⟨hsb3, by omega⟩
-        have h2 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
-          (slotBase r0.data_max.val atIdx.val + 128) j bs0.val ⟨hsb, by omega⟩
-        have h3 := hbs3_hd (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val + j)
-          (by omega) (by omega)
-        rw [List.getElem?_eq_getElem hj1] at h1; rw [List.getElem?_eq_getElem hj2] at h2
-        exact Option.some.inj (h1.trans (h3.trans h2.symm))
-    refine ⟨by rw [hhead_same]; exact hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz,
-      hsz, hdz, hdestz, hprz, ?_⟩
-    simp only [r_new, List.map_append, List.mem_append]; exact Or.inl hecnf
+    intro hg
+    refine (hmatch0.gathering hg).frame [.slot .total, .slot .ecn, .slot .reach, .entry .fragments,
+      .entry .last, .bytes] (by reasm_same [hrnew_z]) ?_
+    reasm_rest
+    case totalLast => exact htot1
+    case reachEq => exact hreach_new
+    case fragmentsOk => exact hfrags_new
+    case blocksMarked => exact hblks_new
+    case dataHeld => exact hdat_new
+    case ecnEq => exact hecn'_fold
+    case ecnNoMix => exact hecn'_nmix
+    case zeroKept =>
+      intro z hz
+      rw [hrnew_z] at hz
+      obtain ⟨hpos, hle128, hlg, hv4m⟩ := hzero0 z hz
+      refine ⟨hpos, hle128, hlg, ?_⟩
+      rw [hkey0] at hv4m ⊢; dsimp only [key] at hv4m ⊢
+      obtain ⟨hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, hecnf⟩ := hv4m
+      have hhead_same : slotHeadBytes bs3 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val =
+          slotHeadBytes bs0 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val := by
+        unfold slotHeadBytes
+        have hsb : slotBase r0.data_max.val atIdx.val + 128 ≤ bs0.val.length := by
+          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hblen0
+          unfold slotBase slotBytesNat at hsb0 ⊢; rw [Nat.succ_mul] at hsb0
+          simp only [Slice.length] at hsb0; omega
+        have hsb3 : slotBase r0.data_max.val atIdx.val + 128 ≤ bs3.val.length := by
+          simp only [Slice.length] at hbs3_len; omega
+        apply List.ext_getElem
+        · simp only [List.slice_length, hbs3_len]
+        · intro j hj1 hj2
+          have hj_lt : j < (ss0.val[atIdx.val]'hvl0).head.val := by
+            rw [List.slice_length] at hj1
+            have : min (slotBase r0.data_max.val atIdx.val + 128) bs3.val.length =
+                slotBase r0.data_max.val atIdx.val + 128 := Nat.min_eq_left hsb3
+            omega
+          have h1 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
+            (slotBase r0.data_max.val atIdx.val + 128) j bs3.val ⟨hsb3, by omega⟩
+          have h2 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
+            (slotBase r0.data_max.val atIdx.val + 128) j bs0.val ⟨hsb, by omega⟩
+          have h3 := hbs3_hd (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val + j)
+            (by omega) (by omega)
+          rw [List.getElem?_eq_getElem hj1] at h1; rw [List.getElem?_eq_getElem hj2] at h2
+          exact Option.some.inj (h1.trans (h3.trans h2.symm))
+      refine ⟨by rw [hhead_same]; exact hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz,
+        hsz, hdz, hdestz, hprz, ?_⟩
+      simp only [r_new, List.map_append, List.mem_append]; exact Or.inl hecnf
 
 end IpLayerV4

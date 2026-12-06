@@ -1,5 +1,6 @@
 import PartFrame
 import IpLayer.Inv.Reasm
+import IpLayer.Inv.Reasm.SlotGathering
 import IpLayer.Record.Reassembly
 import IpLayer.Record.Spec
 
@@ -111,30 +112,6 @@ section FieldFrame
 variable {cfg : HostConfig} {dataMax i : Nat} {sl sl' : reasm.Slot} {k k' : Key}
     {q q' : FictionetSpec.Ip.Host.Reassembly} {bs bs' : Slice U8}
 
-/-- `SlotGathering` reads none of the slot's deadline, first arrival, timeout and phase,
-nor the entry's first arrival and abandoned flag. -/
-private theorem gathering_frame
-    (hkey : sl'.key = sl.key) (hhead : sl'.head = sl.head) (hzero : sl'.zero = sl.zero)
-    (htotal : sl'.total = sl.total) (hreach : sl'.reach = sl.reach) (hecn : sl'.ecn = sl.ecn)
-    (hcast : sl'.cast = sl.cast) (hnext : sl'.next = sl.next) (hfield : sl'.field = sl.field)
-    (hzq : sl'.zero_quote = sl.zero_quote)
-    (hfr : q'.fragments = q.fragments) (hlast : q'.last = q.last) (hz : q'.zero = q.zero)
-    (h : SlotGathering (destined4 cfg) dataMax bs i sl q) :
-    SlotGathering (destined4 cfg) dataMax bs i sl' q' := by
-  have hsl : sl' = { sl with phase := sl'.phase, deadline := sl'.deadline,
-                             «first» := sl'.«first», timeout_ms := sl'.timeout_ms } := by
-    cases sl; cases sl'
-    dsimp only at hkey hhead hzero htotal hreach hecn hcast hnext hfield hzq ⊢
-    subst hkey hhead hzero htotal hreach hecn hcast hnext hfield hzq
-    rfl
-  have hq : q' = { q with «first» := q'.«first», abandoned := q'.abandoned } := by
-    cases q; cases q'
-    dsimp only at hfr hlast hz ⊢
-    subst hfr hlast hz
-    rfl
-  rw [hsl, hq]
-  exact { h with }
-
 /-- A `SlotMatches` field holds after a step that keeps everything it reads. -/
 theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl k q bs sl' k' q' bs')
     (h : f.holds cfg dataMax i sl k q bs) : f.holds cfg dataMax i sl' k' q' bs' := by
@@ -174,17 +151,20 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl k q bs sl' k' q' 
     rw [hph, hlast, hfr]; exact h
   | gathering =>
     have hph : sl'.phase = sl.phase := ha (.slot .phase) (by simp [Fld.reads])
-    have hbs : bs' = bs := ha .bytes (by simp [Fld.reads])
-    subst hbs
     intro hg
-    exact gathering_frame (ha (.slot .key) (by simp [Fld.reads]))
-      (ha (.slot .head) (by simp [Fld.reads])) (ha (.slot .zero) (by simp [Fld.reads]))
-      (ha (.slot .total) (by simp [Fld.reads])) (ha (.slot .reach) (by simp [Fld.reads]))
-      (ha (.slot .ecn) (by simp [Fld.reads])) (ha (.slot .cast) (by simp [Fld.reads]))
-      (ha (.slot .next) (by simp [Fld.reads])) (ha (.slot .field) (by simp [Fld.reads]))
-      (ha (.slot .zeroQuote) (by simp [Fld.reads]))
-      (ha (.entry .fragments) (by simp [Fld.reads])) (ha (.entry .last) (by simp [Fld.reads]))
-      (ha (.entry .zero) (by simp [Fld.reads])) (h (by rw [← hph]; exact hg))
+    refine SlotGathering.frame (h (by rw [← hph]; exact hg))
+      [.slot .phase, .slot .deadline, .slot .first, .slot .timeoutMs, .entry .first,
+        .entry .abandoned] (fun p hp => ?_) (fun f hf => by cases f <;> (exfalso; revert hf; decide))
+    cases p with
+    | slot p =>
+      cases p <;> first
+        | (exfalso; revert hp; decide)
+        | exact ha (.slot _) (by simp [Fld.reads])
+    | entry p =>
+      cases p <;> first
+        | (exfalso; revert hp; decide)
+        | exact ha (.entry _) (by simp [Fld.reads])
+    | bytes => exact ha .bytes (by simp [Fld.reads])
 
 end FieldFrame
 

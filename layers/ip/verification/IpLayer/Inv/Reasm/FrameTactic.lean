@@ -2,6 +2,7 @@ import PartFrame
 import IpLayer.Inv.Reasm.SlotWf
 import IpLayer.Inv.Reasm.Inv
 import IpLayer.Inv.Reasm.SlotMatches
+import IpLayer.Inv.Reasm.SlotGathering
 
 /-! # Tactics for the reassembly frames
 
@@ -48,7 +49,7 @@ macro_rules
         | $exacts:tactic
         | (simp only [ReasmRecord.Part.Same, ReasmRecord.SlotPart.Same, IpRecord.EntryPart.Same,
             SlotWfFrame.SlotRead.Same, SlicesFrame.SlicesRead.Same, InvFrame.InvRead.Same,
-            SlotMatchesFrame.MatchRead.Same];
+            SlotMatchesFrame.MatchRead.Same, SlotGatheringFrame.GatherRead.Same];
            first
             | done
             | rfl
@@ -63,6 +64,6 @@ macro "reasm_rest" : tactic =>
       | (try dsimp (config := { proj := false, zeta := false }) only
           [SlotWfFrame.Fld.holds, SlotWfFrame.NtFld.holds, SlicesFrame.Fld.holds,
             SlicesFrame.Fld.holdsExc, WfFrame.Fld.holds, WfFrame.Fld.holdsExc,
-            InvFrame.Fld.holds, SlotMatchesFrame.Fld.holds])))
+            InvFrame.Fld.holds, SlotMatchesFrame.Fld.holds, SlotGatheringFrame.Fld.holds])))
 
 end IpLayerReassemble
