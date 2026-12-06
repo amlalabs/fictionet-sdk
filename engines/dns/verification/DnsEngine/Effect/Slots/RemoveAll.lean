@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Slots::remove_all`
 
@@ -30,34 +31,7 @@ inductive RemoveAllFrom (copy : core.marker.Copy T) (inst : table.Test K T) (tes
       (rest : RemoveAllFrom copy inst test s1 at1 s') :
       RemoveAllFrom copy inst test s at_ s'
 
-section
-unseal Result
-
-private theorem returns_admissible {α : Type} (value : α) (property : Prop) :
-    Lean.Order.admissible (fun call : Result α => call = ok value → property) := by
-  intro chain isChain proved returns
-  exact proved _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem (c := chain) (value := value) isChain
-    returns) rfl
-
-end
-
 private def Rets {γ : Type} (call : Result γ) (P : γ → Prop) : Prop := ∀ r, call = ok r → P r
-
-private theorem rets_admissible {γ : Type} (P : γ → Prop) :
-    Lean.Order.admissible (fun call : Result γ => Rets call P) := by
-  apply Lean.Order.admissible_pi
-  intro r
-  exact returns_admissible r (P r)
-
-private theorem rets_admissible2 {α β : Sort _} {γ : Type} (P : α → β → γ → Prop) :
-    Lean.Order.admissible (fun f : α → β → Result γ => ∀ a b, Rets (f a b) (P a b)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  apply Lean.Order.admissible_apply (fun a (g : β → Result γ) => ∀ b, Rets (g b) (P a b)) a
-  apply Lean.Order.admissible_pi
-  intro b
-  exact Lean.Order.admissible_apply (fun b (g : Result γ) => Rets g (P a b)) b
-    (rets_admissible (P a b))
 
 private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
     (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
@@ -81,7 +55,7 @@ private theorem loop_sound (copy : core.marker.Copy T) (inst : table.Test K T) (
     (motive := fun f => ∀ (s : slots.Slots T N) (at_ : Usize),
       Rets (f s at_) (fun r =>
         RemoveAllFrom copy inst test s at_ { s with rows := r.1, order := r.2.1, count := r.2.2 }))
-  · exact rets_admissible2 (fun (s : slots.Slots T N) (at_ : Usize)
+  · exact Loop.answers_admissible2 (fun (s : slots.Slots T N) (at_ : Usize)
       (r : Array T N × Array U16 N × Usize) =>
       RemoveAllFrom copy inst test s at_ { s with rows := r.1, order := r.2.1, count := r.2.2 })
   · intro f ih s at_ r h

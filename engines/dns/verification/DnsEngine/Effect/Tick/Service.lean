@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::service`, the one place proofs read it
 
@@ -63,7 +64,7 @@ private theorem steps_of_service_loop :
   apply tick.Dns.service_loop.fixpoint_induct
     (motive := fun f => ∀ (s : Dns L S A C Q P X) (at_ : Usize) r, f s at_ = ok r →
       ∃ s', ServiceSteps s at_ s' ∧ r = serviceOut s')
-  · exact l2_answers_admissible (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
+  · exact Loop.answers_admissible2 (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
       ∃ s', ServiceSteps s at_ s' ∧ r = serviceOut s')
   · intro f ih s at_ r h
     dsimp only at h

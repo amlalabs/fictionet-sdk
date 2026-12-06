@@ -108,7 +108,7 @@ theorem server_count_ok (r : Lookup S) :
 theorem source_read {cfg : Config P X} {i : Usize} {e : Endpoint}
     (read : Array.index_usize cfg.sources i = ok e) :
     ∃ hi : i.val < P.val, e = cfg.sources.val[i.val]'(by rw [cfg.sources.property]; exact hi) := by
-  have hi := DnsEffect.Lib.loopIndex_lt read
+  have hi := Loop.loopIndex_lt read
   have hl : i.val < cfg.sources.val.length := by rw [cfg.sources.property]; exact hi
   have hidx : Array.index_usize cfg.sources i = ok (cfg.sources.val[i.val]'hl) := by
     simp [Array.index_usize, List.getElem?_eq_getElem hl]

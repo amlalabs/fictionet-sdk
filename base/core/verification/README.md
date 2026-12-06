@@ -189,6 +189,16 @@ workspace, this library's included.
   (`chacha20_block_spec`), so `chacha20_stream_obligations`, the theorem for
   `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
   lemmas it uses and reads no translation.
+- `CoreProofs/Effect/`: the effect lemmas of core's functions other
+  packages call (`Piece`, `Octets`, `Short::clone`, `Queue`'s `len`,
+  `is_empty`, `new` and the empty `pop`, `Address`, `Prefix`), one file per
+  function, each the only proof that unfolds it (`docs/proofs.md`,
+  section 3). Every package reads these functions through them.
+- `CoreProofs/Lemmas/Loop/`: the loop lemmas every package reads its loops
+  through: `loopSearch_iff` and `loopFold_iff` (`For.lean`), the same with
+  step counts (`Steps.lean`), `loopWhile_iff` (`While.lean`),
+  `loopChunks_iff` for loops over `chunks_exact` (`Chunks.lean`), and the
+  one admissibility proof fixpoint induction needs (`Admissible.lean`).
 
 ## The RFC acceptance test
 

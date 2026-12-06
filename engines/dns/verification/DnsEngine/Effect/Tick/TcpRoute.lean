@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Dns::tcp_route`
 
@@ -10,7 +10,7 @@ the lookup's servers that is next in turn (`lookup::is_next`) and has an
 open connection fresh for `id` (`Dns::tcp_connection`), or `none`.
 `tcp_route_effect` states a run as `TcpRouteRun`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

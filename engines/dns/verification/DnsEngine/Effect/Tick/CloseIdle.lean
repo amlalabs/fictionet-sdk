@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::close_idle`, the one place proofs read it
 
@@ -63,7 +64,7 @@ private theorem steps_of_close_idle_loop :
   apply tick.Dns.close_idle_loop.fixpoint_induct
     (motive := fun f => ∀ (s : Dns L S A C Q P X) (at_ : Usize) r, f s at_ = ok r →
       ∃ s', CloseIdleSteps s at_ s' ∧ r = closeIdleOut s')
-  · exact l2_answers_admissible (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
+  · exact Loop.answers_admissible2 (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
       ∃ s', CloseIdleSteps s at_ s' ∧ r = closeIdleOut s')
   · intro f ih s at_ r h
     dsimp only at h

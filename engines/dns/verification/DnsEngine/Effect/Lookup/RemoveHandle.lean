@@ -3,6 +3,7 @@ import DnsEngine.Effect.Slots.Slot
 import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
 import DnsEngine.Effect.Slots.Find
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `lookup::remove_handle`
 
@@ -48,37 +49,7 @@ inductive RemoveHandleFrom (handle : U64) :
       (rest : RemoveHandleFrom handle s1 c1 at1 credits' s') :
       RemoveHandleFrom handle s credits at_ credits' s'
 
-section
-unseal Result
-
-private theorem returns_admissible {α : Type} (value : α) (property : Prop) :
-    Lean.Order.admissible (fun call : Result α => call = ok value → property) := by
-  intro chain isChain proved returns
-  exact proved _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem (c := chain) (value := value) isChain
-    returns) rfl
-
-end
-
 private def Rets {γ : Type} (call : Result γ) (P : γ → Prop) : Prop := ∀ r, call = ok r → P r
-
-private theorem rets_admissible {γ : Type} (P : γ → Prop) :
-    Lean.Order.admissible (fun call : Result γ => Rets call P) := by
-  apply Lean.Order.admissible_pi
-  intro r
-  exact returns_admissible r (P r)
-
-private theorem rets_admissible3 {α β δ : Sort _} {γ : Type} (P : α → β → δ → γ → Prop) :
-    Lean.Order.admissible (fun f : α → β → δ → Result γ => ∀ a b d, Rets (f a b d) (P a b d)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  apply Lean.Order.admissible_apply (fun a (g : β → δ → Result γ) => ∀ b d, Rets (g b d) (P a b d)) a
-  apply Lean.Order.admissible_pi
-  intro b
-  apply Lean.Order.admissible_apply (fun b (g : δ → Result γ) => ∀ d, Rets (g d) (P a b d)) b
-  apply Lean.Order.admissible_pi
-  intro d
-  exact Lean.Order.admissible_apply (fun d (g : Result γ) => Rets g (P a b d)) d
-    (rets_admissible (P a b d))
 
 private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
     (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
@@ -140,7 +111,7 @@ private theorem loop_sound (handle : U64) :
       Rets (f s credits at_) (fun r =>
         RemoveHandleFrom handle s credits at_ r.2.2.2
           { s with rows := r.1, order := r.2.1, count := r.2.2.1 }))
-  · exact rets_admissible3 (fun (s : slots.Slots (Pending S A) L) (credits : U64)
+  · exact Loop.answers_admissible3 (fun (s : slots.Slots (Pending S A) L) (credits : U64)
       (at_ : Usize) (r : Array (Pending S A) L × Array U16 L × Usize × U64) =>
       RemoveHandleFrom handle s credits at_ r.2.2.2
         { s with rows := r.1, order := r.2.1, count := r.2.2.1 })

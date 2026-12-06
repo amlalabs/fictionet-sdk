@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Config::source_to`, the one place proofs read it
 
@@ -10,7 +10,7 @@ import DnsEngine.Effect.Lib.L3Loop
 as `SourceToRun`; this file is the only proof that unfolds
 `tick.Config.source_to` or its loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Config::unreachable`
 
@@ -10,7 +10,7 @@ source for server `j` and its wanted source address. It folds over the
 servers; `unreachable_effect` states a run as `UnreachableRun`, the fold's
 iterations (`LoopFold`) with one `UnreachableStep` per server. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -119,7 +119,7 @@ was, or `j` is a server from `server` on that cannot be reached from this
 host. -/
 theorem unreachable_fold_spec (cfg : Config P X) (r : Lookup S) (count : Usize)
     (hc : count.val ≤ S.val) {server : Usize} {mask res : U64}
-    (h : DnsEffect.Lib.LoopFold count (DnsEffect.Tick.UnreachableStep cfg r) server mask res) :
+    (h : Loop.LoopFold count (DnsEffect.Tick.UnreachableStep cfg r) server mask res) :
     ∀ j, j < 64 →
       (res.val / 2 ^ j % 2 = 1 ↔ mask.val / 2 ^ j % 2 = 1 ∨
         FoldUnreach cfg r server.val count.val j) := by

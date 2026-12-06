@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Dns::tcp_connection`
 
@@ -9,7 +9,7 @@ connection to `remote` (`ClientTo`'s test) whose route is `fresh` for the
 query ID `id`, or `none`. `tcp_connection_effect` states a run as
 `TcpConnectionRun`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

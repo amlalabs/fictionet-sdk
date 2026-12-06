@@ -21,7 +21,7 @@ def sharedRoots : List Name :=
     `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts,
     `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc,
-    `LayerJoin, `LayerOnTime, `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+    `LayerJoin, `LayerOnTime, `LayerNoHangs, `StackForm, `StreamOver, `Feed, `CoreProofs]
 
 /-- Whether `mod` is a module of a shared lemma library. -/
 def isShared (mod : Name) : Bool :=

@@ -1,9 +1,13 @@
 module
 
 public import Aeneas
+import all Aeneas.Std.Primitives
+import all Aeneas.Std.Scalar.SaturatingOps
 
 /-! Facts about the Aeneas library and Lean's lists that proofs in several
-crates use. Each has one home, here. This file imports no translation. -/
+crates use: reading and building `Result` binds, the `ok` a scalar step
+answers, saturating steps, and list writes. Each has one home, here. This
+file imports no translation. -/
 
 @[expose] public section
 
@@ -15,6 +19,171 @@ namespace Library
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
+
+/-- A bind answers `ok` exactly when its first step answered a value and
+the rest answered from it. -/
+theorem bind_eq_ok {α β : Type _} {x : Result α} {f : α → Result β} {r : β} :
+    Aeneas.Std.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := by
+  constructor
+  · intro h
+    cases x with
+    | ret a => exact ⟨a, rfl, by simpa using h⟩
+    | vis i k => simp at h
+    | div => simp at h
+  · rintro ⟨a, rfl, h⟩
+    simpa using h
+
+/-- A bind that answered `ok` ran its first step to a value. -/
+theorem bind_ok_inv {α β : Type _} {x : Result α} {f : α → Result β} {r : β}
+    (h : Aeneas.Std.bind x f = ok r) : ∃ a, x = ok a ∧ f a = ok r :=
+  bind_eq_ok.mp h
+
+theorem ok_inj {α : Type _} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
+  rw [Result.ok.injEq] at h
+  exact h
+
+theorem ok_pair_inj {α β : Type _} {a a' : α} {b b' : β}
+    (h : (ok (a, b) : Result (α × β)) = ok (a', b')) : a = a' ∧ b = b' :=
+  Prod.mk.inj (ok_inj h)
+
+/-- A bind of a pair that answered `ok`: the pair, and the rest from it. -/
+theorem bind_pair_ok_inv {α β γ : Type _} {m : Result (α × β)} {f : α → β → Result γ} {y : γ}
+    (h : (do let (a, b) ← m; f a b) = ok y) : ∃ a b, m = ok (a, b) ∧ f a b = ok y := by
+  obtain ⟨⟨a, b⟩, hm, hf⟩ := bind_ok_inv h
+  exact ⟨a, b, hm, hf⟩
+
+/-- A bind of a triple that answered `ok`: the triple, and the rest from it. -/
+theorem bind_triple_ok_inv {α β γ δ : Type _} {m : Result (α × β × γ)}
+    {f : α → β → γ → Result δ} {y : δ}
+    (h : (do let (a, b, c) ← m; f a b c) = ok y) :
+    ∃ a b c, m = ok (a, b, c) ∧ f a b c = ok y := by
+  obtain ⟨⟨a, b, c⟩, hm, hf⟩ := bind_ok_inv h
+  exact ⟨a, b, c, hm, hf⟩
+
+/-- A bind of a pair that is already a value. -/
+theorem bind_ok_pair {α β γ : Type _} (a : α) (b : β) (f : α → β → Result γ) :
+    (do let (x, y) ← (ok (a, b) : Result (α × β)); f x y) = f a b := by
+  rw [bind_ok]
+  rfl
+
+/-- A bind of a triple that is already a value. -/
+theorem bind_ok_triple {α β γ δ : Type _} (a : α) (b : β) (c : γ) (f : α → β → γ → Result δ) :
+    (do let (x, y, z) ← (ok (a, b, c) : Result (α × β × γ)); f x y z) = f a b c := by
+  rw [bind_ok]
+  rfl
+
+/-- An addition that answered: the sum. -/
+theorem add_val {ty : UScalarTy} {x y z : UScalar ty} (h : x + y = ok z) :
+    z.val = x.val + y.val := by
+  have e := UScalar.add_equiv x y
+  rw [h, Result.match.ok] at e
+  exact e.2.1
+
+/-- A subtraction that answered: the difference, as a sum. -/
+theorem sub_val {ty : UScalarTy} {x y z : UScalar ty} (h : x - y = ok z) :
+    x.val = z.val + y.val := by
+  have e := UScalar.sub_equiv x y
+  rw [h, Result.match.ok] at e
+  exact e.2.1
+
+/-- A subtraction that answered: it did not go below zero, and the difference. -/
+theorem sub_ok_val {ty : UScalarTy} {x y z : UScalar ty} (h : x - y = ok z) :
+    y.val ≤ x.val ∧ z.val = x.val - y.val := by
+  have e := UScalar.sub_equiv x y
+  rw [h, Result.match.ok] at e
+  exact ⟨e.1, by omega⟩
+
+/-- An addition answers `z` exactly when `z` is the sum. -/
+theorem add_iff {ty : UScalarTy} (x y z : UScalar ty) :
+    x + y = ok z ↔ z.val = x.val + y.val := by
+  constructor
+  · exact add_val
+  · intro sum
+    have e := UScalar.add_equiv x y
+    cases hr : x + y with
+    | ret r =>
+      rw [hr] at e
+      simp only [Result.match.ok] at e
+      exact congrArg ok (UScalar.eq_of_val_eq (e.2.1.trans sum.symm))
+    | vis i k =>
+      rw [hr] at e
+      cases i with
+      | fail err =>
+        simp only [Result.match.vis] at e
+        exact absurd (by have := z.hBounds; simp only [UScalar.inBounds]; omega) e
+    | div =>
+      rw [hr] at e
+      simp only [Result.match.div] at e
+      exact e.elim
+
+/-- A subtraction answers `z` exactly when `z` added back gives `x`. -/
+theorem sub_iff {ty : UScalarTy} (x y z : UScalar ty) :
+    x - y = ok z ↔ x.val = z.val + y.val := by
+  constructor
+  · exact sub_val
+  · intro diff
+    have e := UScalar.sub_equiv x y
+    cases hr : x - y with
+    | ret r =>
+      rw [hr] at e
+      simp only [Result.match.ok] at e
+      exact congrArg ok (UScalar.eq_of_val_eq (by omega))
+    | vis i k =>
+      rw [hr] at e
+      cases i with
+      | fail err =>
+        simp only [Result.match.vis] at e
+        omega
+    | div =>
+      rw [hr] at e
+      simp only [Result.match.div] at e
+      exact e.elim
+
+/-- An addition whose sum fits answers it. -/
+theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val ≤ UScalar.max ty) :
+    ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
+  ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
+
+/-- A `usize` addition whose sum fits answers it. -/
+theorem usize_add_ok (x y : Usize) (h : x.val + y.val ≤ Usize.max) :
+    ∃ z : Usize, x + y = ok z ∧ z.val = x.val + y.val :=
+  add_ok x y (by rw [UScalar.max_USize_eq]; exact h)
+
+/-- A subtraction that does not go below zero answers the difference. -/
+theorem sub_ok {ty : UScalarTy} (x y : UScalar ty) (h : y.val ≤ x.val) :
+    ∃ z : UScalar ty, x - y = ok z ∧ z.val = x.val - y.val := by
+  obtain ⟨z, hz, hv, _⟩ := ok_of_spec (UScalar.sub_spec (x := x) (y := y) h)
+  exact ⟨z, hz, hv⟩
+
+theorem usize_saturating_sub_val (a b : Usize) :
+    (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
+  simp only [core.num.Usize.saturating_sub, UScalar.saturating_sub]
+  have h := a.hBounds
+  simp only [UScalar.val, BitVec.toNat_ofNat] at h ⊢
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
+
+theorem u64_saturating_sub_val (a b : U64) :
+    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val,
+    BitVec.toNat_ofNat, Nat.zero_max]
+  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.bv.isLt)
+
+theorem u64_saturating_add_val (a b : U64) :
+    (core.num.U64.saturating_add a b).val = min U64.max (a.val + b.val) := by
+  have hmax : UScalar.max UScalarTy.U64 = U64.max := by scalar_tac
+  rw [core.num.U64.saturating_add_val_eq, hmax]
+
+/-- The first `n` bytes of a slice, as `s[..n]` answers them. -/
+theorem index_to_ok {s r : Slice U8} {n : Usize}
+    (h : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) s
+      { «end» := n } = ok r) : r.val = s.val.take n.val := by
+  simp only [Slice.index_SliceIndexRangeToUsizeSliceInst,
+    core.slice.index.SliceIndexRangeToUsizeSlice.index] at h
+  split at h
+  · rw [← Result.ok_injective h]
+    simp
+  · exact absurd h fail_not_ok
 
 theorem option_take {α : Type} (value : Option α) :
     core.option.Option.take value = (value, none) := rfl
@@ -58,6 +227,34 @@ theorem take_set_succ {α : Type} (l : List α) (w : Nat) (y : α) (h : w < l.le
   have hl : (l.take w).length = w := List.length_take_of_le (Nat.le_of_lt h)
   rw [hl, show w + 1 - w = 1 by omega, List.take_take]
   simp
+
+/-- An empty `ChunksExact` iterator answers no chunk and stays as it is. -/
+theorem chunks_exact_next_nil {α : Type} (it : core.slice.iter.ChunksExact α)
+    (h : it.chunks = []) :
+    core.slice.iter.IteratorChunksExact.next it = ok (none, it) := by
+  cases it
+  simp only at h
+  subst h
+  rfl
+
+/-- A `ChunksExact` iterator with chunks left answers the first and keeps the rest. -/
+theorem chunks_exact_next_cons {α : Type} (it : core.slice.iter.ChunksExact α)
+    (x : Slice α) (rest : List (Slice α)) (h : it.chunks = x :: rest) :
+    core.slice.iter.IteratorChunksExact.next it = ok (some x, { it with chunks := rest }) := by
+  cases it
+  simp only at h
+  subst h
+  rfl
+
+/-- Writing `w` at `i` leaves the first `i` elements and puts `w` after them. -/
+theorem take_setSlice {α : Type _} (l w : List α) (i : Nat) (h : i + w.length ≤ l.length) :
+    (l.setSlice! i w).take (i + w.length) = l.take i ++ w := by
+  have hn : min w.length (l.length - i) = w.length := by omega
+  have hi : (l.take i).length = i := by simp; omega
+  have e : l.setSlice! i w = l.take i ++ (w ++ l.drop (i + w.length)) := by
+    simp only [List.setSlice!, hn, List.take_length, List.append_assoc]
+  rw [e, List.take_append, hi, List.take_take, Nat.min_eq_right (by omega), Nat.add_sub_cancel_left,
+    List.take_left' rfl]
 
 end Library
 

@@ -1,28 +1,31 @@
-import Aeneas
-import DnsEngine.Effect.Lib.Bind
+module
 
-/-! # Reading the translated `for` loops
+public import Library
 
-Aeneas translates a Rust `for i in from..n` loop into a recursive `*_loop`
-function on the index. Two shapes occur in the resolver's tick:
+@[expose] public section
 
-* a search, which stops at the first index that hits and otherwise moves on
-  (`source_for`, `udp_source`, `udp_route`, `tcp_route`, ...): `loopSearch_iff`
-  states its run as `LoopFirst`, the first index in `[from, n)` that hits,
-  every index before it skipped, or the default when every index skips;
-* a fold, which carries a value through every index (`udp_wait`,
-  `unreachable`): `loopFold_iff` states its run as `LoopFold`, the relation of
-  its iterations.
+/-! # Reading a translated `for` loop
 
-Each effect file proves one iteration of its loop (`done` and `step` below)
-and gets the run of the whole loop from these lemmas, so no caller names the
-loop. -/
+Aeneas writes a Rust `for i in from..n` loop as a function of the index. Two
+shapes occur:
+
+* a search, which stops at the first index that hits and otherwise moves
+  on: `loopSearch_iff` states its run as `LoopFirst`, the first index in
+  `[from, n)` that hits with every index before it skipped, or the default
+  when every index skips;
+* a fold, which carries a value through every index: `loopFold_iff` states
+  its run as `LoopFold`, the relation of its rounds.
+
+An effect file proves one round of its loop (`done` past the bound, `step`
+below it) and gets the run of the whole loop from these lemmas, so no
+caller names the loop. The induction on the indices left is written here
+once. -/
 
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
 
-namespace DnsEffect.Lib
+namespace Loop
 
 /-- The run of a search over `[start, n)` that answered `r`: some index `i`
 hits with `r`, every index before it skipped; or every index skipped and `r`
@@ -38,7 +41,7 @@ inductive LoopFirst {β : Type _} (n : Usize) (Skip : Usize → Prop) (Hit : Usi
 /-- The next index of a loop below its bound. -/
 theorem loopIndex_next (i n : Usize) (h : i.val < n.val) :
     ∃ i1, i + 1#usize = ok i1 ∧ i1.val = i.val + 1 := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+  obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
   exact ⟨z, hz, by simpa using hzv⟩
 
 /-- A search loop, from its iterations: past the bound it answers `dflt`;
@@ -131,7 +134,7 @@ theorem loopFold_iff {α : Type _} (loop : α → Usize → Result α) (n : Usiz
       | done past => exact absurd hlt past
       | step below st inc rest =>
         rw [hi1] at inc
-        cases ok_inj inc
+        cases Library.ok_inj inc
         exact ⟨_, st, (ih i1 _ (by omega)).mpr rest⟩
 
 /-- An index that reads is below the array's length. -/
@@ -150,10 +153,6 @@ theorem loopIndex_ok {α : Type _} {N : Usize} (a : Std.Array α N) (i : Usize)
   have hl : i.val < a.val.length := by rw [a.property]; exact h
   exact ⟨a.val[i.val], by simp [Std.Array.index_usize, List.getElem?_eq_getElem hl]⟩
 
-end DnsEffect.Lib
-
-namespace DnsEffect.Lib
-
 /-- An index that reads answers the array's element there. -/
 theorem loopIndex_get {α : Type _} {N : Usize} {a : Std.Array α N} {i : Usize} {x : α}
     (h : Std.Array.index_usize a i = ok x) :
@@ -163,6 +162,6 @@ theorem loopIndex_get {α : Type _} {N : Usize} {a : Std.Array α N} {i : Usize}
   have hidx : Std.Array.index_usize a i = ok (a.val[i.val]'hl) := by
     simp [Std.Array.index_usize, List.getElem?_eq_getElem hl]
   rw [hidx] at h
-  exact ⟨hi, (ok_inj h).symm⟩
+  exact ⟨hi, (Library.ok_inj h).symm⟩
 
-end DnsEffect.Lib
+end Loop

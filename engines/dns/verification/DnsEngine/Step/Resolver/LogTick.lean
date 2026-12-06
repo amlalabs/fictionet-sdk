@@ -22,7 +22,7 @@ import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Tick.CloseIdle
 import DnsEngine.Effect.Tick.Tick
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 import DnsEngine.Effect.Lib.ConfigUdpDelay
 import DnsEngine.Effect.Lookup.ArmServer
 import DnsEngine.Effect.Lookup.Ready
@@ -259,7 +259,7 @@ theorem udp_wait_fold_some {row : Pending S A} {c : Config P X} {all_in : Bool} 
     (hgood : ∀ (j : Usize) acc acc', good j.val →
       DnsEffect.Tick.UdpWaitStep row c all_in j acc acc' → acc'.isSome)
     {i : Usize} {acc r : Option U64}
-    (fold : DnsEffect.Lib.LoopFold n (DnsEffect.Tick.UdpWaitStep row c all_in) i acc r)
+    (fold : Loop.LoopFold n (DnsEffect.Tick.UdpWaitStep row c all_in) i acc r)
     (h : acc.isSome ∨ ∃ j, AheadGood i n good j) : r.isSome := by
   match fold with
   | .done (past := past) =>

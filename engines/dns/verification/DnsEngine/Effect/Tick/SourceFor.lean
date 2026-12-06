@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Config::source_for`
 
@@ -8,7 +8,7 @@ import DnsEngine.Effect.Lib.L3Loop
 `source_count`) of the same address family as `remote`, or `source_count`
 when there is none. `source_for_effect` states a run as `SourceForRun`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

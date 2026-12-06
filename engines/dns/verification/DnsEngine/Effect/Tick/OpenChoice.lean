@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `tick::open_choice`
 
@@ -11,7 +11,7 @@ configured source that reaches it (`source_to`; `Open` from that source),
 it stops; with no such server, `Nothing`. `open_choice_effect` states a run
 as `OpenChoiceRun`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

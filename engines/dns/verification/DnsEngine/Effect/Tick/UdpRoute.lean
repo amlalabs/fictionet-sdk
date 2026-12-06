@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L3Loop
+import CoreProofs.Lemmas.Loop.For
 
 /-! # `Dns::udp_route`
 
@@ -12,7 +12,7 @@ otherwise the first of the lookup's servers that is next in turn
 source (`Dns::udp_source`); none when no server qualifies.
 `udp_route_effect` states a run as `UdpRouteRun`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

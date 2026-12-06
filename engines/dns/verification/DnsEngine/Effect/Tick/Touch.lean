@@ -2,6 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::touch`, the one place proofs read it
 
@@ -84,7 +85,7 @@ private theorem steps_of_touch_loop (key : U64) :
   apply tick.Dns.touch_loop.fixpoint_induct key
     (motive := fun f => ∀ (s : Dns L S A C Q P X) (at_ : Usize) r, f s at_ = ok r →
       ∃ s', TouchSteps key s at_ s' ∧ r = touchOut s')
-  · exact l2_answers_admissible (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
+  · exact Loop.answers_admissible2 (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
       ∃ s', TouchSteps key s at_ s' ∧ r = touchOut s')
   · intro f ih s at_ r h
     dsimp only at h

@@ -68,53 +68,6 @@ macro "ok_simp" h:ident : tactic =>
 /-- Every `ok` result of `x` meets `P`. -/
 def Ok {α : Type _} (x : Result α) (P : α → Prop) : Prop := ∀ a, x = ok a → P a
 
-section
-unseal Result
-
-theorem returns_admissible {α : Type} (value : α) (property : Prop) :
-    Lean.Order.admissible (fun call : Result α => call = ok value → property) := by
-  intro chain isChain proved returns
-  exact proved _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem (c := chain) (value := value) isChain
-    returns) rfl
-
-end
-
-theorem Ok.admissible {α : Type} (P : α → Prop) :
-    Lean.Order.admissible (fun call : Result α => Ok call P) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  exact returns_admissible a (P a)
-
-theorem Ok.admissible1 {α : Sort _} {γ : Type} (P : α → γ → Prop) :
-    Lean.Order.admissible (fun f : α → Result γ => ∀ a, Ok (f a) (P a)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  exact Lean.Order.admissible_apply (fun a (call : Result γ) => Ok call (P a)) a
-    (Ok.admissible (P a))
-
-theorem Ok.admissible2 {α β : Sort _} {γ : Type} (P : α → β → γ → Prop) :
-    Lean.Order.admissible (fun f : α → β → Result γ => ∀ a b, Ok (f a b) (P a b)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  exact Lean.Order.admissible_apply (fun a (g : β → Result γ) => ∀ b, Ok (g b) (P a b)) a
-    (Ok.admissible1 (P a))
-
-theorem Ok.admissible3 {α β δ : Sort _} {γ : Type} (P : α → β → δ → γ → Prop) :
-    Lean.Order.admissible (fun f : α → β → δ → Result γ => ∀ a b d, Ok (f a b d) (P a b d)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  exact Lean.Order.admissible_apply (fun a (g : β → δ → Result γ) => ∀ b d, Ok (g b d) (P a b d))
-    a (Ok.admissible2 (P a))
-
-theorem Ok.admissible4 {α β δ ε : Sort _} {γ : Type} (P : α → β → δ → ε → γ → Prop) :
-    Lean.Order.admissible
-      (fun f : α → β → δ → ε → Result γ => ∀ a b d e, Ok (f a b d e) (P a b d e)) := by
-  apply Lean.Order.admissible_pi
-  intro a
-  exact Lean.Order.admissible_apply
-    (fun a (g : β → δ → ε → Result γ) => ∀ b d e, Ok (g b d e) (P a b d e)) a
-    (Ok.admissible3 (P a))
-
 /-! ## Views of the engine's values in the spec's terms -/
 
 /-- A sixteen-bit port as the spec's field. -/

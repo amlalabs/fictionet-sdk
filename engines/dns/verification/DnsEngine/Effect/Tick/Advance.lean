@@ -3,6 +3,7 @@ import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Tick.Expire
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::advance`
 
@@ -76,7 +77,7 @@ private theorem steps_of_advance_loop :
   apply tick.Dns.advance_loop.fixpoint_induct
     (motive := fun f => ∀ (s : Dns L S A C Q P X) (at_ : Usize) r, f s at_ = ok r →
       ∃ s', AdvanceSteps s at_ s' ∧ r = advanceOut s')
-  · exact l2_answers_admissible (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
+  · exact Loop.answers_admissible2 (fun (s : Dns L S A C Q P X) (at_ : Usize) r =>
       ∃ s', AdvanceSteps s at_ s' ∧ r = advanceOut s')
   · intro f ih s at_ r h
     dsimp only at h

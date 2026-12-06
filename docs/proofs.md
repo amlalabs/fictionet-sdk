@@ -215,12 +215,20 @@ unfolds `Client.apply`. -/
 ### Loops
 
 Aeneas writes a Rust loop as a recursive `*_loop` function. Read it through
-the two loop lemmas (`DnsEngine/Effect/Lib/L3Loop.lean`): a search (stops
-at the first index that hits) through `loopSearch_iff` and `LoopFirst`; a
-fold (carries a value through every index) through `loopFold_iff` and
-`LoopFold`. The effect file proves only one iteration, `done` (past the
-bound) and `step` (one index), and states the loop's run with the
-iteration's relation:
+the loop lemmas in `base/core/verification/CoreProofs/Lemmas/Loop/`: a
+search (stops at the first index that hits) through `Loop.loopSearch_iff`
+and `LoopFirst`; a fold (carries a value through every index) through
+`Loop.loopFold_iff` and `LoopFold` (`For.lean`); a `while` loop
+(`Std.loop body`) through `Loop.loopWhile_iff` and `LoopWhile`
+(`While.lean`); a loop over `chunks_exact` through `Loop.loopChunks_iff`
+and `LoopChunks` (`Chunks.lean`). For work bounds, `Loop.loopFoldSteps_iff`
+and `Loop.loopSearchSteps_iff` (`Steps.lean`) state the same runs with their
+step count: each round is `1` plus what its body did, the check that ends
+the loop is `1`. A proof that needs fixpoint induction itself takes its
+admissibility from `Loop.answers_admissible` (`Admissible.lean`), never
+from a copy of the `csup_ret_mem` argument. The effect file proves only one
+iteration, `done` (past the bound) and `step` (one index), and states the
+loop's run with the iteration's relation:
 
 ```lean
 -- DnsEngine/Effect/Tick/Unreachable.lean:23, :47
@@ -567,10 +575,13 @@ instance by its name.
 
 - **One lemma per fact.** No lemma restated in a second file, privately or
   not. The `Result` and scalar facts every effect proof uses
-  (`bind_eq_ok`, `ok_inj`, `ok_of_spec`, the `add`/`sub` value lemmas)
-  live once, in `base/core/verification`, in the form of
-  `DhcpEngine/Effect/Result.lean`. Not this: a `private theorem bind_inv`
-  at the top of each effect file.
+  (`bind_eq_ok`, `bind_ok_inv`, `ok_inj`, `ok_of_spec`, the pair and
+  triple binds, the `add`/`sub` value lemmas) live once, in
+  `base/codec/verification/Library.lean`. The effect lemmas of core's own
+  functions (`Piece`, `Octets`, `Queue`, `Address`) live once, in
+  `base/core/verification/CoreProofs/Effect/`; no package keeps an effect
+  file for a `fictionet_core` function. Not this: a `private theorem
+  bind_inv` at the top of each effect file.
 - **No copied proof text.** A block that appears twice is a lemma, or a
   tactic in `Record/` or `Inv/` (`frame_same`, `<inv>_frame_rest`). A `local
   macro` only inside an effect file, for a tail the translation itself

@@ -161,6 +161,12 @@ input_file codecAcceptancePins where
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
     `JoinDeferred, `LayerOnTime,
     `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+  globs := #[.submodules `CoreProofs] ++ (#[`Table, `AddressOctets, `Endpoints, `QueueFacts,
+    `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
+    `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
+    `ReceiveBufferFacts, `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines,
+    `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin, `JoinDeferred, `LayerOnTime, `LayerNoHangs,
+    `StackForm, `StreamOver, `Feed] : Array Lean.Name).map Glob.one
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file coreAcceptancePins where
