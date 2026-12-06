@@ -54,6 +54,12 @@ def raisesLimit (opt : Name) : Bool :=
   limitOptions.contains opt || (`synthInstance).isPrefixOf opt ||
     (`fragile).isPrefixOf opt || (`weak.fragile).isPrefixOf opt
 
+/-- The configuration fields that raise a tactic's step limit (`simp`,
+`dsimp`, `simp_all`, `grind` and the rest), written as a configuration item
+(`(maxSteps := n)`, `+maxSteps`) or as a field of `(config := { ... })`, or
+set in meta code (`{ cfg with maxSteps := n }`). -/
+def limitFields : List Name := [`maxSteps]
+
 /-- The meta functions that change the options or the scope of the code
 they run, or reset the heartbeat count: an elaborator, a macro's helper or an
 `#eval` calling one raises a limit with no `set_option` in sight. -/
@@ -62,7 +68,8 @@ def limitChangers : List Name :=
    ``Lean.Elab.Command.State.scopes, ``Lean.Elab.Command.Scope.opts,
    ``Lean.MonadWithOptions.withOptions, ``Lean.Core.withOptionsUnrestricted,
    ``Lean.withSetOption, ``Lean.withSetOptionByName, ``Lean.withAtLeastMaxRecDepth,
-   ``Lean.Core.withCurrHeartbeats, ``IO.addHeartbeats, ``Lean.Core.Context.Cold.options,
+   ``Lean.Core.withCurrHeartbeats, ``IO.addHeartbeats, ``IO.setNumHeartbeats,
+   ``Lean.Core.Context.Cold.options,
    ``Lean.Options.insert, ``Lean.Options.set, ``Lean.Options.setBool, ``Lean.Option.set,
    ``Lean.Option.setIfNotSet, ``Lean.KVMap.insert, ``Lean.KVMap.set, ``Lean.KVMap.setNat,
    ``Lean.KVMap.setBool, ``Lean.KVMap.setInt, ``Lean.KVMap.setString, ``Lean.KVMap.setName,
@@ -73,14 +80,17 @@ def limitChangers : List Name :=
 limit: one of `limitChangers`, or, declared in Lean's own library or in this
 lint, a name ending in a limit option (`Lean.maxHeartbeats`, the context
 field `Lean.Core.Context.Cold.maxHeartbeats`, `Lean.Meta.synthInstance.maxSize`,
-`FragileLint.fragile.enabled`) or `initHeartbeats`. -/
+`FragileLint.fragile.enabled`), in a step limit field (`limitFields`: the
+configuration field `Lean.Meta.Simp.Config.maxSteps`) or `initHeartbeats`. -/
 def changesLimit (env : Environment) (n : Name) : Bool :=
   limitChangers.contains n ||
     (match env.getModuleIdxFor? n with
       | some i => [`Init, `Std, `Lean, `FragileLint].contains
           env.header.moduleNames[i.toNat]!.getRoot
       | none => false) &&
-    ((match n with | .str _ s => s == "initHeartbeats" | _ => false) ||
+    ((match n with
+        | .str _ s => s == "initHeartbeats" || limitFields.contains (.mkSimple s)
+        | _ => false) ||
       -- each suffix of `n`: `c`, `b.c`, `a.b.c`
       (n.components.reverse.foldl (init := (Name.anonymous, false)) fun (suffix, hit) c =>
         (c ++ suffix, hit || raisesLimit (c ++ suffix))).2)
@@ -89,11 +99,6 @@ def changesLimit (env : Environment) (n : Name) : Bool :=
 options or the scope, so hand-written Lean must not use them. -/
 def metaCommands : List (SyntaxNodeKind × Name) :=
   [(`Lean.runCmd, `run_cmd), (`Lean.runElab, `run_elab), (`Lean.runMeta, `run_meta)]
-
-/-- The configuration fields that raise a tactic's step limit (`simp`,
-`dsimp`, `simp_all`, `grind` and the rest), written as a configuration item
-(`(maxSteps := n)`, `+maxSteps`) or as a field of `(config := { ... })`. -/
-def limitFields : List Name := [`maxSteps]
 
 /-- The configuration item or structure field `stx`, when its field name is
 one of `limitFields`. -/

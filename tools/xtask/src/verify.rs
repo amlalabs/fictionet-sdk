@@ -61,7 +61,8 @@ pub const USAGE: &str = "cargo xtask verify\n\
         run_cmd, run_elab, run_meta and meta code changing the options or the scope; a\n\
         sorry is a warning, which fails it); the Lean sources (every Lean file built by a default\n\
         library or a program, generated headers only on translations, every hand-written library\n\
-        loading the lint plugin, generated libraries holding only translations); then, once the\n\
+        loading the lint plugin, generated libraries holding only translations, weak.fragile.meta\n\
+        set only by toolsAcceptance and FragileLint); then, once the\n\
         build passes, Batteries' #lint with the environment linters noAxiom and noCompilerTrust\n\
         (tools/lean/envlint) over every hand-written library, and the fragile-proof lint's tests\n\
         (cargo xtask lint test). The fragile-proof lint's refused sites fail lake build in every\n\

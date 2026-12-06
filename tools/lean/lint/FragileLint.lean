@@ -30,6 +30,7 @@ meta code, not proofs (`toolsAcceptance`, `FragileLint` itself): there, naming a
 function that changes the options or the scope (the `meta` sites of the
 `limit` rule) is allowed, since the tool sets its own
 heartbeat budget; `set_option`, `unlock_limits` and `run_cmd` stay refused.
+`cargo xtask verify` refuses `fragile.meta` in any other library.
 
 The site inventory (`cargo xtask lint sites`) runs the same walk with
 `-Dweak.fragile.sites=<folder>`. Then nothing is reported: every site,

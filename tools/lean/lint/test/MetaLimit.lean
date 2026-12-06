@@ -33,6 +33,15 @@ def fresh : CoreM Unit := withReader (fun c => { c with maxHeartbeats := 0 }) (p
 #eval show CommandElabM Unit from modifyScope id
 -- error: raised limit: Lean.Elab.Command.modifyScope in hand-written Lean; make the proof smaller instead of raising the limit
 
+def reset : IO Unit := IO.setNumHeartbeats 0
+-- error: raised limit: IO.setNumHeartbeats in hand-written Lean; make the proof smaller instead of raising the limit
+
+structure Steps where
+  config : Meta.Simp.Config := {}
+
+def unbounded (s : Steps) : Steps := { s with config.maxSteps := 0 }
+-- error: raised limit: Lean.Meta.Simp.Config.maxSteps in hand-written Lean; make the proof smaller instead of raising the limit
+
 macro "bigger" : tactic => `(tactic| set_option maxHeartbeats 0 in trivial)
 -- error: raised limit: maxHeartbeats in hand-written Lean; make the proof smaller instead of raising the limit
 

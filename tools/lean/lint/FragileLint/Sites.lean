@@ -222,6 +222,12 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
     | .limit s opt =>
       out := out.push <| site "limit" "set_option" s opt 0 true (limitMessage opt)
   -- Loops, uses and meta code changing a limit: every constant the source names.
+  -- The field a step limit field site writes (`(config := { maxSteps := n })`)
+  -- is that site, not a second one.
+  let limitRanges := out.filterMap fun s =>
+    if s.rule == "limit" && limitFields.contains s.name then
+      s.ref.getRange?.map fun r => (r.start.byteIdx, r.stop.byteIdx)
+    else none
   let mut seen : Std.HashSet (Name × Nat) := {}
   for (n, id) in ix.refs do
     let pos := (id.getPos?.map (·.byteIdx)).getD 0
@@ -232,7 +238,7 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
     if generatedConst env n then
       out := out.push <| site "uses" "name" id n 0 false ""
-    if changesLimit env n then
+    if changesLimit env n && !limitRanges.any (fun (a, b) => a ≤ pos && pos < b) then
       out := out.push <| site "limit" "meta" id n 0 true (limitMessage n)
   -- Evaluation: `rfl` or `decide` closing a goal that names a translated
   -- function and needs its body (it does not close with them opaque).

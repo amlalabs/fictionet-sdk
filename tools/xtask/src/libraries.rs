@@ -115,6 +115,19 @@ impl Library {
             .any(|module| root == module || *root == format!("{module}Pz"))
     }
 
+    /// Whether it sets the lint's `fragile.meta` (with or without `weak.`),
+    /// which allows its meta code to change the options or the scope.
+    pub fn meta(&self) -> bool {
+        self.options.iter().any(|option| {
+            option
+                .strip_prefix("-D")
+                .and_then(|o| o.split_once('='))
+                .is_some_and(|(name, value)| {
+                    name.strip_prefix("weak.").unwrap_or(name) == "fragile.meta" && value != "false"
+                })
+        })
+    }
+
     /// Whether Lake builds `module` in this library
     /// (`Lake.LeanLibConfig.isBuildableModule`).
     pub fn builds(&self, module: &str) -> bool {
