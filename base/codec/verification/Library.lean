@@ -139,6 +139,38 @@ theorem sub_iff {ty : UScalarTy} (x y z : UScalar ty) :
       simp only [Result.match.div] at e
       exact e.elim
 
+/-- A multiplication that answered: the product. -/
+theorem mul_val {ty : UScalarTy} {x y z : UScalar ty} (h : x * y = ok z) :
+    z.val = x.val * y.val := by
+  have e := UScalar.mul_equiv x y
+  change x.mul y = ok z at h
+  rw [h, Result.match.ok] at e
+  exact e.2.1
+
+/-- A multiplication answers `z` exactly when `z` is the product. -/
+theorem mul_iff {ty : UScalarTy} (x y z : UScalar ty) :
+    x * y = ok z ↔ z.val = x.val * y.val := by
+  constructor
+  · exact mul_val
+  · intro prod
+    have e := UScalar.mul_equiv x y
+    change x.mul y = ok z
+    cases hr : x.mul y with
+    | ret r =>
+      rw [hr] at e
+      simp only [Result.match.ok] at e
+      exact congrArg ok (UScalar.eq_of_val_eq (e.2.1.trans prod.symm))
+    | vis i k =>
+      rw [hr] at e
+      cases i with
+      | fail err =>
+        simp only [Result.match.vis] at e
+        have := z.hBounds
+        scalar_tac
+    | div =>
+      rw [hr] at e
+      simp only [Result.match.div] at e
+
 /-- An addition whose sum fits answers it. -/
 theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val ≤ UScalar.max ty) :
     ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
@@ -173,6 +205,16 @@ theorem u64_saturating_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min U64.max (a.val + b.val) := by
   have hmax : UScalar.max UScalarTy.U64 = U64.max := by scalar_tac
   rw [core.num.U64.saturating_add_val_eq, hmax]
+
+/-- A `U64` widened to `U128` keeps its value. -/
+theorem cast_u64_u128_val (x : U64) : (UScalar.cast .U128 x).val = x.val := by
+  rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+  exact Nat.lt_of_lt_of_le x.bv.isLt (by decide)
+
+/-- The `U128` bound as `UScalar.max`. -/
+theorem u128_max_eq : UScalar.max .U128 = U128.max := by
+  rw [UScalar.max_def]
+  simp [U128.max, U128.numBits, UScalarTy.numBits]
 
 /-- The first `n` bytes of a slice, as `s[..n]` answers them. -/
 theorem index_to_ok {s r : Slice U8} {n : Usize}
