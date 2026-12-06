@@ -166,7 +166,7 @@ theorem end_slot4_spec
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
-      hm.frame [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+      IpInvFrame.inv_frame hm [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
           (by ip_frame_same [hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq])
           (by ip_frame_same)
           (by

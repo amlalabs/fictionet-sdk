@@ -459,7 +459,7 @@ theorem send_echo_with_route_spec
         rw [hhop_case] at hfh; exact hfh
       have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } }
           (q.owe q.paths (some f)) :=
-        hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+        IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
             (by ip_frame_same [hcnt_eq', hsz_eq'])
             (by ip_frame_same)
             (by

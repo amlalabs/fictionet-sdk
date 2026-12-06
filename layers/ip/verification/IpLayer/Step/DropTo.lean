@@ -162,7 +162,7 @@ theorem unreachable_spec
   refine ⟨{ s with host := { s.host with icmp := i } }, ?_, rfl, ?_⟩
   · unfold Ip.unreachable; rw [hi, bind_ok]
   · exact
-      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
           (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
           (by ip_frame_same)
           (by

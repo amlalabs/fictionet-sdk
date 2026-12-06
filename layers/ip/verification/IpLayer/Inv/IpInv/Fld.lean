@@ -118,6 +118,10 @@ def Fld.specReads : Fld → List SpecPart
   | .pmtu4Floor => []
   | .acquiring4 => [.acquiring4]
 
+/-- Whether `f` reads a part in `changed` or `specChanged`. -/
+def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
+  touched f.reads f.specReads changed specChanged
+
 
 /-- Each field's exact statement in `IpInv0`. -/
 def Fld.holds (f : Fld)
@@ -480,6 +484,10 @@ def InvFld.reads : InvFld → List Part
 def InvFld.specReads : InvFld → List SpecPart
   | .base f => f.specReads
   | .holdNone => []
+
+/-- Whether `f` reads a part in `changed` or `specChanged`. -/
+def InvFld.Touched (f : InvFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
+  touched f.reads f.specReads changed specChanged
 
 
 /-- Each field's exact statement in `IpInv`. -/

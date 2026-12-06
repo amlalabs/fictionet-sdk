@@ -38,7 +38,7 @@ theorem set_acquiring4_spec
   let q' := { q with acquiring4 := acquiring }
   refine ⟨s', q', { set_eq := ?_, step := rfl, inv := ?_ }⟩
   · cases acquiring <;> rfl
-  · refine hinv.frame [.acquiring4] [.acquiring4] (by ip_frame_same) (by ip_frame_same) ?_
+  · refine IpInvFrame.inv_frame hinv [.acquiring4] [.acquiring4] (by ip_frame_same) (by ip_frame_same) ?_
     ip_frame_rest
     case acquiring4 => cases acquiring <;> rfl
 
@@ -90,7 +90,7 @@ theorem link_parameters_inv
       omega
     refine ⟨host, q', { run := run, now_eq := by rw [shape], step := step, inv := ?_ }⟩
     rw [shape]
-    refine inv.frame [.payloadMax, .linkMtu6] [.linkMtu6] (by ip_frame_same) (by ip_frame_same) ?_
+    refine IpInvFrame.inv_frame inv [.payloadMax, .linkMtu6] [.linkMtu6] (by ip_frame_same) (by ip_frame_same) ?_
     ip_frame_rest
     case pmax =>
       refine { payload4 := inv.pmax.payload4, payload6 := limit, mtu6_eq := ?_,
@@ -253,7 +253,7 @@ theorem emit_spec
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_right _ _)
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent6]
+      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent6]
           (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
           (by ip_frame_same)
           (by
@@ -287,7 +287,7 @@ theorem emit_spec
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         exact ⟨dg, hdg, by simpa [hfo] using huniq', by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent4]
+      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent4]
           (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
           (by ip_frame_same)
           (by
@@ -350,7 +350,7 @@ theorem unsent_spec
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
     ⟨rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-    hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+    IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
         (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
         (by ip_frame_same)
         (by
@@ -563,7 +563,7 @@ theorem want_spec
   | Never _ => exact ⟨s, { want_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want; rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, now_eq := rfl, count_eq := rfl, reasm_eq := rfl, inv := hinv }⟩
   | Later =>
     have hinv_ww : ∀ (ww : U64), IpInv mem c e4 e6 g4 g6 { s with host := { s.host with want_wake := ww } } q := fun ww =>
-      hinv.frame [.wantWake] []
+      IpInvFrame.inv_frame hinv [.wantWake] []
           (by ip_frame_same)
           (by ip_frame_same)
           (by ip_frame_rest)

@@ -85,6 +85,9 @@ def Fld.reads : Fld → List SlicesRead
   | .heldIff => [.part .count, .part .holding, .slotList]
   | .keysDistinct => [.part .count, .slotList]
 
+/-- Whether `f` reads something in `changed`. -/
+def Fld.Touched (f : Fld) (changed : List SlicesRead) : Bool := touches f.reads changed
+
 
 theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot) (bs : Slice U8) :
@@ -218,10 +221,10 @@ theorem ReasmSlices.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {ss ss' : Slice reasm.Slot} {bs bs' : Slice U8}
     (h : ReasmSlices mem r ss bs) (changed : List SlicesRead)
     (same : ∀ p, p ∉ changed → p.Same r ss bs r' ss' bs')
-    (rest : ∀ f : Fld, touches f.reads changed = true → f.holds mem r' ss' bs') :
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem r' ss' bs') :
     ReasmSlices mem r' ss' bs' := by
   refine (slices_iff mem r' ss' bs').2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((slices_iff mem r ss bs).1 h f)
@@ -232,10 +235,10 @@ theorem ReasmSlicesExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {ss ss' : Slice reasm.Slot} {bs bs' : Slice U8}
     (h : ReasmSlicesExc mem r x ss bs) (changed : List SlicesRead)
     (same : ∀ p, p ∉ changed → p.Same r ss bs r' ss' bs')
-    (rest : ∀ f : Fld, touches f.reads changed = true → f.holdsExc mem x r' ss' bs') :
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holdsExc mem x r' ss' bs') :
     ReasmSlicesExc mem r' x ss' bs' := by
   refine (slicesExc_iff mem r' x ss' bs').2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false =>
     exact f.frameExc x (fun p hp => same p (untouched ht p hp))

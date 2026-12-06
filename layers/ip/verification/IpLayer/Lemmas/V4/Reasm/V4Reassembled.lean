@@ -213,7 +213,7 @@ theorem v4_reassembled_spec
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    hinv.toIpInv0.frame [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
+    IpInvFrame.inv0_frame hinv.toIpInv0 [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
         (by ip_frame_same [hc1, hd1])
         (by ip_frame_same)
         (by
@@ -579,7 +579,7 @@ StepCompleteReasmIcmp4Facts.step {
               have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qNext, nextCache, qrRest, hhn] }
         have inv : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r1 } qNext :=
           let base := hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq
-          base.frame [.pmtu4] [.pmtu4]
+          IpInvFrame.inv_frame base [.pmtu4] [.pmtu4]
               (by ip_frame_same)
               (by ip_frame_same)
               (by

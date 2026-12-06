@@ -126,7 +126,7 @@ theorem ipInv_of_hostSameCore
   have hnow := hcore.now_eq
   obtain ⟨hlinkMtu, hacquiring4⟩ := hcore.link_mtu6_acquiring4
   exact
-    hinv.frame [.limit, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .last6Until,
+    IpInvFrame.inv_frame hinv [.limit, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .last6Until,
           .routes4, .routes6] [.owed, .errors6, .sent6, .sent6Frag]
         (by ip_frame_same [hcore.config, hcore.v4, hcore.v4_len, hcore.v6, hcore.v6_len,
               hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,

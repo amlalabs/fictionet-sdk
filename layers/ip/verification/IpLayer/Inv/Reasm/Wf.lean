@@ -50,6 +50,9 @@ def Fld.reads : Fld → List Part
   | .holdingBound => [.holding, .count]
   | .memSlices => [.memory, .slots, .count, .dataMax, .holding]
 
+/-- Whether `f` reads a part in `changed`. -/
+def Fld.Touched (f : Fld) (changed : List Part) : Bool := touches f.reads changed
+
 
 theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) :
@@ -172,10 +175,10 @@ theorem ReasmWf.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
     (h : ReasmWf mem r) (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same r r')
-    (rest : ∀ f : Fld, touches f.reads changed = true → f.holds mem r') :
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem r') :
     ReasmWf mem r' := by
   refine (wf_iff mem r').2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false => exact f.frame (fun p hp => same p (untouched ht p hp)) ((wf_iff mem r).1 h f)
 
@@ -184,10 +187,10 @@ theorem ReasmWfExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat}
     (h : ReasmWfExc mem r x) (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same r r')
-    (rest : ∀ f : Fld, touches f.reads changed = true → f.holdsExc mem x r') :
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holdsExc mem x r') :
     ReasmWfExc mem r' x := by
   refine (wfExc_iff mem r' x).2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false => exact f.frameExc x (fun p hp => same p (untouched ht p hp)) ((wfExc_iff mem r x).1 h f)
 

@@ -466,7 +466,7 @@ theorem handle_redirect_spec
               exact ⟨hgw4_ne0, by simp [HostPaths.route, st', kq]⟩
           have hredir_h' : redirOf h' = some (qsrc, qdst, qtos, gw) := by simp [redirOf, h']
           have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
-            hinv.frame [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
+            IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
                   .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .owed]
                 (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
                 (by ip_frame_same)

@@ -121,7 +121,7 @@ private theorem header_spec_v6_now
             frames_sent := Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩),
             state_eq := rfl }
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      hinv.frame [.last6, .now] [.paths, .sent6]
+      IpInvFrame.inv_frame hinv [.last6, .now] [.paths, .sent6]
           (by ip_frame_same)
           (by ip_frame_same)
           (by

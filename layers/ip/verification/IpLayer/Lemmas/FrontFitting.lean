@@ -64,7 +64,7 @@ theorem ipInv_with_now
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
     (hlt : now'.val < U64.max) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
-  hinv.frame [.now] []
+  IpInvFrame.inv_frame hinv [.now] []
       (by ip_frame_same)
       (by ip_frame_same)
       (by
@@ -321,7 +321,7 @@ theorem front_fitting_loop_spec
           StepOutTooBigFacts.step (rest := rest)
             { owed_head := hq, is_ipv6 := his6, too_big := hgt, state_eq := rfl }
         have hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1 :=
-          hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+          IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
               (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
               (by ip_frame_same)
               (by

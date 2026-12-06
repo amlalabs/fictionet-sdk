@@ -201,7 +201,7 @@ theorem v6_reassembled_static_spec
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    hinv.toIpInv0.frame [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
+    IpInvFrame.inv0_frame hinv.toIpInv0 [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
         (by ip_frame_same [hc1, hd1])
         (by ip_frame_same)
         (by

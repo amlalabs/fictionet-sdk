@@ -45,7 +45,7 @@ theorem ipInv0_with_pmtu
     (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
-  hinv.frame [.pmtu6] [.paths]
+  IpInvFrame.inv0_frame hinv [.pmtu6] [.paths]
       (by ip_frame_same)
       (by ip_frame_same)
       (by

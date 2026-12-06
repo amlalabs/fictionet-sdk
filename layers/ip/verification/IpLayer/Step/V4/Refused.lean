@@ -115,7 +115,7 @@ theorem v4_refused_spec
     obtain ⟨allowed, lim4', hlim4_ok, htok4'⟩ := limit_take_ok s.host.limit4 now hinv.limit4
     let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit4 := lim4' }
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q :=
-      hinv.frame [.limit4] []
+      IpInvFrame.inv_frame hinv [.limit4] []
           (by ip_frame_same)
           (by ip_frame_same)
           (by

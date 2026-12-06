@@ -5,7 +5,7 @@ import IpLayer.Inv.IpInv.Fld
 `inv0_iff` and `inv_iff` check in both directions that the fields' `holds`
 are exactly `IpInv0` and `IpInv`.
 
-`IpInv0.frame` and `IpInv.frame`: a step names the native `Part`s and
+`inv0_frame` and `inv_frame`: a step names the native `Part`s and
 RFC-state `SpecPart`s it changes and proves only the fields that read one of
 them; every other field is carried from the old state. -/
 
@@ -119,24 +119,21 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4
         acquiring4 := h (.base .acquiring4),
         holdNone := h .holdNone }
 
-end IpInvFrame
-
-namespace IpLayerSend
 
 /-- Frame lemma for `IpInv0`: a step that changes only the native parts
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
-theorem IpInv0.frame
+theorem inv0_frame
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
-    (rest : ∀ f : Fld, touched f.reads f.specReads changed specChanged = true → f.holds mem c e4 e6 g4 g6 s' q') :
+    (rest : ∀ f : Fld, f.Touched changed specChanged = true → f.holds mem c e4 e6 g4 g6 s' q') :
     IpInv0 mem c e4 e6 g4 g6 s' q' := by
   refine (inv0_iff mem c e4 e6 g4 g6 s' q').2 fun f => ?_
-  cases ht : touched f.reads f.specReads changed specChanged with
+  cases ht : f.Touched changed specChanged with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched_parts ht p hp))
@@ -145,21 +142,21 @@ theorem IpInv0.frame
 /-- Frame lemma for `IpInv`: a step that changes only the native parts
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
-theorem IpInv.frame
+theorem inv_frame
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
     (h : IpInv mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
-    (rest : ∀ f : InvFld, touched f.reads f.specReads changed specChanged = true →
+    (rest : ∀ f : InvFld, f.Touched changed specChanged = true →
       f.holds mem c e4 e6 g4 g6 s' q') :
     IpInv mem c e4 e6 g4 g6 s' q' := by
   refine (inv_iff mem c e4 e6 g4 g6 s' q').2 fun f => ?_
-  cases ht : touched f.reads f.specReads changed specChanged with
+  cases ht : f.Touched changed specChanged with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched_parts ht p hp))
       (fun p hp => specSame p (untouched_spec ht p hp)) (InvFld.ofInv h f)
 
-end IpLayerSend
+end IpInvFrame

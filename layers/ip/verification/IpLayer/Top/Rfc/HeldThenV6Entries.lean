@@ -54,7 +54,7 @@ theorem heldThen_v4
   have noChange := released.unchanged
   let q_filt := hd.releasedState
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r' } q_filt :=
-    { toIpInv0 := hd.hostInv.frame [.pmtu4, .reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.pmtu4]
+    { toIpInv0 := IpInvFrame.inv0_frame hd.hostInv [.pmtu4, .reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.pmtu4]
         (by ip_frame_same [hrel_post.count_eq, hrel_post.data_max_eq])
         (by ip_frame_same)
         (by
@@ -295,7 +295,7 @@ theorem held_v4_onTime
   let q_filt := hd.releasedState
   let observed := { s with host.pmtu4 := slots }
   have observedInv : IpInv0 mem c e4 e6 g4 g6 observed q_filt :=
-    hd.hostInv.frame [.pmtu4] [.pmtu4]
+    IpInvFrame.inv0_frame hd.hostInv [.pmtu4] [.pmtu4]
         (by ip_frame_same)
         (by ip_frame_same)
         (by
@@ -387,7 +387,7 @@ theorem heldThen_v6_entries
   have hhold_r' := hrel_post.holding_count
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
-    { toIpInv0 := hd.hostInv.frame [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] []
+    { toIpInv0 := IpInvFrame.inv0_frame hd.hostInv [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] []
         (by ip_frame_same [hrel_post.count_eq, hrel_post.data_max_eq])
         (by ip_frame_same)
         (by

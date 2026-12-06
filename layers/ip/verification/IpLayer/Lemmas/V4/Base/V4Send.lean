@@ -241,7 +241,7 @@ theorem v4_send_spec
           slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := back none }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
-          hinv.frame [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen] []
+          IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen] []
               (by ip_frame_same)
               (by ip_frame_same)
               (by
@@ -569,7 +569,7 @@ theorem v4_send_spec
           exact hfh
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
-          hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+          IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
               (by ip_frame_same [hcnt_eq', hsz_eq'])
               (by ip_frame_same)
               (by

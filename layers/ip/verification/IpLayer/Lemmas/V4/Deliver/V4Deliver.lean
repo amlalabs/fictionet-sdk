@@ -753,7 +753,7 @@ theorem v4_deliver_spec
             let host2 := { host1 with pmtu4 := slots }
             let q2 := { q with pmtu4 := received }
             have hinv2 : IpInv mem c e4 e6 g4 g6 { s with host := host2 } q2 :=
-              hinv1.frame [.pmtu4] [.pmtu4]
+              IpInvFrame.inv_frame hinv1 [.pmtu4] [.pmtu4]
                   (by ip_frame_same)
                   (by ip_frame_same)
                   (by

@@ -121,7 +121,7 @@ theorem ip_prepare_out
   have hww1_gt := hwakePost.after_now; have hww1_clr := hwakePost.passed
   let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
-    hinv.frame [.wantWake] []
+    IpInvFrame.inv_frame hinv [.wantWake] []
         (by ip_frame_same)
         (by ip_frame_same)
         (by ip_frame_rest)

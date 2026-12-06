@@ -222,7 +222,7 @@ theorem v4_fragment_free_drop
   have hhf := hfree_post.holding_eq
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   refine ⟨r_f, hfree,
-    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
           .reasmEarliest] [.reasm]
         (by ip_frame_same)
         (by ip_frame_same)

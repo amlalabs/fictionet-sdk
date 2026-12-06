@@ -169,7 +169,7 @@ theorem v6_gather_abandoned_overlap
       (fun _ _ _ _ _ => rfl)
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv4 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r4 } q1 :=
-    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
           .reasmEarliest] [.reasm]
         (by ip_frame_same)
         (by ip_frame_same)

@@ -131,7 +131,7 @@ theorem v4_fragment_finish_spec
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
-    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
         (by ip_frame_same)
         (by

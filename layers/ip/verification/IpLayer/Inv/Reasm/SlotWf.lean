@@ -71,6 +71,9 @@ def NtFld.reads : NtFld → List SlotRead
   | .tailClean => [.free, .slot .reach, .blocks]
   | .keyCanon => [.free, .slot .key]
 
+/-- Whether `f` reads something in `changed`. -/
+def NtFld.Touched (f : NtFld) (changed : List SlotRead) : Bool := touches f.reads changed
+
 /-- One field of `SlotWf`: a field of `SlotWfNT`, or `totalBound`. -/
 inductive Fld where
   | nt (f : NtFld)
@@ -86,6 +89,9 @@ def Fld.holds : Fld → Nat → Slice U8 → Nat → reasm.Slot → Prop
 def Fld.reads : Fld → List SlotRead
   | .nt f => f.reads
   | .totalBound => [.free, .slot .total, .slot .reach]
+
+/-- Whether `f` reads something in `changed`. -/
+def Fld.Touched (f : Fld) (changed : List SlotRead) : Bool := touches f.reads changed
 
 
 
@@ -188,10 +194,10 @@ keeps every field that reads none of it. -/
 theorem SlotWfNT.frame {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl sl' : reasm.Slot}
     (h : SlotWfNT dataMax bs i sl) (changed : List SlotRead)
     (same : ∀ p, p ∉ changed → p.Same dataMax i bs sl bs' sl')
-    (rest : ∀ f : NtFld, touches f.reads changed = true → f.holds dataMax bs' i sl') :
+    (rest : ∀ f : NtFld, f.Touched changed = true → f.holds dataMax bs' i sl') :
     SlotWfNT dataMax bs' i sl' := by
   refine (nt_iff dataMax bs' i sl').2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((nt_iff dataMax bs i sl).1 h f)
@@ -201,10 +207,10 @@ keeps every field that reads none of it. -/
 theorem SlotWf.frame {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl sl' : reasm.Slot}
     (h : SlotWf dataMax bs i sl) (changed : List SlotRead)
     (same : ∀ p, p ∉ changed → p.Same dataMax i bs sl bs' sl')
-    (rest : ∀ f : Fld, touches f.reads changed = true → f.holds dataMax bs' i sl') :
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holds dataMax bs' i sl') :
     SlotWf dataMax bs' i sl' := by
   refine (wf_iff dataMax bs' i sl').2 fun f => ?_
-  cases ht : touches f.reads changed with
+  cases ht : f.Touched changed with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((wf_iff dataMax bs i sl).1 h f)
@@ -225,6 +231,6 @@ theorem slotWf_of_mem_eq {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl : rea
       · unfold slotBlocksOff; omega
       · unfold slotBlocksOff slotBase slotBytesNat ceilDiv8
         rw [Nat.add_mul, Nat.one_mul]; omega)
-    (fun f hf => by simp [touches_nil] at hf)
+    (fun f hf => by simp [Fld.Touched, touches_nil] at hf)
 
 end IpLayerReassemble
