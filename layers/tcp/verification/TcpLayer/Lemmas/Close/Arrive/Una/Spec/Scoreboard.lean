@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopCloseArriveUnaSpec: SACK scoreboard total specs (prune_below, lost_edge, pipe, first_hole, begin_data) -/
 
@@ -221,9 +223,9 @@ private theorem hole_pipe_total (fr to_ edge rxt : U64)
     (hle : fr.val ≤ to_.val) (hdiff : to_.val - fr.val ≤ seq.LIMIT.val) :
     ∃ h : U64, assemble.hole_pipe fr to_ edge rxt = ok h ∧ h.val ≤ 2 * (to_.val - fr.val) := by
   unfold assemble.hole_pipe
-  obtain ⟨m1, hm1, hm1v⟩ := seq_max64_total fr edge
+  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.max64_exists fr edge
   obtain ⟨live, hlive, hlivev⟩ := seq_sub0_spec to_ m1
-  obtain ⟨m2, hm2, hm2v⟩ := seq_min64_total to_ rxt
+  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists to_ rxt
   obtain ⟨again, hagain, hagainv⟩ := seq_sub0_spec m2 fr
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec

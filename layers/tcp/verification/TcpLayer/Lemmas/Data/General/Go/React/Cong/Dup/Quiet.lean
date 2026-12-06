@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Data.Cong.EpisodeSpanOfSavedFlight
+import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopDataGeneralGoReactCong: a duplicate ACK that starts no fast retransmit, from the code -/
 
@@ -73,7 +74,7 @@ private theorem dup_raise_floor {cw ms i1 lw i3 : U64}
   rw [hlw0] at hlw
   have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
   have h1 := sat_add_val' hi1
-  have h3 := TcpLayerCongestion.min64_val hi3
+  have h3 := TcpEffect.min64_val hi3
   have hcw : cw.val ≤ UScalar.max .U64 := by scalar_tac
   rw [h3, h1, hlwv]
   omega
@@ -97,7 +98,7 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
     have := sat_add_val' hi1
-    have := TcpLayerCongestion.min64_val hi3
+    have := TcpEffect.min64_val hi3
     have := largest_window_val hlw
     exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
       by show i3.val ≤ max cw.val 1073725440; omega⟩, dup_raise_floor hi1 hlw hi3⟩
@@ -139,7 +140,7 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
     obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
     obtain ⟨rfl, -⟩ := Prod.mk.inj h2
     have h1v := sat_add_val' hi1
-    have h3v := TcpLayerCongestion.min64_val hi3
+    have h3v := TcpEffect.min64_val hi3
     have h2v := largest_window_val hi2
     exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
       by show i3.val ≤ max cw.val 1073725440; omega⟩, rfl, dup_raise_floor hi1 hi2 hi3⟩

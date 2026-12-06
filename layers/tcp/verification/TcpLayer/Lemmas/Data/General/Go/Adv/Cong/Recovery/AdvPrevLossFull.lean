@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -457,7 +459,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
         simp only [hgt', ↓reduceIte] at hx4
         obtain ⟨j, hj, hx4⟩ := bind_ok_inv hx4
         obtain ⟨capped, hcap, hx4⟩ := bind_ok_inv hx4
-        obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec j x3.incarnation.congestion.ssthresh
+        obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists j x3.incarnation.congestion.ssthresh
         rw [hi] at hcap
         obtain rfl := ok_inj hcap
         rw [← ok_inj hx4]
@@ -471,7 +473,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
           exact (Nat.min_le_right _ _).trans (Nat.le_of_eq hss3)
         · exact ColdKeep.trans k3 ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
         · change x3.congestion.mss.val ≤ i.val
-          have maximum := TcpLayerCongestion.max64_val hj
+          have maximum := TcpEffect.max64_val hj
           change j.val = max x3.congestion.cwnd.val x3.congestion.mss.val at maximum
           have minimum : i.val = min j.val x3.congestion.ssthresh.val := hiv
           rw [minimum, maximum, c3]
@@ -485,7 +487,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
         obtain ⟨⟨w, hw, hwle⟩, k4, sd4, -, pk4, sent4, cc4⟩ := recovery_acked_rk hx4
         have hwi : w.val ≤ i.val := hwle
         have hicg : i.val ≤ cg.cwnd.val := by
-          rw [TcpLayerCongestion.min64_val hi]; exact Nat.min_le_right _ _
+          rw [TcpEffect.min64_val hi]; exact Nat.min_le_right _ _
         have pcw : cg.cwnd.val ≤ x3.congestion.cwnd.val + x3.congestion.mss.val ∧
             (x3.congestion.repair = .Partial → cg.cwnd.val ≤ x3.congestion.cwnd.val - acked.val +
               (if x3.congestion.mss.val ≤ acked.val then x3.congestion.mss.val else 0)) ∧

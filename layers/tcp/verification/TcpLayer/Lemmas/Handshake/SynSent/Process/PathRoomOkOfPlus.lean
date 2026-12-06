@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,7 +87,7 @@ theorem send_mss_for_total {B E : Type}
     exact ⟨b, by rw [bind_ok]; exact hb⟩
   have least : ∀ a b : U64, ∃ m : U64, seq.min64 a b = ok m := by
     intro a b
-    unfold seq.min64
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
     split <;> exact ⟨_, rfl⟩
   unfold arrive.Conn.send_mss_for
   refine step (by split <;> exact ⟨_, rfl⟩) ?_

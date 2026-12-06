@@ -12,6 +12,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +35,7 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
       (c.send.una > c.send.iss) then seq.FAR
   else if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
   else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-    max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+    TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
       (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
   else seq.FAR
 
@@ -41,7 +43,7 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
 theorem user_timeout_deadline_eq (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (finWait1UserTimeout c) := by
   unfold alive.Conn.user_timeout_deadline finWait1UserTimeout
-  cases hp : c.probe_answered <;> simp [hst, hp, lift, rto_ms_spec, max64_spec] <;> split_ifs <;> rfl
+  cases hp : c.probe_answered <;> simp [hst, hp, lift, rto_ms_spec, TcpEffect.max64_eq] <;> split_ifs <;> rfl
 
 /-- `alive.Conn.arm_idle` on a `FinWait1` row disarms `keep_alive_at` to `FAR`,
 computes `user_timeout_at := finWait1UserTimeout c`, and settles `timers.idle`. -/
@@ -56,7 +58,7 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
         (min c.timers.ack.val
           (min c.timers.time_wait.val
             (min c.timers.persist.val (finWait1UserTimeout c).val))) := by
-  obtain ⟨m, hm, hmv⟩ := min64_spec seq.FAR (finWait1UserTimeout c)
+  obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists seq.FAR (finWait1UserTimeout c)
   have hm_eq : m = finWait1UserTimeout c := by
     apply UScalar.eq_of_val_eq
     have hfar : seq.FAR.val = 18446744073709551615 := by

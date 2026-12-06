@@ -26,6 +26,8 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopTimersRowUnsent: the planned text fits the unsent bytes -/
 
@@ -85,7 +87,7 @@ private theorem plan_first_buf_bound {B E : Type}
     omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  have hfrv := TcpEffect.max64_val hfr
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hfh
   obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
@@ -104,7 +106,7 @@ private theorem plan_first_buf_bound {B E : Type}
     · simp only [lift, bind_ok, hsub] at hsa
       obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
       obtain ⟨i4, hi4, hsa⟩ := bind_ok_inv hsa
-      have hi4v := TcpLayerArrive.min64_val _ _ _ hi4
+      have hi4v := TcpEffect.min64_val hi4
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       have hheld : (core.num.U64.saturating_sub (UScalar.cast UScalarTy.U64 c.send_buffer.len)
           (core.num.U64.saturating_sub hs c.incarnation.send.una)).val =
@@ -113,16 +115,16 @@ private theorem plan_first_buf_bound {B E : Type}
       refine ⟨by omega, fun hav => by omega⟩
     · simp only [lift, bind_ok, hsub] at hsa
       obtain ⟨i3, hi3, hsa⟩ := bind_ok_inv hsa
-      have hi3v := TcpLayerArrive.min64_val _ _ _ hi3
+      have hi3v := TcpEffect.min64_val hi3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       exact ⟨le_refl _, fun _ => by omega⟩
   simp only [uncurry_apply_pair, lift, bind_ok] at h
   obtain ⟨room, -, h⟩ := bind_ok_inv h
   obtain ⟨dm, -, h⟩ := bind_ok_inv h
   obtain ⟨t0, ht0, h⟩ := bind_ok_inv h
-  have ht0v := TcpLayerArrive.min64_val _ _ _ ht0
+  have ht0v := TcpEffect.min64_val ht0
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have htv := TcpLayerArrive.min64_val _ _ _ ht
+  have htv := TcpEffect.min64_val ht
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   split at h
   · cases ok_inj h
@@ -142,7 +144,7 @@ private theorem plan_lost_buf_bound {B E : Type}
       (pl.seq.val - c.incarnation.send.una.val) + pl.text.val ≤ c.send_buffer.len.val := by
   unfold output.Conn.plan_lost at h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  have hfrv := TcpEffect.max64_val hfr
   obtain ⟨edge, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hfh
@@ -160,12 +162,12 @@ private theorem plan_lost_buf_bound {B E : Type}
     simp only [lift, bind_ok, hsub] at h
     obtain ⟨i3, -, h⟩ := bind_ok_inv h
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    have hi4v := TcpLayerArrive.min64_val _ _ _ hi4
+    have hi4v := TcpEffect.min64_val hi4
     obtain ⟨dm, -, h⟩ := bind_ok_inv h
     obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-    have hi6v := TcpLayerArrive.min64_val _ _ _ hi6
+    have hi6v := TcpEffect.min64_val hi6
     obtain ⟨text, htxt, h⟩ := bind_ok_inv h
-    have htxtv := TcpLayerArrive.min64_val _ _ _ htxt
+    have htxtv := TcpEffect.min64_val htxt
     split at h
     · cases ok_inj h
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
@@ -260,9 +262,9 @@ theorem plan_text_le_unsent {B E : Type}
       · obtain ⟨i, hi, htx⟩ := bind_ok_inv htx
         have hib := TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM source u mss i hi
         obtain ⟨i1, hi1, htx⟩ := bind_ok_inv htx
-        have hi1m := TcpLayerScoreboard.min64_val hi1
+        have hi1m := TcpEffect.min64_val hi1
         obtain ⟨text, htext, htx⟩ := bind_ok_inv htx
-        have htm := TcpLayerScoreboard.min64_val htext
+        have htm := TcpEffect.min64_val htext
         split at htx
         · obtain ⟨fin, -, htx⟩ := bind_ok_inv htx
           obtain ⟨_, -, htx⟩ := bind_ok_inv htx
@@ -356,7 +358,7 @@ theorem plan_text_le_unsent {B E : Type}
           obtain ⟨f, hf, htl⟩ := bind_ok_inv htl
           obtain ⟨_, -, htl⟩ := bind_ok_inv htl
           have hi0b := TcpLayerSegmentOut.fits_bounds iR iM eR eM c1 u mss i0 hi0
-          have hfm := TcpLayerScoreboard.min64_val hf
+          have hfm := TcpEffect.min64_val hf
           have hugt : 0 < u.val := by simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2
           split at htl
           · have e := ok_inj htl; simp only [output.Planned.Segment.injEq] at e; subst e
@@ -381,7 +383,7 @@ theorem plan_text_le_unsent {B E : Type}
           · obtain ⟨i0, hi0, htext⟩ := bind_ok_inv htext
             have hi0b := TcpLayerSegmentOut.sendable_pick_val iR iM eR eM _ counted u mss i0 hi0
             obtain ⟨raw, hraw, htext⟩ := bind_ok_inv htext
-            have hraw_le := TcpLayerScoreboard.min64_val hraw
+            have hraw_le := TcpEffect.min64_val hraw
             obtain ⟨⟨r2, b⟩, -, htext⟩ := bind_ok_inv htext
             simp only [uncurry_apply_pair] at htext
             obtain ⟨⟨s1, i⟩, hsi, htext⟩ := bind_ok_inv htext
@@ -401,7 +403,7 @@ theorem plan_text_le_unsent {B E : Type}
                 have ht1v : t1.val ≤ raw.val := by
                   split at ht1
                   · rw [← ok_inj ht1]; exact Nat.zero_le _
-                  · have := TcpLayerScoreboard.min64_val ht1
+                  · have := TcpEffect.min64_val ht1
                     have := Nat.min_le_right (i.val) raw.val
                     omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)

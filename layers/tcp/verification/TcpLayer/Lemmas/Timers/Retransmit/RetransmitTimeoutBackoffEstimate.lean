@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -526,7 +527,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [zwp, syn, h1, h2']
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec row.send.una row.send.max
-  obtain ⟨span, hspan, hspanv⟩ := seq_max64_spec row.send_cold.loss_flight 1#u64
+  obtain ⟨span, hspan, hspanv⟩ := TcpEffect.max64_exists row.send_cold.loss_flight 1#u64
   obtain ⟨recover, hrecover, hrecoverv⟩ := seq_sub0_spec row.send.max 1#u64
   let resent : Bool := row.send.una < row.send_cold.timer_resent_end
   obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ :=

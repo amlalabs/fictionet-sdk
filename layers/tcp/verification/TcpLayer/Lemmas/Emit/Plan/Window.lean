@@ -21,6 +21,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 /-! # Row emit: every planned segment lies in the send window
 
@@ -32,7 +33,7 @@ ends by SND.UNA + SND.WND, or is one octet at or below SND.UNA (the zero-window 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val)
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok)
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -76,7 +77,7 @@ theorem plan_first_window (c : conn.Conn B E) (pl : output.Plan)
   obtain ⟨i4, -, h⟩ := bind_ok_inv h
   obtain ⟨i5, -, h⟩ := bind_ok_inv h
   obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  have hi6v := min64_val _ _ _ hi6
+  have hi6v := TcpEffect.min64_val hi6
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -120,7 +121,7 @@ theorem plan_lost_window (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨dm, -, h⟩ := bind_ok_inv h
     obtain ⟨text0, -, h⟩ := bind_ok_inv h
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htextv := min64_val _ _ _ htext
+    have htextv := TcpEffect.min64_val htext
     obtain ⟨i4, -, h⟩ := bind_ok_inv h
     obtain ⟨i5, -, h⟩ := bind_ok_inv h
     split at h
@@ -216,9 +217,9 @@ theorem plan_ecn_hold_window (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := TcpLayerSegmentOut.sendable_unsent_val iR iM eR eM c u mss i hi
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    have hi1v := min64_val _ _ _ hi1
+    have hi1v := TcpEffect.min64_val hi1
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htv := min64_val _ _ _ htext
+    have htv := TcpEffect.min64_val htext
     split at h
     · obtain ⟨fin, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -305,7 +306,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
         · rename_i hc
           obtain ⟨i0, hi0, ht⟩ := bind_ok_inv ht
           obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
-          have hfv := min64_val _ _ _ hf
+          have hfv := TcpEffect.min64_val hf
           obtain ⟨_, -, ht⟩ := bind_ok_inv ht
           have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.1.2
           split at ht
@@ -343,7 +344,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
           · obtain ⟨i0, hi0, htext⟩ := bind_ok_inv htext
             have hi0_v := TcpLayerSegmentOut.sendable_pick_val iR iM eR eM _ counted u mss i0 hi0
             obtain ⟨raw, hraw, htext⟩ := bind_ok_inv htext
-            have hraw_le := min64_val _ _ _ hraw
+            have hraw_le := TcpEffect.min64_val hraw
             obtain ⟨⟨r2, b⟩, -, htext⟩ := bind_ok_inv htext
             simp only [uncurry_apply_pair] at htext
             obtain ⟨⟨s1, i⟩, hsi, htext⟩ := bind_ok_inv htext
@@ -359,7 +360,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
                   split at ht1
                   · rw [← ok_inj ht1]
                     exact Nat.zero_le _
-                  · have hm := min64_val _ _ _ ht1
+                  · have hm := TcpEffect.min64_val ht1
                     omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
                 exact ⟨rfl, ht1v⟩

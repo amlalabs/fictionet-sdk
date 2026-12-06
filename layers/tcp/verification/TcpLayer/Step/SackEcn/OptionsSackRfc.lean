@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,9 +123,9 @@ theorem plan_resend_sack_rfc
     · show c.incarnation.send.una.val + (1#u64).val ≤ _
       simp; omega
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
-  have hmv := min64_val hm
+  have hmv := TcpEffect.min64_val hm
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  have hfrmv := max64_val hfrm
+  have hfrmv := TcpEffect.max64_val hfrm
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hhole
   rw [lw.as_ref, bind_ok] at hhole
@@ -147,10 +149,10 @@ theorem plan_resend_sack_rfc
         obtain ⟨extra, _, hdm⟩ := bind_ok_inv hdm
         have := sub0_val hdm; omega
   obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-  have htext0_val := min64_val htext0
+  have htext0_val := TcpEffect.min64_val htext0
   obtain ⟨text, htext, h⟩ := bind_ok_inv h
   have htext_val : text.val ≤ min avail.val dm.val := by
-    have := min64_val htext; omega
+    have := TcpEffect.min64_val htext; omega
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -180,7 +182,7 @@ theorem plan_resend_sack_rfc
       obtain ⟨diff, hdiff, hpair⟩ := bind_ok_inv hpair
       have hdiffv := (sub_ok he hs diff hdiff).2
       obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-      have havv := min64_val hav
+      have havv := TcpEffect.min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
       refine ⟨by omega, by omega, by omega, Or.inr ?_⟩
       intro _ frm' hs' he' hfrm' hhole' _
@@ -194,7 +196,7 @@ theorem plan_resend_sack_rfc
       have hiv := sub0_val hi
       obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
       obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-      have havv := min64_val hav
+      have havv := TcpEffect.min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
       refine ⟨by omega, Nat.le_refl _, by omega, Or.inr ?_⟩
       intro hlen_pos frm' hs' he' hfrm' hhole' hlt'

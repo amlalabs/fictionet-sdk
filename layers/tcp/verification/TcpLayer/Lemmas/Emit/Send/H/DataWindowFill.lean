@@ -40,7 +40,7 @@ peer's window from SND.UNA, or is the one octet of a zero-window probe at SND.UN
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val)
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok)
 
 set_option autoImplicit false
 set_option linter.unusedVariables false

@@ -1,6 +1,8 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,7 +120,7 @@ theorem cubic_new_ack_ca_bounds (c c' : congestion.Congestion) (cb cb' : congest
     obtain ⟨w, hw7, run⟩ := bind_ok_inv run
     obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
     subst hc'; subst hcb'
-    have hwv := max64_val hw7
+    have hwv := TcpEffect.max64_val hw7
     refine ⟨?_, Or.inr ?_, hact', hwest, hrem, hcnt⟩
     · show c.cwnd.val ≤ w.val
       omega
@@ -161,7 +163,7 @@ theorem cubic_new_ack_ca_bounds (c c' : congestion.Congestion) (cb cb' : congest
       have hcast11 : (UScalar.cast .U64 i11).val ≤ i11.val := by
         rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
       have hincle : inc.val ≤ num.val / c.cwnd.val := by
-        rw [min64_val hinc]
+        rw [TcpEffect.min64_val hinc]
         omega
       have hhalf' : num.val / c.cwnd.val ≤ (c.mss.val + 1) / 2 := by
         rw [hnumv]
@@ -171,10 +173,10 @@ theorem cubic_new_ack_ca_bounds (c c' : congestion.Congestion) (cb cb' : congest
         omega
       have hmw : maxWindow = 65535 * 2 ^ 14 := rfl
       have hw1 : window.val ≤ c.cwnd.val + inc.val := by
-        rw [min64_val windowRun, sat_add_u64_val]
+        rw [TcpEffect.min64_val windowRun, sat_add_u64_val]
         omega
       have hw2 : c.cwnd.val ≤ window.val := by
-        rw [min64_val windowRun, largest_window_val capRun, sat_add_u64_val, hmw]
+        rw [TcpEffect.min64_val windowRun, largest_window_val capRun, sat_add_u64_val, hmw]
         omega
       have hcnt' : (UScalar.cast .U64 i16).val < c.cwnd.val := by
         have hm : (UScalar.cast .U64 i16).val ≤ i16.val := by

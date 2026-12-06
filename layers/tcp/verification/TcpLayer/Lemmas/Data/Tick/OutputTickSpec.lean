@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -310,7 +311,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       refine bind_cont (P := fun _ => True) ?_ ?_
       · split
         · simp only [lift, bind_ok]
-          exact bind_exists_cont (max64_ok' _ _) (fun _ => ⟨_, rfl, trivial⟩)
+          exact bind_exists_cont ⟨_, TcpEffect.max64_eq _ _⟩ (fun _ => ⟨_, rfl, trivial⟩)
         · exact ⟨_, rfl, trivial⟩
       rintro ⟨pls, ple⟩ -
       dsimp only

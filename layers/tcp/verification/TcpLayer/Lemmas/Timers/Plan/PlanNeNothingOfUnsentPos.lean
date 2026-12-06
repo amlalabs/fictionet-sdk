@@ -19,6 +19,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +27,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
 set_option autoImplicit false
@@ -209,8 +210,8 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
             · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
   split
   · obtain ⟨su, hsu⟩ := sendable_unsent_total iR iM eR eM row unsent mss hwin hu2
-    obtain ⟨m1, hm1, _⟩ := min64_exists su rr
-    obtain ⟨txt, htxt, _⟩ := min64_exists m1 tsr
+    obtain ⟨m1, hm1, _⟩ := TcpEffect.min64_exists su rr
+    obtain ⟨txt, htxt, _⟩ := TcpEffect.min64_exists m1 tsr
     rw [hsu, bind_ok, hm1, bind_ok, htxt, bind_ok]
     split
     · obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row txt unsent
@@ -264,7 +265,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
       rw [hb, bind_ok]
       split
       · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 unsent mss (by rw [hs]; exact hwin)
-        obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
+        obtain ⟨mft, hmft, _⟩ := TcpEffect.min64_exists ft tsr
         rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
         split <;> exact ⟨_, rfl⟩
       · cases row.incarnation.keep_alive_owed <;> (
@@ -388,17 +389,17 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
             else ok (row.incarnation.send, row.incarnation.congestion.repair, 0#u64)) = ok (row.incarnation.send, r1, text) := by
           split
           · obtain ⟨su, hsu⟩ := sendable_pick_total iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } counted unsent mss hiss hwin hu2
-            obtain ⟨raw, hraw, _⟩ := min64_exists su tsr
+            obtain ⟨raw, hraw, _⟩ := TcpEffect.min64_exists su tsr
             rw [hsu, bind_ok, hraw, bind_ok]
             cases hrep : row.incarnation.congestion.repair with
             | Partial =>
               rw [bind_ok]; simp only [uncurry_apply_pair]
               split
               · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := min64_exists row.incarnation.send.window pc
+                obtain ⟨pw, hpw, _⟩ := TcpEffect.min64_exists row.incarnation.send.window pc
                 obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
                 obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
-                obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
+                obtain ⟨t1, ht1, _⟩ := TcpEffect.min64_exists raw pr
                 refine ⟨congestion.Repair.Partial, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
                 rw [hpr, bind_ok, hcr, bind_ok]
@@ -408,10 +409,10 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               rw [bind_ok]; simp only [uncurry_apply_pair]
               split
               · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := min64_exists row.incarnation.send.window pc
+                obtain ⟨pw, hpw, _⟩ := TcpEffect.min64_exists row.incarnation.send.window pc
                 obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
                 obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
-                obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
+                obtain ⟨t1, ht1, _⟩ := TcpEffect.min64_exists raw pr
                 refine ⟨congestion.Repair.Sack, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
                 rw [hpr, bind_ok, hcr, bind_ok]

@@ -45,6 +45,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,7 +56,7 @@ open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
 
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -680,7 +681,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               · obtain ⟨_, -, run⟩ := bind_ok_inv run
                 obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
                 exact ⟨cwnd, (ok_inj run).symm,
-                  (TcpLayerScoreboard.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+                  (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
               · exact ⟨_, (ok_inj run).symm, Nat.le_refl _⟩
             · obtain ⟨⟨result, cubic⟩, run, write⟩ := bind_ok_inv update
               simp only [uncurry_apply_pair] at write
@@ -690,7 +691,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               · obtain ⟨_, -, run⟩ := bind_ok_inv run
                 obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
                 exact ⟨cwnd, (Prod.mk.inj (ok_inj run)).1.symm,
-                  (TcpLayerScoreboard.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+                  (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
               · exact ⟨_, (Prod.mk.inj (ok_inj run)).1.symm, Nat.le_refl _⟩
           obtain ⟨cwnd, congFrame, nonincrease⟩ := changed
           exact ⟨cwnd, cc, by rw [stateEq, congFrame], nonincrease⟩

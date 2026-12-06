@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Min64
 
 /-! # Row emit: the urgent field `write` puts on the wire
 
@@ -123,7 +124,7 @@ theorem outgoing_urgent {B E : Type}
     obtain ⟨m, hm, hfl1⟩ := bind_ok_inv hfl1
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl1)
     have hdv := (sub_ok _ _ _ hd).2
-    have hmv := TcpLayerCongestion.min64_val hm
+    have hmv := TcpEffect.min64_val hm
     simp only [↓reduceIte]
     rw [UScalar.cast_val_eq, hmv, hdv]
     have h65 : min (c.incarnation.send_cold.urgent.val - pl.seq.val) (65535#u64 : U64).val ≤ 65535 :=

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Seq.Min64
 
 /-! # Lower bounds of cwnd and ssthresh (`TcpLayerTopCongFloor`)
 
@@ -66,7 +67,7 @@ theorem open_ack_floor {c c' : congestion.Congestion} {bytes una next : U64}
        obtain rfl := TcpLayerArrive.ok_inj hi2
        simp only [lift] at hi1
        obtain rfl := TcpLayerArrive.ok_inj hi1
-       have e3 := TcpLayerCongestion.min64_val hi3
+       have e3 := TcpEffect.min64_val hi3
        rw [core.num.U64.saturating_add_val_eq, hlwv] at e3
        show c.cwnd.val ≤ i3.val
        have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]

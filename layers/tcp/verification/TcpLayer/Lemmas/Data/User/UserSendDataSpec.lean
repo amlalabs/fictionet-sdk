@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,24 +56,6 @@ strictly through callee `*_spec` lemmas.
 
 /-! ## Scalar and timer helpers -/
 
-theorem min64_spec (a b : U64) :
-    ∃ v : U64, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
-  unfold seq.min64
-  by_cases h : a < b
-  · have hv : a.val < b.val := h
-    exact ⟨a, by simp [h], by omega⟩
-  · have hv : ¬ a.val < b.val := h
-    exact ⟨b, by simp [h], by omega⟩
-
-theorem max64_spec (a b : U64) :
-    ∃ v : U64, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
-  unfold seq.max64
-  by_cases h : a < b
-  · have hv : a.val < b.val := h
-    exact ⟨b, by simp [h], by omega⟩
-  · have hv : ¬ a.val < b.val := h
-    exact ⟨a, by simp [h], by omega⟩
-
 theorem timers_settle_spec (t : conn.Timers) :
     ∃ t', conn.Timers.settle t = ok t' ∧
       t' = { t with wake := t'.wake } ∧
@@ -79,10 +63,10 @@ theorem timers_settle_spec (t : conn.Timers) :
         min t.retransmit.val
           (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
   unfold conn.Timers.settle
-  obtain ⟨f, hf, hfv⟩ := min64_spec t.retransmit t.persist
-  obtain ⟨s, hs, hsv⟩ := min64_spec t.time_wait t.ack
-  obtain ⟨i, hi, hiv⟩ := min64_spec f s
-  obtain ⟨w, hw, hwv⟩ := min64_spec i t.idle
+  obtain ⟨f, hf, hfv⟩ := TcpEffect.min64_exists t.retransmit t.persist
+  obtain ⟨s, hs, hsv⟩ := TcpEffect.min64_exists t.time_wait t.ack
+  obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists f s
+  obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists i t.idle
   rw [hf, bind_ok, hs, bind_ok, hi, bind_ok, hw, bind_ok]
   refine ⟨{ t with wake := w }, rfl, rfl, ?_⟩
   simp only; omega
@@ -173,7 +157,7 @@ theorem update_step_spec {B E : Type}
   unfold conn.Conn.update_step ring.Ring.capacity
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
     (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
-  obtain ⟨st, hst, hstv⟩ := min64_spec (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
+  obtain ⟨st, hst, hstv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
   simp only [lw.as_ref, hhalf, lift, hst, bind_ok]
   refine ⟨st, rfl, ?_⟩
   rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
@@ -269,7 +253,7 @@ theorem window_offered_val {B E : Type}
             have h2 : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
             omega
           rw [h65]; exact Nat.mod_eq_of_lt hlt64
-        obtain ⟨bounded, hbounded, hboundedv⟩ := min64_spec room ceiling
+        obtain ⟨bounded, hbounded, hboundedv⟩ := TcpEffect.min64_exists room ceiling
         have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨limit, hlimit, hlimitv⟩ := ok_of_spec
           (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
@@ -616,7 +600,7 @@ theorem user_send_written_spec {B E : Type}
       | true =>
         simp only [↓reduceIte, lift, bind_ok]
         set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
-        obtain ⟨text_start, hts, htsv⟩ := max64_spec c.incarnation.send.una i2
+        obtain ⟨text_start, hts, htsv⟩ := TcpEffect.max64_exists c.incarnation.send.una i2
         have hts_val : text_start = if c.incarnation.send.una >= i2 then c.incarnation.send.una else i2 := by
           apply UScalar.eq_of_val_eq
           by_cases hge : c.incarnation.send.una >= i2
@@ -637,8 +621,6 @@ theorem user_send_written_spec {B E : Type}
         · rw [hc1eq]; exact hlen'
         · rw [hc1eq]; exact ⟨by show decide ((0#usize).val < r'.len.val) = decide (0 < r'.len.val); rfl, by rw [← hts_val]⟩
 
-#print axioms min64_spec
-#print axioms max64_spec
 #print axioms timers_settle_spec
 #print axioms set_ack_spec
 #print axioms refresh_cold_mask_spec

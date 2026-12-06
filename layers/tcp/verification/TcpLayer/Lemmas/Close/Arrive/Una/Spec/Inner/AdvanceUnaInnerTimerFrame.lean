@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,8 +161,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
   have h1_64 : (1#u64).val = 1 := rfl
   obtain ⟨iss1, hiss1, hiss1v⟩ := ok_of_spec
     (UScalar.add_spec (x := c.incarnation.send.iss) (y := 1#u64) (by rw [u64_max_eq]; omega))
-  obtain ⟨ts, hts, htsv⟩ := seq_max64_total c.incarnation.send.una iss1
-  obtain ⟨te, hte, htev⟩ := seq_min64_total ack fin_at
+  obtain ⟨ts, hts, htsv⟩ := TcpEffect.max64_exists c.incarnation.send.una iss1
+  obtain ⟨te, hte, htev⟩ := TcpEffect.min64_exists ack fin_at
   obtain ⟨acked, hacked, hackedv⟩ := seq_sub0_spec te ts
   have hacked_eq : acked.val = ackedNat := by dsimp only [ackedNat]; omega
   have hbuf_le_cap : c.send_buffer.len.val ≤ (lwB.view c.send_buffer.storage).length := hsend_buf.2.1

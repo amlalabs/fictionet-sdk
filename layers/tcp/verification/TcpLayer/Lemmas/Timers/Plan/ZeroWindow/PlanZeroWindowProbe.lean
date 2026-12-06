@@ -18,7 +18,7 @@ import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok min64_val max64_val sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub0_val)
 open TcpLayerTopTimersPlan (first_hole_total)
 
 set_option autoImplicit false

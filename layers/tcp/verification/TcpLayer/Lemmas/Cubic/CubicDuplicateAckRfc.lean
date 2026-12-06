@@ -1,6 +1,8 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,10 +142,10 @@ theorem cubic_on_ece_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cub
   have hraw : (UScalar.cast .U64 i3).val = (flight.val * 7) / 10 := by
     rw [cast_u128_to_u64_val i3 (by omega), hi3v]
   have hi4v : i4.val = max ((flight.val * 7) / 10) c.mss.val := by
-    rw [max64_val hi4, hraw]
+    rw [TcpEffect.max64_val hi4, hraw]
   have hi5v : i5.val = 2 * c.mss.val := by rw [mul_ok_val hi5]; rfl
   have hi6v : i6.val = max ((flight.val * 7) / 10) (2 * c.mss.val) := by
-    rw [max64_val hi6, hraw, hi5v]
+    rw [TcpEffect.max64_val hi6, hraw, hi5v]
   have hmul : (flight.val : ℝ) * ((7 : ℝ) / 10) = ((flight.val * 7 : Nat) : ℝ) / 10 := by
     push_cast; ring
   have h2m : (2 : ℝ) * (c.mss.val : ℝ) = ((2 * c.mss.val : Nat) : ℝ) := by push_cast; ring
@@ -274,7 +276,7 @@ theorem cubic_new_ack_ca_window_mono
       obtain ⟨w, hw, run⟩ := bind_ok_inv run
       rw [← (Prod.mk.inj (ok_inj run)).1]
       change c.cwnd.val ≤ w.val
-      rw [max64_val hw]
+      rw [TcpEffect.max64_val hw]
       exact Nat.le_max_left _ _
     · simp only [reno, ↓reduceIte] at run
       obtain ⟨target, targetRun, run⟩ := bind_ok_inv run
@@ -298,7 +300,7 @@ theorem cubic_new_ack_ca_window_mono
         obtain ⟨_, -, run⟩ := bind_ok_inv run
         rw [← (Prod.mk.inj (ok_inj run)).1]
         change c.cwnd.val ≤ window.val
-        rw [min64_val windowRun, largest_window_val capRun, sat_add_u64_val]
+        rw [TcpEffect.min64_val windowRun, largest_window_val capRun, sat_add_u64_val]
         have capFits : (65535 * 2 ^ 14 : Nat) ≤ 2 ^ 64 - 1 := by decide
         change c.cwnd.val ≤ min (min (2 ^ 64 - 1) (c.cwnd.val + inc.val)) (65535 * 2 ^ 14)
         omega
@@ -356,7 +358,7 @@ theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : conges
       obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
       subst hc'; subst hcb'
       have hi3v : i3.val ≤ c.cwnd.val + c.mss.val := by
-        rw [min64_val hi3, sat_add_u64_val, min64_val hi]
+        rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi]
         omega
       exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
         fun _ _ => ⟨hi3v, rfl⟩, rfl, rfl, rfl⟩
@@ -443,7 +445,7 @@ theorem cubic_new_ack_slow_start_le (c c' : congestion.Congestion) (cb cb' : con
       have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
       have hi3_val : i3.val =
           min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
-        rw [min64_val hi3, sat_add_u64_val, min64_val hi, largest_window_val hi2, hmw_def]
+        rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, largest_window_val hi2, hmw_def]
         omega
       show i3.val ≤ c.cwnd.val + c.mss.val
       rw [hi3_val]
@@ -507,7 +509,7 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
     obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
     subst hc'; subst hcb'; subst hr'
     have hi3v : i3.val = min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14) := by
-      rw [min64_val hi3, sat_add_u64_val, largest_window_val hi2, hmw_def]; omega
+      rw [TcpEffect.min64_val hi3, sat_add_u64_val, largest_window_val hi2, hmw_def]; omega
     refine ⟨fun hnf => absurd rfl hnf,
       fun _ => ⟨rfl, rfl, hi3v, rfl⟩,
       fun hnf => absurd rfl hnf, fun hnf => absurd rfl hnf⟩
@@ -549,7 +551,7 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
         have hi1v : i1.val = 3 * c.mss.val := by rw [mul_ok_val hi1]; rfl
         have hi4v : i4.val =
             min (reduced.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) := by
-          rw [min64_val hi4, sat_add_u64_val, hi1v, largest_window_val hi3', hmw_def]; omega
+          rw [TcpEffect.min64_val hi4, sat_add_u64_val, hi1v, largest_window_val hi3', hmw_def]; omega
         refine ⟨fun _ _ _ => ⟨rfl, rfl, by rw [hred_dups]; rfl, sub0_val hi5, hi4v,
           s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, hss_ge, hepoch⟩,
           (fun hf => nomatch hf), fun _ hne => absurd h3 hne,

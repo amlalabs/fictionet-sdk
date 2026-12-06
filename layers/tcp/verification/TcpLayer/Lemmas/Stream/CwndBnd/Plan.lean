@@ -27,6 +27,8 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopStreamCwndBndPlan: where a planned segment comes from, for `cwndBnd_new`
 
@@ -213,7 +215,7 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
   · right
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-    have hfrmv := TcpLayerCongestion.max64_val hfrm
+    have hfrmv := TcpEffect.max64_val hfrm
     obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
     obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
     obtain ⟨w, hw, h⟩ := bind_ok_inv h
@@ -225,9 +227,9 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     have hdmv := TcpLayerSegmentOut.data_mss_le iR iM eR eM _ dm hdm
     obtain ⟨i0, hi0, h⟩ := bind_ok_inv h
-    have hi0v := TcpLayerCongestion.min64_val hi0
+    have hi0v := TcpEffect.min64_val hi0
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    have hi1v := TcpLayerCongestion.min64_val hi1
+    have hi1v := TcpEffect.min64_val hi1
     obtain ⟨p, hp, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨i8, hi8, h⟩ := bind_ok_inv h
@@ -282,7 +284,7 @@ theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
     pl.text.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.plan_lost at h
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  have hfrmv := TcpLayerCongestion.max64_val hfrm
+  have hfrmv := TcpEffect.max64_val hfrm
   obtain ⟨edge, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   have hfb : frm.val ≤ hs.val := by
@@ -306,9 +308,9 @@ theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     have hdmv := TcpLayerSegmentOut.data_mss_le iR iM eR eM _ dm hdm
     obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-    have hi6v := TcpLayerCongestion.min64_val hi6
+    have hi6v := TcpEffect.min64_val hi6
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htextv := TcpLayerCongestion.min64_val htext
+    have htextv := TcpEffect.min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
     have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
       rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -514,7 +515,7 @@ theorem send_written_iw_kept {B E : Type}
     | true =>
       simp only [↓reduceIte, lift, bind_ok] at h
       set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
-      obtain ⟨text_start, hts, -⟩ := max64_spec c.incarnation.send.una i2
+      obtain ⟨text_start, hts, -⟩ := TcpEffect.max64_exists c.incarnation.send.una i2
       set endU := core.num.U64.saturating_add text_start (UScalar.cast .U64 r'.len)
       obtain ⟨m, hc1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
         { c with

@@ -29,6 +29,8 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 /-! # `arm_idle` with its deadlines spelled out, for the burst measure
 
@@ -49,20 +51,6 @@ open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_fa
 namespace TcpLayerTopTimersBurstRows
 
 /-! ## Helper arithmetic & timer lemmas -/
-
-private theorem min64_val (a b c : U64) (h : seq.min64 a b = ok c) :
-    c.val = min a.val b.val := by
-  unfold seq.min64 at h
-  split at h
-  · rename_i hlt; obtain rfl := ok_inj h; have : a.val < b.val := hlt; omega
-  · rename_i hge; obtain rfl := ok_inj h; have : ¬ a.val < b.val := hge; omega
-
-private theorem max64_val (a b c : U64) (h : seq.max64 a b = ok c) :
-    c.val = max a.val b.val := by
-  unfold seq.max64 at h
-  split at h
-  · rename_i hlt; obtain rfl := ok_inj h; have : a.val < b.val := hlt; omega
-  · rename_i hge; obtain rfl := ok_inj h; have : ¬ a.val < b.val := hge; omega
 
 /-! ## 3. Exact `arm_idle` / `user_timeout_deadline` model (`IdleDeadlineOk`) -/
 
@@ -102,7 +90,7 @@ private theorem user_timeout_deadline_val {B E : Type}
         simp only [hka', ↓reduceIte, lift, bind_ok] at h_body
         split
         · obtain ⟨rto, hrto, h_body⟩ := bind_ok_inv h_body
-          have hm := max64_val _ _ u h_body
+          have hm := TcpEffect.max64_val h_body
           rw [hm, sat_add_val, sat_add_val, rto_ms_val iR iM eR eM row rto hrto, hfu]
         · exact absurd hka ‹_›
       · have hka' : ¬ (((row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8)) = true) := by
@@ -246,7 +234,7 @@ theorem arm_idle_spec_with_far {B E : Type}
           simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
           obtain ⟨m, hinner, hka0⟩ := bind_ok_inv hka0
           obtain ⟨rto, hrto, hm0⟩ := bind_ok_inv hinner
-          have hm := max64_val _ _ m hm0
+          have hm := TcpEffect.max64_val hm0
           have hrto_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
           by_cases hl : row.incarnation.last_keep_alive = seq.FAR
           · simp only [hl, ↓reduceIte] at hka0 ⊢
@@ -256,7 +244,7 @@ theorem arm_idle_spec_with_far {B E : Type}
           · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
             obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
             have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
-            have hm2 := max64_val _ _ ka0 hka0
+            have hm2 := TcpEffect.max64_val hka0
             rw [hm2, hm, sat_add_val, sat_add_val, sat_add_val, hrto_v, hrto2_v, hfu]
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
         · have hprv : ¬ 0 < row.incarnation.probes_unanswered.val := hpr
@@ -269,7 +257,7 @@ theorem arm_idle_spec_with_far {B E : Type}
           · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
             obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
             have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
-            have hm2 := max64_val _ _ ka0 hka0
+            have hm2 := TcpEffect.max64_val hka0
             rw [hm2, sat_add_val, sat_add_val, hrto2_v, hfu]
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
   have hut_val : ut.val = utDeadline row := by
@@ -277,7 +265,7 @@ theorem arm_idle_spec_with_far {B E : Type}
     subst hs_eq
     simpa [utDeadline] using hu
   have hidle_val : idle1.val = min (kaDeadline row) (utDeadline row) := by
-    rw [min64_val _ _ _ hidle1, hka1_val, hut_val]
+    rw [TcpEffect.min64_val hidle1, hka1_val, hut_val]
   exact ⟨hs_eq, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     ht1_f.1, ht1_f.2.1, ht1_f.2.2.1, hka1_val, hut_val, by rw [ht1_f.2.2.2]; exact hidle_val, rfl, rfl⟩
 

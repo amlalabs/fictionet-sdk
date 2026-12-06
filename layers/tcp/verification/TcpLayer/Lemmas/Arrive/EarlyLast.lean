@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Seq.Min64
 
 /-! # The run at `early_last` after text held ahead of RCV.NXT (`TcpLayerTopArriveEarlyLast`)
 
@@ -149,8 +150,8 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hf0v : fr.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
       c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) := by
     rw [← ok_inj (hf0.symm.trans hfr)]; exact hf0v0
-  have hlim0v := TcpLayerCongestion.min64_val hlim0
-  have hlimv := TcpLayerCongestion.min64_val hlim
+  have hlim0v := TcpEffect.min64_val hlim0
+  have hlimv := TcpEffect.min64_val hlim
   -- the octet lies below the limit
   have hq : q - c.recv.next.val < lim.val := by
     by_cases hk : c.recv.next.val ≤ c.recv_cold.early_fin.val
@@ -168,7 +169,7 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   replace h := bind_ok_inv h
   obtain ⟨cnt, hcnt, h⟩ := h
   have hremv := (sub_ok_val hrem).2
-  have hcntv := TcpLayerCongestion.min64_val hcnt
+  have hcntv := TcpEffect.min64_val hcnt
   rw [cast_usize_u64] at hcntv
   have hq_cnt : q < position.val + cnt.val := by omega
   have hstop : position.val + cnt.val ≤ c.recv.edge.val := by omega

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Max64
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -284,7 +285,7 @@ theorem congestion_loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65
     rw [h2]; simp only [UScalar.max, UScalarTy.numBits]; omega
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt)
   rw [hi, bind_ok, hi1, bind_ok]
-  obtain ⟨m, hm, hmv⟩ := seq_max64_spec i i1
+  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists i i1
   rw [h2] at hiv hi1v
   exact ⟨m, hm, by omega⟩
 
@@ -319,7 +320,7 @@ theorem congestion_cubic_ssthresh_spec (flight mss : U64)
     rw [h2]; simp only [UScalar.max, UScalarTy.numBits]; omega
   obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt2)
   rw [hi3, bind_ok]
-  obtain ⟨m, hm, hmv⟩ := seq_max64_spec (UScalar.cast .U64 i2) i3
+  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists (UScalar.cast .U64 i2) i3
   rw [h2] at hi3v
   exact ⟨m, hm, by omega⟩
 

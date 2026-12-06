@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,7 +47,7 @@ theorem window_offered_near_limit_ok {B E : Type}
   obtain ⟨ceiling, ceilingRun, _, _⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift
       (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using shift) rfl)
-  obtain ⟨bounded, boundedRun, boundedVal⟩ := min64_spec room ceiling
+  obtain ⟨bounded, boundedRun, boundedVal⟩ := TcpEffect.min64_exists room ceiling
   have one : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
   obtain ⟨limit, limitRun, limitVal⟩ := ok_of_spec
     (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) one)

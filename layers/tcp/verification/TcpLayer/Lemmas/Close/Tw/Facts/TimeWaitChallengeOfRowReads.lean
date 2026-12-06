@@ -36,6 +36,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -576,7 +577,7 @@ theorem offer_window_tw_challenge_facts {B E : Type}
     c'.reopen = c.reopen ∧
     c'.incarnation.challenge = c.incarnation.challenge ∧
     c'.now = c.now := by
-  unfold arrive.Conn.offer_window seq.max64 at h
+  unfold arrive.Conn.offer_window at h; simp only [TcpEffect.max64_eq, TcpEffect.greater] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

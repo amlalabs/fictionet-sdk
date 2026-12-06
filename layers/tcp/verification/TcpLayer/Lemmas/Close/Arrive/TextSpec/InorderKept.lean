@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopCloseArriveTextSpec: an in-order take_text with a kept FIN in an open frame -/
 
@@ -115,9 +116,9 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
     rw [offerValue, skippedValue]
   obtain ⟨window, windowRun, windowValue⟩ := receive_window_total iR iM eR eM c
   change window.val = c.recv.edge.val - c.recv.next.val at windowValue
-  obtain ⟨limited, limitRun, limitValue⟩ := seq_min64_total (UScalar.cast .U64 offered) window
+  obtain ⟨limited, limitRun, limitValue⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offered) window
   obtain ⟨space, spaceRun, spaceValue⟩ := conn_room_total iR iM eR eM lwB c ringWf
-  obtain ⟨roomLimited, roomRun, roomValue⟩ := seq_min64_total limited space
+  obtain ⟨roomLimited, roomRun, roomValue⟩ := TcpEffect.min64_exists limited space
   rw [cast_u64_usize, offeredLen, windowValue] at limitValue
   rw [limitValue, spaceValue] at roomValue
   let count := UScalar.cast .Usize roomLimited
@@ -173,7 +174,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
     change finRoom.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
       c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at finRoomValue
     rw [ite_eq_left_of_eq_true _ _ (eq_true finAhead)] at finRoomValue
-    obtain ⟨cappedWide, capRun, capValue⟩ := seq_min64_total (UScalar.cast .U64 count) finRoom
+    obtain ⟨cappedWide, capRun, capValue⟩ := TcpEffect.min64_exists (UScalar.cast .U64 count) finRoom
     rw [cast_u64_usize, countValue, roomValue, finRoomValue] at capValue
     let capped := UScalar.cast .Usize cappedWide
     have cappedValue : capped.val = cappedWide.val := by

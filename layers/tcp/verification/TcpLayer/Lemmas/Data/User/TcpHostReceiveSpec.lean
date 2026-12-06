@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -186,7 +187,7 @@ theorem user_consume_spec {B E : Type}
       (by rw [hc1_recv]; exact hlimit receives)
     obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec
       (U64.ShiftRight_spec next c1.incarnation.agreed.receive_shift hsh64)
-    obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 65535#u64
+    obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 65535#u64
     obtain ⟨sc, hsc, hscv, -⟩ := ok_of_spec
       (UScalar.ShiftLeft_spec i4 c1.incarnation.agreed.receive_shift (UScalar.size .U64)
         (by simp only [UScalarTy.numBits]; exact hsh64) rfl)

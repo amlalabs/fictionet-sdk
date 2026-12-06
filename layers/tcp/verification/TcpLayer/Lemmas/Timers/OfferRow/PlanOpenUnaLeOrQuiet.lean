@@ -21,6 +21,8 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -276,7 +278,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
             (core.num.Usize.div_ceil.spec_bounds (Slice.len (lwB.view row.recv_buffer.storage)) 2#usize (by decide))
           rw [hq, bind_ok]
           simp only [lift, bind_ok]
-          obtain ⟨mn, hmn, hmnv⟩ := TcpLayerTopTimersPlan.min64_exists
+          obtain ⟨mn, hmn, hmnv⟩ := TcpEffect.min64_exists
             (UScalar.cast .U64 q) row.incarnation.agreed.send_mss
           refine ⟨mn, hmn, ?_⟩
           have hlen_lt : (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ 64 := by
@@ -321,7 +323,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
               simp only [UScalarTy.numBits]; omega
             obtain ⟨mw, hmw, _, _⟩ := ok_of_spec
               (UScalar.ShiftLeft_spec 65535#u64 row.incarnation.agreed.receive_shift (UScalar.size .U64) hs64 rfl)
-            obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists rm mw
+            obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists rm mw
             have h1le : (1#u64).val ≤ seq.LIMIT.val := by
               have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
               change 1 ≤ _; omega
@@ -354,7 +356,7 @@ theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
   by_cases hsyn : (flags &&& arrive.SYN) != 0#u8
   · simp only [hsyn, ↓reduceIte]
     obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd hNxt
-    obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists w 65535#u64
+    obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists w 65535#u64
     rw [hw, bind_ok, hmn, bind_ok]
     exact ⟨_, rfl⟩
   · simp only [hsyn, Bool.false_eq_true, ↓reduceIte]
@@ -368,7 +370,7 @@ theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
     have hs64 : row.incarnation.agreed.receive_shift.val < 64 := by omega
     obtain ⟨ws, hws, _, _⟩ := ok_of_spec
       (U64.ShiftRight_spec w row.incarnation.agreed.receive_shift hs64)
-    obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists ws 65535#u64
+    obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists ws 65535#u64
     rw [hws, bind_ok, hmn, bind_ok]
     exact ⟨_, rfl⟩
 
@@ -614,7 +616,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
               have htxt := plan_again_text bR bM eR eM _ hs _ p1 hp1
               rw [plan_again_seq bR bM eR eM _ hs _ p1 hp1]
               have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-                obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists
+                obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists
                   row.incarnation.send.una row.incarnation.send_cold.rxt
                 rw [hv] at hfrm; obtain rfl := ok_inj hfrm
                 rw [hvv]; exact Nat.le_max_left _ _
@@ -649,7 +651,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
             obtain rfl := Option.some.inj (ok_inj ho)
             rw [plan_again_seq bR bM eR eM _ start _ p1 hp1]
             have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-              obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists row.incarnation.send.una i
+              obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists row.incarnation.send.una i
               rw [hv] at hfrm; obtain rfl := ok_inj hfrm
               rw [hvv]; exact Nat.le_max_left _ _
             split at hstart

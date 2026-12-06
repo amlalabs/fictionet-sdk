@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -222,7 +224,7 @@ theorem observe_rtt_ok (c : conn.Conn B E) (obs : fictionet_core.rtt.TcpSample)
   cases hm : c.incarnation.min_rtt_sample with
   | none => exact ⟨e, by simp only [hm, bind_ok, ht]⟩
   | some p =>
-    unfold seq.min64
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
     by_cases hlt : p < e
     · exact ⟨p, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩
     · exact ⟨e, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩
@@ -344,26 +346,14 @@ theorem ack_timestamp_elapsed (c : conn.Conn B E) {tv echo : U32} {sent : Nat}
 
 /-! ## 4. Total `loss_threshold`, `cubic_w_max_update`, `cubic_on_ece`, and `handle_ece` -/
 
-theorem seq_min64_spec (a b : U64) : ∃ v : U64, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
-  unfold seq.min64
-  by_cases h : a < b
-  · have hv : a.val < b.val := h; exact ⟨a, by simp only [h, ↓reduceIte], by omega⟩
-  · have hv : ¬ (a.val < b.val) := h; exact ⟨b, by simp only [h, ↓reduceIte], by omega⟩
-
-theorem seq_max64_spec (a b : U64) : ∃ v : U64, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
-  unfold seq.max64
-  by_cases h : a < b
-  · have hv : a.val < b.val := h; exact ⟨b, by simp only [h, ↓reduceIte], by omega⟩
-  · have hv : ¬ (a.val < b.val) := h; exact ⟨a, by simp only [h, ↓reduceIte], by omega⟩
-
 theorem timers_settle_spec (t : conn.Timers) :
     ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
       w.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
   unfold conn.Timers.settle
-  obtain ⟨first, h1, h1v⟩ := seq_min64_spec t.retransmit t.persist
-  obtain ⟨second, h2, h2v⟩ := seq_min64_spec t.time_wait t.ack
-  obtain ⟨i, h3, h3v⟩ := seq_min64_spec first second
-  obtain ⟨i1, h4, h4v⟩ := seq_min64_spec i t.idle
+  obtain ⟨first, h1, h1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
+  obtain ⟨second, h2, h2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
+  obtain ⟨i, h3, h3v⟩ := TcpEffect.min64_exists first second
+  obtain ⟨i1, h4, h4v⟩ := TcpEffect.min64_exists i t.idle
   refine ⟨i1, by simp only [h1, bind_ok, h2, h3, h4], ?_⟩
   omega
 
@@ -383,7 +373,7 @@ theorem loss_threshold_total_spec (flight mss : U64) (hmss : mss.val ≤ 65535) 
   have h2 : (2#u64).val = 2 := rfl
   obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := flight) (y := 2#u64) (by decide)
   obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2, hmax64]; omega))
-  obtain ⟨th, hth, hthv⟩ := seq_max64_spec q m2
+  obtain ⟨th, hth, hthv⟩ := TcpEffect.max64_exists q m2
   refine ⟨th, ?_, by rw [hthv, hqv, hm2v, h2]⟩
   simp only [hq, bind_ok, hm2, hth]
 
@@ -427,9 +417,9 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
     (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by rw [h7, hmax128]; omega))
   obtain ⟨i3, hi3, _⟩ := UScalar.div_spec (x := i2) (y := 10#u128) (by decide)
   set raw := UScalar.cast .U64 i3
-  obtain ⟨i4, hi4, _⟩ := seq_max64_spec raw c.mss
+  obtain ⟨i4, hi4, _⟩ := TcpEffect.max64_exists raw c.mss
   obtain ⟨i5, hi5, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, hmax64]; omega))
-  obtain ⟨i6, hi6, _⟩ := seq_max64_spec raw i5
+  obtain ⟨i6, hi6, _⟩ := TcpEffect.max64_exists raw i5
   refine ⟨{ c with cwnd := i4, ssthresh := i6 },
     { cb with w_max := w', cwnd_prior := c.cwnd, epoch_active := false, cwnd_cnt := 0#u64, est_rem := 0#u64 },
     ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -219,7 +220,7 @@ theorem window_offered_bounds {B E : Type}
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
     rw [hhalf, bind_ok]
     simp only [lift, bind_ok]
-    obtain ⟨step, hstep, hstepv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec
+    obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists
       (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
     rw [hstep, bind_ok]
     have hhalf_le : (UScalar.cast .U64 half).val ≤ 9223372036854775808 := by
@@ -265,7 +266,7 @@ theorem window_offered_bounds {B E : Type}
         unfold conn.Conn.window_offered_near_limit
         obtain ⟨j0, hj0, hj0v, -⟩ := ok_of_spec
           (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-        obtain ⟨j1, hj1, hj1v⟩ := TcpLayerTopTimersTickRow.seq_min64_spec (UScalar.cast .U64 rm) j0
+        obtain ⟨j1, hj1, hj1v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) j0
         have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨j3, hj3, hj3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
@@ -382,7 +383,7 @@ private theorem build_nonSyn_window_bounds {B E : Type}
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.incarnation.agreed.receive_shift hsh_lt)
   rw [hwsh, bind_ok] at hwf_eq
-  obtain ⟨fld, hfld, hfldv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec wsh 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
   rw [hfld, bind_ok] at hwf_eq
   have hbw_eq : b.window = UScalar.cast .U16 fld := (ok_inj hwf_eq).symm
   rw [hbw_eq]
@@ -441,7 +442,7 @@ private theorem build_syn_window_bounds {B E : Type}
   obtain ⟨w, hw, hw_room, -, hw_syn⟩ :=
     window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
   rw [hw, bind_ok] at hwf_eq
-  obtain ⟨fld, hfld, hfldv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec w 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists w 65535#u64
   rw [hfld, bind_ok] at hwf_eq
   have hbw_eq : b.window = UScalar.cast .U16 fld := (ok_inj hwf_eq).symm
   rw [hbw_eq]

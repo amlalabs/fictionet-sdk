@@ -93,16 +93,6 @@ private theorem sat_sub_val (a b : U64) :
   simp only [UScalarTy.numBits] at *
   omega
 
-private theorem min64_val {a b m : U64} (h : seq.min64 a b = ok m) : m.val = min a.val b.val := by
-  unfold seq.min64 at h
-  by_cases hl : a < b
-  · have hv : a.val < b.val := hl
-    simp only [hl, ↓reduceIte] at h
-    obtain rfl := ok_inj h; omega
-  · have hv : ¬ (a.val < b.val) := hl
-    simp only [hl, ↓reduceIte] at h
-    obtain rfl := ok_inj h; omega
-
 end ZeroSendMss
 
 /-- RFC 9293 section 3.10.7.2 (`ListenOk`): for any non-ignored segment

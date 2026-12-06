@@ -22,6 +22,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Seq.Min64
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -93,14 +94,6 @@ theorem pred_has (f : U8)
   · rw [TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq]), hb 4 (by decide)]; rfl
 
 /-! ## Arithmetic steps -/
-
-theorem min64_of_le (a b : U64) (h : a ≤ b) : seq.min64 a b = ok a := by
-  unfold seq.min64
-  by_cases hlt : a < b
-  · simp only [hlt, ↓reduceIte]
-  · simp only [hlt, ↓reduceIte]
-    have : a = b := UScalar.eq_of_val_eq (by scalar_tac)
-    rw [this]
 
 theorem add_zero_ok (a : U64) : a + 0#u64 = ok a := by
   obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 0#u64) (by scalar_tac))
@@ -346,8 +339,8 @@ theorem take_text_inorder_eq {B E : Type}
       rw [hskip]; simp only [UScalar.max]; omega))
   have hfre : fr = seg.«at» := UScalar.eq_of_val_eq (by rw [hfrv, hskip]; omega)
   subst hfre
-  simp only [hnlt, ↓reduceIte, hz, bind_ok, lift, hnge, hw, hoff, min64_of_le _ _ htw, hrm,
-    min64_of_le _ _ htrm, hcnt, hfr, hearly, hi15, hsl, hwr, uncurry_apply_pair, hnxt, htt]
+  simp only [hnlt, ↓reduceIte, hz, bind_ok, lift, hnge, hw, hoff, TcpEffect.min64_of_le _ _ htw, hrm,
+    TcpEffect.min64_of_le _ _ htrm, hcnt, hfr, hearly, hi15, hsl, hwr, uncurry_apply_pair, hnxt, htt]
   exact ⟨_, rfl⟩
 
 /-- `arrive_text` on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row for a segment at RCV.NXT with text and

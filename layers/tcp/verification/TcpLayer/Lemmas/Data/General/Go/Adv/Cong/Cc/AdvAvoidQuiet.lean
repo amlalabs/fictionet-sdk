@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -344,8 +345,8 @@ theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
     simp only [lift, bind_ok] at h
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
-    have hiv := TcpLayerCongestion.max64_val hi
-    have hi2v := TcpLayerCongestion.max64_val hi2
+    have hiv := TcpEffect.max64_val hi
+    have hi2v := TcpEffect.max64_val hi2
     have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
       rw [UScalar.max_def]; simp [UScalarTy.numBits]
     have h1 : (1#u64).val = 1 := rfl

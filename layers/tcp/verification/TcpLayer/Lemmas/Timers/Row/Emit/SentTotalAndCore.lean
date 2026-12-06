@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -754,7 +755,7 @@ theorem sent_total_and_core {B E : Type}
       have hnot_zero : ∀ h0 : b.plan.text = 0#u64, False := fun h0 => by
         have : 0 < b.plan.text.val := htxt_gt
         rw [h0] at this; exact Nat.lt_irrefl 0 this
-      obtain ⟨i49, hi49, _⟩ := TcpLayerTopTimersPlan.max64_exists
+      obtain ⟨i49, hi49, _⟩ := TcpEffect.max64_exists
         self5.incarnation.send_cold.largest_flight_segment b.plan.text
       apply exists_bind3_step hi49 rfl
       let s5_lfs : conn.Conn B E :=

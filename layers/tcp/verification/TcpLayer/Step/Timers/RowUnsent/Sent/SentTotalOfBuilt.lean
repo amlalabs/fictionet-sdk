@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1180,7 +1181,7 @@ theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
       intro α β x₁ x₂ k₁ k₂ hx hk; subst hx; subst hk; rfl
     by_cases htxt0 : b.plan.text > 0#u64
     · rw [ite_eq_left htxt0]
-      obtain ⟨i49, hi49, _⟩ := TcpLayerTopTimersTickRow.seq_max64_spec
+      obtain ⟨i49, hi49, _⟩ := TcpEffect.max64_exists
         self5.incarnation.send_cold.largest_flight_segment b.plan.text
       rw [hi49, bind_ok]
       have hs6_ex := sent_step6_cold_total mem row b now end1 i49 self5 hcm5 hs5_ft hs5_iss hs5_una hs5_id hs5_ag hs5_mss

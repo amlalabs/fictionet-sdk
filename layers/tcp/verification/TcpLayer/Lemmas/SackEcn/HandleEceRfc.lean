@@ -13,6 +13,8 @@ import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -186,7 +188,7 @@ theorem handle_ece_rfc
           have heq := ok_inj halgo
           have hcw : ci = nc := (Prod.mk.inj heq).1.symm
           have hi6v := (div_ok c.incarnation.congestion.cwnd 2#u64 i6 hi6).2
-          have hncv := max64_val hnc
+          have hncv := TcpEffect.max64_val hnc
           rw [hcw, hncv, hi6v]
           exact Nat.max_le.mpr ⟨Nat.div_le_self _ _, by omega⟩
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
@@ -194,7 +196,7 @@ theorem handle_ece_rfc
           obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
           have hcw : ci = i6 := (Prod.mk.inj heq).1.symm
-          have hi6v := min64_val hi6
+          have hi6v := TcpEffect.min64_val hi6
           rw [hcw, hi6v]; exact Nat.min_le_left _ _
       · cases hca : c.settings.algorithm <;> rw [hca] at halgo
         · obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
@@ -204,8 +206,8 @@ theorem handle_ece_rfc
           obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
           have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
-          have hi7v := min64_val hi7
-          have hi8v := min64_val hi8
+          have hi7v := TcpEffect.min64_val hi7
+          have hi8v := TcpEffect.min64_val hi8
           rw [hss, hi8v, hi7v]
           exact le_trans (Nat.min_le_left _ _) (Nat.min_le_left _ _)
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
@@ -213,20 +215,20 @@ theorem handle_ece_rfc
           obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
           have hss : ci1 = i7 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
-          have hi7v := min64_val hi7
+          have hi7v := TcpEffect.min64_val hi7
           rw [hss, hi7v]; exact Nat.min_le_left _ _
       · intro hreno
         rw [hreno] at halgo
         obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
         have hi6v := (div_ok c.incarnation.congestion.cwnd 2#u64 i6 hi6).2
         obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
-        have hncv := max64_val hnc
+        have hncv := TcpEffect.max64_val hnc
         obtain ⟨th, hth, halgo⟩ := bind_ok_inv halgo
         have hthv := loss_threshold_val flight c.incarnation.congestion.mss th hth
         obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-        have hi7v := min64_val hi7
+        have hi7v := TcpEffect.min64_val hi7
         obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
-        have hi8v := min64_val hi8
+        have hi8v := TcpEffect.min64_val hi8
         have heq := ok_inj halgo
         have hcw : ci = nc := (Prod.mk.inj heq).1.symm
         have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
@@ -238,8 +240,8 @@ theorem handle_ece_rfc
         obtain ⟨⟨c1, cb⟩, hc1, halgo⟩ := bind_ok_inv halgo
         obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
         obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-        have hi6v := min64_val hi6
-        have hi7v := min64_val hi7
+        have hi6v := TcpEffect.min64_val hi6
+        have hi7v := TcpEffect.min64_val hi7
         have heq := ok_inj halgo
         have hcw : ci = i6 := (Prod.mk.inj heq).1.symm
         have hss : ci1 = i7 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm

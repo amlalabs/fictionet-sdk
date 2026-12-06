@@ -25,6 +25,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,7 +108,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       have hb := m.hBounds; change m.val < 2 ^ 16 at hb
       rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨boundedMss, hmss_min, hmss_v⟩ := min64_spec peerU64 ours
+  obtain ⟨boundedMss, hmss_min, hmss_v⟩ := TcpEffect.min64_exists peerU64 ours
   have hmss_path : seq.min64 boundedMss c.incarnation.send_cold.path_mss = ok boundedMss := by
     rw [hpath]; unfold seq.min64
     have hfar : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]

@@ -29,6 +29,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,7 +38,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRecoverable TcpLayerTopTimersWake
 open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
   TcpLayerTopTimersBurstHost TcpLayerTopTimersDeferred
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -247,7 +248,7 @@ theorem fits_le_mss {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [min64_val h]; exact Nat.min_le_right _ _
+  rw [TcpEffect.min64_val h]; exact Nat.min_le_right _ _
 
 theorem sendable_unsent_le_mss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -258,7 +259,7 @@ theorem sendable_unsent_le_mss {B E : Type}
   unfold output.Conn.sendable_unsent at h
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [min64_val h]; exact Nat.min_le_right _ _
+    rw [TcpEffect.min64_val h]; exact Nat.min_le_right _ _
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -266,7 +267,7 @@ theorem sendable_unsent_le_mss {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · rw [min64_val h]; exact Nat.min_le_right _ _
+    · rw [TcpEffect.min64_val h]; exact Nat.min_le_right _ _
     · obtain rfl := ok_inj h; exact Nat.zero_le _
 
 theorem sendable_pick_le_mss {B E : Type}
@@ -286,7 +287,7 @@ theorem sendable_pick_le_mss {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      rw [min64_val h]; omega
+      rw [TcpEffect.min64_val h]; omega
     · obtain rfl := ok_inj h; exact htm
   · exact sendable_unsent_le_mss iR iM eR eM c unsent mss res h
 
@@ -345,8 +346,8 @@ theorem timers_settle_wake (t t' : conn.Timers)
   obtain ⟨m3, h3, h⟩ := bind_ok_inv h
   obtain ⟨m4, h4, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  have v1 := min64_val h1; have v2 := min64_val h2
-  have v3 := min64_val h3; have v4 := min64_val h4
+  have v1 := TcpEffect.min64_val h1; have v2 := TcpEffect.min64_val h2
+  have v3 := TcpEffect.min64_val h3; have v4 := TcpEffect.min64_val h4
   refine ⟨rfl, ?_⟩
   dsimp only; omega
 
@@ -553,7 +554,7 @@ theorem idle_plan_frame
         (cwnd < row.incarnation.congestion.cwnd →
           ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
             cwnd.val = limit.val) := by
-      have hmin := min64_val minRun
+      have hmin := TcpEffect.min64_val minRun
       refine ⟨by rw [hmin]; exact Nat.min_le_right _ _, ?_⟩
       intro decreased
       exact ⟨limit, window, by have : cwnd.val < row.incarnation.congestion.cwnd.val := decreased; omega⟩
