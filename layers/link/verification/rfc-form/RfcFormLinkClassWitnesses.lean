@@ -774,7 +774,7 @@ theorem directed_arp_sender_discarded :
     Step stationWithBroadcast Checks.afterTook (.arpIgnored directedArpWire directedArpFrame) Checks.afterTook := by
   have packet : Arp.ofFrame directedArpFrame = some (.ok directedArp) := rfl
   refine ⟨⟨.envelope, false, Or.inl (by decide +kernel)⟩, ⟨.ok directedArp, packet⟩, ?_, rfl⟩
-  exact Or.inr (Or.inr ⟨directedArp, packet, rfl, Or.inl rfl⟩)
+  exact Or.inr (Or.inr ⟨directedArp, packet, Or.inl ⟨rfl, Or.inl rfl⟩⟩)
 
 /-- A recognized Ethernet ARP request with individual addresses cannot take the discard step. -/
 theorem ordinary_arp_sender_not_discarded (next : State) :
@@ -785,11 +785,15 @@ theorem ordinary_arp_sender_not_discarded (next : State) :
   · cases framed
   · rw [Checks.request_packet, Option.some.injEq, Except.ok.injEq] at decoded
     subst decoded
-    rcases group.2 with sender | target
-    · change false = true at sender
-      cases sender
-    · change false = true at target
-      cases target
+    rcases group with group | filtered
+    · rcases group.2 with sender | target
+      · change false = true at sender
+        cases sender
+      · change false = true at target
+        cases target
+    · revert filtered
+      unfold Config.discardsSenderHw
+      decide
 
 private def broadcastDatagram : Bytes := [0x45, 0, 0, 20] ++ List.replicate 16 0
 

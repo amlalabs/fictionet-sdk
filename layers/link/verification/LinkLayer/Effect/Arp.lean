@@ -1,12 +1,15 @@
 import FictionetLayerLink
 import ReceiveBufferProofs
+import CodecMeaning.Equality
 
 /-! # `Link::arp`, the one place proofs read it
 
 `arp` takes one ARP packet (RFC 826, "Packet Reception"). A packet that does
 not decode, that has another hardware or protocol space or other address
-lengths, that arrives while the link has no IPv4 address, or whose sender or
-target is an IPv4 group address changes nothing. Otherwise the sender is
+lengths, that arrives while the link has no IPv4 address, whose sender
+hardware address is a group address, all zero or the link's own (call 8,
+rfc/link DEVIATIONS.md), or whose sender or target is an IPv4 group address
+changes nothing. Otherwise the sender is
 merged (`Link::learn` with `Insert::No`); when this host is the target, the
 sender is added unless it was merged (`Link::learn` with `Insert::Yes`), and
 a request is answered with a reply owed (`Link::owe`).
@@ -17,8 +20,8 @@ from the facts it has (`(arp_effect mem ..).mpr (.toUs header spa tpa …)`);
 a proof that starts from a run reads the facts off it
 (`cases (arp_effect mem ..).mp run with …`).
 
-The header test the body writes inline is `arpHeaderRefused`; the reply it
-owes is `arpReply`. -/
+The header test the body writes inline is `arpHeaderRefused`, the sender
+test `arpSenderUnusable`; the reply it owes is `arpReply`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -36,6 +39,13 @@ another protocol space than IPv4, or other address lengths than 6 and 4. -/
 def arpHeaderRefused (hardware protocol : U16) (d : fictionet_proto_link.arp.Decoded) : Bool :=
   (((hardware != 1#u16) || (protocol != IPV4)) || (d.header.hardware_len != 6#u8)) ||
     (d.header.protocol_len != 4#u8)
+
+/-- The sender test of `arp`: the sender hardware address is a group address
+(the low bit of its first octet set, the broadcast included), all zero, or the
+link's own. -/
+def arpSenderUnusable (senderLink own : Std.Array U8 6#usize) : Bool :=
+  ((senderLink.val[0]! &&& 1#u8) != 0#u8) || (senderLink.val == (Array.repeat 6#usize 0#u8).val) ||
+    (senderLink.val == own.val)
 
 /-- The reply `arp` owes for a request from `senderLink`/`sender` to `target`. -/
 def arpReply (senderLink : Std.Array U8 6#usize) (sender target : U32) : Owed :=
@@ -99,10 +109,17 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
       (accepted : arpHeaderRefused hardware protocol d = false)
       (unaddressed : s.addresses_len = 0#usize) :
       ArpRun s now p s
+  /-- The sender hardware address is a group address, all zero, or ours. -/
+  | badSender {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
+      {senderLink : Std.Array U8 6#usize}
+      (header : ArpHeader s p d hardware protocol senderLink)
+      (unusable : arpSenderUnusable senderLink s.address = true) :
+      ArpRun s now p s
   /-- The sender is an IPv4 group address. -/
   | groupSender {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
       {senderLink : Std.Array U8 6#usize} {sender target : U32}
       (header : ArpHeader s p d hardware protocol senderLink)
+      (usable : arpSenderUnusable senderLink s.address = false)
       (spa : be32 p d.sender_protocol.start = ok sender)
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok true) :
@@ -111,6 +128,7 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
   | groupTarget {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
       {senderLink : Std.Array U8 6#usize} {sender target : U32}
       (header : ArpHeader s p d hardware protocol senderLink)
+      (usable : arpSenderUnusable senderLink s.address = false)
       (spa : be32 p d.sender_protocol.start = ok sender)
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok false)
@@ -121,6 +139,7 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
       {senderLink : Std.Array U8 6#usize} {sender target : U32} {merged : Bool}
       {s1 : Link M A N O N6 R6 Ow}
       (header : ArpHeader s p d hardware protocol senderLink)
+      (usable : arpSenderUnusable senderLink s.address = false)
       (spa : be32 p d.sender_protocol.start = ok sender)
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok false)
@@ -134,6 +153,7 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
       {senderLink : Std.Array U8 6#usize} {sender target : U32} {merged : Bool}
       {s1 s2 s3 : Link M A N O N6 R6 Ow}
       (header : ArpHeader s p d hardware protocol senderLink)
+      (usable : arpSenderUnusable senderLink s.address = false)
       (spa : be32 p d.sender_protocol.start = ok sender)
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok false)
@@ -157,6 +177,31 @@ private theorem header_ite {α : Type} (hardware protocol : U16) (d : fictionet_
     (if ((((hardware != 1#u16) || (protocol != IPV4)) || (d.header.hardware_len != 6#u8)) ||
         (d.header.protocol_len != 4#u8)) = true then x else y) =
       (if arpHeaderRefused hardware protocol d = true then x else y) := rfl
+
+/-- The body's sender test is `arpSenderUnusable`. -/
+private theorem sender_ite {α : Type} (senderLink own : Std.Array U8 6#usize) (x y : Result α) :
+    (do
+      let i2 ← Array.index_usize senderLink 0#usize
+      let i3 ← lift (i2 &&& 1#u8)
+      let a := Array.repeat 6#usize 0#u8
+      let b ← core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 senderLink a
+      let b1 ← core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 senderLink own
+      if ((i3 != 0#u8) || b) || b1 then x else y) =
+      (if arpSenderUnusable senderLink own = true then x else y) := by
+  have first : Array.index_usize senderLink 0#usize = ok senderLink.val[0]! := by
+    have pos : 0 < senderLink.val.length := by rw [Array.property]; decide
+    unfold Array.index_usize
+    rw [Array.getElem?_Usize_eq, show (0#usize).val = 0 from rfl, List.getElem?_eq_getElem pos,
+      getElem!_pos senderLink.val 0 pos]
+  rw [first, Std.bind_ok]
+  simp only [lift, Std.bind_ok, CodecMeaning.byte_array_eq_value]
+  rfl
+
+private theorem not_unusable {senderLink own : Std.Array U8 6#usize}
+    (usable : arpSenderUnusable senderLink own = false) :
+    ¬ arpSenderUnusable senderLink own = true := by
+  rw [usable]
+  exact Bool.false_ne_true
 
 private theorem not_refused {hardware protocol : U16} {d : fictionet_proto_link.arp.Decoded}
     (accepted : arpHeaderRefused hardware protocol d = false) :
@@ -259,16 +304,23 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       exact .unaddressed decode readHardware readProtocol accepted unaddressed
     rw [ite_eq_right unaddressed] at h
     obtain ⟨senderLink, link, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨sender, spa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨target, tpa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     have header : ArpHeader s p d hardware protocol senderLink :=
       ⟨decode, readHardware, readProtocol, accepted, unaddressed, link⟩
+    rw [sender_ite] at h
+    by_cases unusable : arpSenderUnusable senderLink s.address = true
+    · rw [ite_eq_left unusable, ok.injEq] at h
+      subst h
+      exact .badSender header unusable
+    have usable : arpSenderUnusable senderLink s.address = false := by simpa using unusable
+    rw [ite_eq_right unusable] at h
+    obtain ⟨sender, spa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨target, tpa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨senderIsGroup, senderGroup, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     cases senderIsGroup with
     | true =>
       simp only [↓reduceIte, ok.injEq] at h
       subst h
-      exact .groupSender header spa tpa senderGroup
+      exact .groupSender header usable spa tpa senderGroup
     | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨targetIsGroup, targetGroup, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -276,7 +328,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     | true =>
       simp only [↓reduceIte, ok.injEq] at h
       subst h
-      exact .groupTarget header spa tpa senderGroup targetGroup
+      exact .groupTarget header usable spa tpa senderGroup targetGroup
     | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨⟨merged, s1⟩, merge, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -285,11 +337,11 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
       subst h
-      exact .elsewhere header spa tpa senderGroup targetGroup merge ours
+      exact .elsewhere header usable spa tpa senderGroup targetGroup merge ours
     | true =>
     simp only [↓reduceIte] at h
     obtain ⟨s2, added, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    exact .toUs header spa tpa senderGroup targetGroup merge ours (add_of mem added)
+    exact .toUs header usable spa tpa senderGroup targetGroup merge ours (add_of mem added)
       (answer_of mem h)
 
 private theorem run_to_arp (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8)
@@ -299,6 +351,12 @@ private theorem run_to_arp (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
   cases h with
   | undecoded decode =>
     rw [decode, Std.bind_ok]
+  | badSender header unusable =>
+    rw [header.decode, Std.bind_ok]
+    dsimp only
+    rw [header.readHardware, Std.bind_ok, header.readProtocol, Std.bind_ok,
+      header_ite, ite_eq_right (not_refused header.accepted), ite_eq_right header.addressed, header.link, Std.bind_ok,
+      sender_ite, ite_eq_left unusable]
   | refused decode readHardware readProtocol refused =>
     rw [decode, Std.bind_ok]
     dsimp only
@@ -308,38 +366,38 @@ private theorem run_to_arp (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     dsimp only
     rw [readHardware, Std.bind_ok, readProtocol, Std.bind_ok,
       header_ite, ite_eq_right (not_refused accepted), ite_eq_left unaddressed]
-  | groupSender header spa tpa senderGroup =>
+  | groupSender header usable spa tpa senderGroup =>
     rw [header.decode, Std.bind_ok]
     dsimp only
     rw [header.readHardware, Std.bind_ok, header.readProtocol, Std.bind_ok,
       header_ite, ite_eq_right (not_refused header.accepted), ite_eq_right header.addressed, header.link, Std.bind_ok,
-      spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
+      sender_ite, ite_eq_right (not_unusable usable), spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
     rfl
-  | groupTarget header spa tpa senderGroup targetGroup =>
+  | groupTarget header usable spa tpa senderGroup targetGroup =>
     rw [header.decode, Std.bind_ok]
     dsimp only
     rw [header.readHardware, Std.bind_ok, header.readProtocol, Std.bind_ok,
       header_ite, ite_eq_right (not_refused header.accepted), ite_eq_right header.addressed, header.link, Std.bind_ok,
-      spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
+      sender_ite, ite_eq_right (not_unusable usable), spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [targetGroup, Std.bind_ok]
     rfl
-  | elsewhere header spa tpa senderGroup targetGroup merge ours =>
+  | elsewhere header usable spa tpa senderGroup targetGroup merge ours =>
     rw [header.decode, Std.bind_ok]
     dsimp only
     rw [header.readHardware, Std.bind_ok, header.readProtocol, Std.bind_ok,
       header_ite, ite_eq_right (not_refused header.accepted), ite_eq_right header.addressed, header.link, Std.bind_ok,
-      spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
+      sender_ite, ite_eq_right (not_unusable usable), spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [targetGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact bind_ok_intro merge (bind_ok_intro ours rfl)
-  | toUs header spa tpa senderGroup targetGroup merge ours add answer =>
+  | toUs header usable spa tpa senderGroup targetGroup merge ours add answer =>
     rw [header.decode, Std.bind_ok]
     dsimp only
     rw [header.readHardware, Std.bind_ok, header.readProtocol, Std.bind_ok,
       header_ite, ite_eq_right (not_refused header.accepted), ite_eq_right header.addressed, header.link, Std.bind_ok,
-      spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
+      sender_ite, ite_eq_right (not_unusable usable), spa, Std.bind_ok, tpa, Std.bind_ok, senderGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [targetGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]

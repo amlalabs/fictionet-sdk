@@ -791,6 +791,13 @@ impl<M: Memory> Link<M> {
             return;
         }
         let sender_link = six(p, decoded.sender_hardware.start);
+        // No neighbour answers at a group (broadcast included) or zero
+        // address, and ARP from this link's own address is its own or a
+        // spoof (Linux drops it): none is learned or answered (call 8,
+        // rfc/link DEVIATIONS.md).
+        if ((sender_link[0] & 1) != 0) | (sender_link == [0; 6]) | (sender_link == self.address) {
+            return;
+        }
         let sender = be32(p, decoded.sender_protocol.start);
         let target = be32(p, decoded.target_protocol.start);
         if self.arp_group4(sender) || self.arp_group4(target) {

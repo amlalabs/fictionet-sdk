@@ -20,6 +20,7 @@ structure ArpReceive (c : Link.Station.Config) (q : Link.Station.State) (b : Byt
   parses : Arp.ofFrame f = some (.ok p)
   clock_le : q.clock ≤ t
   adds_or_unasked : (chk.adds = true ∨ ∀ a ∈ q.asked, a.1 ≠ p.spa)
+  sender_ordinary : ¬ c.discardsSenderHw p
   next :
     q' = { q with
         table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
@@ -30,10 +31,10 @@ structure ArpReceive (c : Link.Station.Config) (q : Link.Station.State) (b : Byt
 theorem arp_iff {c : Link.Station.Config} {q q' : Link.Station.State} {b : Bytes} {f : Frame} {t : Nat} {chk : Arp.OptionalChecks} {p : Arp.Packet} :
     Link.Station.Step c q (.arp b f t chk p) q' ↔ ArpReceive c q b f t chk p q' := by
   constructor
-  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
-    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
-  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
-    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+    exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+    exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
 
 /-- The facts of `Link.Station.Step` at `.reply`, by name. -/
 structure ArpReply (c : Link.Station.Config) (q : Link.Station.State) (r : Request) (w : Bytes) (o : Owed) (rest : List Owed) (q' : Link.Station.State) : Prop where

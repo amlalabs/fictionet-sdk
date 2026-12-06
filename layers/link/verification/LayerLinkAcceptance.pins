@@ -52,6 +52,7 @@ spec Link.Spec.Wire Link.Arp.bytes 13772778794488236687
 spec Link.Spec.Wire Link.Arp.decode 9889558230743683792
 spec Link.Spec.Wire Link.Arp.hrdEthernet 4033374244608145070
 spec Link.Spec.HostRules Link.Arp.instDecidableEqEntry 13114419210802780373
+spec Link.Spec.HostRules Link.Arp.invalidSenderHw 12734954644763316963
 spec Link.Spec.Wire Link.Arp.ofFrame 1181413684514969994
 spec Link.Spec.Wire Link.Arp.opReply 17011669493003494689
 spec Link.Spec.Wire Link.Arp.opRequest 4033374244608145070
@@ -228,7 +229,7 @@ framework RfcFormLinkStation Link.Station.HoldBackOver 3792875601263712790
 framework RfcFormLinkStation Link.Station.Merges 2525280993762819795
 framework RfcFormLinkStation Link.Station.Owed 5155675556054011797
 framework RfcFormLinkStation Link.Station.State 16950777717584001624
-framework RfcFormLinkStation Link.Station.Step 10480844959966406643
+framework RfcFormLinkStation Link.Station.Step 9101214403793253120
 framework RfcFormLinkStation Link.Station.holdFrom 9815827030984213993
 framework RfcFormLinkStation Link.Station.instDecidableMerges 11194563163241416871
 framework RfcFormLinkStation Link.Station.stamp 6715615536817903708
@@ -363,6 +364,7 @@ spec Link.Spec.HostRules Link.Arp.Station.hrd 13363551469348441630
 spec Link.Spec.HostRules Link.Arp.Station.hw 13949275406649097071
 spec Link.Spec.HostRules Link.Arp.Station.mk 11234727694658533169
 spec Link.Spec.HostRules Link.Arp.instDecidableEqEntry.decEq 11238016337731729603
+spec Link.Spec.HostRules Link.Arp.invalidSenderHw.match_1 2849274105565886914
 spec Link.Spec.Wire Link.Arp.ofFrame.match_1 9712534726783882423
 spec Link.Spec.HostRules Link.Arp.receive.match_1 9405317251400774586
 framework RfcFormLinkCalls Link.Calls.Above.address4 2125598883589966525
@@ -858,6 +860,7 @@ spec Link.Spec.Wire Link.Nd.scanOptionsAux.match_1 1311533077223779025
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet._sparseCasesOn_1 17327955929111310961
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet.match_1 12693624776909854882
 framework RfcFormLinkStation Link.Station.Config.discardsArpGroup 17921101721204447199
+framework RfcFormLinkStation Link.Station.Config.discardsSenderHw 3192465213384612146
 framework RfcFormLinkStation Link.Station.Config.flushes 7448064329833027814
 framework RfcFormLinkStation Link.Station.Config.ipv4ArpGroup 18010161067752634829
 framework RfcFormLinkStation Link.Station.Config.ipv4Broadcasts 118420049517886567

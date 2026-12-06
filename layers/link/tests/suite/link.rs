@@ -720,3 +720,19 @@ fn a_full_cache_holds_requests_back_for_a_bounded_time_on_a_busy_link() {
         "within the period from the pair not kept, not later: {asked_at}"
     );
 }
+
+/// Call 8 (rfc/link DEVIATIONS.md, Adds a limit): an ARP packet whose
+/// sender hardware address is the broadcast, zero, a group address or this
+/// link's own is neither learned nor answered: no neighbour is reached at
+/// such an address (RFC 1812 section 3.3.2 for group addresses; Linux
+/// `arp_rcv` drops ARP from its own address).
+#[test]
+fn an_arp_sender_with_no_individual_or_with_our_address_is_not_learned() {
+    for bad in [BROADCAST, [0; 6], [1, 0, 0x5e, 0, 0, 1], OURS] {
+        let mut l = link();
+        let req = padded(BROADCAST, PEER, 0x0806, &arp(1, bad, YOU, [0; 6], ME));
+        let _ = l.arrive(5, Wire { bytes: &req });
+        assert_eq!(l.lookup(YOU, 5), None, "{bad:?} learned");
+        assert!(drain(&mut l, 5).is_empty(), "{bad:?} answered");
+    }
+}

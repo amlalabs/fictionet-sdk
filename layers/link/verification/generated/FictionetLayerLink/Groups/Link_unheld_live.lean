@@ -205,45 +205,58 @@ def Link.arp
       then ok self
       else
         let sender_link ← six p decoded.sender_hardware.start
-        let sender ← be32 p decoded.sender_protocol.start
-        let target ← be32 p decoded.target_protocol.start
-        let b ← Link.arp_group4 memoryMemoryInst self sender
-        if b
+        let i2 ← Array.index_usize sender_link 0#usize
+        let i3 ← lift (i2 &&& 1#u8)
+        let a := Array.repeat 6#usize 0#u8
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
+            sender_link a
+        let b1 ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
+            sender_link self.address
+        if ((i3 != 0#u8) || b) || b1
         then ok self
         else
-          let b1 ← Link.arp_group4 memoryMemoryInst self target
-          if b1
+          let sender ← be32 p decoded.sender_protocol.start
+          let target ← be32 p decoded.target_protocol.start
+          let b2 ← Link.arp_group4 memoryMemoryInst self sender
+          if b2
           then ok self
           else
-            let (merged, self1) ←
-              Link.learn memoryMemoryInst self sender sender_link now Insert.No
-            let b2 ← Link.ours memoryMemoryInst self1 target
-            if b2
-            then
-              let self2 ←
-                if merged
-                then ok self1
-                else
-                  do
-                  let (_, self3) ←
-                    Link.learn memoryMemoryInst self1 sender sender_link now
-                      Insert.Yes
-                  ok self3
-              let i2 ←
-                fictionet_pz.byteorder.U16.get decoded.header.operation
-              if i2 = 1#u16
+            let b3 ← Link.arp_group4 memoryMemoryInst self target
+            if b3
+            then ok self
+            else
+              let (merged, self1) ←
+                Link.learn memoryMemoryInst self sender sender_link now
+                  Insert.No
+              let b4 ← Link.ours memoryMemoryInst self1 target
+              if b4
               then
-                let (_, self3) ←
-                  Link.owe memoryMemoryInst self2 (Owed.Arp
-                    {
-                      operation := 2#u16,
-                      target_link := sender_link,
-                      target := sender,
-                      sender := target
-                    })
-                ok self3
-              else ok self2
-            else ok self1
+                let self2 ←
+                  if merged
+                  then ok self1
+                  else
+                    do
+                    let (_, self3) ←
+                      Link.learn memoryMemoryInst self1 sender sender_link now
+                        Insert.Yes
+                    ok self3
+                let i4 ←
+                  fictionet_pz.byteorder.U16.get decoded.header.operation
+                if i4 = 1#u16
+                then
+                  let (_, self3) ←
+                    Link.owe memoryMemoryInst self2 (Owed.Arp
+                      {
+                        operation := 2#u16,
+                        target_link := sender_link,
+                        target := sender,
+                        sender := target
+                      })
+                  ok self3
+                else ok self2
+              else ok self1
   | core.result.Result.Err _ => ok self
 
 end fictionet_layer_link

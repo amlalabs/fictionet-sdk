@@ -26,7 +26,10 @@ layer, as they are; nothing here restates a rule.
   included (IEEE 802.3 clause 4.2.9: the frame is disassembled and passed on
   only when its destination is recognized), and an ARP packet in an RFC 1042
   packet is one a host "SHOULD be able to receive" (RFC 1122 section 2.3.3),
-  so it may go nowhere too (`arpIgnored`).
+  so it may go nowhere too (`arpIgnored`). An Ethernet ARP packet whose
+  sender hardware address is a group address, all zero, or the station's own
+  goes nowhere and is not processed (`Config.discardsSenderHw`, rfc/link
+  DEVIATIONS.md: `Arp.receiveFiltered`).
 * An owed reply is sent as `Arp.EthReplyEncodes` says, for the very reception
   step that made it (`reply`). The log is finished only when no reply is
   owed: RFC 826 "Send the packet".
@@ -109,6 +112,13 @@ def Config.ipv4ArpGroup (c : Config) (address : Bytes) : Bool :=
 /-- An IPv4 group sender or target makes a decoded packet eligible for the station's discard step. -/
 def Config.discardsArpGroup (c : Config) (p : Arp.Packet) : Prop :=
   p.pro = etherTypeIPv4 ∧ (c.ipv4ArpGroup p.spa = true ∨ c.ipv4ArpGroup p.tpa = true)
+
+/-- A decoded Ethernet ARP packet whose sender hardware address no
+neighbour answers at: a group address (broadcast included), all zero, or the
+station's own (`Arp.invalidSenderHw`; rfc/link DEVIATIONS.md, Adds a limit,
+call 8). The station neither learns nor answers it. -/
+def Config.discardsSenderHw (c : Config) (p : Arp.Packet) : Prop :=
+  p.hrd = Arp.hrdEthernet ∧ Arp.invalidSenderHw c.st.hw p.sha = true
 
 /-- A reply RFC 826 has the station send, with the reception step that made
 it: the optional checks, the tables before and after, and the request. -/
@@ -227,7 +237,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   -/
   | .arp b f t chk p, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
       chk.hln = true ∧ Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
-      (chk.adds = true ∨ ∀ a ∈ q.asked, a.1 ≠ p.spa) ∧
+      (chk.adds = true ∨ ∀ a ∈ q.asked, a.1 ≠ p.spa) ∧ ¬ c.discardsSenderHw p ∧
       q' = { q with
         table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
@@ -237,7 +247,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       Arp.ofFrame f = some (.error e) ∧ q' = q
   | .arpIgnored b f, q' => Eth.Receives b (.ok f) ∧ (∃ x, Arp.ofFrame f = some x) ∧
       (¬ c.recog.Recognizes f.dst ∨ (∃ llc, f.payload = .llc llc) ∨
-        ∃ p, Arp.ofFrame f = some (.ok p) ∧ c.discardsArpGroup p) ∧ q' = q
+        ∃ p, Arp.ofFrame f = some (.ok p) ∧ (c.discardsArpGroup p ∨ c.discardsSenderHw p)) ∧
+      q' = q
   | .reply r w, q' => ∃ o rest, q.owed = o :: rest ∧
       Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r w ∧
       q' = { q with owed := rest }
@@ -390,6 +401,11 @@ theorem receive_request :
       ([⟨etherTypeIPv4, xIp, xMac.toList⟩], some ⟨xMac.toList, arpReply⟩) := by
   decide
 
+/-- X's sender hardware address is an individual address, not Y's own. -/
+theorem request_sender_ordinary : ¬ y.discardsSenderHw arpRequest := by
+  unfold Config.discardsSenderHw
+  decide
+
 /-- The reception of X's request. -/
 def took : Ev := .arp requestFrame requestDecoded 0 checks arpRequest
 
@@ -403,7 +419,7 @@ def afterTook : State :=
     [], 0, none⟩
 
 theorem step_took : Step y ⟨[], [], [], 0, none⟩ took afterTook := by
-  refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, ?_⟩
+  refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, request_sender_ordinary, ?_⟩
   · exact .inr (.inr (.inl rfl))
   · show afterTook = { (⟨[], [], [], 0, none⟩ : State) with
         table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
@@ -463,7 +479,7 @@ send the reply. -/
 theorem took_not_finished : ¬ (rfc y).Finished [took] := by
   rintro ⟨q, run, owed, -⟩
   have s := runs_single run
-  obtain ⟨-, -, -, -, -, -, rfl⟩ := s
+  obtain ⟨-, -, -, -, -, -, -, rfl⟩ := s
   simp only [show y.st = yStation from rfl, State.tbl, List.map_nil, receive_request] at owed
   simp at owed
 
@@ -493,7 +509,7 @@ theorem decline_unasked_allowed :
     ∃ q', Step y ⟨[], [], [], 0, none⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
       q'.table = [] ∧ q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inl request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
-    request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), rfl⟩, ?_, ?_⟩ <;>
+    request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), request_sender_ordinary, rfl⟩, ?_, ?_⟩ <;>
   simp [show y.st = yStation from rfl, State.tbl, receive_declined, stamp]
 
 theorem decline_asked_refused (q' : State) :
@@ -528,7 +544,7 @@ theorem short_request_taken :
     ∃ q', Step y ⟨[], [], [], 0, none⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
       q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inr short_decodes⟩, .inr (.inr (.inl rfl)), rfl,
-    rfl, Nat.le_refl _, Or.inl rfl, rfl⟩, ?_⟩
+    rfl, Nat.le_refl _, Or.inl rfl, request_sender_ordinary, rfl⟩, ?_⟩
   simp [show y.st = yStation from rfl, State.tbl, receive_request]
 
 /-! ### A tagged frame
