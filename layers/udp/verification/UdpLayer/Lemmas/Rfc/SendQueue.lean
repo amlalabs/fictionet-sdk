@@ -228,7 +228,7 @@ theorem pop_spec2
   rw [one] at hiv hi2v
   rw [slice_len_val] at hi1v
   by_cases h0 : i2 = 0#usize
-  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
+  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
       { call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), metas := rfl, payload := rfl, len := by simp only; omega,
         inv := ?_, start := ?_ }⟩
     · intro met' pay' hm' hp'
@@ -236,7 +236,7 @@ theorem pop_spec2
       refine ⟨by simp only; omega, fun h => absurd this h, fun k hk' => by simp only at hk'; omega⟩
     · intro h; exfalso; apply h; show i2.val = 0; rw [h0]; rfl
   · have hi2n : i2.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
-    refine ⟨{ q with start := i1, len := i2, fragment := none }, {
+    refine ⟨{ q with start := i1, len := i2 }, {
       call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 hm hi hi1),
       metas := rfl, payload := rfl, len := by simp only; omega, inv := ?_, start := fun _ met' hm' => by
         rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv] }⟩

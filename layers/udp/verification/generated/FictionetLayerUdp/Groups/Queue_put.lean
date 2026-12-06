@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.SendProgress
+public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.total
 @[expose] public section

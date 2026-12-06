@@ -13,7 +13,7 @@ public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.ephemeral_draw
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.SendProgress
+public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Queue_data
 public import FictionetLayerUdp.Groups.Queue_octets_loop
@@ -71,8 +71,6 @@ public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.matches_remote
 public import FictionetLayerUdp.Groups.send_of
-public import FictionetLayerUdp.Groups.Udp_send_progress
-public import FictionetLayerUdp.Groups.Udp_emit_fragment
 public import FictionetLayerUdp.Groups.Udp_find_loop
 public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
 public import FictionetLayerUdp.Groups.Udp_queue_arrival

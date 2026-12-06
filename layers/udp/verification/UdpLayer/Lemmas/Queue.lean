@@ -278,7 +278,7 @@ theorem pop_view
       have : i2.val = 0 := by rw [h0]; rfl
       exact List.eq_nil_of_length_eq_zero (by omega)
     subst hes
-    refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
+    refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
       (pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), {
         hmeta := v.hmeta, hpay := v.hpay, entries := v.entries,
         len := hi2v', room := ?_, start := by simp; exact v.entries,
@@ -287,7 +287,7 @@ theorem pop_view
     rw [h0]; simp
   · have hes : es ≠ [] := by
       intro he; apply h0; apply UScalar.eq_of_val_eq; rw [hi2v', he]; rfl
-    refine ⟨{ q with start := i1, len := i2, fragment := none },
+    refine ⟨{ q with start := i1, len := i2 },
       (pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 v.hmeta hi hi1),
       { hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := hi2v',
         room := by have := v.room; simp only at *; omega, start := ?_, slots := ?_, layout := ?_,

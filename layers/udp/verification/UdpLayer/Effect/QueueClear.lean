@@ -3,8 +3,7 @@ import FictionetLayerUdp
 /-! # Effect of `Queue::clear`
 
 `clear` empties a queue: no entry, the start and the next data place at
-zero, and no fragment of a datagram under way. The only proof that unfolds
-`Queue.clear`. -/
+zero. The only proof that unfolds `Queue.clear`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -14,7 +13,7 @@ variable {M P : Type}
 
 /-- The queue `q` emptied. -/
 def cleared (q : Queue M P) : Queue M P :=
-  { q with start := 0#usize, len := 0#usize, tail := 0#usize, fragment := none }
+  { q with start := 0#usize, len := 0#usize, tail := 0#usize }
 
 section
 variable (q : Queue M P)
@@ -23,7 +22,6 @@ variable (q : Queue M P)
 @[simp] theorem cleared_start : (cleared q).start = 0#usize := rfl
 @[simp] theorem cleared_len : (cleared q).len = 0#usize := rfl
 @[simp] theorem cleared_tail : (cleared q).tail = 0#usize := rfl
-@[simp] theorem cleared_fragment : (cleared q).fragment = none := rfl
 end
 
 /-- `clear` answers `cleared`. -/

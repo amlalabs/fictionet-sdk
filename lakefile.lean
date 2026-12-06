@@ -1033,7 +1033,7 @@ input_file protoTlsAcceptancePins where
 
 @[default_target] lean_lib protoUdp where
   srcDir := "protocols/udp/verification"
-  roots := #[`UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec, `UdpWritePrefix]
+  roots := #[`UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoUdpAcceptancePins where
