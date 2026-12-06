@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
@@ -89,9 +90,9 @@ private theorem plan_first_buf_bound {B E : Type}
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
   have hfrv := TcpEffect.max64_val hfr
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
-  unfold assemble.Runs.first_hole at hfh
-  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
-  obtain ⟨h1, _⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  obtain ⟨h1, _⟩ := by
+    cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hfh with
+    | @mk _ _ _ hhole => exact TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
   have hcast : (UScalar.cast UScalarTy.U64 c.send_buffer.len).val = c.send_buffer.len.val := by
@@ -147,9 +148,9 @@ private theorem plan_lost_buf_bound {B E : Type}
   have hfrv := TcpEffect.max64_val hfr
   obtain ⟨edge, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
-  unfold assemble.Runs.first_hole at hfh
-  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
-  obtain ⟨h1, _⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  obtain ⟨h1, _⟩ := by
+    cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hfh with
+    | @mk _ _ _ hhole => exact TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole
   simp only [uncurry_apply_pair] at h
   split at h
   · cases ok_inj h

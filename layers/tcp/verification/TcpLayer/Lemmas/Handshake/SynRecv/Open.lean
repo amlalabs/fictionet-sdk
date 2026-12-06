@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -299,7 +300,7 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
         cases reported.reset <;> simp only [bind_ok, uncurry_apply_pair] <;> exact ⟨_, rfl⟩
       obtain ⟨next, closeRun⟩ := closed
       rw [rebind, closeRun, bind_ok]
-      simp only [ring.Ring.clear, assemble.Runs.clear, lift, bind_ok]
+      simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok]
       let drained := { next with
         send_buffer := { next.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { next.recv_buffer with start := 0#usize, len := 0#usize },

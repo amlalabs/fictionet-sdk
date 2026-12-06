@@ -15,6 +15,9 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Assemble.PruneBelow
+import TcpLayer.Effect.Assemble.Remove
+import TcpLayer.Effect.Assemble.FirstHole
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,85 +104,69 @@ private theorem row_set_ne (l : List assemble.Run) (i j : Nat) (x : assemble.Run
 /-! ## 1. `early_prune_below_spec` (RFC 2018 / RFC 6675) -/
 
 private theorem prune_below_loop_aux
-    (k : Nat) (rows : Slice assemble.Run) (len : Usize) (ack cut : U64) (drop d : Usize) (c : U64)
-    (hfuel : len.val - drop.val ≤ k)
-    (hdrop : drop.val ≤ len.val)
-    (hprev : ∀ m, m < drop.val → (row⟦rows.val, m⟧.start).val ≤ ack.val)
-    (h : assemble.prune_below_loop rows len ack drop cut = ok (d, c)) :
-    drop.val ≤ d.val ∧ d.val ≤ len.val ∧
-    (∀ m, m < d.val → (row⟦rows.val, m⟧.start).val ≤ ack.val) ∧
-    (d.val < len.val → ack.val < (row⟦rows.val, d.val⟧.start).val) := by
-  induction k generalizing drop cut with
-  | zero =>
-    unfold assemble.prune_below_loop at h
-    have hge : ¬ (drop < len) := by
-      intro hlt; have : drop.val < len.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
-  | succ k ih =>
-    unfold assemble.prune_below_loop at h
-    split at h
-    · rename_i hlt
-      have hltv : drop.val < len.val := hlt
-      obtain ⟨r, hr, h⟩ := bind_ok_inv h
-      have hreq := row_of_get (slice_index_get rows drop r hr).2
-      split at h
-      · rename_i hle
-        have hlev : r.start.val ≤ ack.val := hle
-        obtain ⟨cut1, -, h⟩ := bind_ok_inv h
-        obtain ⟨drop1, hdrop1, h⟩ := bind_ok_inv h
-        have hd1v : drop1.val = drop.val + 1 := add_ok drop 1#usize drop1 hdrop1
-        have hprev' : ∀ m, m < drop1.val → (row⟦rows.val, m⟧.start).val ≤ ack.val := by
-          intro m hm
-          by_cases hmd : m < drop.val
-          · exact hprev m hmd
-          · have hmeq : m = drop.val := by omega
-            rw [hmeq, hreq]; exact hlev
-        obtain ⟨hle1, hle2, hall, hgt⟩ := ih cut1 drop1 (by omega) (by omega) hprev' h
-        exact ⟨by omega, hle2, hall, hgt⟩
-      · rename_i hgt
-        have hgtv : ack.val < r.start.val := by
-          have : ¬ (r.start.val ≤ ack.val) := hgt; omega
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨Nat.le_refl _, hdrop, hprev, fun _ => by rw [hreq]; exact hgtv⟩
-    · rename_i hge
+    (rows : Slice assemble.Run) (len : Usize) (ack : U64) (p out : Usize × U64)
+    (hrun : TcpEffect.PruneBelowLoopRun rows len ack p out) :
+    p.1.val ≤ len.val →
+    (∀ m, m < p.1.val → (row⟦rows.val, m⟧.start).val ≤ ack.val) →
+    p.1.val ≤ out.1.val ∧ out.1.val ≤ len.val ∧
+    (∀ m, m < out.1.val → (row⟦rows.val, m⟧.start).val ≤ ack.val) ∧
+    (out.1.val < len.val → ack.val < (row⟦rows.val, out.1.val⟧.start).val) := by
+  induction hrun with
+  | done stop =>
+    intro hdrop hprev
+    cases stop with
+    | @past drop _ hge =>
+      dsimp only at hdrop hprev ⊢
       have hgev : ¬ (drop.val < len.val) := hge
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
+    | @above drop _ r _ hr hgt =>
+      dsimp only at hdrop hprev ⊢
+      have hreq := row_of_get (slice_index_get rows drop r hr).2
+      have hgtv : ack.val < r.start.val := by
+        have : ¬ (r.start.val ≤ ack.val) := hgt; omega
+      exact ⟨Nat.le_refl _, hdrop, hprev, fun _ => by rw [hreq]; exact hgtv⟩
+  | step next _ ih =>
+    intro hdrop hprev
+    cases next with
+    | @mk drop drop1 _ r hlt hr hle hdrop1 =>
+      dsimp only at hdrop hprev ih ⊢
+      have hltv : drop.val < len.val := hlt
+      have hreq := row_of_get (slice_index_get rows drop r hr).2
+      have hlev : r.start.val ≤ ack.val := hle
+      have hd1v : drop1.val = drop.val + 1 := add_ok drop 1#usize drop1 hdrop1
+      have hprev' : ∀ m, m < drop1.val → (row⟦rows.val, m⟧.start).val ≤ ack.val := by
+        intro m hm
+        by_cases hmd : m < drop.val
+        · exact hprev m hmd
+        · have hmeq : m = drop.val := by omega
+          rw [hmeq, hreq]; exact hlev
+      obtain ⟨hle1, hle2, hall, hgt⟩ := ih (by omega) hprev'
+      exact ⟨by omega, hle2, hall, hgt⟩
 
 private theorem remove_loop_aux
-    (fuel : Nat) (rows rows' : Slice assemble.Run) (len count k : Usize)
-    (hfuel : len.val - (k.val + count.val) ≤ fuel)
-    (h : assemble.remove_loop rows len count k = ok rows') :
-    (∀ j, j < k.val → row⟦rows'.val, j⟧ = row⟦rows.val, j⟧) ∧
-    (∀ j, k.val ≤ j → j + count.val < len.val →
-      row⟦rows'.val, j⟧ = row⟦rows.val, j + count.val⟧) := by
-  induction fuel generalizing rows k with
-  | zero =>
-    unfold assemble.remove_loop at h
-    obtain ⟨idx, hidx, h⟩ := bind_ok_inv h
-    have hidxv := add_ok k count idx hidx
-    have hge : ¬ (idx < len) := by
-      intro hlt; have : idx.val < len.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    have hrows := ok_inj h
-    subst hrows
-    exact ⟨fun _ _ => rfl, fun j hj hlt => by omega⟩
-  | succ fuel ih =>
-    unfold assemble.remove_loop at h
-    obtain ⟨idx, hidx, h⟩ := bind_ok_inv h
-    have hidxv := add_ok k count idx hidx
-    split at h
-    · rename_i hlt
-      have hltv : idx.val < len.val := hlt
-      obtain ⟨r, hr, h⟩ := bind_ok_inv h
+    (len count : Usize) (p : Slice assemble.Run × Usize) (rows' : Slice assemble.Run)
+    (hrun : Loop.LoopWhile (TcpEffect.RemoveShiftStep len count)
+      (TcpEffect.RemoveShiftDone len count) p rows') :
+    (∀ j, j < p.2.val → row⟦rows'.val, j⟧ = row⟦p.1.val, j⟧) ∧
+    (∀ j, p.2.val ≤ j → j + count.val < len.val →
+      row⟦rows'.val, j⟧ = row⟦p.1.val, j + count.val⟧) := by
+  induction hrun with
+  | done stop =>
+    cases stop with
+    | @mk _ k idx hidx hge =>
+      dsimp only
+      have hidxv := add_ok k count idx hidx
+      have hgev : ¬ (idx.val < len.val) := hge
+      exact ⟨fun _ _ => rfl, fun j hj hlt => by omega⟩
+  | step next _ ih =>
+    cases next with
+    | @mk rows s k idx k1 r hidx _ hr hs hk1 =>
+      dsimp only at ih ⊢
+      have hidxv := add_ok k count idx hidx
       have hreq := row_of_get (slice_index_get rows idx r hr).2
-      obtain ⟨s, hs, h⟩ := bind_ok_inv h
       have ⟨hk_lt, hsval⟩ := slice_update_ok rows s k r hs
-      obtain ⟨k1, hk1, h⟩ := bind_ok_inv h
       have hk1v : k1.val = k.val + 1 := add_ok k 1#usize k1 hk1
-      obtain ⟨hlow, hhigh⟩ := ih s k1 (by omega) h
+      obtain ⟨hlow, hhigh⟩ := ih
       refine ⟨?_, ?_⟩
       · intro j hj
         have hj1 : j < k1.val := by omega
@@ -192,11 +179,6 @@ private theorem remove_loop_aux
           exact hreq.symm
         · have hj1 : k1.val ≤ j := by omega
           rw [hhigh j hj1 hjlt, hsval, row_set_ne _ _ _ _ (by omega)]
-    · rename_i hge
-      have hgev : ¬ (idx.val < len.val) := hge
-      have hrows := ok_inj h
-      subst hrows
-      exact ⟨fun _ _ => rfl, fun j hj hlt => by omega⟩
 
 private theorem remove_spec
     (rows rows' : Slice assemble.Run) (len i count left : Usize)
@@ -205,17 +187,14 @@ private theorem remove_spec
     (∀ j, j < i.val → row⟦rows'.val, j⟧ = row⟦rows.val, j⟧) ∧
     (∀ j, i.val ≤ j → j + count.val < len.val →
       row⟦rows'.val, j⟧ = row⟦rows.val, j + count.val⟧) := by
-  unfold assemble.remove at h
-  split at h
-  · rename_i hz
+  match (TcpEffect.remove_effect rows len i count (left, rows')).mp h with
+  | .zero (isZero := hz) =>
     have hzv : count.val = 0 := by simp [hz]
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨by omega, fun _ _ => rfl, fun j _ _ => by simp [hzv]⟩
-  · obtain ⟨rows1, hloop, h⟩ := bind_ok_inv h
-    obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hlow, hhigh⟩ := remove_loop_aux len.val rows rows1 len count i (by omega) hloop
-    exact ⟨(sub_ok len count len1 hlen1).2, hlow, hhigh⟩
+  | .shifted (nonZero := _) (shift := hloop) (sub := hlen1) =>
+    obtain ⟨hlow, hhigh⟩ := remove_loop_aux len count (rows, i) rows' hloop
+    dsimp only at hlow hhigh
+    exact ⟨(sub_ok len count left hlen1).2, hlow, hhigh⟩
 
 /-- RFC 2018 / RFC 6675, RFC 2883: `assemble.prune_below rows len una`, over the
 `len` runs of `rows`, drops every SACKed range that starts at or below `una` (a
@@ -237,125 +216,108 @@ theorem early_prune_below_spec
       row⟦rows'.val, i⟧ = row⟦rows.val, i + (len.val - left.val)⟧) ∧
     (∀ i j, i < j → j < left.val →
       (row⟦rows'.val, i⟧.end).val ≤ (row⟦rows'.val, j⟧.start).val) := by
-  unfold assemble.prune_below at h
-  obtain ⟨⟨drop, c⟩, hloop, h⟩ := bind_ok_inv h
-  obtain ⟨-, hdrop_le, -, hdrop_gt⟩ :=
-    prune_below_loop_aux len.val rows len una 0#u64 0#usize drop c
-      (by simp) (by simp) (fun m hm => by simp at hm) hloop
-  obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := bind_ok_inv h
-  obtain ⟨hleft1, -, hs1⟩ := remove_spec rows rows1 len 0#usize drop left1 hrem
-  have he := ok_inj h
-  simp only [Prod.mk.injEq] at he
-  obtain ⟨⟨hl, -⟩, hr⟩ := he
-  rw [← hl, ← hr]
-  have hs1' : ∀ i, i + drop.val < len.val →
-      row⟦rows1.val, i⟧ = row⟦rows.val, i + drop.val⟧ :=
-    fun i hi => hs1 i (by simp) hi
-  have hdiff : len.val - left1.val = drop.val := by omega
-  refine ⟨by omega, fun i hi => ?_, fun i j hij hj => ?_⟩
-  · have hidrop : i + drop.val < len.val := by omega
-    rw [hdiff, hs1' i hidrop]
-    have hv := hvalid (i + drop.val) hidrop
-    have h0 := hdrop_gt (by omega)
-    refine ⟨?_, hv, rfl⟩
-    by_cases hi0 : i = 0
-    · subst hi0; simpa using h0
-    · have hord := hsorted drop.val (i + drop.val) (by omega) hidrop
-      have hv0 := hvalid drop.val (by omega)
-      omega
-  · rw [hs1' i (by omega), hs1' j (by omega)]
-    exact hsorted (i + drop.val) (j + drop.val) (by omega) (by omega)
+  match (TcpEffect.prune_below_effect rows len una ((left, cut), rows')).mp h with
+  | .mk (drop := drop) (loop := hloop) (removed := hrem) =>
+    obtain ⟨-, hdrop_le, -, hdrop_gt⟩ :=
+      prune_below_loop_aux rows len una (0#usize, 0#u64) (drop, cut) hloop
+        (by simp) (fun m hm => by dsimp only at hm; simp at hm)
+    dsimp only at hdrop_le hdrop_gt
+    obtain ⟨hleft1, -, hs1⟩ := remove_spec rows rows' len 0#usize drop left hrem
+    have hs1' : ∀ i, i + drop.val < len.val →
+        row⟦rows'.val, i⟧ = row⟦rows.val, i + drop.val⟧ :=
+      fun i hi => hs1 i (by simp) hi
+    have hdiff : len.val - left.val = drop.val := by omega
+    refine ⟨by omega, fun i hi => ?_, fun i j hij hj => ?_⟩
+    · have hidrop : i + drop.val < len.val := by omega
+      rw [hdiff, hs1' i hidrop]
+      have hv := hvalid (i + drop.val) hidrop
+      have h0 := hdrop_gt (by omega)
+      refine ⟨?_, hv, rfl⟩
+      by_cases hi0 : i = 0
+      · subst hi0; simpa using h0
+      · have hord := hsorted drop.val (i + drop.val) (by omega) hidrop
+        have hv0 := hvalid drop.val (by omega)
+        omega
+    · rw [hs1' i (by omega), hs1' j (by omega)]
+      exact hsorted (i + drop.val) (j + drop.val) (by omega) (by omega)
 
 /-! ## 2. `early_first_hole_spec` (RFC 6675) -/
 
 private theorem first_hole_loop_aux
-    (fuel : Nat) (rows : Slice assemble.Run) (len : Usize) (una max_seq cur : U64) (i : Usize)
-    (h_start h_end : U64)
-    (hfuel : len.val - i.val ≤ fuel)
-    (huna : una.val ≤ cur.val)
-    (hcur : cur.val < max_seq.val)
-    (hprev : ∀ m, m < i.val → (row⟦rows.val, m⟧.end).val ≤ cur.val)
-    (h : assemble.first_hole_loop rows len max_seq cur i = ok (h_start, h_end)) :
-    una.val ≤ h_start.val ∧ h_start.val ≤ h_end.val ∧ h_end.val ≤ max_seq.val ∧
+    (rows : Slice assemble.Run) (len : Usize) (una max_seq : U64)
+    (p : U64 × Usize) (out : U64 × U64)
+    (hrun : TcpEffect.FirstHoleLoopRun rows len max_seq p out) :
+    una.val ≤ p.1.val →
+    p.1.val < max_seq.val →
+    (∀ m, m < p.2.val → (row⟦rows.val, m⟧.end).val ≤ p.1.val) →
+    una.val ≤ out.1.val ∧ out.1.val ≤ out.2.val ∧ out.2.val ≤ max_seq.val ∧
     ((∀ a, a < len.val → (row⟦rows.val, a⟧.start).val ≤ (row⟦rows.val, a⟧.end).val) →
      (∀ a b, a < b → b < len.val →
        (row⟦rows.val, a⟧.end).val ≤ (row⟦rows.val, b⟧.start).val) →
-     h_start.val < h_end.val →
+     out.1.val < out.2.val →
      ∀ k, k < len.val →
-       (row⟦rows.val, k⟧.end).val ≤ h_start.val ∨ h_end.val ≤ (row⟦rows.val, k⟧.start).val) := by
-  induction fuel generalizing cur i with
-  | zero =>
-    unfold assemble.first_hole_loop at h
-    have hge : ¬ (i < len) := by
-      intro hlt; have : i.val < len.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    refine ⟨huna, by omega, Nat.le_refl _, ?_⟩
-    intro _ _ _ k hk
-    exact Or.inl (hprev k (by omega))
-  | succ fuel ih =>
-    unfold assemble.first_hole_loop at h
-    split at h
-    · rename_i hlt
-      have hltv : i.val < len.val := hlt
-      obtain ⟨run, hrun, h⟩ := bind_ok_inv h
-      have hreq := row_of_get (slice_index_get rows i run hrun).2
-      split at h
-      · rename_i hle
-        have hlev : run.end.val ≤ cur.val := hle
-        obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-        have hi2v : i2.val = i.val + 1 := add_ok i 1#usize i2 hi2
-        have hprev' : ∀ m, m < i2.val → (row⟦rows.val, m⟧.end).val ≤ cur.val := by
-          intro m hm
-          by_cases hmi : m < i.val
-          · exact hprev m hmi
-          · have hmeq : m = i.val := by omega
-            rw [hmeq, hreq]; exact hlev
-        exact ih cur i2 (by omega) huna hcur hprev' h
-      · rename_i hgt
-        have hgtv : cur.val < run.end.val := by
-          have : ¬ (run.end.val ≤ cur.val) := hgt; omega
-        split at h
-        · rename_i hgt_s
-          have hgt_sv : cur.val < run.start.val := hgt_s
-          obtain ⟨e1, he1, h⟩ := bind_ok_inv h
-          have he1v := TcpEffect.min64_val he1
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          refine ⟨huna, by omega, by omega, ?_⟩
-          intro hvalid hsorted _ k hk
-          by_cases hki : k < i.val
-          · exact Or.inl (hprev k hki)
-          · by_cases hkeq : k = i.val
-            · subst hkeq; exact Or.inr (by rw [hreq]; omega)
-            · have h1 := hvalid i.val hltv
-              have h2 := hsorted i.val k (by omega) hk
-              rw [hreq] at h1 h2
-              exact Or.inr (by omega)
-        · rename_i hle_s
-          split at h
-          · rename_i hge_m
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            refine ⟨by omega, Nat.le_refl _, Nat.le_refl _, ?_⟩
-            intro _ _ hlt_hh; omega
-          · rename_i hlt_m
-            have hlt_mv : run.end.val < max_seq.val := by
-              have : ¬ (max_seq.val ≤ run.end.val) := hlt_m; omega
-            obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-            have hi3v : i3.val = i.val + 1 := add_ok i 1#usize i3 hi3
-            have hprev' : ∀ m, m < i3.val → (row⟦rows.val, m⟧.end).val ≤ run.end.val := by
-              intro m hm
-              by_cases hmi : m < i.val
-              · have := hprev m hmi; omega
-              · have hmeq : m = i.val := by omega
-                rw [hmeq, hreq]
-            exact ih run.end i3 (by omega) (by omega) hlt_mv hprev' h
-    · rename_i hge
+       (row⟦rows.val, k⟧.end).val ≤ out.1.val ∨ out.2.val ≤ (row⟦rows.val, k⟧.start).val) := by
+  induction hrun with
+  | done stop =>
+    intro huna hcur hprev
+    cases stop with
+    | @past cur i hge =>
+      dsimp only at huna hcur hprev ⊢
       have hgev : len.val ≤ i.val := by
         have : ¬ (i.val < len.val) := hge; omega
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       refine ⟨huna, by omega, Nat.le_refl _, ?_⟩
       intro _ _ _ k hk
       exact Or.inl (hprev k (by omega))
+    | @gap cur e1 i run hlt hrun _ hgt_s he1 =>
+      dsimp only at huna hcur hprev ⊢
+      have hltv : i.val < len.val := hlt
+      have hreq := row_of_get (slice_index_get rows i run hrun).2
+      have hgt_sv : cur.val < run.start.val := hgt_s
+      have he1v := TcpEffect.min64_val he1
+      refine ⟨huna, by omega, by omega, ?_⟩
+      intro hvalid hsorted _ k hk
+      by_cases hki : k < i.val
+      · exact Or.inl (hprev k hki)
+      · by_cases hkeq : k = i.val
+        · subst hkeq; exact Or.inr (by rw [hreq]; omega)
+        · have h1 := hvalid i.val hltv
+          have h2 := hsorted i.val k (by omega) hk
+          rw [hreq] at h1 h2
+          exact Or.inr (by omega)
+    | covered =>
+      dsimp only at huna hcur hprev ⊢
+      refine ⟨by omega, Nat.le_refl _, Nat.le_refl _, ?_⟩
+      intro _ _ hlt_hh; omega
+  | step next _ ih =>
+    intro huna hcur hprev
+    cases next with
+    | @skip cur i i2 run _ hrun hle hi2 =>
+      dsimp only at huna hcur hprev ih
+      have hreq := row_of_get (slice_index_get rows i run hrun).2
+      have hlev : run.end.val ≤ cur.val := hle
+      have hi2v : i2.val = i.val + 1 := add_ok i 1#usize i2 hi2
+      have hprev' : ∀ m, m < i2.val → (row⟦rows.val, m⟧.end).val ≤ cur.val := by
+        intro m hm
+        by_cases hmi : m < i.val
+        · exact hprev m hmi
+        · have hmeq : m = i.val := by omega
+          rw [hmeq, hreq]; exact hlev
+      exact ih huna hcur hprev'
+    | @advance cur i i3 run _ hrun hgt _ hlt_m hi3 =>
+      dsimp only at huna hcur hprev ih
+      have hreq := row_of_get (slice_index_get rows i run hrun).2
+      have hgtv : cur.val < run.end.val := by
+        have : ¬ (run.end.val ≤ cur.val) := hgt; omega
+      have hlt_mv : run.end.val < max_seq.val := by
+        have : ¬ (max_seq.val ≤ run.end.val) := hlt_m; omega
+      have hi3v : i3.val = i.val + 1 := add_ok i 1#usize i3 hi3
+      have hprev' : ∀ m, m < i3.val → (row⟦rows.val, m⟧.end).val ≤ run.end.val := by
+        intro m hm
+        by_cases hmi : m < i.val
+        · have := hprev m hmi; omega
+        · have hmeq : m = i.val := by omega
+          rw [hmeq, hreq]
+      exact ih (by omega) hlt_mv hprev'
 
 /-- RFC 6675: `assemble.first_hole rows len una max_seq`, over the `len` runs
 of `rows`, returns `(h_start, h_end)` within `[una, max_seq]` (when
@@ -374,17 +336,17 @@ theorem early_first_hole_spec
      h_start.val < h_end.val →
      ∀ k, k < len.val →
        (row⟦rows.val, k⟧.end).val ≤ h_start.val ∨ h_end.val ≤ (row⟦rows.val, k⟧.start).val) := by
-  unfold assemble.first_hole at h
-  split at h
-  · rename_i hge
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+  match (TcpEffect.first_hole_effect rows len una max_seq (h_start, h_end)).mp h with
+  | .empty (ge := _) =>
     refine ⟨Nat.le_refl _, Nat.le_refl _, hle, ?_⟩
     intro _ _ hlt; omega
-  · rename_i hlt
+  | .scan (lt := hlt) (loop := hloop) =>
     have hltv : una.val < max_seq.val := by
       have : ¬ (max_seq.val ≤ una.val) := hlt; omega
-    exact first_hole_loop_aux len.val rows len una max_seq una 0#usize h_start h_end
-      (by simp) (Nat.le_refl _) hltv (fun m hm => by simp at hm) h
+    have hspec := first_hole_loop_aux rows len una max_seq (una, 0#usize) (h_start, h_end) hloop
+      (Nat.le_refl _) hltv (fun m hm => by dsimp only at hm; simp at hm)
+    dsimp only at hspec
+    exact hspec
 
 /-! ## 8. `ce_of_spec` (RFC 3168 §5) -/
 

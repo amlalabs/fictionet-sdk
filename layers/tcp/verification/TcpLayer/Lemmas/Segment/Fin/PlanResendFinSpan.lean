@@ -18,6 +18,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsFirstHole
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -315,9 +316,9 @@ theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
   have hfrv := TcpEffect.max64_val hfr
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
-  unfold assemble.Runs.first_hole at hfh
-  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
-  obtain ⟨h1, -⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  obtain ⟨h1, -⟩ := by
+    cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hfh with
+    | @mk _ _ _ hhole => exact TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
   have hsab : c.incarnation.send.una.val ≤ start.val ∧
@@ -368,9 +369,9 @@ theorem plan_lost_fin_span (c : conn.Conn B E) (pl : output.Plan)
   have hfrv := TcpEffect.max64_val hfr
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
-  unfold assemble.Runs.first_hole at hfh
-  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
-  obtain ⟨h1, -⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  obtain ⟨h1, -⟩ := by
+    cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hfh with
+    | @mk _ _ _ hhole => exact TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole
   simp only [uncurry_apply_pair] at h
   split at h
   · simp at h

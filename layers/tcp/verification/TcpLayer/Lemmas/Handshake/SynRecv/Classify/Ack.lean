@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # The callees of a SYN-RECEIVED arrival (`TcpLayerTopHandshakeSynRecvClassifyAck`)
 
@@ -323,7 +324,7 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       obtain ⟨rs, initial, _, close, shape, deferred, saved, fromTw, _⟩ :=
         TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM reported
       rw [same, close, bind_ok] at h
-      simp only [ring.Ring.clear, assemble.Runs.clear, lift, bind_ok] at h
+      simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok] at h
       let drained := { initial with
         send_buffer := { initial.send_buffer with start := 0#usize, len := 0#usize }
         recv_buffer := { initial.recv_buffer with start := 0#usize, len := 0#usize }

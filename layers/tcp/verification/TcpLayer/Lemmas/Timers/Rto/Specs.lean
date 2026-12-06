@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -127,7 +128,7 @@ theorem listen_again_spec {B E : Type}
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
   rw [reopenState_NONE_lit, hrs_eq]
-  simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
+  simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
   simp only [lift, bind_ok]
 
 /-- The saved incarnation supplies the restored protocol state. Application
@@ -170,7 +171,7 @@ theorem restore_time_wait_refresh_spec {B E : Type}
   obtain ⟨mask, run, frame⟩ := refresh_cold_mask_spec bR bM eR eM (timeWaitRestoreRow row saved)
   refine ⟨mask, ?_, frame.trans ?_, run⟩
   · unfold arrive.Conn.restore_time_wait
-    simp only [present, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear]
+    simp only [present, lift, bind_ok, ring.Ring.clear, TcpEffect.runs_clear_eq]
     split <;>
       simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf, lift] <;>
       split <;>

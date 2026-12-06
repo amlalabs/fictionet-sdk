@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Assemble.RunsCapacity
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -89,8 +91,7 @@ private theorem runs_capacity_spec {E : Type}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (cap : Usize)
     (h : assemble.Runs.capacity eR eM r = ok cap) :
     cap.val = (lw.view r.rows).length := by
-  unfold assemble.Runs.capacity at h
-  rw [lw.as_ref, bind_ok] at h
+  rw [TcpEffect.runs_capacity_eq, lw.as_ref, bind_ok] at h
   obtain rfl := ok_inj h
   exact Slice.len_val _
 
@@ -364,7 +365,7 @@ theorem reset_closed_in_place_spec {B E : Type}
     obtain rfl := ok_inj hcg
     rfl
   unfold ring.Ring.clear at sendRun receiveRun
-  unfold assemble.Runs.clear at earlyRun sackRun
+  rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj sendRun
   obtain rfl := ok_inj receiveRun
   obtain rfl := ok_inj earlyRun

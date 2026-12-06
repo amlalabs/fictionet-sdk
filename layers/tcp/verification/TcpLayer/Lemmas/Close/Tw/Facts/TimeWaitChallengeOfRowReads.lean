@@ -39,6 +39,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -166,7 +167,7 @@ theorem reset_closed_in_place_twFacts {B E : Type}
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain rfl := ok_inj incarnationRun
   unfold ring.Ring.clear at sendRun receiveRun
-  unfold assemble.Runs.clear at earlyRun sackRun
+  rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj sendRun
   obtain rfl := ok_inj receiveRun
   obtain rfl := ok_inj earlyRun
@@ -195,7 +196,7 @@ theorem reset_closed_in_place_runs_cleared {B E : Type}
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  unfold assemble.Runs.clear at earlyRun sackRun
+  rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj earlyRun
   obtain rfl := ok_inj sackRun
   exact ⟨rfl, rfl⟩
@@ -485,7 +486,8 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   unfold user.Conn.start_sending at h
   obtain ⟨start, _, hs1, _⟩ := seat_iss_spec bR bM eR eM c 0#u32
   rw [hs1, bind_ok] at h
-  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at h
+  unfold ring.Ring.clear ring.Ring.capacity at h
+  simp only [TcpEffect.runs_clear_eq] at h
   simp only [bind_ok, lw.as_ref] at h
   obtain ⟨_, hsh, _⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at h

@@ -22,6 +22,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,7 +141,9 @@ theorem runs_clear_spec {E : Type}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat) :
     assemble.Runs.clear eR eM r = ok { r with len := 0#usize, dropped := 0#u64 } ∧
     TcpLayerSackInv.RunsInv lw { r with len := 0#usize, dropped := 0#u64 } lo hi :=
-  ⟨rfl, TcpLayerSackInv.runs_clear_inv lw r { r with len := 0#usize, dropped := 0#u64 } lo hi rfl⟩
+  ⟨TcpEffect.runs_clear_eq eR eM r,
+    TcpLayerSackInv.runs_clear_inv lw r { r with len := 0#usize, dropped := 0#u64 } lo hi
+      (TcpEffect.runs_clear_eq eR eM r)⟩
 
 /-! ## 3. The empty reopen state and `arrive.Conn.close_row`. -/
 

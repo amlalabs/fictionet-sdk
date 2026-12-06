@@ -27,6 +27,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -230,8 +231,8 @@ theorem open_passive_cold_mask_sound {B E : Type}
   have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
   rw [hm, bind_ok] at h
   have hftw := reopenState_none_spec
-  unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear at h
-  simp only [lift, bind_ok] at h
+  unfold arrive.Conn.listen_again ring.Ring.clear at h
+  simp only [TcpEffect.runs_clear_eq, lift, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   obtain ⟨htx_eq, hrx_eq⟩ := cold_mask_clear_deferred_tx_rx m
   refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -326,8 +327,8 @@ theorem open_active_extra_spec {B E : Type}
       have hstart_eq : start = seq.CYCLE :=
         UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
       rw [hseat, bind_ok] at hs1
-      unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-      simp only [bind_ok, lw.as_ref] at hs1
+      unfold ring.Ring.clear ring.Ring.capacity at hs1
+      simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref] at hs1
       obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
       obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec

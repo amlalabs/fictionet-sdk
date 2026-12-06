@@ -80,6 +80,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # RFC acceptance: the TCP layer
 
@@ -2632,8 +2633,9 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
   unfold output.Conn.retransmit_timeout seq.sub0
-    conn.ReopenState.has_saved ring.Ring.clear assemble.Runs.clear
+    conn.ReopenState.has_saved ring.Ring.clear
     arrive.Conn.close_row
+  simp only [TcpEffect.runs_clear_eq]
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by
     (unfold conn.Conn.clear_limited_transmit; rewrite [conn.COLD_LIMITED_eq])
@@ -3800,7 +3802,8 @@ theorem twSaved_not_expired :
 theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
     ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
-  unfold arrive.Conn.restore_time_wait ring.Ring.clear assemble.Runs.clear
+  unfold arrive.Conn.restore_time_wait ring.Ring.clear
+  simp only [TcpEffect.runs_clear_eq]
   cases c.reopen.saved with
   | none => exact ⟨c, rfl⟩
   | some saved =>

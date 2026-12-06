@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Assemble.FirstHole
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -249,59 +250,40 @@ theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl :=
   Or.inr (Or.inl (plan_ack_fields iR iM eR eM c pl h))
 
-theorem first_hole_loop_bounds (rows : Slice assemble.Run) (len : Usize) (max : U64) :
-    ∀ (n : Nat) (cur : U64) (i : Usize) (hs he : U64),
-      len.val - i.val ≤ n → cur.val ≤ max.val →
-      assemble.first_hole_loop rows len max cur i = ok (hs, he) →
-      cur.val ≤ hs.val ∧ he.val ≤ max.val := by
-  intro n
-  induction n with
-  | zero =>
-    intro cur i hs he hn hcm h
-    unfold assemble.first_hole_loop at h
-    have hge : ¬ i < len := by scalar_tac
-    simp only [hge, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨le_refl _, le_refl _⟩
-  | succ k ih =>
-    intro cur i hs he hn hcm h
-    unfold assemble.first_hole_loop at h
-    split at h
-    · rename_i hlt
-      obtain ⟨run, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-        have hi2v := add_ok _ _ _ hi2
-        exact ih cur i2 hs he (by scalar_tac) hcm h
-      · rename_i hgt1
-        split at h
-        · obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-          have hi1v := TcpEffect.min64_val hi1
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact ⟨le_refl _, by omega⟩
-        · split at h
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨hcm, le_refl _⟩
-          · rename_i hltm
-            obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-            have hi3v := add_ok _ _ _ hi3
-            obtain ⟨a, b⟩ := ih run.end i3 hs he (by scalar_tac) (by scalar_tac) h
-            exact ⟨by scalar_tac, b⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨le_refl _, le_refl _⟩
+private theorem first_hole_loop_run_bounds (rows : Slice assemble.Run) (len : Usize) (max : U64)
+    (p : U64 × Usize) (out : U64 × U64)
+    (hrun : TcpEffect.FirstHoleLoopRun rows len max p out) :
+    p.1.val ≤ max.val → p.1.val ≤ out.1.val ∧ out.2.val ≤ max.val := by
+  induction hrun with
+  | done stop =>
+    intro hcm
+    cases stop with
+    | past => dsimp only at hcm ⊢; exact ⟨le_refl _, le_refl _⟩
+    | gap _ _ _ _ hi1 =>
+      dsimp only at hcm ⊢
+      have hi1v := TcpEffect.min64_val hi1
+      exact ⟨le_refl _, by omega⟩
+    | covered => dsimp only at hcm ⊢; exact ⟨hcm, le_refl _⟩
+  | step next _ ih =>
+    intro hcm
+    cases next with
+    | skip => dsimp only at hcm ih; exact ih hcm
+    | advance _ _ hgt1 _ hltm _ =>
+      dsimp only at hcm ih ⊢
+      obtain ⟨a, b⟩ := ih (by scalar_tac)
+      exact ⟨by scalar_tac, b⟩
 
 /-- The hole `first_hole` finds in the rows starts at or after `fr`, and
 when it holds a position it ends at or before `max`. -/
 theorem first_hole_bounds (rows : Slice assemble.Run) (len : Usize) (fr max hs he : U64)
     (h : assemble.first_hole rows len fr max = ok (hs, he)) :
     fr.val ≤ hs.val ∧ (hs.val < he.val → he.val ≤ max.val) := by
-  unfold assemble.first_hole at h
-  split at h
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+  match (TcpEffect.first_hole_effect rows len fr max (hs, he)).mp h with
+  | .empty (ge := _) =>
     exact ⟨le_refl _, fun hlt => absurd hlt (Nat.lt_irrefl _)⟩
-  · rename_i hlt
-    obtain ⟨a, b⟩ := first_hole_loop_bounds rows len max len.val fr 0#usize hs he (by omega)
-      (by scalar_tac) h
+  | .scan (lt := hlt) (loop := hloop) =>
+    obtain ⟨a, b⟩ := first_hole_loop_run_bounds rows len max (fr, 0#usize) (hs, he) hloop
+      (by scalar_tac)
     exact ⟨a, fun _ => b⟩
 
 /-- `plan_again` plans the segment it is given. -/

@@ -32,6 +32,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,8 +133,8 @@ theorem open_passive_spec {B E : Type}
     simp only [lift, bind_ok]
     obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
     rw [hm, bind_ok]
-    unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
-    simp only [lift, bind_ok]
+    unfold arrive.Conn.listen_again ring.Ring.clear
+    simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT,
       conn.RetransLimits.DEFAULT, hreop_none]

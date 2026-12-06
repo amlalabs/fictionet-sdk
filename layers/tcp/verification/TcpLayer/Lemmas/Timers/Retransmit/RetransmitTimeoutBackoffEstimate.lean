@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,7 +281,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
         fun h => absurd ⟨hpas.1, Or.inr hpas.2⟩ h⟩
     · have hpas_b : ¬ ((isSynRx && isPass) = true) := by
         simp only [Bool.and_eq_true, hisSynRx_iff, hisPass_iff]; exact hpas
-      simp only [hpas_b, ↓reduceIte, ring.Ring.clear, assemble.Runs.clear, bind_ok]
+      simp only [hpas_b, ↓reduceIte, ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
       set rowMid : conn.Conn B E :=
         { rowR1 with
           send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
@@ -521,7 +522,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     refine ⟨after, ?_, Or.inl ⟨trivial, backoff⟩, ?_⟩
     · by_cases hit : r1Hit <;> simpa only [rowR1, hit, ite_true, ite_false] using run
     · rwa [rtt] at estimate
-  simp only [waiting, ite_false, assemble.Runs.clear, bind_ok]
+  simp only [waiting, ite_false, TcpEffect.runs_clear_eq, bind_ok]
   -- Record prior Fast loss, then update congestion and ECN for the window.
   have hzwp_eq : (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = zwp := by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>

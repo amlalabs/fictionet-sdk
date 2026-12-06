@@ -29,6 +29,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -500,7 +501,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
       have hsub := hst_eta _ ho
       rw [hst] at hsub
       rw [hsub, close_row_spec, bind_ok]
-      simp only [closedRow, conn.Conn.send, conn.Conn.cold_mask, ring.Ring.clear, assemble.Runs.clear, bind_ok]
+      simp only [closedRow, conn.Conn.send, conn.Conn.cold_mask, ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
       rw [← ho, TcpLayerTier1.reopen_has_saved_eq, bind_ok]
       have hcm' : conn.Conn.refresh_cold_mask iR iM eR eM c1 = ok { c1 with incarnation.cold_mask := cm } := hcm
       change (do

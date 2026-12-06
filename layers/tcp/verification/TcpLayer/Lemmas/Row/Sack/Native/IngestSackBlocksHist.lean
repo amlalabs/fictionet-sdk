@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsAddAt
+import TcpLayer.Effect.Assemble.RunsAdd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -246,41 +248,20 @@ theorem histOk_add {U M D D' l e : Nat} {b b' : List (Nat × Nat)} {H : List Sac
 
 /-- What `Runs::add_at` does to the dropped marker: it only rises, and a
 non-empty block that finds no place moves it to the block's end. -/
-theorem runs_add_at_dropped (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
+theorem runs_add_at_dropped (r : assemble.Runs E)
     (start stop : U64) {at_ : Option Usize} {r' : assemble.Runs E}
     (run : assemble.Runs.add_at eR eM r start stop = ok (at_, r')) :
     r.dropped.val ≤ r'.dropped.val ∧
       (at_ = none → start.val < stop.val → stop.val ≤ r'.dropped.val) := by
-  obtain ⟨back, hmut, -⟩ := lw.as_mut r.rows
-  have h0 := run
-  unfold assemble.Runs.add_at at h0
-  simp only [hmut, bind_ok, uncurry_apply_pair] at h0
-  obtain ⟨⟨⟨at1, len1⟩, s1⟩, hadd, -⟩ := TcpLayerArrive.bind_ok_inv h0
-  have hres := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop hmut hadd
-  dsimp only at hres
-  rw [hres] at run
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-  subst e1
-  subst e2
-  refine ⟨?_, fun hnone hlt => ?_⟩
-  · dsimp only
-    split
-    · split
-      · rename_i _ hd
-        exact Nat.le_of_lt hd
-      · exact Nat.le_refl _
-    · exact Nat.le_refl _
-  · subst hnone
-    have hlt' : start < stop := hlt
-    have hcond : (core.option.Option.is_none (none : Option Usize) && decide (start < stop)) =
-        true := by
-      simp [core.option.Option.is_none, hlt']
+  cases (TcpEffect.runs_add_at_effect eR eM r start stop (at_, r')).mp run with
+  | @dropped _ _ _ _ _ _ _ _ hmax =>
+    have hmv := TcpEffect.max64_val hmax
     dsimp only
-    simp only [hcond, ↓reduceIte]
-    split
-    · exact Nat.le_refl _
-    · rename_i hd
-      exact Nat.le_of_not_lt hd
+    exact ⟨by omega, fun _ _ => by omega⟩
+  | @kept _ _ _ _ _ _ _ hnd =>
+    refine ⟨Nat.le_refl _, fun hnone hlt => ?_⟩
+    subst hnone
+    exact absurd ⟨rfl, hlt⟩ hnd
 
 /-- `Runs::add` on the board: the old board is kept, nothing outside it and
 the block is added, and the block is placed whole or not at all (then the
@@ -299,10 +280,9 @@ theorem runs_add_board (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
         (∀ p, start.val ≤ p → p < stop.val → inBoard (boardOf (lw.view r'.rows) r'.len) p)) := by
   obtain ⟨at_, r', run, inv, -, hnone, hsome⟩ :=
     TcpLayerTopDataRunsMem.runs_add_at_mem_spec lw r start stop lo hi hinv hlo hhi
-  obtain ⟨hD, hD'⟩ := runs_add_at_dropped lw r start stop run
-  refine ⟨core.option.Option.is_some at_, r', ?_, inv, hD, ?_, ?_, ?_⟩
-  · unfold assemble.Runs.add
-    simp only [run, bind_ok, uncurry_apply_pair]
+  obtain ⟨hD, hD'⟩ := runs_add_at_dropped r start stop run
+  refine ⟨at_.isSome, r', (TcpEffect.runs_add_effect eR eM r start stop (at_.isSome, r')).mpr (.mk run),
+    inv, hD, ?_, ?_, ?_⟩
   · intro p hp
     rcases Option.eq_none_or_eq_some at_ with hat | ⟨idx, hat⟩
     · rw [hnone hat]; exact hp

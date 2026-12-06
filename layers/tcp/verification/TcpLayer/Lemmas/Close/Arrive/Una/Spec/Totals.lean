@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Assemble.Remove
 
 /-! # Phase 3 (close): total Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
 
@@ -104,23 +105,21 @@ theorem set_retransmit_total {B E : Type}
   refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, by simp only [hw, bind_ok],
     rfl, rfl, rfl, rfl, rfl, hwv⟩
 
-theorem remove_loop_total (len count : Usize) (hcount : 0 < count.val) :
+theorem remove_shift_total (len count : Usize) (hcount : 0 < count.val) :
     ∀ fuel (rows : Slice assemble.Run) (k : Usize),
       len.val - (k.val + count.val) ≤ fuel → len.val ≤ rows.length →
       k.val + count.val ≤ len.val →
-      ∃ rows', assemble.remove_loop rows len count k = ok rows' ∧ rows'.length = rows.length := by
+      ∃ rows', TcpEffect.RemoveShiftRun len count rows k rows' ∧ rows'.length = rows.length := by
   intro fuel
   induction fuel with
   | zero =>
     intro rows k hfuel hlen hk
-    rw [assemble.remove_loop]
     have hmax := usize_max_ge_slice_len rows
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := count) (by omega))
     have hnot : ¬ (i < len) := by intro h; have : i.val < len.val := h; omega
-    exact ⟨rows, by simp only [hi, bind_ok, hnot, ↓reduceIte], rfl⟩
+    exact ⟨rows, .done (.mk hi hnot), rfl⟩
   | succ fuel' ih =>
     intro rows k hfuel hlen hk
-    rw [assemble.remove_loop]
     have hmax := usize_max_ge_slice_len rows
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := count) (by omega))
     by_cases hlt : i < len
@@ -130,8 +129,8 @@ theorem remove_loop_total (len count : Usize) (hcount : 0 < count.val) :
       have h1 : (1#usize).val = 1 := rfl
       obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := 1#usize) (by omega))
       obtain ⟨rows', hrec, hrlen⟩ := ih s k1 (by omega) (by omega) (by omega)
-      exact ⟨rows', by simp only [hi, bind_ok, hlt, ↓reduceIte, hr, hs, hk1, hrec], hrlen.trans hslen⟩
-    · exact ⟨rows, by simp only [hi, bind_ok, hlt, ↓reduceIte], rfl⟩
+      exact ⟨rows', .step (.mk hi hlt hr hs hk1) hrec, hrlen.trans hslen⟩
+    · exact ⟨rows, .done (.mk hi hlt), rfl⟩
 
 end Helpers
 

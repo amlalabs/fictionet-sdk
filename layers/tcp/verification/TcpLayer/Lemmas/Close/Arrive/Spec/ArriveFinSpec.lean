@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -315,7 +316,7 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.v
     have hc1_idle : c1.incarnation.idle = c.incarnation.idle := rfl
     have hc1_now : c1.now = c.now := rfl
     simp only [hrf, Bool.false_eq_true, ↓reduceIte]
-    rw [hadd, bind_ok, assemble.Runs.clear, bind_ok, hrcm, bind_ok, hc1_eq]
+    rw [hadd, bind_ok, TcpEffect.runs_clear_eq, bind_ok, hrcm, bind_ok, hc1_eq]
     split
     · rename_i hst; rw [hc1_st] at hst
       refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),

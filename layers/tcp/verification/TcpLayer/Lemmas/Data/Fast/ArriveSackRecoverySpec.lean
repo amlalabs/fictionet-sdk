@@ -19,6 +19,13 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.LostEdge
+import TcpLayer.Effect.Assemble.RunsLostEdge
+import TcpLayer.Effect.Assemble.HolePipe
+import TcpLayer.Effect.Assemble.Pipe
+import TcpLayer.Effect.Assemble.RunsPipe
+import TcpLayer.Effect.Assemble.FirstHole
+import TcpLayer.Effect.Assemble.RunsFirstHole
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,8 +65,6 @@ theorem assemble_lost_edge_spec {E : Type}
     (hmss : mss.val ≤ 65535)
     (hspan : hi - lo ≤ 2 ^ 31) :
     ∃ edge : U64, assemble.Runs.lost_edge eR eM r mss = ok edge ∧ edge.val ≤ hi := by
-  unfold assemble.Runs.lost_edge assemble.lost_edge
-  rw [lw.as_ref r.rows, bind_ok]
   set rows := lw.view r.rows
   have hok : SliceRunsOk rows.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
   have hrl : rows.val.length = rows.length := rfl
@@ -75,26 +80,21 @@ theorem assemble_lost_edge_spec {E : Type}
       (∀ j (hj : j < r.len.val), j = i.val →
         ab.val + (rows.val[j]'(Nat.lt_of_lt_of_le hj hok.le_len)).start.val ≤ hi) →
       (i.val = r.len.val → ab.val = 0) →
-      ∃ e : U64, assemble.lost_edge_loop rows mss r.dropped ab ar i = ok e ∧ e.val ≤ hi := by
+      ∃ e : U64, TcpEffect.LostEdgeLoopRun rows mss r.dropped (ab, ar, i) e ∧ e.val ≤ hi := by
     intro fuel
     induction fuel with
     | zero =>
       intro i ab ar hi_le hfuel _ _ _
-      unfold assemble.lost_edge_loop
       have h0 : ¬ (i > 0#usize) := fun h => by have : 0 < i.val := h; omega
-      simp only [h0, ↓reduceIte]
-      exact ⟨0#u64, rfl, Nat.zero_le _⟩
+      exact ⟨0#u64, .done (.none h0), Nat.zero_le _⟩
     | succ fuel ih =>
       intro i ab ar hi_le hfuel har hab hab0
-      unfold assemble.lost_edge_loop
       by_cases hgt : i > 0#usize
       · have hgtv : 0 < i.val := hgt
-        simp only [hgt, ↓reduceIte]
         obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := i) (y := 1#usize) (by omega))
         obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows i1 (by have := hok.le_len; omega))
         have hrb := hok.bounds i1.val (by omega)
         rw [← hrunv] at hrb
-        -- the octets counted so far lie above this run (the runs are apart)
         have habEnd : ab.val + run.«end».val ≤ hi := by
           by_cases hil : i.val < r.len.val
           · have hap := hok.apart i1.val (by omega)
@@ -106,50 +106,41 @@ theorem assemble_lost_edge_spec {E : Type}
         obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
         obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec
           (UScalar.add_spec (x := ab) (y := d) (by rw [u64_scalar_max_val]; omega))
-        have count : ∃ ar1 : U64,
-            (if r.dropped ≤ run.start then ar + 1#u64 else ok ar) = ok ar1 := by
-          by_cases eligible : r.dropped ≤ run.start
+        have count : ∃ ar1 : U64, TcpEffect.LostEdgeCount r.dropped ar run ar1 := by
+          by_cases eligible : run.start ≥ r.dropped
           · obtain ⟨next, added, _⟩ := ok_of_spec
               (UScalar.add_spec (x := ar) (y := 1#u64) (by rw [u64_scalar_max_val]; omega))
-            exact ⟨next, by simpa only [eligible, ↓reduceIte] using added⟩
-          · exact ⟨ar, by simp only [eligible, ↓reduceIte]⟩
-        obtain ⟨ar1, har1⟩ := count
-        rw [hi1, bind_ok, hrun, bind_ok, hd, bind_ok, hab1, bind_ok, har1, bind_ok]
-        by_cases hge3 : ar1 >= 3#u64
-        · simp only [hge3, ↓reduceIte]
-          exact ⟨run.start, rfl, by omega⟩
-        · simp only [hge3, ↓reduceIte]
-          obtain ⟨m2, hm2, -⟩ := ok_of_spec
+            exact ⟨next, .counted eligible added⟩
+          · exact ⟨ar, .skipped eligible⟩
+        obtain ⟨ar1, hcount⟩ := count
+        by_cases hge3 : ar1 ≥ 3#u64
+        · exact ⟨run.start, .done (.byRuns hgt hi1 hrun hd hab1 hcount hge3), by omega⟩
+        · obtain ⟨m2, hm2, -⟩ := ok_of_spec
             (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2u, u64_scalar_max_val]; omega))
-          rw [hm2, bind_ok]
-          by_cases hgt2 : (mss > 0#u64) && (ab1 > m2)
-          · simp only [hgt2, ↓reduceIte]
-            exact ⟨run.start, rfl, by omega⟩
-          · simp only [hgt2, ↓reduceIte]
-            have har1_le : ar1.val ≤ 2 := by have : ¬ 3 ≤ ar1.val := hge3; omega
-            refine ih i1 ab1 ar1 (by omega) (by omega) har1_le (fun j hj hji => ?_)
+          by_cases hgt2 : (mss > 0#u64) ∧ (ab1 > m2)
+          · exact ⟨run.start, .done (.byBytes hgt hi1 hrun hd hab1 hcount hge3 hm2 hgt2), by omega⟩
+          · have har1_le : ar1.val ≤ 2 := by have : ¬ 3 ≤ ar1.val := hge3; omega
+            obtain ⟨e, he, hele⟩ := ih i1 ab1 ar1 (by omega) (by omega) har1_le
+              (fun j hj hji => by subst hji; rw [← hrunv]; omega)
               (fun _ => by omega)
-            subst hji
-            rw [← hrunv]
-            omega
-      · simp only [hgt, ↓reduceIte]
-        exact ⟨0#u64, rfl, Nat.zero_le _⟩
-  exact hloop r.len.val r.len 0#u64 0#u64 (Nat.le_refl _) (Nat.le_refl _) (by omega)
+            exact ⟨e, .step (.mk hgt hi1 hrun hd hab1 hcount hge3 hm2 hgt2) he, hele⟩
+      · exact ⟨0#u64, .done (.none hgt), Nat.zero_le _⟩
+  obtain ⟨edge, hrun, hle⟩ := hloop r.len.val r.len 0#u64 0#u64 (Nat.le_refl _) (Nat.le_refl _) (by omega)
     (fun _ _ hji => by omega) (fun _ => h0u)
+  have hedge := (TcpEffect.lost_edge_effect rows r.len mss r.dropped edge).mpr hrun
+  exact ⟨edge, (TcpEffect.runs_lost_edge_effect eR eM r mss edge).mpr (.mk (lw.as_ref r.rows) hedge), hle⟩
 
 theorem assemble_hole_pipe_spec (from_ to_ edge rxt : U64)
     (hle : from_.val ≤ to_.val) (hspan : to_.val - from_.val ≤ 2 ^ 31) :
     ∃ p : U64, assemble.hole_pipe from_ to_ edge rxt = ok p ∧
       p.val ≤ 2 * (to_.val - from_.val) := by
-  unfold assemble.hole_pipe
   obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.max64_exists from_ edge
   obtain ⟨live, hlive, hlivev⟩ := ok_of_spec (sub0_spec to_ m1)
   obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists to_ rxt
   obtain ⟨ag, hag, hagv⟩ := ok_of_spec (sub0_spec m2 from_)
   obtain ⟨p, hp, hpv⟩ := ok_of_spec
     (UScalar.add_spec (x := live) (y := ag) (by rw [u64_scalar_max_val]; omega))
-  rw [hm1, bind_ok, hlive, bind_ok, hm2, bind_ok, hag, bind_ok, hp]
-  exact ⟨p, rfl, by omega⟩
+  exact ⟨p, (TcpEffect.hole_pipe_effect from_ to_ edge rxt p).mpr (.mk hm1 hlive hm2 hag hp), by omega⟩
 
 theorem assemble_pipe_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -160,8 +151,6 @@ theorem assemble_pipe_spec {E : Type}
     (hspan : max_.val - una.val ≤ 2 ^ 31) :
     ∃ p : U64, assemble.Runs.pipe eR eM r una max_ edge rxt = ok p ∧
       p.val ≤ 2 * (max_.val - una.val) := by
-  unfold assemble.Runs.pipe assemble.pipe
-  rw [lw.as_ref r.rows, bind_ok]
   set rows := lw.view r.rows
   have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
   have hok : SliceRunsOk rows.val r.len.val una.val max_.val := runsInv_to_sliceRunsOk hinv
@@ -174,52 +163,49 @@ theorem assemble_pipe_spec {E : Type}
       una.val ≤ from_.val → from_.val ≤ max_.val →
       (∀ (hi : i.val < r.len.val), from_.val ≤ (rows.val[i.val]'(Nat.lt_of_lt_of_le hi hok.le_len)).start.val) →
       pipe.val ≤ 2 * (from_.val - una.val) →
-      ∃ p f : U64, assemble.pipe_loop rows r.len edge rxt pipe from_ i = ok (p, f) ∧
+      ∃ p f : U64, TcpEffect.PipeLoopRun rows r.len edge rxt i (pipe, from_) (p, f) ∧
         una.val ≤ f.val ∧ f.val ≤ max_.val ∧ p.val ≤ 2 * (f.val - una.val) := by
     intro fuel
     induction fuel with
     | zero =>
       intro i pipe from_ hi_le hfuel huf hfm _ hple
-      unfold assemble.pipe_loop
-      have hge : ¬ (i < r.len) := fun hlt => by have : i.val < r.len.val := hlt; omega
-      simp only [hge, ↓reduceIte]
-      exact ⟨pipe, from_, rfl, huf, hfm, hple⟩
+      exact ⟨pipe, from_, .done (by omega), huf, hfm, hple⟩
     | succ fuel ih =>
       intro i pipe from_ hi_le hfuel huf hfm hnext hple
-      unfold assemble.pipe_loop
-      by_cases hlt : i < r.len
-      · have hltv : i.val < r.len.val := hlt
-        simp only [hlt, ↓reduceIte]
-        obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows i (by have := hok.le_len; omega))
-        have hrb := hok.bounds i.val hltv
+      by_cases hlt : i.val < r.len.val
+      · obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows i (by have := hok.le_len; omega))
+        have hrb := hok.bounds i.val hlt
         rw [← hrunv] at hrb
         have hfr_le : from_.val ≤ run.start.val := by
-          have := hnext hltv; rwa [← hrunv] at this
+          have := hnext hlt; rwa [← hrunv] at this
         obtain ⟨hp1, hhp1, hhp1v⟩ := assemble_hole_pipe_spec from_ run.start edge rxt hfr_le (by omega)
         obtain ⟨pipe1, hpipe1, hpipe1v⟩ := ok_of_spec
           (UScalar.add_spec (x := pipe) (y := hp1) (by rw [u64_scalar_max_val]; omega))
         obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
           (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
-        rw [hrun, bind_ok, hhp1, bind_ok, hpipe1, bind_ok, hi1, bind_ok]
-        apply ih i1 pipe1 run.«end» (by omega) (by omega) (by omega) hrb.2.2 _ (by omega)
-        intro hi1_lt
-        have hap := hok.apart i.val (by omega)
-        rw [← hrunv] at hap
-        have hidx : i1.val = i.val + 1 := by omega
-        have heq_el : rows.val[i1.val]'(Nat.lt_of_lt_of_le hi1_lt hok.le_len) =
-            rows.val[i.val + 1]'(Nat.lt_of_lt_of_le (by omega) hok.le_len) := by
-          congr 1
-        rw [heq_el]; omega
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨pipe, from_, rfl, huf, hfm, hple⟩
+        have hnext' : ∀ (hi1_lt : i1.val < r.len.val),
+            run.«end».val ≤ (rows.val[i1.val]'(Nat.lt_of_lt_of_le hi1_lt hok.le_len)).start.val := by
+          intro hi1_lt
+          have hap := hok.apart i.val (by omega)
+          rw [← hrunv] at hap
+          have hidx : i1.val = i.val + 1 := by omega
+          have heq_el : rows.val[i1.val]'(Nat.lt_of_lt_of_le hi1_lt hok.le_len) =
+              rows.val[i.val + 1]'(Nat.lt_of_lt_of_le (by omega) hok.le_len) := by
+            congr 1
+          rw [heq_el]; omega
+        obtain ⟨p, f, hrest, h1, h2, h3⟩ :=
+          ih i1 pipe1 run.«end» (by omega) (by omega) (by omega) hrb.2.2 hnext' (by omega)
+        exact ⟨p, f, .step hlt (.mk hrun hhp1 hpipe1) hi1 hrest, h1, h2, h3⟩
+      · exact ⟨pipe, from_, .done hlt, huf, hfm, hple⟩
   obtain ⟨p0, f0, hlp, hf_ge, hf_le, hp0_le⟩ :=
     hloop r.len.val 0#usize 0#u64 una (by omega) (by omega) (Nat.le_refl _) hle
       (fun h0 => (hok.bounds 0 h0).1) (by omega)
   obtain ⟨tail, htail, htailv⟩ := assemble_hole_pipe_spec f0 max_ edge rxt hf_le (by omega)
   obtain ⟨p, hp, hpv⟩ := ok_of_spec
     (UScalar.add_spec (x := p0) (y := tail) (by rw [u64_scalar_max_val]; omega))
-  simp only [hlp, htail, hp, bind_ok, uncurry_apply_pair]
-  exact ⟨p, rfl, by omega⟩
+  have hpipe := (TcpEffect.pipe_effect rows r.len una max_ edge rxt p).mpr (.mk hlp htail hp)
+  exact ⟨p, (TcpEffect.runs_pipe_effect eR eM r una max_ edge rxt p).mpr (.mk (lw.as_ref r.rows) hpipe),
+    by omega⟩
 
 theorem assemble_first_hole_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -227,54 +213,47 @@ theorem assemble_first_hole_spec {E : Type}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (from_ max_ : U64)
     (hlen : r.len.val ≤ (lw.view r.rows).length) :
     ∃ a b : U64, assemble.Runs.first_hole eR eM r from_ max_ = ok (a, b) := by
-  unfold assemble.Runs.first_hole assemble.first_hole
-  rw [lw.as_ref r.rows, bind_ok]
   set rows := lw.view r.rows
   have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
-  by_cases hge : from_ >= max_
-  · simp only [hge, ↓reduceIte]; exact ⟨from_, from_, rfl⟩
-  · simp only [hge, ↓reduceIte]
-    have h1s : (1#usize).val = 1 := rfl
+  by_cases hge : from_ ≥ max_
+  · have hf := (TcpEffect.first_hole_effect rows r.len from_ max_ (from_, from_)).mpr (.empty hge)
+    exact ⟨from_, from_, (TcpEffect.runs_first_hole_effect eR eM r from_ max_ (from_, from_)).mpr
+      (.mk (lw.as_ref r.rows) hf)⟩
+  · have h1s : (1#usize).val = 1 := rfl
     have h0s : (0#usize).val = 0 := rfl
     have hloop : ∀ (fuel : Nat) (i : Usize) (cur : U64),
         i.val ≤ r.len.val → r.len.val - i.val ≤ fuel →
-        ∃ a b : U64, assemble.first_hole_loop rows r.len max_ cur i = ok (a, b) := by
+        ∃ a b : U64, TcpEffect.FirstHoleLoopRun rows r.len max_ (cur, i) (a, b) := by
       intro fuel
       induction fuel with
       | zero =>
         intro i cur hi_le hfuel
-        unfold assemble.first_hole_loop
         have hge' : ¬ (i < r.len) := fun hlt => by have : i.val < r.len.val := hlt; omega
-        simp only [hge', ↓reduceIte]; exact ⟨cur, max_, rfl⟩
+        exact ⟨cur, max_, .done (.past hge')⟩
       | succ fuel ih =>
         intro i cur hi_le hfuel
-        unfold assemble.first_hole_loop
         by_cases hlt : i < r.len
         · have hltv : i.val < r.len.val := hlt
-          simp only [hlt, ↓reduceIte]
           obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec rows i (by omega))
-          rw [hrun, bind_ok]
-          by_cases h1 : run.«end» <= cur
-          · simp only [h1, ↓reduceIte]
-            obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+          by_cases h1 : run.«end» ≤ cur
+          · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
               (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
-            rw [hi1, bind_ok]
-            exact ih i1 cur (by omega) (by omega)
-          · simp only [h1, ↓reduceIte]
-            by_cases h2 : run.start > cur
-            · simp only [h2, ↓reduceIte]
-              obtain ⟨m, hm, -⟩ := TcpEffect.min64_exists run.start max_
-              rw [hm, bind_ok]; exact ⟨cur, m, rfl⟩
-            · simp only [h2, ↓reduceIte]
-              by_cases h3 : run.«end» >= max_
-              · simp only [h3, ↓reduceIte]; exact ⟨max_, max_, rfl⟩
-              · simp only [h3, ↓reduceIte]
-                obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+            obtain ⟨a, b, hrest⟩ := ih i1 cur (by omega) (by omega)
+            exact ⟨a, b, .step (.skip hlt hrun h1 hi1) hrest⟩
+          · by_cases h2 : run.start > cur
+            · obtain ⟨m, hm, -⟩ := TcpEffect.min64_exists run.start max_
+              exact ⟨cur, m, .done (.gap hlt hrun h1 h2 hm)⟩
+            · by_cases h3 : run.«end» ≥ max_
+              · exact ⟨max_, max_, .done (.covered hlt hrun h1 h2 h3)⟩
+              · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
                   (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
-                rw [hi1, bind_ok]
-                exact ih i1 run.«end» (by omega) (by omega)
-        · simp only [hlt, ↓reduceIte]; exact ⟨cur, max_, rfl⟩
-    exact hloop r.len.val 0#usize from_ (by omega) (by omega)
+                obtain ⟨a, b, hrest⟩ := ih i1 run.«end» (by omega) (by omega)
+                exact ⟨a, b, .step (.advance hlt hrun h1 h2 h3 hi1) hrest⟩
+        · exact ⟨cur, max_, .done (.past hlt)⟩
+    obtain ⟨a, b, hrun⟩ := hloop r.len.val 0#usize from_ (by omega) (by omega)
+    have hf := (TcpEffect.first_hole_effect rows r.len from_ max_ (a, b)).mpr (.scan hge hrun)
+    exact ⟨a, b, (TcpEffect.runs_first_hole_effect eR eM r from_ max_ (a, b)).mpr
+      (.mk (lw.as_ref r.rows) hf)⟩
 
 theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U64) :
     ∃ c', congestion.sack_window c flight pipe = ok c' ∧

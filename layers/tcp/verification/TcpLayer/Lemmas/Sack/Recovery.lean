@@ -6,6 +6,7 @@ public import Pool
 public import TcpLayer.Lemmas.Scoreboard
 public import TcpLayer.Effect.Seq.Min64
 public import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.FirstHole
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
@@ -1232,8 +1233,9 @@ theorem witness_plan_lost :
     ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
-    assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
-    witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
+    runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
+    TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1256,8 +1258,9 @@ theorem witness_plan_lost_none :
     output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
-    assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
-    witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
+    runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
+    TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1278,8 +1281,9 @@ theorem witness_sack_recovery :
     ∃ c', arrive.Conn.sack_recovery bufRef bufMut runsRef runsMut
         (exConn c0 conn.Resend.No 8#u64) = ok c' ∧
       c'.resend = conn.Resend.Lost := by
-  simp [arrive.Conn.sack_recovery, assemble.Runs.lost_edge, assemble.Runs.pipe,
-    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_pipe,
+  simp [arrive.Conn.sack_recovery, runs_lost_edge_eq runsRef runsMut runsLawful,
+    runs_pipe_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
+    runsLawful, exConn, witness_lost_edge, witness_pipe,
     witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, TcpEffect.min64_eq, TcpEffect.lesser,
     TcpEffect.max64_eq, TcpEffect.greater, lift,
     sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
@@ -1317,9 +1321,12 @@ theorem witness_resent :
 the hole `[10, 12)`. -/
 theorem witness_first_hole_max :
     assemble.first_hole exRows 1#usize 10#u64 24#u64 = ok (10#u64, 12#u64) := by
-  unfold assemble.first_hole
-  rw [assemble.first_hole_loop]
-  simp [exRows_index, TcpEffect.min64_eq, TcpEffect.lesser]
+  have hmin : seq.min64 12#u64 24#u64 = ok 12#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  exact (TcpEffect.first_hole_effect exRows 1#usize 10#u64 24#u64 (10#u64, 12#u64)).mpr <|
+    .scan (by decide)
+      (.done (.gap (run := { start := 12#u64, «end» := 20#u64 })
+        (by decide) exRows_index (by decide) (by decide) hmin))
 
 /-- `plan_first` on the example with a fast retransmit owed: it answers a
 segment. -/
@@ -1328,8 +1335,8 @@ theorem witness_plan_first :
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
   cases hrc : c0.congestion.recovery <;>
   simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent,
-    assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser,
-    seq.sub0, lift,
+    runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, exConn, witness_first_hole_max,
+    TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),

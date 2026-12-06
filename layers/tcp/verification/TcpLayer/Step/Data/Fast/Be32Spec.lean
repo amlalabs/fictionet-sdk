@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Assemble.RunsAdd
+import TcpLayer.Effect.Assemble.RunsAddAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,20 +72,26 @@ theorem runs_add_drop {E : Type}
     (run : assemble.Runs.add eR eM r start stop = ok (added, r')) :
     r'.dropped = if !added && decide (start < stop)
       then if r.dropped < stop then stop else r.dropped else r.dropped := by
-  unfold assemble.Runs.add at run
-  obtain ⟨⟨at_, next⟩, atRun, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨reported, rfl⟩ := Prod.mk.inj (ok_inj run)
-  have raw := atRun
-  unfold assemble.Runs.add_at at raw
-  obtain ⟨back, read, _⟩ := lw.as_mut r.rows
-  rw [read, bind_ok] at raw
-  obtain ⟨⟨⟨index, len⟩, updated⟩, inserted, _⟩ := bind_ok_inv raw
-  have actual := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop read inserted
-  rw [atRun] at actual
-  obtain ⟨rfl, rows⟩ := Prod.mk.inj (ok_inj actual)
-  rw [← reported, rows]
-  cases at_ <;> rfl
+  match (TcpEffect.runs_add_effect _ _ _ _ _ _).mp run with
+  | .mk (at_ := at_) (addAt := atRun) =>
+    obtain ⟨back, read, _⟩ := lw.as_mut r.rows
+    have hadd : ∃ len updated,
+        assemble.add_at (lw.view r.rows) r.len start stop = ok ((at_, len), updated) := by
+      cases (TcpEffect.runs_add_at_effect _ _ _ _ _ _).mp atRun with
+      | @dropped _ _ _ _ _ hmut hadded _ _ =>
+        rw [read] at hmut
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hmut)
+        exact ⟨_, _, hadded⟩
+      | @kept _ _ _ _ _ hmut hadded _ =>
+        rw [read] at hmut
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hmut)
+        exact ⟨_, _, hadded⟩
+    obtain ⟨len, updated, inserted⟩ := hadd
+    have actual := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop read inserted
+    rw [atRun] at actual
+    obtain ⟨_, rows⟩ := Prod.mk.inj (ok_inj actual)
+    rw [rows]
+    cases at_ <;> rfl
 
 theorem arrive_ingest_sack_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

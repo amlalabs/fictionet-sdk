@@ -21,6 +21,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.User.SendWrittenUrgent
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -448,7 +449,7 @@ theorem restore_time_wait_fields {B E : Type}
   cases selected : c.reopen.saved with
   | none => simp [selected] at present
   | some saved =>
-    simp only [arrive.Conn.restore_time_wait, selected, ring.Ring.clear, assemble.Runs.clear,
+    simp only [arrive.Conn.restore_time_wait, selected, ring.Ring.clear, TcpEffect.runs_clear_eq,
       lift, bind_ok] at h
     split at h <;>
       (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h
@@ -771,9 +772,9 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         obtain ⟨r3, hr3_c, h⟩ := bind_ok_inv h
         unfold ring.Ring.clear at hr3_c; have hr3' := ok_inj hr3_c
         obtain ⟨r4, hr4_c, h⟩ := bind_ok_inv h
-        unfold assemble.Runs.clear at hr4_c; have hr4' := ok_inj hr4_c
+        rw [TcpEffect.runs_clear_eq] at hr4_c; have hr4' := ok_inj hr4_c
         obtain ⟨r5, hr5_c, h⟩ := bind_ok_inv h
-        unfold assemble.Runs.clear at hr5_c; have hr5' := ok_inj hr5_c
+        rw [TcpEffect.runs_clear_eq] at hr5_c; have hr5' := ok_inj hr5_c
         unfold arrive.Conn.close_row at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         simp only [lift, bind_ok] at h
@@ -1948,7 +1949,7 @@ theorem restore_time_wait_reset_rfc {B E : Type}
       (restoredTimeWaitState saved c.now = .TimeWait → c_res = c_rst)) := by
   constructor
   · simp only [arrive.Conn.restore_time_wait, selected,
-      ring.Ring.clear, assemble.Runs.clear, lift, bind_ok] at h_rst
+      ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok] at h_rst
     split at h_rst <;>
       (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h_rst
        obtain ⟨cold, hcold⟩ := refresh_cold_mask_eq iR iM eR eM _

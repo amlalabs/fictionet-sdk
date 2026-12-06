@@ -25,6 +25,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,8 +119,8 @@ theorem start_sending_with_initial_count_spec {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hs1, bind_ok]
-  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity
-  simp only [bind_ok, lw.as_ref]
+  unfold ring.Ring.clear ring.Ring.capacity
+  simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref]
   obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok]
   obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
@@ -639,8 +640,8 @@ theorem open_active_ecn_spec {B E : Type}
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lw.as_ref] at hs1
+    unfold ring.Ring.clear ring.Ring.capacity at hs1
+    simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref] at hs1
     obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     have hdef : ∃ tc, fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default = ok tc := ⟨_, rfl⟩

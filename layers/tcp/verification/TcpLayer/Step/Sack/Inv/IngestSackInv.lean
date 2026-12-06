@@ -5,6 +5,7 @@ import Pool
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Assemble.RunsAdd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,10 +27,9 @@ theorem runs_add_inv {E : Type}
     (h : assemble.Runs.add eR eM r start stop = ok (b, r')) :
     RunsInv lw r' lo hi ∧
     (lw.view r'.rows).length = (lw.view r.rows).length := by
-  unfold assemble.Runs.add at h
-  obtain ⟨⟨at_, result⟩, added, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact runs_add_at_inv lw r result at_ start stop lo hi hinv hlo hhi added
+  match (TcpEffect.runs_add_effect _ _ _ _ _ _).mp h with
+  | .mk (addAt := added) =>
+    exact runs_add_at_inv lw r r' _ start stop lo hi hinv hlo hhi added
 
 /-- Frame: a step that keeps the scoreboard and SND.UNA and does not lower SND.MAX keeps
 the invariant. -/

@@ -19,6 +19,8 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -127,10 +129,14 @@ theorem plan_resend_sack_rfc
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   have hfrmv := TcpEffect.max64_val hfrm
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  unfold assemble.Runs.first_hole at hhole
-  rw [lw.as_ref, bind_ok] at hhole
+  have hhole' : assemble.first_hole (lw.view c.sacked.rows) c.sacked.len frm c.incarnation.send.max = ok (hs, he) := by
+    match (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hhole with
+    | .mk (asRef := href) (hole := hf) =>
+      rw [lw.as_ref] at href
+      obtain rfl := ok_inj href
+      exact hf
   obtain ⟨h1, h2, h3, -⟩ :=
-    early_first_hole_spec _ c.sacked.len frm c.incarnation.send.max hs he (by omega) hhole
+    early_first_hole_spec _ c.sacked.len frm c.incarnation.send.max hs he (by omega) hhole'
   obtain ⟨⟨start, avail⟩, hpair, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨room, _, h⟩ := bind_ok_inv h
@@ -185,11 +191,11 @@ theorem plan_resend_sack_rfc
       have havv := TcpEffect.min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
       refine ⟨by omega, by omega, by omega, Or.inr ?_⟩
-      intro _ frm' hs' he' hfrm' hhole' _
+      intro _ frm' hs' he' hfrm' hhole'' _
       have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
       subst hfrm_eq
-      rw [hhole] at hhole'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+      rw [hhole'] at hhole''
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole'')
       exact ⟨rfl, by omega⟩
     · rename_i hcond
       obtain ⟨i, hi, hpair⟩ := bind_ok_inv hpair
@@ -199,11 +205,11 @@ theorem plan_resend_sack_rfc
       have havv := TcpEffect.min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
       refine ⟨by omega, Nat.le_refl _, by omega, Or.inr ?_⟩
-      intro hlen_pos frm' hs' he' hfrm' hhole' hlt'
+      intro hlen_pos frm' hs' he' hfrm' hhole'' hlt'
       have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
       subst hfrm_eq
-      rw [hhole] at hhole'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+      rw [hhole'] at hhole''
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole'')
       have hboth : (decide (c.sacked.len > 0#usize) && decide (hs < he)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨hlen_pos, hlt'⟩
@@ -275,7 +281,7 @@ theorem retransmit_timeout_clears_sack_rfc
       unfold arrive.Conn.restore_time_wait_at at h
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
       unfold arrive.Conn.restore_time_wait at hrtw_eq
-      simp only [hs, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear] at hrtw_eq
+      simp only [hs, lift, bind_ok, ring.Ring.clear, TcpEffect.runs_clear_eq] at hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨settled, settledRun, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       have hsettled : settled.incarnation.state = .TimeWait := by
@@ -317,7 +323,7 @@ theorem retransmit_timeout_clears_sack_rfc
         obtain ⟨r3, -, h⟩ := bind_ok_inv h
         obtain ⟨r4, -, h⟩ := bind_ok_inv h
         obtain ⟨r5, hr5, h⟩ := bind_ok_inv h
-        unfold assemble.Runs.clear at hr5
+        rw [TcpEffect.runs_clear_eq] at hr5
         have hr5' := ok_inj hr5
         unfold arrive.Conn.close_row at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -351,7 +357,7 @@ theorem retransmit_timeout_clears_sack_rfc
         exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     · simp only [waiting, ite_false] at h
       obtain ⟨e, he, h⟩ := bind_ok_inv h
-      unfold assemble.Runs.clear at he
+      rw [TcpEffect.runs_clear_eq] at he
       have he' := ok_inj he
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h

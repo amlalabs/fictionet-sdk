@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -402,8 +403,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · rw [h]; simp
         rw [hnot_lis]
         simp only [Bool.false_eq_true, ↓reduceIte]
-        unfold ring.Ring.clear assemble.Runs.clear arrive.Conn.close_row
-        simp only [lift, bind_ok]
+        unfold ring.Ring.clear arrive.Conn.close_row
+        simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
         rw [hrst']
         simp only [bind_ok, uncurry_apply_pair, reopenState_NONE_lit]; rfl
       · rename_i hc
@@ -659,7 +660,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         split
         · rename_i hc
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-        · unfold assemble.Runs.clear; simp only [bind_ok]
+        · rw [TcpEffect.runs_clear_eq]; simp only [bind_ok]
           apply bind_ok_congr (a := (c.incarnation.congestion.recovery, isFast c.incarnation.congestion.recovery))
           · cases c.incarnation.congestion.recovery <;> rfl
           try simp only [uncurry_apply_pair]

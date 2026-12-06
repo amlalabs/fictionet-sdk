@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -188,8 +189,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
     refine bind_ok_cont hrtx ?_
     refine bind_ok_cont hrrx ?_
-    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize, dropped := 0#u64 }) ?_
-    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 }) ?_
+    refine bind_ok_cont (TcpEffect.runs_clear_eq eR eM c.early) ?_
+    refine bind_ok_cont (TcpEffect.runs_clear_eq eR eM c.sacked) ?_
     refine exists_ok_of (arrive_close_row_spec bR bM eR eM _) ?_
     rintro c' ⟨hc'eq, -, -⟩
     exact ⟨by rw [hc'eq]; exact hrtx_wf, by rw [hc'eq]; exact hrrx_wf,
@@ -302,7 +303,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
       rename_i hmu
-      refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 }) ?_
+      refine bind_ok_cont (TcpEffect.runs_clear_eq eR eM c.sacked) ?_
       refine bind_cont (P := fun p : congestion.Recovery × Bool => p.1 = c.incarnation.congestion.recovery) ?_ ?_
       · cases c.incarnation.congestion.recovery <;> exact ⟨_, rfl, rfl⟩
       rintro ⟨rec, b3⟩ hrec
@@ -314,7 +315,6 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           exact bind_exists_cont ⟨_, TcpEffect.max64_eq _ _⟩ (fun _ => ⟨_, rfl, trivial⟩)
         · exact ⟨_, rfl, trivial⟩
       rintro ⟨pls, ple⟩ -
-      dsimp only
       refine bind_cont (P := fun _ => True) ⟨_, TcpLayerTier1.flight_beyond_probe_ok _, trivial⟩ ?_
       intro beyond _
       refine bind_cont

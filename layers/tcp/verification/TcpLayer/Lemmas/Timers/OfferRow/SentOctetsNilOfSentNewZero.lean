@@ -23,6 +23,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
@@ -341,14 +342,11 @@ theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
 theorem first_hole_ge (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (frm mx h_start h_end : U64)
     (h : assemble.Runs.first_hole eR eM r frm mx = ok (h_start, h_end)) :
     frm.val ≤ h_start.val := by
-  unfold assemble.Runs.first_hole assemble.first_hole at h
-  rw [lwE.as_ref, bind_ok] at h
-  split at h
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact Nat.le_refl _
-  · rename_i hlt
-    exact (TcpLayerSegmentOut.first_hole_loop_bounds (lwE.view r.rows) r.len mx r.len.val frm 0#usize
-      h_start h_end (by omega) (by scalar_tac) h).1
+  cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp h with
+  | mk href hhole =>
+    rw [lwE.as_ref] at href
+    obtain rfl := ok_inj href
+    exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole).1
 
 theorem plan_syn_una_le_or_quiet (r : conn.Conn B E) (fl : U8) (plan : output.Plan)
     (hfl : fl.val.testBit 1 = true)

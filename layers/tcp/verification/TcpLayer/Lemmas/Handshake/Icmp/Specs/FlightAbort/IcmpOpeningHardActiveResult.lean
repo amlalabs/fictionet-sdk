@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -212,7 +213,7 @@ theorem hard_icmp_close_active_exact {B E : Type}
   obtain ⟨rs, closed, _, close, shape, deferred, _, fromTw, _⟩ :=
     TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
   rw [close, bind_ok]
-  simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
+  simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
   let cleared := { closed with
     send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },

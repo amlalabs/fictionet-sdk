@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.MergeFrom
+import TcpLayer.Effect.Assemble.AddAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,7 +142,6 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
         ∀ (hl' : k < rows'.val.length) (hl : k + (len.val - left.val) < rows.val.length),
           rows'.val[k]'hl' = rows.val[k + (len.val - left.val)]'hl) := by
   have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
-  unfold assemble.merge_from
   have h1v : (1#usize).val = 1 := rfl
   have hil : i.val < rows.val.length := Nat.lt_of_lt_of_le hi_lt hok.le_len
   obtain ⟨r, hr, hrv⟩ := ok_of_spec (Slice.index_usize_spec rows i hil)
@@ -154,7 +155,7 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
       (∀ p, r.start.val ≤ p → p < hi_cur.val → p < stop.val ∨ inBoard (boardOf rows len) p) →
       (∀ k, i.val < k → k < i.val + 1 + gone.val → ∀ (hl : k < rows.val.length), (rows.val[k]'hl).«end».val ≤ hi_cur.val) →
       (∀ k, i.val + 1 + gone.val ≤ k → k < j.val → ∀ (hl : k < rows.val.length), hi_cur.val < (rows.val[k]'hl).start.val) →
-      ∃ hi' gone', assemble.merge_from_loop rows len hi_cur gone j = ok (hi', gone') ∧
+      ∃ hi' gone', TcpEffect.MergeFromLoopRun rows len j (hi_cur, gone) (hi', gone') ∧
         i.val + 1 + gone'.val ≤ len.val ∧
         hi_cur.val ≤ hi'.val ∧
         (∀ p, r.start.val ≤ p → p < hi'.val → p < stop.val ∨ inBoard (boardOf rows len) p) ∧
@@ -163,25 +164,19 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
     induction fuel with
     | zero =>
       intro hi_cur gone j hj hgone hfuel _ _ hcov hless _
-      unfold assemble.merge_from_loop
       have hge : ¬ (j < len) := fun hlt => by have : j.val < len.val := hlt; omega
-      simp only [hge, ↓reduceIte]
-      exact ⟨hi_cur, gone, rfl, by omega, Nat.le_refl _, hcov, hless⟩
+      exact ⟨hi_cur, gone, .done hge, by omega, Nat.le_refl _, hcov, hless⟩
     | succ fuel ih =>
       intro hi_cur gone j hj hgone hfuel hstop hre hcov hless hmore
-      unfold assemble.merge_from_loop
       by_cases hlt : j < len
       · have hltv : j.val < len.val := hlt
-        simp only [hlt, ↓reduceIte]
         have hjl : j.val < rows.val.length := Nat.lt_of_lt_of_le hltv hok.le_len
         obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows j hjl)
         have hrun_eq : rows.val[j.val]'hjl = run := by simpa using hrunv.symm
-        rw [hrun, bind_ok]
         obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
           (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
         by_cases hle : run.start <= hi_cur
         · have hlev : run.start.val ≤ hi_cur.val := hle
-          simp only [hle, ↓reduceIte]
           -- Note: since `rows` is strictly increasing and `hmore` says every `k` in `[i+1+gone, j)` has `start > hi_cur`,
           -- we must have `i + 1 + gone = j`!
           have hjeq : i.val + 1 + gone.val = j.val := by
@@ -191,15 +186,12 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
             have h2 := sliceRunsOk_start_mono hok (Nat.le_of_lt hlt_k) hltv
             rw [hrun_eq] at h2; omega
           let hi2 : U64 := if run.«end» > hi_cur then run.«end» else hi_cur
-          have hhi2 : (if run.«end» > hi_cur then ok run.«end» else ok hi_cur) = ok hi2 := by
-            by_cases h : run.«end» > hi_cur <;> simp [hi2, h]
           have hhi2v : hi2.val = max hi_cur.val run.«end».val := by
             dsimp only [hi2]; by_cases h : run.«end» > hi_cur
             · have : hi_cur.val < run.«end».val := h; simp only [h, ↓reduceIte]; omega
             · have : ¬ hi_cur.val < run.«end».val := h; simp only [h, ↓reduceIte]; omega
           obtain ⟨gone2, hgone2, hgone2v⟩ := ok_of_spec
             (UScalar.add_spec (x := gone) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
-          simp only [hhi2, hgone2, hj1, bind_ok, uncurry_apply_pair]
           have hcov2 : ∀ p, r.start.val ≤ p → p < hi2.val → p < stop.val ∨ inBoard (boardOf rows len) p := by
             intro p hp1 hp2
             by_cases hpc : p < hi_cur.val
@@ -214,18 +206,18 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
               subst hkeq; rw [hrun_eq]; omega
           obtain ⟨hi', gone', hlp, hg', hge', hcov', hless'⟩ :=
             ih hi2 gone2 j1 (by omega) (by omega) (by omega) (by omega) (by omega) hcov2 hless2 (fun _ h1 h2 _ => by omega)
-          exact ⟨hi', gone', hlp, hg', by omega, hcov', hless'⟩
+          exact ⟨hi', gone', .step hlt (.absorb hrun hle hgone2) hj1 hlp, hg', by omega, hcov', hless'⟩
         · have hgtv : hi_cur.val < run.start.val := by have : ¬ run.start.val ≤ hi_cur.val := hle; omega
-          simp only [hle, ↓reduceIte, bind_ok, uncurry_apply_pair, hj1]
           have hmore2 : ∀ k, i.val + 1 + gone.val ≤ k → k < j1.val → ∀ (hl : k < rows.val.length), hi_cur.val < (rows.val[k]'hl).start.val := by
             intro k hk1 hk2 hl
             by_cases hkj : k < j.val
             · exact hmore k hk1 hkj hl
             · have hkeq : k = j.val := by omega
               subst hkeq; rw [hrun_eq]; exact hgtv
-          exact ih hi_cur gone j1 (by omega) (by omega) (by omega) hstop hre hcov hless hmore2
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨hi_cur, gone, rfl, by omega, Nat.le_refl _, hcov, hless⟩
+          obtain ⟨hi', gone', hlp, hg', hge', hcov', hless'⟩ :=
+            ih hi_cur gone j1 (by omega) (by omega) (by omega) hstop hre hcov hless hmore2
+          exact ⟨hi', gone', .step hlt (.keep hrun hle) hj1 hlp, hg', hge', hcov', hless'⟩
+      · exact ⟨hi_cur, gone, .done hlt, by omega, Nat.le_refl _, hcov, hless⟩
   have h0v : (0#usize).val = 0 := rfl
   have hcov0 : ∀ p, r.start.val ≤ p → p < hi0.val → p < stop.val ∨ inBoard (boardOf rows len) p := by
     intro p hp1 hp2
@@ -238,9 +230,11 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
       hcov0 (fun _ h1 h2 _ => by omega) (fun _ h1 h2 _ => by omega)
   obtain ⟨left, rows1, hrem, hleftv, hlen1, hlow, hhigh⟩ :=
     remove_shift_spec rows len j0 gone hok.le_len (by omega)
-  simp only [hr, hhi0, hj0, hlp, hrem, bind_ok, uncurry_apply_pair]
   have hgone_eq : len.val - left.val = gone.val := by omega
-  refine ⟨hi1, left, rows1, rfl, by omega, by omega, hlen1, by omega, by rw [hreq]; omega,
+  refine ⟨hi1, left, rows1,
+    (TcpEffect.merge_from_effect rows len i stop ((hi1, left), rows1)).mpr
+      (.mk hr hhi0 hj0 hlp hrem),
+    by omega, by omega, hlen1, by omega, by rw [hreq]; omega,
     fun k hk hl' hl => hlow k (by omega) hl' hl,
     fun p hp1 hp2 => hcov1 p (by rw [← hreq]; exact hp1) hp2,
     fun k hk1 hk2 hl => hless1 k hk1 (by omega) hl,
@@ -267,36 +261,34 @@ theorem runs_add_at_mem_spec {E : Type}
       (at_ = none → boardOf s1 left = boardOf s r.len) ∧
       (∀ idx, at_ = some idx →
         ∀ p, inBoard (boardOf s1 left) p ↔ (inBoard (boardOf s r.len) p ∨ (start.val ≤ p ∧ p < stop.val))) := by
-    unfold assemble.add_at
     by_cases hge : start >= stop
-    · simp only [hge, ↓reduceIte]
-      exact ⟨none, r.len, s, rfl, rfl, fun _ => rfl, fun _ h => by cases h⟩
+    · exact ⟨none, r.len, s,
+        (TcpEffect.add_at_effect s r.len start stop ((none, r.len), s)).mpr (.empty hge),
+        rfl, fun _ => rfl, fun _ h => by cases h⟩
     · have hord : start.val < stop.val := by have : ¬ stop.val ≤ start.val := hge; omega
-      simp only [hge, ↓reduceIte]
       obtain ⟨i, hi_eq, hi_le, hprev, hge_i⟩ := first_from_mem_spec s r.len start hok.le_len
-      rw [hi_eq, bind_ok]
       by_cases hieq : i = r.len
-      · simp only [hieq, ↓reduceIte]
+      · subst hieq
         obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len r.len start stop hok.le_len (Nat.le_refl _)
-        exact ⟨at_, left, s1, hins, hlen1,
-          fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
+        exact ⟨at_, left, s1,
+          (TcpEffect.add_at_effect s r.len start stop ((at_, left), s1)).mpr
+            (.append hge hi_eq rfl hins),
+          hlen1, fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
           fun idx hidx => (hsome idx hidx).2.2.1⟩
-      · simp only [hieq, ↓reduceIte]
-        have hi_lt : i.val < r.len.val := by
+      · have hi_lt : i.val < r.len.val := by
           have : i.val ≠ r.len.val := fun h => hieq (UScalar.eq_of_val_eq h); omega
         have hil : i.val < s.val.length := Nat.lt_of_lt_of_le hi_lt hok.le_len
         obtain ⟨run_i, hrun_i, hrun_iv⟩ := ok_of_spec (Slice.index_usize_spec s i hil)
         have hrun_eq : s.val[i.val]'hil = run_i := by simpa using hrun_iv.symm
-        rw [hrun_i, bind_ok]
         by_cases hlt_s : stop < run_i.start
-        · simp only [hlt_s, ↓reduceIte]
-          obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len i start stop hok.le_len hi_le
-          exact ⟨at_, left, s1, hins, hlen1,
-            fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
+        · obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len i start stop hok.le_len hi_le
+          exact ⟨at_, left, s1,
+            (TcpEffect.add_at_effect s r.len start stop ((at_, left), s1)).mpr
+              (.before hge hi_eq hieq hrun_i hlt_s hins),
+            hlen1, fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
             fun idx hidx => (hsome idx hidx).2.2.1⟩
         · have hstop_ge : run_i.start.val ≤ stop.val := by have : ¬ stop.val < run_i.start.val := hlt_s; omega
           have hstart_le_end : start.val ≤ run_i.«end».val := by rw [← hrun_eq]; exact hge_i hi_lt hil
-          simp only [hlt_s, ↓reduceIte]
           -- Helper for both `start < run_i.start` and `start ≥ run_i.start` after `merge_from`:
           have hmerge_finish : ∀ (s_in : Slice assemble.Run) (st_new : U64)
               (hlen_in : s_in.val.length = s.val.length),
@@ -305,13 +297,12 @@ theorem runs_add_at_mem_spec {E : Type}
               (∀ k, k < r.len.val → k ≠ i.val →
                 ∀ (hl1 : k < s_in.val.length) (hl2 : k < s.val.length), s_in.val[k]'hl1 = s.val[k]'hl2) →
               (s_in.val[i.val]'(by rw [hlen_in]; exact hil)) = { start := st_new, «end» := run_i.«end» } →
-              ∃ left s_out,
-                (do
-                  let ((hi1, left1), rows1) ← assemble.merge_from s_in r.len i stop
-                  let (r1, back1) ← Slice.index_mut_usize rows1 i
-                  ok ((some i, left1), back1 { r1 with «end» := hi1 })) = ok ((some i, left), s_out) ∧
-                s_out.val.length = s.val.length ∧
-                ∀ p, inBoard (boardOf s_out left) p ↔ (inBoard (boardOf s r.len) p ∨ (start.val ≤ p ∧ p < stop.val)) := by
+              ∃ left hi1 rows1 r1 back1,
+                assemble.merge_from s_in r.len i stop = ok ((hi1, left), rows1) ∧
+                Slice.index_mut_usize rows1 i = ok (r1, back1) ∧
+                (back1 { r1 with «end» := hi1 }).val.length = s.val.length ∧
+                ∀ p, inBoard (boardOf (back1 { r1 with «end» := hi1 }) left) p ↔
+                  (inBoard (boardOf s r.len) p ∨ (start.val ≤ p ∧ p < stop.val)) := by
             intro s_in st_new hlen_in hok_in hst_min hother_in hi_in
             have hs_len : r.len.val ≤ s.val.length := hok.le_len
             obtain ⟨hi1, left, rows1, hm, hilt_l, hle_l, hlen_r1, hstop_hi, hend_hi, hlow1, hcov1, hless1, hhigh1⟩ :=
@@ -321,13 +312,14 @@ theorem runs_add_at_mem_spec {E : Type}
             have hr1_eq : r1 = { start := st_new, «end» := run_i.«end» } := by
               have h1 : rows1.val[i.val]'hil_r1 = r1 := by simpa using hr1v.symm
               rw [← h1, hlow1 i.val (Nat.le_refl _) hil_r1 (by omega), hi_in]
-            unfold Slice.index_mut_usize
-            simp only [hm, hr1, bind_tc_ok, bind_ok, uncurry_apply_pair]
+            have hmut_out : Slice.index_mut_usize rows1 i = ok (r1, Slice.set rows1 i) := by
+              unfold Slice.index_mut_usize
+              simp only [hr1, bind_tc_ok]
             set s_out := Slice.set rows1 i { r1 with «end» := hi1 }
             have hlen_out : s_out.val.length = s.val.length := by
               simp only [s_out, Slice.set_val_eq, List.length_set]; omega
             have hleft_le_out : left.val ≤ s_out.val.length := by omega
-            refine ⟨left, s_out, rfl, hlen_out, fun p => ?_⟩
+            refine ⟨left, hi1, rows1, r1, Slice.set rows1 i, hm, hmut_out, hlen_out, fun p => ?_⟩
             rw [inBoard_iff_slice_idx hleft_le_out, inBoard_iff_slice_idx hok.le_len]
             have hin_s_in : ∀ q, inBoard (boardOf s_in r.len) q →
                 inBoard (boardOf s r.len) q ∨ (start.val ≤ q ∧ q < stop.val) := by
@@ -409,9 +401,9 @@ theorem runs_add_at_mem_spec {E : Type}
                 · omega
           by_cases hst_lt : start < run_i.start
           · have hst_ltv : start.val < run_i.start.val := hst_lt
-            simp only [hst_lt, ↓reduceIte]
-            unfold Slice.index_mut_usize
-            simp only [hrun_i, bind_tc_ok, bind_ok, uncurry_apply_pair]
+            have hmut1 : Slice.index_mut_usize s i = ok (run_i, Slice.set s i) := by
+              unfold Slice.index_mut_usize
+              simp only [hrun_i, bind_tc_ok]
             set s1 := Slice.set s i { run_i with start := start }
             have hlen_s1 : s1.val.length = s.val.length := by simp [s1, Slice.set_val_eq]
             have hok1 : SliceRunsOk s1.val r.len.val lo hi := by
@@ -434,18 +426,25 @@ theorem runs_add_at_mem_spec {E : Type}
                   · simp only [s1, Slice.set_val_eq, List.getElem_set_ne (by omega : i.val ≠ k),
                       List.getElem_set_ne (by omega : i.val ≠ k + 1)]
                     exact hok.apart k hk
-            obtain ⟨left, s_out, hm, hlen_out, hmem_out⟩ :=
+            obtain ⟨left, hi1, rows1, r1, back1, hm, hmut2, hlen_out, hmem_out⟩ :=
               hmerge_finish s1 start hlen_s1 hok1 (by omega)
                 (fun k _ hne _ _ => by simp only [s1, Slice.set_val_eq, List.getElem_set_ne (by omega : i.val ≠ k)])
                 (by simp [s1, Slice.set_val_eq])
-            exact ⟨some i, left, s_out, hm, hlen_out, (fun h => by cases h), fun _ _ => hmem_out⟩
+            exact ⟨some i, left, back1 { r1 with «end» := hi1 },
+              (TcpEffect.add_at_effect s r.len start stop
+                ((some i, left), back1 { r1 with «end» := hi1 })).mpr
+                (.extendLeft hge hi_eq hieq hrun_i hlt_s hst_lt hmut1 hm hmut2),
+              hlen_out, (fun h => by cases h), fun _ _ => hmem_out⟩
           · have hst_gev : run_i.start.val ≤ start.val := by have : ¬ start.val < run_i.start.val := hst_lt; omega
-            simp only [hst_lt, ↓reduceIte]
-            obtain ⟨left, s_out, hm, hlen_out, hmem_out⟩ :=
+            obtain ⟨left, hi1, rows1, r1, back1, hm, hmut1, hlen_out, hmem_out⟩ :=
               hmerge_finish s run_i.start rfl hok (by omega)
                 (fun _ _ _ _ _ => rfl)
                 (by rw [hrun_eq])
-            exact ⟨some i, left, s_out, hm, hlen_out, (fun h => by cases h), fun _ _ => hmem_out⟩
+            exact ⟨some i, left, back1 { r1 with «end» := hi1 },
+              (TcpEffect.add_at_effect s r.len start stop
+                ((some i, left), back1 { r1 with «end» := hi1 })).mpr
+                (.merge hge hi_eq hieq hrun_i hlt_s hst_lt hm hmut1),
+              hlen_out, (fun h => by cases h), fun _ _ => hmem_out⟩
   obtain ⟨at_, left, s1, hadd_eq, hlen1, hnone, hsome⟩ := hadd
   obtain ⟨_, hok'⟩ := TcpLayerSackInv.assemble_add_at_inv hok hlo hhi hadd_eq
   have hv : lw.view (back s1) = s1 := hback s1 hlen1

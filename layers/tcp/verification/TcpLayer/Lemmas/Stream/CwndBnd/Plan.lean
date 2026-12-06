@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
@@ -259,9 +260,9 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
           obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
           obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hsa)
-          unfold assemble.Runs.first_hole at hhole
-          obtain ⟨_, _, hhole⟩ := bind_ok_inv hhole
-          have := (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole).1
+          have : frm.val ≤ hs.val := by
+            cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hhole with
+            | @mk _ _ _ hhole' => exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole').1
           omega
         · obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
           obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
@@ -288,9 +289,8 @@ theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
   obtain ⟨edge, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   have hfb : frm.val ≤ hs.val := by
-    unfold assemble.Runs.first_hole at hhole
-    obtain ⟨_, _, hhole⟩ := bind_ok_inv hhole
-    exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole).1
+    cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hhole with
+    | @mk _ _ _ hhole' => exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole').1
   simp only [uncurry_apply_pair] at h
   split at h
   · cases ok_inj h

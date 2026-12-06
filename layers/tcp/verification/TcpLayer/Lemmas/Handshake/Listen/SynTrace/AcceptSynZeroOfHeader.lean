@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Assemble.RunsClear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,8 +92,8 @@ theorem start_sending_listen_readback {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hseat, bind_ok] at hs1
-  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-  simp only [bind_ok, lw.as_ref] at hs1
+  unfold ring.Ring.clear ring.Ring.capacity at hs1
+  simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref] at hs1
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at hs1
   obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec

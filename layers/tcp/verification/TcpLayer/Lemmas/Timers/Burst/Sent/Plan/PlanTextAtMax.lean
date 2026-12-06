@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
@@ -379,9 +380,8 @@ private theorem plan_walk {B E : Type}
                 obtain rfl := Option.some.inj (ok_inj hop)
                 have hpa := TcpLayerSegmentOut.plan_again_fields iR iM eR eM c hs text p1 hp1
                 have hfb : frm.val ≤ hs.val := by
-                  unfold assemble.Runs.first_hole at hhole
-                  obtain ⟨sl, _, hhole⟩ := bind_ok_inv hhole
-                  exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole).1
+                  cases (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hhole with
+                  | @mk _ _ _ hhole' => exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole').1
                 have ht_pos : 0 < text.val := by
                   have hne : text ≠ 0#u64 := fun h0 => hpos_txt (by simp [h0])
                   have h0v : (0#u64 : U64).val = 0 := rfl

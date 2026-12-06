@@ -21,6 +21,9 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Assemble.Reached
+import TcpLayer.Effect.Assemble.Remove
+import TcpLayer.Effect.Assemble.RunsReached
 
 /-! # TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs -/
 
@@ -207,7 +210,7 @@ private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo
       len.val - gone.val ≤ fuel → gone.val ≤ len.val →
       lo ≤ cur.val → cur.val ≤ hi →
       ∃ (end_ : U64) (gone' : Usize),
-        assemble.reached_loop rows len cur gone = ok (end_, gone') ∧
+        TcpEffect.ReachedLoopRun rows len (cur, gone) (end_, gone') ∧
         cur.val ≤ end_.val ∧ end_.val ≤ hi ∧ gone'.val ≤ len.val ∧
         (∀ j (_hj : gone'.val ≤ j) (hjlt : j < len.val),
           end_.val < (rows.val[j]'(Nat.lt_of_lt_of_le hjlt hok.le_len)).start.val) := by
@@ -216,21 +219,18 @@ private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo
   | zero =>
     intro cur gone hfuel hgle hclo hchi
     have hnot : ¬ (gone < len) := by change ¬ (gone.val < len.val); omega
-    rw [assemble.reached_loop]
-    exact ⟨cur, gone, by simp [hnot], Nat.le_refl _, hchi, hgle, fun j hj hjlt => by omega⟩
+    exact ⟨cur, gone, .done (.past hnot), Nat.le_refl _, hchi, hgle, fun j hj hjlt => by omega⟩
   | succ k ih =>
     intro cur gone hfuel hgle hclo hchi
-    rw [assemble.reached_loop]
     by_cases hlt : gone < len
     · have hltv : gone.val < len.val := hlt
       have hlen_le : len.val ≤ rows.length := hok.le_len
       obtain ⟨run, hrun, hrun_eq⟩ := slice_index_total rows gone (by omega)
       have hb := hok.bounds gone.val hltv
       have hrun_hi : run.«end».val ≤ hi := by simpa [hrun_eq] using hb.2.2
-      simp only [hlt, ↓reduceIte, hrun, bind_ok]
       by_cases hgt : run.start > cur
       · have hgtv : cur.val < run.start.val := hgt
-        refine ⟨cur, gone, by simp [hgt], Nat.le_refl _, hchi, hgle, ?_⟩
+        refine ⟨cur, gone, .done (.gap hlt hrun hgt), Nat.le_refl _, hchi, hgle, ?_⟩
         intro j hj hjlt
         by_cases heq : j = gone.val
         · subst heq; simpa [hrun_eq] using hgtv
@@ -254,8 +254,6 @@ private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo
           have hr_s : run.start.val = (rows.val[gone.val]'(by change gone.val < rows.length; omega)).start.val := by simp [hrun_eq]
           omega
       · set cur1 : U64 := if run.«end» > cur then run.«end» else cur
-        have hcur1_ok : (if run.«end» > cur then ok run.«end» else ok cur) = ok cur1 := by
-          dsimp only [cur1]; split <;> rfl
         have hcur1_ge : cur.val ≤ cur1.val := by
           dsimp only [cur1]; split
           · rename_i h; have : cur.val < run.«end».val := h; omega
@@ -266,16 +264,15 @@ private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo
         obtain ⟨g1, hg1, hg1v⟩ := add_ok gone 1#usize (by omega)
         obtain ⟨end_, gone', hrec, h1, h2, h3, h4⟩ :=
           ih cur1 g1 (by omega) (by omega) (by omega) hcur1_hi
-        exact ⟨end_, gone', by simp only [hgt, ↓reduceIte, hcur1_ok, bind_ok, hg1, hrec],
-          by omega, h2, h3, h4⟩
-    · exact ⟨cur, gone, by simp [hlt], Nat.le_refl _, hchi, hgle, fun j hj hjlt => by
+        exact ⟨end_, gone', .step (.mk hlt hrun hgt hg1) hrec, by omega, h2, h3, h4⟩
+    · exact ⟨cur, gone, .done (.past hlt), Nat.le_refl _, hchi, hgle, fun j hj hjlt => by
         have : ¬ (gone.val < len.val) := hlt; omega⟩
 
 private theorem remove_loop_shift (len count : Usize) (hcount : 0 < count.val) :
     ∀ fuel (rows : Slice assemble.Run) (k : Usize),
       len.val - (k.val + count.val) ≤ fuel → len.val ≤ rows.length →
       k.val + count.val ≤ len.val →
-      ∃ rows', assemble.remove_loop rows len count k = ok rows' ∧
+      ∃ rows', TcpEffect.RemoveShiftRun len count rows k rows' ∧
         rows'.length = rows.length ∧
         (∀ j, j < k.val → rows'.val[j]? = rows.val[j]?) ∧
         (∀ j, k.val ≤ j → j < len.val - count.val → rows'.val[j]? = rows.val[j + count.val]?) := by
@@ -284,14 +281,12 @@ private theorem remove_loop_shift (len count : Usize) (hcount : 0 < count.val) :
   | zero =>
     intro rows k hfuel hlen hk
     have hnot : ¬ (k.val + count.val < len.val) := by omega
-    rw [assemble.remove_loop]
     have hmax := usize_max_ge_slice_len rows
     obtain ⟨kc, hkc, hkcv⟩ := add_ok k count (by omega)
     have hltf : ¬ (kc < len) := by change ¬ (kc.val < len.val); omega
-    exact ⟨rows, by simp only [hkc, bind_ok, hltf, ↓reduceIte], rfl, fun _ _ => rfl, fun j hj1 hj2 => by omega⟩
+    exact ⟨rows, .done (.mk hkc hltf), rfl, fun _ _ => rfl, fun j hj1 hj2 => by omega⟩
   | succ m ih =>
     intro rows k hfuel hlen hk
-    rw [assemble.remove_loop]
     have hmax := usize_max_ge_slice_len rows
     have h1u := one_usize_val
     obtain ⟨kc, hkc, hkcv⟩ := add_ok k count (by omega)
@@ -303,8 +298,7 @@ private theorem remove_loop_shift (len count : Usize) (hcount : 0 < count.val) :
       have hr1len : rows1.length = rows.length := by change rows1.val.length = rows.val.length; rw [hr1v, List.length_set]
       obtain ⟨k1, hk1, hk1v⟩ := add_ok k 1#usize (by omega)
       obtain ⟨rows', hrec, hr'len, hpre, hsh⟩ := ih rows1 k1 (by omega) (by omega) (by omega)
-      refine ⟨rows', by simp only [hkc, bind_ok, hlt, ↓reduceIte, hv, hrows1, hk1, hrec],
-        hr'len.trans hr1len, ?_, ?_⟩
+      refine ⟨rows', .step (.mk hkc hlt hv hrows1 hk1) hrec, hr'len.trans hr1len, ?_, ?_⟩
       · intro j hj
         rw [hpre j (by omega), hr1v, List.getElem?_set_ne (by omega)]
       · intro j hj1 hj2
@@ -317,7 +311,7 @@ private theorem remove_loop_shift (len count : Usize) (hcount : 0 < count.val) :
           exact congrArg some (hget_eq _ _ _ _ hkcv)
         · rw [hsh j (by omega) hj2, hr1v, List.getElem?_set_ne (by omega)]
     · have hge : len.val ≤ kc.val := by have : ¬ (kc.val < len.val) := hlt; omega
-      exact ⟨rows, by simp only [hkc, bind_ok, hlt, ↓reduceIte], rfl, fun _ _ => rfl, fun j hj1 hj2 => by omega⟩
+      exact ⟨rows, .done (.mk hkc hlt), rfl, fun _ _ => rfl, fun j hj1 hj2 => by omega⟩
 
 theorem runs_reached_total_spec (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
     (next : U64) (lo hi : Nat)
@@ -328,7 +322,6 @@ theorem runs_reached_total_spec (lwE : PoolProofs.Lawful eR eM) (r : assemble.Ru
       r'.len.val ≤ r.len.val ∧
       TcpLayerSackInv.RunsInv lwE r' end_.val hi ∧
       (lwE.view r'.rows).length = (lwE.view r.rows).length := by
-  unfold assemble.Runs.reached assemble.reached
   obtain ⟨back, hmut, hback⟩ := lwE.as_mut r.rows
   have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk hinv
   have hok_len : r.len.val ≤ (lwE.view r.rows).length := hok.le_len
@@ -338,17 +331,20 @@ theorem runs_reached_total_spec (lwE : PoolProofs.Lawful eR eM) (r : assemble.Ru
   have hrem : ∃ left s1, assemble.remove (lwE.view r.rows) r.len 0#usize gone = ok (left, s1) ∧
       left.val = r.len.val - gone.val ∧ s1.length = (lwE.view r.rows).length ∧
       ∀ j, j < left.val → s1.val[j]? = (lwE.view r.rows).val[j + gone.val]? := by
-    unfold assemble.remove
     by_cases hg0 : gone = 0#usize
     · subst hg0
-      exact ⟨r.len, lwE.view r.rows, by simp, by simp, rfl, fun j _ => by simp⟩
+      exact ⟨r.len, lwE.view r.rows,
+        (TcpEffect.remove_effect (lwE.view r.rows) r.len 0#usize 0#usize (r.len, lwE.view r.rows)).mpr
+          (.zero rfl), by simp, rfl, fun j _ => by simp⟩
     · have hgpos : 0 < gone.val := by
         have : gone.val ≠ 0 := fun h => hg0 (UScalar.eq_of_val_eq h); omega
       have h0u := zero_usize_val
       obtain ⟨s1, hs1, hs1len, _, hsh⟩ := remove_loop_shift r.len gone hgpos r.len.val
         (lwE.view r.rows) 0#usize (by omega) hok_len (by omega)
       obtain ⟨left, hleft, hleftv⟩ := sub_ok r.len gone hgone_le
-      exact ⟨left, s1, by simp only [hg0, ↓reduceIte, hs1, bind_ok, hleft], hleftv, hs1len,
+      exact ⟨left, s1,
+        (TcpEffect.remove_effect (lwE.view r.rows) r.len 0#usize gone (left, s1)).mpr
+          (.shifted hg0 hs1 hleft), hleftv, hs1len,
         fun j hj => hsh j (Nat.zero_le _) (by omega)⟩
   obtain ⟨left, s1, hrem_ok, hleftv, hs1len, hsh⟩ := hrem
   have hs1_view : lwE.view (back s1) = s1 := hback s1 hs1len
@@ -376,8 +372,12 @@ theorem runs_reached_total_spec (lwE : PoolProofs.Lawful eR eM) (r : assemble.Ru
   have hinv' : TcpLayerSackInv.RunsInv lwE { r with rows := back s1, len := left } end_.val hi := by
     apply TcpLayerSackInv.sliceRunsOk_to_runsInv
     simpa [hs1_view] using hsok'
-  refine ⟨end_, { r with rows := back s1, len := left }, ?_, hend_ge, hend_hi, by dsimp only; omega, hinv', by dsimp only; rw [hs1_view]; exact hs1len⟩
-  simp only [hmut, bind_ok, uncurry_apply_pair, hloop, hrem_ok]
+  have hreached :=
+    (TcpEffect.reached_effect (lwE.view r.rows) r.len next ((end_, left), s1)).mpr (.mk hloop hrem_ok)
+  exact ⟨end_, { r with rows := back s1, len := left },
+    (TcpEffect.runs_reached_effect eR eM r next (end_, { r with rows := back s1, len := left })).mpr
+      (.mk hmut hreached),
+    hend_ge, hend_hi, by dsimp only; omega, hinv', by dsimp only; rw [hs1_view]; exact hs1len⟩
 
 end ConnText
 

@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Assemble.Reached
+import TcpLayer.Effect.Assemble.RunsReached
 
 /-! # TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths -/
 
@@ -193,59 +195,32 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
           d5.trans (b5.trans (f5.trans a5))⟩, d6.trans (b6.trans (f6.trans a6)),
           d7.trans (b7.trans (f7.trans hn1))⟩
 
-private theorem reached_loop_nondecrease (rows : Slice assemble.Run) (len : Usize) :
-    ∀ (fuel : Nat) (cur : U64) (gone : Usize) (last : U64) (used : Usize),
-      len.val - gone.val ≤ fuel →
-      assemble.reached_loop rows len cur gone = ok (last, used) → cur.val ≤ last.val := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro cur gone last used remaining run
-    have done : ¬ gone < len := fun before => by
-      have : gone.val < len.val := before
-      omega
-    unfold assemble.reached_loop at run
-    simp only [done, ↓reduceIte] at run
-    rw [← (Prod.mk.inj (ok_inj run)).1]
-  | succ fuel ih =>
-    intro cur gone last used remaining run
-    unfold assemble.reached_loop at run
-    split at run
-    · rename_i before
-      obtain ⟨row, -, run⟩ := bind_ok_inv run
-      split at run
-      · rw [← (Prod.mk.inj (ok_inj run)).1]
-      · obtain ⟨next, hn, run⟩ := bind_ok_inv run
-        obtain ⟨gone', hg, run⟩ := bind_ok_inv run
-        have step : cur.val ≤ next.val := by
-          split at hn
-          · rename_i greater
-            rw [← ok_inj hn]
-            exact Nat.le_of_lt greater
-          · rw [← ok_inj hn]
-        have more : len.val - gone'.val ≤ fuel := by
-          have := TcpLayerArrive.add_ok gone 1#usize gone' hg
-          have : (1#usize).val = 1 := rfl
-          have : gone.val < len.val := before
-          omega
-        exact step.trans (ih next gone' last used more run)
-    · rw [← (Prod.mk.inj (ok_inj run)).1]
+private theorem reached_loop_nondecrease (rows : Slice assemble.Run) (len : Usize)
+    (p out : U64 × Usize) (hrun : TcpEffect.ReachedLoopRun rows len p out) :
+    p.1.val ≤ out.1.val := by
+  induction hrun with
+  | done stop =>
+    cases stop with
+    | past => dsimp only; exact Nat.le_refl _
+    | gap => dsimp only; exact Nat.le_refl _
+  | step next _ ih =>
+    cases next with
+    | @mk cur _ _ run _ _ _ _ =>
+      dsimp only at ih ⊢
+      have step : cur.val ≤ (if run.«end» > cur then run.«end» else cur).val := by
+        split
+        · rename_i greater
+          exact Nat.le_of_lt greater
+        · exact Nat.le_refl _
+      exact step.trans ih
 
 private theorem reached_nondecrease {runs runs' : assemble.Runs E} {next last : U64}
     (run : assemble.Runs.reached eR eM runs next = ok (last, runs')) : next.val ≤ last.val := by
-  unfold assemble.Runs.reached at run
-  obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨⟨⟨cursor, _⟩, _⟩, hcursor, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  rw [← (Prod.mk.inj (ok_inj run)).1]
-  unfold assemble.reached at hcursor
-  obtain ⟨⟨last', used⟩, hlp, hcursor⟩ := bind_ok_inv hcursor
-  simp only [uncurry_apply_pair] at hcursor
-  obtain ⟨⟨_, _⟩, -, hcursor⟩ := bind_ok_inv hcursor
-  simp only [uncurry_apply_pair] at hcursor
-  rw [← (Prod.mk.inj (Prod.mk.inj (ok_inj hcursor)).1).1]
-  exact reached_loop_nondecrease _ _ _ _ _ last' used (Nat.le_refl _) hlp
+  cases (TcpEffect.runs_reached_effect eR eM runs next (last, runs')).mp run with
+  | @mk _ _ _ _ _ _ hcursor =>
+    cases (TcpEffect.reached_effect _ runs.len next _).mp hcursor with
+    | @mk _ _ _ _ hlp _ =>
+      exact reached_loop_nondecrease _ runs.len (next, 0#usize) _ hlp
 
 /-- `join_early_held` and the delayed ACK: it owes an ACK and keeps the ACK bookkeeping, unless the
 held runs reach the kept FIN (`KeptFin`), which `arrive_fin` takes and leaves the state

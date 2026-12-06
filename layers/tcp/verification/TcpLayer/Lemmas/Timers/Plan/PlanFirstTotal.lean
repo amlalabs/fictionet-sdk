@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Assemble.LostEdge
+import TcpLayer.Effect.Assemble.RunsLostEdge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,13 +117,15 @@ theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     ∃ e, assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok e ∧
       e.val ≤ row.incarnation.send.max.val := by
-  unfold assemble.Runs.lost_edge assemble.lost_edge
-  rw [lwE.as_ref, bind_ok]
   have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk (TcpLayerSackInv.SackBoardInv.runs hsack)
-  exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.incarnation.congestion.mss
-    row.sacked.dropped row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
-    row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _)
-    (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
+  obtain ⟨e, hrun, hle⟩ := lost_edge_loop_run_total (lwE.view row.sacked.rows) row.sacked.len
+    row.incarnation.congestion.mss row.sacked.dropped row.incarnation.send.una.val
+    row.incarnation.send.max.val hok hmss hspan row.sacked.len.val 0#u64 0#u64 row.sacked.len
+    (le_refl _) (le_refl _) (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
+  have hedge := (TcpEffect.lost_edge_effect (lwE.view row.sacked.rows) row.sacked.len
+    row.incarnation.congestion.mss row.sacked.dropped e).mpr hrun
+  exact ⟨e, (TcpEffect.runs_lost_edge_effect eR eM row.sacked row.incarnation.congestion.mss e).mpr
+    (.mk (lwE.as_ref row.sacked.rows) hedge), hle⟩
 
 theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)

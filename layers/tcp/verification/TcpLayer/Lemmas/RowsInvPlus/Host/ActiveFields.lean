@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
+import TcpLayer.Effect.Assemble.RunsClear
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -111,8 +112,8 @@ theorem open_active_records_fields {B E : Type}
       unfold user.Conn.start_sending at hs1
       obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
       rw [hseat, bind_ok] at hs1
-      unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-      simp only [bind_ok, lw.as_ref] at hs1
+      unfold ring.Ring.clear ring.Ring.capacity at hs1
+      simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref] at hs1
       obtain ⟨sh, hsh, -, -⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
       obtain ⟨tc, htc, -⟩ := ok_of_spec RttProofs.config_default_spec
