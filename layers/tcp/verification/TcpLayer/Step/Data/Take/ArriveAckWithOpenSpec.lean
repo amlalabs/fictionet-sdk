@@ -90,15 +90,28 @@ theorem output_tick_open_spec {B E : Type}
       cases closed with
       | true =>
         simp only [↓reduceIte]
-        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, htxst1, hrxst1, he1, hs1, hslen1, hrtt_c1, hrtt_b1, hrep1, hgen1, hends1, hnow1⟩ :=
-          hcl_t rfl
+        have hst1 := (hcl_t rfl).state_closed
+        have htx1 := (hcl_t rfl).send_wf
+        have hrx1 := (hcl_t rfl).recv_wf
+        have htxst1 := (hcl_t rfl).send_storage
+        have hrxst1 := (hcl_t rfl).recv_storage
+        have he1 := (hcl_t rfl).early_rows
+        have hs1 := (hcl_t rfl).sacked_rows
+        have hslen1 := (hcl_t rfl).sacked_len
+        have hrtt_c1 := (hcl_t rfl).rtt_config
+        have hrtt_b1 := (hcl_t rfl).rtt
+        have hrep1 := (hcl_t rfl).pending
+        have hgen1 := (hcl_t rfl).generation
+        have hends1 := (hcl_t rfl).ends
+        have hnow1 := (hcl_t rfl).now
         exact ⟨c1, rfl, ⟨htx1, hrx1, by rw [htxst1], by rw [hrxst1], by rw [he1], by rw [hs1],
           fun _ => hslen1, by rw [hrtt_c1]; exact hwf.rtt_cfg, by rw [hrtt_b1]; exact hwf.rtt_b,
           hgen1, hends1, fun _ => hrep1, Or.inl hst1⟩,
           by rw [hnow1]; exact hnow'v⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
-        obtain ⟨hc1eq, hc1_rt, -, -, -, -⟩ := hcl_f rfl
+        have hc1eq := (hcl_f rfl).row_eq
+        have hc1_rt := (hcl_f rfl).retransmit
         have hwf1 : OpenRowWf lwB lwE c1 :=
           { hwf with
             open_state := by rw [hc1eq]; exact hwf.open_state

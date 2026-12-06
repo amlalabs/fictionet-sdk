@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
@@ -41,7 +43,7 @@ open TcpLayerSackInv (RunsInv)
 Total, invariant-independent per-function specifications for:
 * `congestion.flight`, `congestion.loss_threshold`, `congestion.timeout`,
   `congestion.cubic_ssthresh`, `congestion.cubic_timeout`
-* `alive.Conn.keep_alive_due`, `alive.Conn.idle_due`
+* `alive.Conn.idle_due` (what the tick proofs read of it)
 * `output.Conn.retransmit_timeout`, `output.Conn.tick`
 * `Tcp.row_would_owe_reset` (for `IsOpenDataState`)
 
@@ -145,19 +147,58 @@ theorem rto_ms_ok {B E : Type}
   obtain ⟨r, h, -⟩ := conn_rto_ms_spec bR bM eR eM c
   exact ⟨r, h⟩
 
-/-! ## `alive.Conn.keep_alive_due` and `alive.Conn.idle_due` -/
+/-! ## What the tick proofs read of `alive.Conn.idle_due`
 
-theorem alive_keep_alive_due_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (now : U64) :
-    ∃ c', alive.Conn.keep_alive_due bR bM eR eM c now = ok c' ∧
-      c' = { c with
-        incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed
-        incarnation.keep_alive_from := c'.incarnation.keep_alive_from } := by
-  refine ⟨_, TcpLayerTopTimersTickRow.keep_alive_due_spec bR bM eR eM c now, ?_⟩
-  split <;> (split <;> rfl)
+`idle_due` is read through `TcpEffect.idle_due_effect`. These are the facts the
+tick proofs use of its two kinds of outcome: a closed row (from `close_row`) and a
+row kept open (from `keep_alive_due` and `arm_idle`). -/
 
+/-- A row `idle_due` closed, as the tick proofs read it. -/
+structure IdleDueClosed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+    {bM : core.convert.AsMut B (Slice U8)} (lwB : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) : Prop where
+  state_closed : c'.incarnation.state = .Closed
+  ack_owed : c'.incarnation.ack_owed = false
+  changed : c'.changed = true
+  timers_none : c'.incarnation.timers = conn.Timers.NONE
+  fin_none : c'.incarnation.send.fin = .None
+  deferred_clear : (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  send_wf : RingWf lwB c'.send_buffer
+  recv_wf : RingWf lwB c'.recv_buffer
+  send_storage : c'.send_buffer.storage = c.send_buffer.storage
+  recv_storage : c'.recv_buffer.storage = c.recv_buffer.storage
+  early_rows : c'.early.rows = c.early.rows
+  sacked_rows : c'.sacked.rows = c.sacked.rows
+  sacked_len : c'.sacked.len = 0#usize
+  rtt_config : c'.incarnation.rtt_config = c.incarnation.rtt_config
+  rtt : c'.incarnation.rtt = c.incarnation.rtt
+  pending : c'.reports.pending = true
+  generation : c'.generation = c.generation
+  ends : c'.incarnation.ends = c.incarnation.ends
+  now : c'.now = c.now
+
+/-- A row `idle_due` kept open, as the tick proofs read it: only the keep-alive
+bookkeeping, `outstanding_since`, the idle deadlines and the wake time move. -/
+structure IdleDueKept {B E : Type} (c c' : conn.Conn B E) : Prop where
+  row_eq : c' = { c with
+    incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed
+    incarnation.keep_alive_from := c'.incarnation.keep_alive_from
+    incarnation.outstanding_since := c'.incarnation.outstanding_since
+    incarnation.timers := c'.incarnation.timers
+    incarnation.keep_alive_at := c'.incarnation.keep_alive_at
+    incarnation.user_timeout_at := c'.incarnation.user_timeout_at }
+  retransmit : c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit
+  ack : c'.incarnation.timers.ack = c.incarnation.timers.ack
+  time_wait : c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait
+  persist : c'.incarnation.timers.persist = c.incarnation.timers.persist
+  wake : c'.incarnation.timers.wake.val =
+      min c'.incarnation.timers.retransmit.val
+        (min c'.incarnation.timers.ack.val
+          (min c'.incarnation.timers.time_wait.val
+            (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))) ∨
+    c'.incarnation.timers = c.incarnation.timers
+
+/-- `idle_due` always answers, with a closed row or one kept open. -/
 theorem alive_idle_due_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -165,203 +206,100 @@ theorem alive_idle_due_spec {B E : Type}
     (c : conn.Conn B E) (now : U64)
     (hwf_tx : RingWf lwB c.send_buffer) (hwf_rx : RingWf lwB c.recv_buffer) :
     ∃ closed c', alive.Conn.idle_due bR bM eR eM c now = ok (closed, c') ∧
-      (closed = true →
-        c'.incarnation.state = .Closed ∧
-        c'.incarnation.ack_owed = false ∧
-        c'.changed = true ∧
-        c'.incarnation.timers = conn.Timers.NONE ∧
-        c'.incarnation.send.fin = .None ∧
-        (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-        RingWf lwB c'.send_buffer ∧
-        RingWf lwB c'.recv_buffer ∧
-        c'.send_buffer.storage = c.send_buffer.storage ∧
-        c'.recv_buffer.storage = c.recv_buffer.storage ∧
-        c'.early.rows = c.early.rows ∧
-        c'.sacked.rows = c.sacked.rows ∧
-        c'.sacked.len = 0#usize ∧
-        c'.incarnation.rtt_config = c.incarnation.rtt_config ∧
-        c'.incarnation.rtt = c.incarnation.rtt ∧
-        c'.reports.pending = true ∧
-        c'.generation = c.generation ∧
-        c'.incarnation.ends = c.incarnation.ends ∧
-        c'.now = c.now) ∧
-      (closed = false →
-        c' = { c with
-          incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed
-          incarnation.keep_alive_from := c'.incarnation.keep_alive_from
-          incarnation.outstanding_since := c'.incarnation.outstanding_since
-          incarnation.timers := c'.incarnation.timers
-          incarnation.keep_alive_at := c'.incarnation.keep_alive_at
-          incarnation.user_timeout_at := c'.incarnation.user_timeout_at } ∧
-        c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-        c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
-        c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
-        c'.incarnation.timers.persist = c.incarnation.timers.persist ∧
-        (c'.incarnation.timers.wake.val =
-          min c'.incarnation.timers.retransmit.val
-            (min c'.incarnation.timers.ack.val
-              (min c'.incarnation.timers.time_wait.val
-                (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))) ∨
-         c'.incarnation.timers = c.incarnation.timers)) := by
-  unfold alive.Conn.idle_due
-  have hbind_cont2 {α β γ : Type} {m : Result α} {f : α → Result (β × γ)}
-      {P : α → Prop} {Q : β → γ → Prop}
-      (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b c, f a = ok (b, c) ∧ Q b c) :
-      ∃ b c, Std.bind m f = ok (b, c) ∧ Q b c := by
-    obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
-  have hka_arm : ∀ (c0 : conn.Conn B E),
-      c0 = { c with incarnation.outstanding_since := c0.incarnation.outstanding_since } →
-      ∃ c2, (do
-        let b4 ← seq.reached c.incarnation.keep_alive_at now
-        let self1 ←
-          if b4 then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0
-        let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-        ok (false, self2)) = ok (false, c2) ∧
-      c2 = { c with
-        incarnation.keep_alive_owed := c2.incarnation.keep_alive_owed
-        incarnation.keep_alive_from := c2.incarnation.keep_alive_from
-        incarnation.outstanding_since := c2.incarnation.outstanding_since
-        incarnation.timers := c2.incarnation.timers
-        incarnation.keep_alive_at := c2.incarnation.keep_alive_at
-        incarnation.user_timeout_at := c2.incarnation.user_timeout_at } ∧
-      c2.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-      c2.incarnation.timers.ack = c.incarnation.timers.ack ∧
-      c2.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
-      c2.incarnation.timers.persist = c.incarnation.timers.persist ∧
-      c2.incarnation.timers.wake.val =
-        min c2.incarnation.timers.retransmit.val
-          (min c2.incarnation.timers.ack.val
-            (min c2.incarnation.timers.time_wait.val
-              (min c2.incarnation.timers.persist.val c2.incarnation.timers.idle.val))) := by
-    intro c0 hc0
-    rw [seq_reached_spec, bind_ok]
-    have hstep1 : ∃ c1,
-        (if ((c.incarnation.keep_alive_at <= now) && (c.incarnation.keep_alive_at < seq.FAR)) = true
-         then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0) = ok c1 ∧
-        c1 = { c with
-          incarnation.keep_alive_owed := c1.incarnation.keep_alive_owed
-          incarnation.keep_alive_from := c1.incarnation.keep_alive_from
-          incarnation.outstanding_since := c1.incarnation.outstanding_since } := by
-      split
-      · obtain ⟨c1, hc1, hc1eq⟩ := alive_keep_alive_due_spec bR bM eR eM c0 now
-        exact ⟨c1, hc1, by rw [hc1eq, hc0]⟩
-      · exact ⟨c0, rfl, by rw [hc0]⟩
-    obtain ⟨c1, hc1, hc1eq⟩ := hstep1
+      (closed = true → IdleDueClosed lwB c c') ∧ (closed = false → IdleDueKept c c') := by
+  obtain ⟨gap, gapCall, -⟩ := ok_of_spec (sub0_spec now c.incarnation.outstanding_since)
+  have armed : ∀ c1 : conn.Conn B E,
+      c1 = { c with
+        incarnation.keep_alive_owed := c1.incarnation.keep_alive_owed
+        incarnation.keep_alive_from := c1.incarnation.keep_alive_from
+        incarnation.outstanding_since := c1.incarnation.outstanding_since } →
+      ∃ c2, alive.Conn.arm_idle bR bM eR eM c1 = ok c2 ∧ IdleDueKept c c2 := by
+    intro c1 hc1
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hpers, -, hwake, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM c1
-    have hc1_tm : c1.incarnation.timers = c.incarnation.timers := by rw [hc1eq]
-    rw [hc1, bind_ok, harm, bind_ok]
-    refine ⟨{ c1 with
-        incarnation.timers := t, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut },
-      rfl, by rw [hc1eq], by rw [hret, hc1_tm], by rw [hack, hc1_tm], by rw [htw, hc1_tm],
-      by rw [hpers, hc1_tm], ?_⟩
+    have hc1_tm : c1.incarnation.timers = c.incarnation.timers := by rw [hc1]
+    refine ⟨_, harm,
+      { row_eq := by rw [hc1]
+        retransmit := by rw [hret, hc1_tm]
+        ack := by rw [hack, hc1_tm]
+        time_wait := by rw [htw, hc1_tm]
+        persist := by rw [hpers, hc1_tm]
+        wake := Or.inl ?_ }⟩
     show t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val)))
     rw [hret, hack, htw, hpers]; exact hwake
-  have hclose_br :
-      ∃ closed c',
-        (do
-          let cr ←
-            if c.incarnation.send.max > c.incarnation.send.una then ok conn.CloseReport.UserTimeout
-            else ok conn.CloseReport.Aborted
-          let r ← ring.Ring.clear bR bM c.send_buffer
-          let r1 ← ring.Ring.clear bR bM c.recv_buffer
-          let r2 ← assemble.Runs.clear eR eM c.early
-          let r3 ← assemble.Runs.clear eR eM c.sacked
-          let self1 ← arrive.Conn.close_row bR bM eR eM
-            { c with
-              incarnation := { c.incarnation with state := c.incarnation.state }
-              reports := { c.reports with close := cr, pending := true }
-              sacked := r3
-              send_buffer := r
-              recv_buffer := r1
-              early := r2 }
-          ok (true, self1)) = ok (closed, c') ∧
-        (closed = true →
-          c'.incarnation.state = .Closed ∧ c'.incarnation.ack_owed = false ∧ c'.changed = true ∧
-          c'.incarnation.timers = conn.Timers.NONE ∧ c'.incarnation.send.fin = .None ∧
-          (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-          RingWf lwB c'.send_buffer ∧ RingWf lwB c'.recv_buffer ∧
-          c'.send_buffer.storage = c.send_buffer.storage ∧
-          c'.recv_buffer.storage = c.recv_buffer.storage ∧
-          c'.early.rows = c.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
-          c'.sacked.len = 0#usize ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config ∧
-          c'.incarnation.rtt = c.incarnation.rtt ∧
-          c'.reports.pending = true ∧ c'.generation = c.generation ∧
-          c'.incarnation.ends = c.incarnation.ends ∧ c'.now = c.now) ∧
-        (closed = false →
-          c' = { c with
-            incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed,
-            incarnation.keep_alive_from := c'.incarnation.keep_alive_from,
-            incarnation.outstanding_since := c'.incarnation.outstanding_since,
-            incarnation.timers := c'.incarnation.timers,
-            incarnation.keep_alive_at := c'.incarnation.keep_alive_at,
-            incarnation.user_timeout_at := c'.incarnation.user_timeout_at } ∧
-          c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-          c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
-          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
-          c'.incarnation.timers.persist = c.incarnation.timers.persist ∧
-          (c'.incarnation.timers.wake.val =
-            min c'.incarnation.timers.retransmit.val
-              (min c'.incarnation.timers.ack.val
-                (min c'.incarnation.timers.time_wait.val
-                  (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))) ∨
-           c'.incarnation.timers = c.incarnation.timers)) := by
-    obtain ⟨cr, hcr⟩ : ∃ cr, (if c.incarnation.send.max > c.incarnation.send.una
-        then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted) = ok cr := by
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
-    obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
-    have hcl_early : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize, dropped := 0#u64 } := rfl
-    have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 } := rfl
-    obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM
-      { c with
-        incarnation := { c.incarnation with state := c.incarnation.state }
-        reports := { c.reports with close := cr, pending := true }
-        sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
-        send_buffer := rtx
-        recv_buffer := rrx
-        early := { c.early with len := 0#usize, dropped := 0#u64 } }
-    refine ⟨true, c1, ?_, fun _ =>
-      ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
-       by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
-       by rw [hc1eq]; exact hrtx_st, by rw [hc1eq]; exact hrrx_st,
-       by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-       by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩,
-      fun h => absurd h (by decide)⟩
-    rw [hcr, bind_ok, hrtx, bind_ok, hrrx, bind_ok, hcl_early, bind_ok, hcl_sack, bind_ok, hc1, bind_ok]
-  refine hbind_cont2 (P := fun _ : Bool => True) ?_ ?_
-  · cases c.incarnation.probe_answered <;> exact ⟨_, rfl, trivial⟩
-  intro b _
-  refine hbind_cont2 (P := fun x : conn.State × Bool => x.1 = c.incarnation.state) ?_ ?_
-  · cases c.incarnation.state <;> exact ⟨_, rfl, rfl⟩
-  rintro ⟨s_st, b1⟩ hs_st; dsimp only at hs_st; subst hs_st; simp only [uncurry_apply_pair]
-  obtain ⟨i_el, hi_el, -⟩ := ok_of_spec (sub0_spec now c.incarnation.outstanding_since)
-  rw [hi_el, bind_ok, seq_reached_spec, bind_ok, seq_reached_spec, bind_ok]
-  split
-  · split
-    · split
-      · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
-          hka_arm { c with
-            incarnation := { c.incarnation with
-              state := c.incarnation.state, outstanding_since := now } } rfl
-        exact ⟨false, c2, hc2, fun h => absurd h (by decide),
-          fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
-      · exact hclose_br
-    · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
-        hka_arm { c with incarnation := { c.incarnation with state := c.incarnation.state } } rfl
-      exact ⟨false, c2, hc2, fun h => absurd h (by decide),
-        fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
-  · split
-    · split
-      · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
-          hka_arm { c with
-            incarnation := { c.incarnation with
-              state := c.incarnation.state, outstanding_since := now } } rfl
-        exact ⟨false, c2, hc2, fun h => absurd h (by decide),
-          fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
-      · exact hclose_br
-    · exact ⟨false, c, rfl, fun h => absurd h (by decide),
-        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩⟩
+  have rearmed : ∀ r0 : conn.Conn B E,
+      r0 = { c with incarnation.outstanding_since := r0.incarnation.outstanding_since } →
+      ∃ c2, TcpEffect.IdleDueRearm bR bM eR eM r0 now c2 ∧ IdleDueKept c c2 := by
+    intro r0 hr0
+    cases hk : ((r0.incarnation.keep_alive_at <= now) && (r0.incarnation.keep_alive_at < seq.FAR))
+    · obtain ⟨c2, harm, kept⟩ := armed r0 (by rw [hr0])
+      exact ⟨c2, .noKeepAlive (by rw [seq_reached_spec, hk]) harm, kept⟩
+    · by_cases owed : TcpEffect.KeepAliveEligible r0.incarnation.state ∧
+          r0.incarnation.send.max = r0.incarnation.send.una
+      · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+          (by rw [hr0])
+        exact ⟨c2, .keepAlive (by rw [seq_reached_spec, hk])
+          (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2) harm, kept⟩
+      · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now } (by rw [hr0])
+        exact ⟨c2, .keepAlive (by rw [seq_reached_spec, hk])
+          (TcpEffect.keep_alive_due_restart_eq bR bM eR eM r0 now owed) harm, kept⟩
+  by_cases timedOut :
+      ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true ∨
+        TcpEffect.UserTimeoutAtFar c now gap
+  · by_cases answered : TcpEffect.ProbeAnswered c
+    · have utTrue :
+          ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true :=
+        timedOut.resolve_right (fun far => far.not_answered answered)
+      obtain ⟨c2, rearm, kept⟩ := rearmed { c with incarnation.outstanding_since := now } rfl
+      exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+          (.answered gapCall (by rw [seq_reached_spec, utTrue]) (seq_reached_spec _ _) answered rearm),
+        fun h => absurd h (by decide), fun _ => kept⟩
+    · obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
+      obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
+      obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM
+        { c with
+          reports := { c.reports with close := TcpEffect.closeReport c, pending := true }
+          sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
+          send_buffer := rtx
+          recv_buffer := rrx
+          early := { c.early with len := 0#usize, dropped := 0#u64 } }
+      exact ⟨true, c1, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+          (.close gapCall (seq_reached_spec _ _) (seq_reached_spec _ _) timedOut answered hrtx hrrx
+            rfl rfl hc1),
+        fun _ =>
+          { state_closed := by rw [hc1eq]
+            ack_owed := by rw [hc1eq]
+            changed := by rw [hc1eq]
+            timers_none := by rw [hc1eq]
+            fin_none := by rw [hc1eq]
+            deferred_clear := hdef1
+            send_wf := by rw [hc1eq]; exact hrtx_wf
+            recv_wf := by rw [hc1eq]; exact hrrx_wf
+            send_storage := by rw [hc1eq]; exact hrtx_st
+            recv_storage := by rw [hc1eq]; exact hrrx_st
+            early_rows := by rw [hc1eq]
+            sacked_rows := by rw [hc1eq]
+            sacked_len := by rw [hc1eq]
+            rtt_config := by rw [hc1eq]
+            rtt := by rw [hc1eq]
+            pending := by rw [hc1eq]
+            generation := by rw [hc1eq]
+            ends := by rw [hc1eq]
+            now := by rw [hc1eq] },
+        fun h => absurd h (by decide)⟩
+  · have utFalse : seq.reached c.incarnation.user_timeout_at now = ok false := by
+      rw [seq_reached_spec, Bool.eq_false_iff.mpr (fun h => timedOut (.inl h))]
+    have notFar : ¬ TcpEffect.UserTimeoutAtFar c now gap := fun far => timedOut (.inr far)
+    cases hi : ((c.incarnation.timers.idle <= now) && (c.incarnation.timers.idle < seq.FAR))
+    · exact ⟨false, c, TcpEffect.idle_due_quiet_eq bR bM eR eM c now gap gapCall utFalse
+          (by rw [seq_reached_spec, hi]) notFar,
+        fun h => absurd h (by decide),
+        fun _ => { row_eq := rfl, retransmit := rfl, ack := rfl, time_wait := rfl, persist := rfl,
+                   wake := Or.inr rfl }⟩
+    · obtain ⟨c2, rearm, kept⟩ := rearmed c rfl
+      exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+          (.rearm gapCall utFalse (by rw [seq_reached_spec, hi]) notFar rearm),
+        fun h => absurd h (by decide), fun _ => kept⟩
 
 /-! ## `output.Conn.retransmit_timeout` and `output.Conn.tick` -/
 
@@ -427,7 +365,6 @@ theorem row_would_owe_reset_open_data_spec
 #print axioms congestion_timeout_spec
 #print axioms congestion_cubic_ssthresh_spec
 #print axioms congestion_cubic_timeout_spec
-#print axioms alive_keep_alive_due_spec
 #print axioms alive_idle_due_spec
 #print axioms row_would_owe_reset_open_data_spec
 

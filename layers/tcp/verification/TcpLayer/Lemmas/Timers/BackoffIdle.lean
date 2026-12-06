@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Alive.KeepAliveDue
 
 /-! # The idle tail of `output.Conn.backoff_waiting_first`
 
@@ -53,16 +54,6 @@ theorem keepAliveDeadline_lt_far {Bf Rn : Type} {row : conn.Conn Bf Rn}
     revert helig
     cases row.state <;> simp
 
-/-- `keep_alive_due` on an eligible row with nothing outstanding owes the keep-alive. -/
-theorem keep_alive_due_owed (row : conn.Conn B E) (now : U64)
-    (hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2)
-    (hmax : row.send.max = row.send.una) :
-    alive.Conn.keep_alive_due iR iM eR eM row now =
-      ok { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } := by
-  have hmax' : row.incarnation.send.max = row.incarnation.send.una := hmax
-  unfold alive.Conn.keep_alive_due
-  rcases hst with h | h | h <;> (change row.incarnation.state = _ at h) <;> simp [h, hmax']
-
 /-- The idle tail of `backoff_waiting_first` on the backed-off row `backed` (nothing owed): one
 `arm_idle` of `backed` with `keep_alive_owed := ko`, where `ko` is `Owed` exactly when the
 keep-alive deadline of `backed` is reached at `now`. -/
@@ -96,7 +87,7 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
       exact ⟨by rw [UScalar.le_equiv, hka]; exact hr.1, by rw [UScalar.lt_equiv, hka]; exact hr.2⟩
     rw [hb, ite_eq_left (rfl : true = true)] at run
     obtain ⟨hst, hmax, -⟩ := keepAliveDeadline_lt_far hr.2
-    rw [keep_alive_due_owed iR iM eR eM _ now (by exact hst) (by exact hmax), bind_ok] at run
+    rw [TcpEffect.keep_alive_due_owed_eq iR iM eR eM _ now (by exact hst) (by exact hmax), bind_ok] at run
     refine ⟨conn.KeepAlive.Owed, ⟨fun _ => hr, fun _ => rfl⟩, ?_⟩
     obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
       { backed with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
@@ -138,7 +129,13 @@ theorem backoff_idle_tail_ok (backed : conn.Conn B E) (now : U64) :
   unfold seq.reached
   rw [bind_ok]
   split
-  · rw [TcpLayerTopTimersTickRow.keep_alive_due_spec, bind_ok]
+  · have total : ∀ s1 : conn.Conn B E, ∃ kept, alive.Conn.keep_alive_due iR iM eR eM s1 now = ok kept := by
+      intro s1
+      by_cases owed : TcpEffect.KeepAliveEligible s1.incarnation.state ∧
+          s1.incarnation.send.max = s1.incarnation.send.una
+      · exact ⟨_, TcpEffect.keep_alive_due_owed_eq iR iM eR eM s1 now owed.1 owed.2⟩
+      · exact ⟨_, TcpEffect.keep_alive_due_restart_eq iR iM eR eM s1 now owed⟩
+    rw [(total _).choose_spec, bind_ok]
     exact ⟨_, (TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM _).choose_spec.choose_spec.1⟩
   · exact ⟨_, rfl⟩
 

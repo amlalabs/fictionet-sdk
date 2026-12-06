@@ -504,7 +504,8 @@ theorem output_tick_spec {B E : Type}
       simp only [hidle, bind_ok, uncurry_apply_pair]
       cases closed
       · simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
-        obtain ⟨hc1eq, -, -, hc1_tw, -, -⟩ := hcl_f rfl
+        have hc1eq := (hcl_f rfl).row_eq
+        have hc1_tw := (hcl_f rfl).time_wait
         refine bind_cont (P := fun c2 : conn.Conn B E =>
             RingWf lwB c2.send_buffer ∧ RingWf lwB c2.recv_buffer ∧
             c2.send_buffer.storage = c.send_buffer.storage ∧
@@ -644,8 +645,18 @@ theorem output_tick_spec {B E : Type}
         · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
             fun _ => howes2, fun h => hb5 (hack2 h), hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
       · simp only [↓reduceIte]
-        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, htxst1, hrxst1, he1, hs1, -, hrtt_c1, hrtt_b1, -,
-          hgen1, hends1, hnow1⟩ := hcl_t rfl
+        have hst1 := (hcl_t rfl).state_closed
+        have htx1 := (hcl_t rfl).send_wf
+        have hrx1 := (hcl_t rfl).recv_wf
+        have htxst1 := (hcl_t rfl).send_storage
+        have hrxst1 := (hcl_t rfl).recv_storage
+        have he1 := (hcl_t rfl).early_rows
+        have hs1 := (hcl_t rfl).sacked_rows
+        have hrtt_c1 := (hcl_t rfl).rtt_config
+        have hrtt_b1 := (hcl_t rfl).rtt
+        have hgen1 := (hcl_t rfl).generation
+        have hends1 := (hcl_t rfl).ends
+        have hnow1 := (hcl_t rfl).now
         exact ⟨c1, rfl, htx1, hrx1, htxst1, hrxst1, he1, hs1,
           by rw [hrtt_c1]; exact hrtt_cfg, by rw [hrtt_b1]; exact hrtt_b,
           hgen1, hends1, by rw [hnow1]; exact hnow'v, Or.inl hst1⟩

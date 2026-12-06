@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Specs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 
@@ -266,187 +268,53 @@ theorem idle_due_syn_spec {B E : Type}
               (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))))) := by
   have hsyn' : c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived := hsyn
   have huna' : c.incarnation.send.una = c.incarnation.send.iss := huna_eq
-  let pa_b : Bool := match c.incarnation.probe_answered with | .No => false | .Yes => true
-  obtain ⟨el, hel, helv⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec now c.incarnation.outstanding_since)
-  have hnot_gt : ¬ (c.incarnation.send.una > c.incarnation.send.iss) := by
-    rw [huna']; intro h; exact Nat.lt_irrefl _ h
-  have hnot_gt_b : (decide (c.incarnation.send.una > c.incarnation.send.iss)) = false := decide_eq_false hnot_gt
-  have hrow_id : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  have hcond_iff :
-      (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) ||
-        ((((((now = seq.FAR) && (c.settings.user_timeout_ms < seq.FAR)) && (¬ false)) &&
-          (¬ (((c.incarnation.send.window = 0#u64) && pa_b) &&
-            (c.incarnation.send.una > c.incarnation.send.iss)))) &&
-          (c.incarnation.send.max > c.incarnation.send.una)) && (el >= c.settings.user_timeout_ms))) = true ↔
-      UtDueSyn c now := by
-    simp only [hnot_gt_b, Bool.and_false, Bool.false_eq_true, not_false_eq_true, decide_true,
-      Bool.and_true, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, UtDueSyn]
+  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.outstanding_since
+  have notAnswered : ¬ TcpEffect.ProbeAnswered c := fun answered => by
+    obtain ⟨-, -, above⟩ := answered
+    rw [huna'] at above
+    exact Nat.lt_irrefl _ above
+  have active : TcpEffect.inactive c.incarnation.state = false := by
+    rcases hsyn' with h | h <;> simp [TcpEffect.inactive, h]
+  have atFarIff : TcpEffect.UserTimeoutAtFar c now el ↔
+      (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧ c.send.una.val < c.send.max.val ∧
+        c.user_timeout_ms.val ≤ now.val - c.outstanding_since.val) := by
     constructor
-    · rintro (⟨h1, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩)
-      · exact Or.inl ⟨h1, h2⟩
-      · exact Or.inr ⟨h1, h2, h3, by rw [← helv]; exact h4⟩
-    · rintro (⟨h1, h2⟩ | ⟨h1, h2, h3, h4⟩)
-      · exact Or.inl ⟨h1, h2⟩
-      · exact Or.inr ⟨⟨⟨h1, h2⟩, h3⟩, by change c.settings.user_timeout_ms.val ≤ el.val; rw [helv]; exact h4⟩
-  have hclose_eval :
-      ∃ rs : conn.ReopenState,
-        rs.from_tw = false ∧ rs.saved = none ∧
-        (do
-           let cr0 ← if c.incarnation.send.max > c.incarnation.send.una then ok conn.CloseReport.UserTimeout
-             else ok conn.CloseReport.Aborted
-           let r ← ring.Ring.clear bR bM c.send_buffer
-           let r1 ← ring.Ring.clear bR bM c.recv_buffer
-           let r2 ← assemble.Runs.clear eR eM c.early
-           let r3 ← assemble.Runs.clear eR eM c.sacked
-           let self1 ← arrive.Conn.close_row bR bM eR eM
-             { c with
-               incarnation.state := c.incarnation.state,
-               reports := { c.reports with close := cr0, pending := true },
-               sacked := r3, send_buffer := r, recv_buffer := r1, early := r2 }
-           ok (true, self1)) =
-         ok (true, { c with
-           incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
-           incarnation.keep_alive_owed := conn.KeepAlive.No,
-           incarnation.cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-           incarnation.timers := conn.Timers.NONE,
-           incarnation.send := { c.send with fin := .None },
-           incarnation.retrans.first_handoff := .None,
-           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-           early := { c.early with len := 0#usize, dropped := 0#u64 },
-           incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-           incarnation.tw_at_far := false,
-           reports := { c.reports with
-             close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
-             pending := true },
-           reopen := rs,
-           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }) := by
-    refine ⟨{ saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, ?_⟩
-    apply bind_ok_congr (a := if c.send.max > c.send.una then conn.CloseReport.UserTimeout
-      else conn.CloseReport.Aborted)
-    · split <;> rfl
-    · unfold ring.Ring.clear assemble.Runs.clear arrive.Conn.close_row
-      have hrst' : c.reset = conn.Reset.None := hrst
-      simp only [lift, bind_ok]
-      rw [hrst']
-      simp [bind_ok]
-  have h_unfold : ∀ (R : Result (Bool × conn.Conn B E)),
-      (let b2 := (c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)
-       let b3 := (c.incarnation.timers.idle != seq.FAR) && (c.incarnation.timers.idle <= now)
-       let utFar := ((((((now = seq.FAR) && (c.settings.user_timeout_ms < seq.FAR)) && (¬ false)) &&
-         (¬ (((c.incarnation.send.window = 0#u64) && pa_b) && (c.incarnation.send.una > c.incarnation.send.iss)))) &&
-         (c.incarnation.send.max > c.incarnation.send.una)) && (el >= c.settings.user_timeout_ms))
-       (if b3 = true then
-          if (b2 || utFar) = true then
-            if (((c.incarnation.send.window = 0#u64) && pa_b) && (c.incarnation.send.una > c.incarnation.send.iss)) = true then
-              do
-                let b4 ← seq.reached c.incarnation.keep_alive_at now
-                let self1 ← if b4 = true then alive.Conn.keep_alive_due bR bM eR eM { c with incarnation.state := c.incarnation.state, incarnation.outstanding_since := now } now
-                  else ok { c with incarnation.state := c.incarnation.state, incarnation.outstanding_since := now }
-                let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-                ok (false, self2)
-            else
-              do
-                let cr ← if c.incarnation.send.max > c.incarnation.send.una then ok conn.CloseReport.UserTimeout
-                  else ok conn.CloseReport.Aborted
-                let r ← ring.Ring.clear bR bM c.send_buffer
-                let r1 ← ring.Ring.clear bR bM c.recv_buffer
-                let r2 ← assemble.Runs.clear eR eM c.early
-                let r3 ← assemble.Runs.clear eR eM c.sacked
-                let self1 ← arrive.Conn.close_row bR bM eR eM
-                  { c with
-                    incarnation.state := c.incarnation.state,
-                    reports := { c.reports with close := cr, pending := true },
-                    sacked := r3, send_buffer := r, recv_buffer := r1, early := r2 }
-                ok (true, self1)
-          else
-            do
-              let b4 ← seq.reached c.incarnation.keep_alive_at now
-              let self1 ← if b4 = true then alive.Conn.keep_alive_due bR bM eR eM { c with incarnation.state := c.incarnation.state } now
-                else ok { c with incarnation.state := c.incarnation.state }
-              let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-              ok (false, self2)
-        else
-          if (b2 || utFar) = true then
-            if (b2 || utFar) = true then
-              if (((c.incarnation.send.window = 0#u64) && pa_b) && (c.incarnation.send.una > c.incarnation.send.iss)) = true then
-                do
-                  let b4 ← seq.reached c.incarnation.keep_alive_at now
-                  let self1 ← if b4 = true then alive.Conn.keep_alive_due bR bM eR eM { c with incarnation.state := c.incarnation.state, incarnation.outstanding_since := now } now
-                    else ok { c with incarnation.state := c.incarnation.state, incarnation.outstanding_since := now }
-                  let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-                  ok (false, self2)
-              else
-                do
-                  let cr ← if c.incarnation.send.max > c.incarnation.send.una then ok conn.CloseReport.UserTimeout
-                    else ok conn.CloseReport.Aborted
-                  let r ← ring.Ring.clear bR bM c.send_buffer
-                  let r1 ← ring.Ring.clear bR bM c.recv_buffer
-                  let r2 ← assemble.Runs.clear eR eM c.early
-                  let r3 ← assemble.Runs.clear eR eM c.sacked
-                  let self1 ← arrive.Conn.close_row bR bM eR eM
-                    { c with
-                      incarnation.state := c.incarnation.state,
-                      reports := { c.reports with close := cr, pending := true },
-                      sacked := r3, send_buffer := r, recv_buffer := r1, early := r2 }
-                  ok (true, self1)
-            else
-              do
-                let b4 ← seq.reached c.incarnation.keep_alive_at now
-                let self1 ← if b4 = true then alive.Conn.keep_alive_due bR bM eR eM { c with incarnation.state := c.incarnation.state } now
-                  else ok { c with incarnation.state := c.incarnation.state }
-                let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-                ok (false, self2)
-          else ok (false, { c with incarnation.state := c.incarnation.state })) = R) →
-      alive.Conn.idle_due bR bM eR eM c now = R := by
-    intro R hR
-    unfold alive.Conn.idle_due
-    apply bind_ok_congr (a := pa_b)
-    · dsimp only [pa_b]; cases c.incarnation.probe_answered <;> rfl
-    · apply bind_ok_congr (a := (c.incarnation.state, false))
-      · rcases hsyn' with h | h <;> rw [h]
-      · simp only [uncurry_apply_pair]
-        rw [hel, bind_ok, reached_spec, bind_ok, reached_spec, bind_ok]
-        exact hR
+    · intro far
+      exact ⟨far.at_far, far.timeout_on, far.outstanding, helv ▸ far.waited⟩
+    · intro ⟨atFar, on, outstanding, waited⟩
+      exact { at_far := atFar, timeout_on := on, active := active, not_answered := notAnswered,
+              outstanding := outstanding, waited := helv ▸ waited }
+  have dueIff : (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) = true ∨
+      TcpEffect.UserTimeoutAtFar c now el) ↔ UtDueSyn c now := by
+    rw [atFarIff]
+    simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, UtDueSyn]
+    exact Iff.rfl
   by_cases hut : UtDueSyn c now
-  · have hcb :
-        (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) ||
-          ((((((now = seq.FAR) && (c.settings.user_timeout_ms < seq.FAR)) && (¬ false)) &&
-            (¬ (((c.incarnation.send.window = 0#u64) && pa_b) &&
-              (c.incarnation.send.una > c.incarnation.send.iss)))) &&
-            (c.incarnation.send.max > c.incarnation.send.una)) && (el >= c.settings.user_timeout_ms))) = true :=
-      hcond_iff.mpr hut
-    obtain ⟨rs, hrs_ft, hrs_act, hcl_eq⟩ := hclose_eval
-    refine ⟨true, _, h_unfold _ ?_, (fun _ => ⟨rfl, rs, hrs_ft, hrs_act, rfl⟩), (fun hn => absurd hut hn)⟩
-    dsimp only
-    cases hi : ((c.incarnation.timers.idle != seq.FAR) && (c.incarnation.timers.idle <= now)) <;> (
-      rw [hcb]
-      simp only [hi, hnot_gt_b, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-      exact hcl_eq)
-  · have hcb :
-        (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) ||
-          ((((((now = seq.FAR) && (c.settings.user_timeout_ms < seq.FAR)) && (¬ false)) &&
-            (¬ (((c.incarnation.send.window = 0#u64) && pa_b) &&
-              (c.incarnation.send.una > c.incarnation.send.iss)))) &&
-            (c.incarnation.send.max > c.incarnation.send.una)) && (el >= c.settings.user_timeout_ms))) = false :=
-      Bool.eq_false_iff.mpr (fun h => hut (hcond_iff.mp h))
+  · refine ⟨true, _, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+      (.close hel (reached_spec _ _) (reached_spec _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl rfl ?_),
+      fun _ => ⟨rfl, { saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
+      fun hn => absurd hut hn⟩
+    have hrst' : c.reset = conn.Reset.None := hrst
+    unfold arrive.Conn.close_row
+    simp only [lift, bind_ok]
+    rw [hrst']
+    simp [bind_ok, TcpEffect.closeReport]
+  · have utReached : seq.reached c.incarnation.user_timeout_at now = ok false := by
+      rw [reached_spec, Bool.eq_false_iff.mpr (fun h => hut (dueIff.mp (.inl h)))]
+    have notFar : ¬ TcpEffect.UserTimeoutAtFar c now el := fun far => hut (dueIff.mp (.inr far))
     by_cases hi : ((c.incarnation.timers.idle != seq.FAR) && (c.incarnation.timers.idle <= now)) = true
     · have hi_p : c.incarnation.timers.idle ≠ seq.FAR ∧ c.incarnation.timers.idle.val ≤ now.val := by
         simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hi; exact ⟨hi.1, hi.2⟩
+      have idleReached : seq.reached c.incarnation.timers.idle now = ok true := by
+        rw [reached_spec, hi]
+      have notEligible : ¬ (TcpEffect.KeepAliveEligible c.incarnation.state ∧
+          c.incarnation.send.max = c.incarnation.send.una) := by
+        rintro ⟨eligible, -⟩
+        rcases hsyn' with h | h <;> rcases eligible with e | e | e <;> rw [h] at e <;> cases e
       let c1 : conn.Conn B E :=
         { c with incarnation.keep_alive_from :=
             if (c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now) then now
             else c.incarnation.keep_alive_from }
-      have hka_due : (if ((c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now)) = true
-          then alive.Conn.keep_alive_due bR bM eR eM c now
-          else ok c) = ok c1 := by
-        by_cases hkb : ((c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now)) = true
-        · simp only [hkb, ↓reduceIte, c1]
-          unfold alive.Conn.keep_alive_due
-          rcases hsyn' with h | h <;> simp [h, bind_ok]
-        · have hkb_f : ((c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now)) = false :=
-            Bool.eq_false_iff.mpr hkb
-          simp only [hkb_f, Bool.false_eq_true, ↓reduceIte, c1]
       obtain ⟨ka, ut, idle1, w, harm, hid_eq, hw_eq, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM c1
       have hka_far : ka = seq.FAR := by
         apply UScalar.eq_of_val_eq
@@ -457,7 +325,8 @@ theorem idle_due_syn_spec {B E : Type}
         rw [hid_eq, hka_far, seq.FAR_val_max]
         have hle : ut.val ≤ U64.max := by scalar_tac
         omega
-      refine ⟨false, _, h_unfold _ ?_, (fun h => absurd h hut),
+      refine ⟨false, _, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+          (.rearm hel utReached idleReached notFar ?_), (fun h => absurd h hut),
         fun _ => ⟨fun hbad => by
           rcases hbad with h1 | h2
           · exact absurd h1 hi_p.1
@@ -465,10 +334,12 @@ theorem idle_due_syn_spec {B E : Type}
             change now.val < c.incarnation.timers.idle.val at h2
             omega,
           fun _ => ⟨rfl, ka, ut, idle1, w, rfl, hka_far, ?_, hid_ut, hw_eq⟩⟩⟩
-      · dsimp only
-        rw [hcb]
-        simp only [hi, Bool.false_eq_true, ↓reduceIte]
-        rw [reached_spec, bind_ok, hrow_id, hka_due, bind_ok, harm, bind_ok]
+      · cases hkb : ((c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now))
+        · simp only [c1, hkb, Bool.false_eq_true, ↓reduceIte] at harm ⊢
+          exact .noKeepAlive (by rw [reached_spec, hkb]) harm
+        · simp only [c1, hkb, ↓reduceIte] at harm ⊢
+          exact .keepAlive (by rw [reached_spec, hkb])
+            (TcpEffect.keep_alive_due_restart_eq bR bM eR eM c now notEligible) harm
       · rw [hut_dl (fun _ => by dsimp only [c1]; rw [huna'])]
         unfold userTimeoutDeadline
         rfl
@@ -477,7 +348,10 @@ theorem idle_due_syn_spec {B E : Type}
         by_cases h1 : c.incarnation.timers.idle = seq.FAR
         · exact Or.inl h1
         · right; have hle : ¬ (c.incarnation.timers.idle.val ≤ now.val) := hi h1; omega
-      refine ⟨false, c, h_unfold _ ?_, (fun h => absurd h hut),
+      have idleReached : seq.reached c.incarnation.timers.idle now = ok false := by
+        rw [reached_spec, Bool.eq_false_iff.mpr hi]
+      refine ⟨false, c, TcpEffect.idle_due_quiet_eq bR bM eR eM c now el hel utReached idleReached notFar,
+        (fun h => absurd h hut),
         fun _ => ⟨fun _ => ⟨rfl, rfl⟩,
           fun hbad => by
             rcases hi_f with h1 | h2
@@ -485,9 +359,6 @@ theorem idle_due_syn_spec {B E : Type}
             · have h3 := hbad.2
               change c.incarnation.timers.idle.val ≤ now.val at h3
               omega⟩⟩
-      dsimp only
-      rw [hcb]
-      simp only [hi, Bool.false_eq_true, ↓reduceIte, hrow_id]
 
 set_option hygiene false in
 /-- The steps of `retransmit_timeout` before the R2 test, on a SYN row: the

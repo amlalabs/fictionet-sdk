@@ -14,7 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
-import TcpLayer.Lemmas.Timers.Burst.Rows.TickBodyBurstLe
+import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 
 open Aeneas Aeneas.Std Result

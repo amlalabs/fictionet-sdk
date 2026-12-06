@@ -1,0 +1,241 @@
+import RttProofs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.BackoffIdle
+import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
+import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
+import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
+import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
+
+/-! # `idle_due` does not raise a row's burst measure
+
+`idle_due_burst` reads one run of `idle_due` through `TcpEffect.idle_due_effect`:
+a run that keeps the row open leaves its idle timer unreached, and a closing run
+stops every timer. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv TcpLayerTopTimersBurst
+open TcpLayerStepClock
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_far timerReached_sat_add_pos)
+
+namespace TcpLayerTopTimersBurstRows
+
+theorem idle_due_burst {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (row row' : conn.Conn B E) (closed : Bool)
+    (hnow : row.incarnation.keep_alive_from.val ≤ now.val)
+    (hidle : IdleDeadlineOk row)
+    (h : alive.Conn.idle_due iR iM eR eM row now = ok (closed, row')) :
+    probeAnsBit row' ≤ probeAnsBit row ∧
+    (closed = true →
+      tickingCount now row' = 0 ∧
+      (timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed) ∧
+      resetBit row' = resetBit row) ∧
+    (closed = false →
+      probeAnsBit row' = probeAnsBit row ∧
+      row'.incarnation.rtt = row.incarnation.rtt ∧ row'.incarnation.rtt_config = row.incarnation.rtt_config ∧
+      row'.incarnation.cold_mask = row.incarnation.cold_mask ∧ row'.incarnation.state = row.incarnation.state ∧
+      (row'.reopen = row.reopen ∧ row'.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧
+      row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+      row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
+      timerReached row'.incarnation.timers.idle now = 0 ∧
+      (timerReached row.incarnation.timers.idle now = 0 → row' = row) ∧
+      row'.timers.idle.val ≤ min (kaDeadline row') (utDeadline row')) := by
+  have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now c2 →
+      ∃ b4 c1, seq.reached c0.incarnation.keep_alive_at now = ok b4 ∧
+        (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok c0) = ok c1 ∧
+        alive.Conn.arm_idle iR iM eR eM c1 = ok c2 := by
+    intro c0 c2 rearm
+    cases rearm with
+    | keepAlive reached keep arm => exact ⟨true, _, reached, by simp only [↓reduceIte]; exact keep, arm⟩
+    | noKeepAlive reached arm => exact ⟨false, c0, reached, rfl, arm⟩
+  cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
+  | quiet _ _ hb3 _ =>
+    have hb3_iff := reached_iff row.incarnation.timers.idle now false hb3
+    have ht0 : timerReached row.incarnation.timers.idle now = 0 :=
+      timerReached_of_not _ _ (fun ⟨h1, h2⟩ => by have := hb3_iff.2 ⟨h2, h1⟩; cases this)
+    exact ⟨le_refl _, (fun hc => by cases hc),
+      (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, ht0, (fun _ => rfl),
+        hidle.1 ▸ min_le_min hidle.2.1 hidle.2.2.1⟩)⟩
+  | answered _ hb2 _ hzwp' rearm =>
+    have hut_r : row.incarnation.user_timeout_at.val ≤ now.val ∧
+        row.incarnation.user_timeout_at.val < seq.FAR.val :=
+      (reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
+    have ht1 : timerReached row.incarnation.timers.idle now = 1 := by
+      have hm := hidle.1; unfold timerReached; simp; omega
+    obtain ⟨b4, self1, hb4, hself1, harm⟩ := rearm_steps _ _ rearm
+    have hb4_iff := reached_iff row.incarnation.keep_alive_at now b4 hb4
+    have hka_res : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
+        (self1.reopen = row.reopen ∧ self1.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧ self1.incarnation.probe_answered = row.incarnation.probe_answered ∧
+        self1.incarnation.timers = row.incarnation.timers ∧ self1.incarnation.send = row.incarnation.send ∧
+        self1.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
+        self1.incarnation.rtt = row.incarnation.rtt ∧ self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
+        (b4 = true → kaDeadline self1 = seq.FAR.val) ∧
+        (b4 = false → kaDeadline self1 = kaDeadline row) := by
+      cases b4 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hself1
+        obtain rfl := ok_inj hself1
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => rfl)⟩
+      | true =>
+        simp only [↓reduceIte] at hself1
+        cases (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hself1 with
+        | owed _ _ =>
+          exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
+            (fun _ => by simp [kaDeadline]), (fun hc => by cases hc)⟩
+        | restart not_owed =>
+          refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => ?_), (fun hc => by cases hc)⟩
+          unfold kaDeadline
+          by_cases elig : TcpEffect.KeepAliveEligible row.incarnation.state
+          · have flight : row.incarnation.send.max ≠ row.incarnation.send.una :=
+              fun hm => not_owed ⟨elig, hm⟩
+            simp [flight]
+          · cases state : row.incarnation.state <;>
+              simp [state, TcpEffect.KeepAliveEligible] at elig ⊢
+    obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
+      arm_idle_spec_with_far iR iM eR eM self1 row' harm
+    have hut_far : utDeadline self1 = seq.FAR.val := by
+      unfold utDeadline
+      by_cases hms : self1.settings.user_timeout_ms = seq.FAR
+      · simp [hms]
+      · simp only [hms, ↓reduceIte]
+        have hz1 : self1.incarnation.send.window = 0#u64 ∧ self1.incarnation.probe_answered = conn.Answered.Yes ∧
+            self1.incarnation.send.iss.val < self1.incarnation.send.una.val := by
+          rw [hka_res.2.2.2.2.2.1, hka_res.2.2.2.1]; exact hzwp'
+        cases self1.incarnation.state <;> simp [hz1]
+    have hidle_zero : timerReached row'.incarnation.timers.idle now = 0 := by
+      apply timerReached_of_not
+      rw [a17, hut_far]
+      cases hb4_v : b4 with
+      | true =>
+        rw [hka_res.2.2.2.2.2.2.2.2.2.1 hb4_v, Nat.min_self]; omega
+      | false =>
+        rw [hka_res.2.2.2.2.2.2.2.2.2.2 hb4_v]
+        have hnot_ka : ¬ (row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val) := by
+          intro h1; have := hb4_iff.2 h1; rw [hb4_v] at this; cases this
+        have hle_ka := hidle.2.1
+        intro ⟨hlt1, hle1⟩
+        have h1 : kaDeadline row < seq.FAR.val := by omega
+        have h2 : kaDeadline row ≤ now.val := by omega
+        exact hnot_ka ⟨by omega, by omega⟩
+    have hpa_eq : probeAnsBit row' = probeAnsBit row := by
+      unfold probeAnsBit; rw [a3.1, hka_res.2.2.1.1, a4, hka_res.2.2.2.1]
+    exact ⟨le_of_eq hpa_eq, (fun hc => by cases hc), (fun _ =>
+      ⟨hpa_eq, a18.trans hka_res.2.2.2.2.2.2.2.1, a19.trans hka_res.2.2.2.2.2.2.2.2.1,
+       a2.trans hka_res.2.1, a1.trans hka_res.1, ⟨a3.1.trans hka_res.2.2.1.1, a3.2.trans hka_res.2.2.1.2⟩,
+       a12.trans (by rw [hka_res.2.2.2.2.1]), a13.trans (by rw [hka_res.2.2.2.2.1]),
+       a14.trans (by rw [hka_res.2.2.2.2.1]), hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
+  | rearm _ hb2 hb3 _ rearm =>
+    have hb3_iff := reached_iff row.incarnation.timers.idle now true hb3
+    have hidle_reached : row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val :=
+      hb3_iff.1 rfl
+    have ht1 : timerReached row.incarnation.timers.idle now = 1 := by
+      unfold timerReached; simp [hidle_reached.1, hidle_reached.2]
+    have hnot_ut : ¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧
+        row.incarnation.user_timeout_at.val < seq.FAR.val) := fun h1 => by
+      have := (reached_iff row.incarnation.user_timeout_at now false hb2).2 h1; cases this
+    have hka_reached : row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val := by
+      have hm := hidle.1; omega
+    obtain ⟨b4, self1, hb4, hka_due, harm⟩ := rearm_steps _ _ rearm
+    have hb4_true : b4 = true := (reached_iff row.incarnation.keep_alive_at now b4 hb4).2 hka_reached
+    subst hb4_true
+    simp only [↓reduceIte] at hka_due
+    have hka1_props : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
+        (self1.reopen = row.reopen ∧ self1.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧ self1.incarnation.probe_answered = row.incarnation.probe_answered ∧
+        self1.incarnation.timers = row.incarnation.timers ∧ self1.incarnation.rtt = row.incarnation.rtt ∧ self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
+        kaDeadline self1 = seq.FAR.val ∧
+        utDeadline row ≤ utDeadline self1 := by
+      cases (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hka_due with
+      | owed _ _ =>
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, by simp [kaDeadline],
+          by unfold utDeadline; exact le_refl _⟩
+      | restart not_owed =>
+        refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, ?_, ?_⟩
+        · unfold kaDeadline
+          by_cases elig : TcpEffect.KeepAliveEligible row.incarnation.state
+          · have flight : row.incarnation.send.max ≠ row.incarnation.send.una :=
+              fun hm => not_owed ⟨elig, hm⟩
+            simp [flight]
+          · cases state : row.incarnation.state <;>
+              simp [state, TcpEffect.KeepAliveEligible] at elig ⊢
+        · unfold utDeadline
+          by_cases hms : row.settings.user_timeout_ms = seq.FAR
+          · simp [hms]
+          · simp only [hms, ↓reduceIte]
+            cases hst_r : row.incarnation.state
+            · exact le_refl _
+            · exact le_refl _
+            all_goals (
+              first
+              | exact le_refl _
+              | (by_cases h1 : row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+                    row.incarnation.send.iss.val < row.incarnation.send.una.val
+                 · simp [h1]
+                 · simp only [h1, ↓reduceIte]
+                   by_cases h2 : row.incarnation.send.una.val < row.incarnation.send.max.val
+                   · simp [h2]
+                   · simp only [h2, ↓reduceIte]
+                     split
+                     · omega
+                     · exact le_refl _))
+    obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
+      arm_idle_spec_with_far iR iM eR eM self1 row' harm
+    have hidle_zero : timerReached row'.incarnation.timers.idle now = 0 := by
+      apply timerReached_of_not
+      rw [a17, hka1_props.2.2.2.2.2.2.2.1]
+      have hle_ut : row.incarnation.user_timeout_at.val ≤ utDeadline self1 :=
+        le_trans hidle.2.2.1 hka1_props.2.2.2.2.2.2.2.2
+      intro ⟨hlt1, hle1⟩
+      have h1 : utDeadline self1 < seq.FAR.val := by omega
+      have h2 : utDeadline self1 ≤ now.val := by omega
+      exact hnot_ut ⟨by omega, by omega⟩
+    have hpa_eq : probeAnsBit row' = probeAnsBit row := by
+      unfold probeAnsBit; rw [a3.1, hka1_props.2.2.1.1, a4, hka1_props.2.2.2.1]
+    exact ⟨le_of_eq hpa_eq, (fun hc => by cases hc), (fun _ =>
+      ⟨hpa_eq, a18.trans hka1_props.2.2.2.2.2.1, a19.trans hka1_props.2.2.2.2.2.2.1,
+       a2.trans hka1_props.2.1, a1.trans hka1_props.1, ⟨a3.1.trans hka1_props.2.2.1.1, a3.2.trans hka1_props.2.2.1.2⟩,
+       a12.trans (by rw [hka1_props.2.2.2.2.1]), a13.trans (by rw [hka1_props.2.2.2.2.1]),
+       a14.trans (by rw [hka1_props.2.2.2.2.1]), hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
+  | close _ hb2 _ timedOut _ _ _ _ _ hclose =>
+    obtain ⟨c1, c2, c3, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hclose
+    have hdisj : timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed := by
+      rcases timedOut with hb2t | far
+      · left
+        subst hb2t
+        have hut_r := (reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
+        have hm := hidle.1; unfold timerReached; simp; omega
+      · right; intro hcl; have active := far.active; simp [TcpEffect.inactive, hcl] at active
+    exact ⟨c1, (fun _ => ⟨c2, hdisj, c3⟩), (fun hc => by cases hc)⟩
+
+end TcpLayerTopTimersBurstRows

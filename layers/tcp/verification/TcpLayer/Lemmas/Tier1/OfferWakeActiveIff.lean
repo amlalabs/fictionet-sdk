@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
@@ -498,15 +499,9 @@ theorem keep_alive_due_update {B E : Type}
     ∃ owed kaFrom,
       after = { row with incarnation := { row.incarnation with
         keep_alive_owed := owed, keep_alive_from := kaFrom } } := by
-  unfold alive.Conn.keep_alive_due at run
-  obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
-  have same : state = row.incarnation.state := by
-    cases hs : row.incarnation.state <;> rw [hs] at test <;>
-      exact (Prod.mk.inj (ok_inj test)).1.symm
-  simp only [uncurry_apply_pair] at run
-  split at run
-  · exact ⟨.Owed, row.incarnation.keep_alive_from, by rw [← ok_inj run, same]⟩
-  · exact ⟨row.incarnation.keep_alive_owed, now, by rw [← ok_inj run, same]⟩
+  cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now after).mp run with
+  | owed _ _ => exact ⟨.Owed, row.incarnation.keep_alive_from, rfl⟩
+  | restart _ => exact ⟨row.incarnation.keep_alive_owed, now, rfl⟩
 
 /-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
 theorem arm_idle_update {B E : Type}

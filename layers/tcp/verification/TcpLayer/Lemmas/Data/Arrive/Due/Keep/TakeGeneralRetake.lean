@@ -38,6 +38,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
+import TcpLayer.Effect.Alive.KeepAliveDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -217,53 +219,19 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
       row.incarnation.timers.idle.val < seq.FAR.val := by
     have h1 := hidle_exact.1
     constructor <;> omega
-  unfold alive.Conn.idle_due
-  set pa : Bool := match row.incarnation.probe_answered with | .No => false | .Yes => true
-  set inact : Bool := match row.incarnation.state with | .Closed | .Listen | .TimeWait => true | _ => false
-  have hbind_ok : ∀ {α β : Type _} (m : Result α) (v : α) (f : α → Result β),
-      m = ok v → (do let x ← m; f x) = f v := fun _ _ _ hm => by rw [hm, bind_ok]
-  rw [hbind_ok _ pa _ (by cases h : row.incarnation.probe_answered <;> simp [pa, h])]
-  rw [hbind_ok _ (row.incarnation.state, inact) _ (by cases h : row.incarnation.state <;> simp [inact, h])]
-  simp only [uncurry_apply_pair]
-  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.outstanding_since
-  rw [hel, bind_ok, seq_reached_eq, bind_ok, seq_reached_eq, bind_ok]
-  have hrow_st : { row with incarnation.state := row.incarnation.state } = row := rfl
-  have hb_iff : pa = true ↔ row.incarnation.probe_answered = conn.Answered.Yes := by
-    cases h : row.incarnation.probe_answered <;> simp [pa, h]
-  have hb1_iff : ¬ (inact = true) ↔ HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ conn.State.TimeWait := by
-    cases h : row.incarnation.state <;> simp [inact, h, HasFourTuple]
-  have hutFar_iff :
-      ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
-          decide (¬ inact = true)) &&
-          decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
-            decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
-          decide (row.incarnation.send.max > row.incarnation.send.una)) &&
-          decide (el ≥ row.settings.user_timeout_ms)) = true) ↔ idleUtAtFar row now := by
-    clear hut_any hst hmax hka_r hidle_r hidle_exact hiss
-    simp only [Bool.and_eq_true, decide_eq_true_eq, idleUtAtFar, UScalar.lt_equiv, uscalar_gt_iff,
-      uscalar_ge_iff, helv, hb_iff, hb1_iff]
-    tauto
-  simp only [decide_eq_true hidle_r, ↓reduceIte]
-  have hcond_f : ¬ ((decide (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ||
-      ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
-        decide (¬ inact = true)) &&
-        decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
-          decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
-        decide (row.incarnation.send.max > row.incarnation.send.una)) &&
-        decide (el ≥ row.settings.user_timeout_ms)))) = true) := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, hutFar_iff]; exact hut_any
-  simp only [hcond_f, Bool.false_eq_true, ↓reduceIte]
-  rw [seq_reached_eq, bind_ok]
-  simp only [decide_eq_true hka_r, ↓reduceIte, hrow_st, keep_alive_due_spec, bind_ok]
-  split_ifs with hc
-  · obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
-      arm_idle_spec bR bM eR eM
-        ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) hiss
-    rw [harm, bind_ok]
-    exact ⟨ka, ut, idle_t, wake_t, rfl, hka1, hut1, hidle1, hwake1⟩
-  · exfalso
-    apply hc
-    rcases hst with h | h | h <;> simp [h, hmax]
+  obtain ⟨gap, gapCall, gapVal⟩ := seq_sub0_spec now row.incarnation.outstanding_since
+  obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
+    arm_idle_spec bR bM eR eM
+      ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) hiss
+  have userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false := by
+    rw [seq_reached_eq, decide_eq_false (fun reached => hut_any (Or.inl reached))]
+  have notAtFar : ¬ TcpEffect.UserTimeoutAtFar row now gap := fun far =>
+    hut_any (Or.inr ((TcpLayerTopTimersTickRow.userTimeoutAtFar_iff row now gap gapVal).mp far))
+  refine ⟨ka, ut, idle_t, wake_t, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
+    (.rearm gapCall userTimeoutReached (by rw [seq_reached_eq, decide_eq_true hidle_r]) notAtFar
+      (.keepAlive (by rw [seq_reached_eq, decide_eq_true hka_r])
+        (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hst hmax) harm)),
+    hka1, hut1, hidle1, hwake1⟩
 
 #print axioms idle_due_ka_owed
 

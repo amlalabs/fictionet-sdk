@@ -17,7 +17,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
-import TcpLayer.Lemmas.Timers.Burst.Rows.TickBodyBurstLe
+import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts

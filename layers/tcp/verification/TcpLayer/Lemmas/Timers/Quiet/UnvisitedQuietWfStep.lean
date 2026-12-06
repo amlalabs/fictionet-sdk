@@ -29,6 +29,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
 
@@ -175,18 +177,14 @@ theorem idle_due_false_gt {B E : Type}
       exact ⟨hka_gt_c0, hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
     | true =>
       simp only [↓reduceIte] at hc1
-      unfold alive.Conn.keep_alive_due at hc1
-      obtain ⟨⟨s', _⟩, hss', hc1⟩ := bind_ok_inv hc1; simp only [uncurry_apply_pair] at hc1
-      have hs'_e : s' = c0.incarnation.state := by
-        cases h1 : c0.incarnation.state <;> rw [h1] at hss' <;> exact (Prod.mk.inj (ok_inj hss')).1.symm
-      split at hc1
-      · obtain rfl := ok_inj hc1
+      cases (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now c1).mp hc1 with
+      | owed _ _ =>
         refine ⟨by unfold kaDeadline; simp [hnow_lt],
-          by rw [hs'_e, hs], hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
-      · obtain rfl := ok_inj hc1
-        have hka_gt : now.val < kaDeadline ({ c0 with incarnation.state := s', incarnation.keep_alive_from := now } : conn.Conn B E) := by
+          hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
+      | restart _ =>
+        have hka_gt : now.val < kaDeadline ({ c0 with incarnation.keep_alive_from := now } : conn.Conn B E) := by
           by_cases htw : row.incarnation.state = .TimeWait
-          · unfold kaDeadline; dsimp only; rw [hs'_e, hs, htw]; simp [hnow_lt]
+          · unfold kaDeadline; dsimp only; rw [hs, htw]; simp [hnow_lt]
           · open Classical in
             have hcore : ∀ (el : Bool) (lk : U64),
                 now.val <
@@ -226,7 +224,7 @@ theorem idle_due_false_gt {B E : Type}
                 · exact hbp
                 · exact lt_of_lt_of_le hbp (le_max_left _ _)
             unfold kaDeadline; dsimp only
-            rw [hkm, hs'_e, hs, hsn, hko, hrtt]
+            rw [hkm, hs, hsn, hko, hrtt]
             exact hcore _ _
         have hle_kf : row.incarnation.keep_alive_from.val ≤ now.val := by
           unfold seq.reached at hb4
@@ -275,24 +273,17 @@ theorem idle_due_false_gt {B E : Type}
                   · rw [hke']; exact le_trans hbp (Nat.le_max_left _ _)
                 have := ht.1; have := ht.2; omega
             exact hcore _ _ hke
-        exact ⟨hka_gt, by rw [hs'_e, hs], hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
-  unfold alive.Conn.idle_due at h
-  obtain ⟨b_pa, hb_pa, h⟩ := bind_ok_inv h
-  have hb_pa_eq : b_pa = (match row.incarnation.probe_answered with | .Yes => true | .No => false) := by
-    cases h1 : row.incarnation.probe_answered <;> rw [h1] at hb_pa <;> exact (ok_inj hb_pa).symm
-  obtain ⟨⟨s, b1⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hs_eq : s = row.incarnation.state := by
-    cases h1 : row.incarnation.state <;> rw [h1] at hss <;> exact (Prod.mk.inj (ok_inj hss)).1.symm
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  have hnow_ne_far : (now = seq.FAR) ↔ False := by
-    constructor
-    · intro heq; rw [heq] at hnow_lt; exact lt_irrefl _ hnow_lt
-    · intro hf; exact hf.elim
-  cases b3 with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
+        exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
+  have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now c2 →
+      ∃ b4 c1, seq.reached c0.incarnation.keep_alive_at now = ok b4 ∧
+        (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok c0) = ok c1 ∧
+        alive.Conn.arm_idle iR iM eR eM c1 = ok c2 := by
+    intro c0 c2 rearm
+    cases rearm with
+    | keepAlive reached keep arm => exact ⟨true, _, reached, by simp only [↓reduceIte]; exact keep, arm⟩
+    | noKeepAlive reached arm => exact ⟨false, c0, reached, rfl, arm⟩
+  cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
+  | quiet _ _ hb3 _ =>
     have hgt : now.val < row.incarnation.timers.idle.val := by
       unfold seq.reached at hb3
       have hf := ok_inj hb3
@@ -301,107 +292,73 @@ theorem idle_due_false_gt {B E : Type}
       · omega
       · have hle : row.incarnation.timers.idle.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         omega
-    have hb2_f : b2 = false := by
-      unfold seq.reached at hb2
-      have hle_ut : row.incarnation.timers.idle.val ≤ row.incarnation.user_timeout_at.val := by rw [hie.1]; exact Nat.min_le_right _ _
-      have h1 : ¬ (row.incarnation.user_timeout_at.val ≤ now.val) := by omega
-      have := ok_inj hb2; simp [UScalar.le_equiv, h1] at this; exact this
-    subst hb2_f
-    simp only [hnow_ne_far, decide_false, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨hgt, hs_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | true =>
-    simp only [↓reduceIte] at h
-    cases b2 with
-    | true =>
-      simp only [Bool.true_or, ↓reduceIte] at h
-      split at h
-      · rename_i hzw
-        obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        have hka_p := hka_step_gt { row with incarnation.state := s, incarnation.outstanding_since := now } c1 b4 hb4 hc1
-          hs_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        have hut_gt : now.val < utDeadline c1 := by
-          unfold utDeadline
-          rw [hka_p.user_timeout_ms, hka_p.state, hka_p.send, hka_p.probe_answered]
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hzw
-          rw [hb_pa_eq] at hzw
+    exact ⟨hgt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | answered _ _ _ answered rearm =>
+    obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
+    have hka_p := hka_step_gt { row with incarnation.outstanding_since := now } c1 b4 hb4 hc1
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hut_gt : now.val < utDeadline c1 := by
+      unfold utDeadline
+      rw [hka_p.user_timeout_ms, hka_p.state, hka_p.send, hka_p.probe_answered]
+      split
+      · exact hnow_lt
+      · cases hst : row.incarnation.state with
+        | Closed | Listen | TimeWait => exact hnow_lt
+        | _ =>
+          dsimp only
           split
           · exact hnow_lt
-          · cases hst : row.incarnation.state with
-            | Closed | Listen | TimeWait => exact hnow_lt
-            | _ =>
-              dsimp only
-              split
-              · exact hnow_lt
-              · rename_i hno_zw
-                exfalso; apply hno_zw
-                refine ⟨hzw.1.1, ?_, hzw.2⟩
-                cases hpa : row.incarnation.probe_answered with
-                | No => rw [hpa] at hzw; simp at hzw
-                | Yes => rfl
-        exact harm_gt c1 c2 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
-          hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
-          (by rw [hka_p.timers]) (by rw [hka_p.timers])
-          (by rw [hka_p.timers]) (by rw [hka_p.timers])
-          hka_p.reopen
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        cases (Prod.mk.inj (ok_inj h)).1
-    | false =>
-      simp only [hnow_ne_far, decide_false, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htm1, hreo1,
-        hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt { row with incarnation.state := s } c1 b4 hb4 hc1
-        hs_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
-        unfold seq.reached at hb2
-        have hf := ok_inj hb2
-        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
-        rcases hf with h1 | h2
-        · omega
-        · have hle : row.incarnation.user_timeout_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
-          omega
-      have hut_gt : now.val < utDeadline c1 := by
-        have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
-          unfold utDeadline
-          rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1]
-          split
-          · exact le_refl _
-          · cases row.incarnation.state with
-            | Closed | Listen | TimeWait => exact le_refl _
-            | _ =>
-              dsimp only
-              split
+          · rename_i hno_zw
+            exact absurd answered hno_zw
+    exact harm_gt c1 self1 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
+      hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
+      (by rw [hka_p.timers]) (by rw [hka_p.timers])
+      (by rw [hka_p.timers]) (by rw [hka_p.timers])
+      hka_p.reopen
+  | rearm _ hb2 hb3 _ rearm =>
+    obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
+    obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htm1, hreo1,
+      hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
+      unfold seq.reached at hb2
+      have hf := ok_inj hb2
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
+      rcases hf with h1 | h2
+      · omega
+      · have hle : row.incarnation.user_timeout_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
+        omega
+    have hut_gt : now.val < utDeadline c1 := by
+      have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
+        unfold utDeadline
+        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1]
+        split
+        · exact le_refl _
+        · cases row.incarnation.state with
+          | Closed | Listen | TimeWait => exact le_refl _
+          | _ =>
+            dsimp only
+            split
+            · exact le_refl _
+            · split
               · exact le_refl _
               · split
+                · omega
                 · exact le_refl _
-                · split
-                  · omega
-                  · exact le_refl _
-        cases hi : row.incarnation.idle with
-        | Off =>
-          exfalso
-          unfold seq.reached at hb3
-          have ht := ok_inj hb3
-          simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv] at ht
-          have h1 := hie.1
-          rw [(hie.2.1 hi).1, (hie.2.1 hi).2.1] at h1
-          omega
-        | On =>
-          have hue := (hie.2.2 hi).2
-          omega
-      exact harm_gt c1 c2 hc2 hka1 hut_gt hs1 hn1 ho1 hr1 hsn1 hrtt1 hrc1 hag1
-        (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) hreo1
+      cases hi : row.incarnation.idle with
+      | Off =>
+        exfalso
+        unfold seq.reached at hb3
+        have ht := ok_inj hb3
+        simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv] at ht
+        have h1 := hie.1
+        rw [(hie.2.1 hi).1, (hie.2.1 hi).2.1] at h1
+        omega
+      | On =>
+        have hue := (hie.2.2 hi).2
+        omega
+    exact harm_gt c1 self1 hc2 hka1 hut_gt hs1 hn1 ho1 hr1 hsn1 hrtt1 hrc1 hag1
+      (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) hreo1
 
 section QuietHost
 

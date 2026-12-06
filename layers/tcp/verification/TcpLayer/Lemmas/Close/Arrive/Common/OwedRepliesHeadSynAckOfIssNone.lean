@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.OwedHeadUnsentSyn
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -504,10 +506,12 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       rwa [← hidle_ut]
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
-      unfold alive.Conn.idle_due
-      cases hpa : c.incarnation.probe_answered <;>
-        simp [htw, seq.sub0, seq_reached_eq, hnot_idle, hnot_ut, hka_far]
-      all_goals rw [← htw, ← hka_far]
+      obtain ⟨gap, gapCall, -⟩ :=
+        TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.outstanding_since
+      exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
+        (by rw [seq_reached_eq, decide_eq_false hnot_ut])
+        (by rw [seq_reached_eq, decide_eq_false hnot_idle])
+        (fun far => by have active := far.active; simp [TcpEffect.inactive, htw] at active)
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq, bind_ok,
       and_self, decide_true]
