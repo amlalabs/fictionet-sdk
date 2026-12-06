@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.OpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -583,10 +584,7 @@ theorem open_active_ecn_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off ∧ c'.congestion.repair = .Partial := by
-  unfold user.Conn.open_active
-  rw [href, bind_ok]
   obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
-  rw [hres, bind_ok]
   let c0 : conn.Conn B E :=
     { c with
       incarnation.idle := .Off,
@@ -601,18 +599,13 @@ theorem open_active_ecn_spec {B E : Type}
       incarnation.cold_mask := m0,
       settings := conn.Settings.DEFAULT }
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
-  rw [hpc, bind_ok]
-  simp only [lift, bind_ok]
   have hlp := fromU64U16_val ends.local_port
   have hrp := fromU64U16_val ends.remote_port
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
     (UScalar.add_spec (x := pc) (y := core.convert.num.FromU64U16.from ends.local_port) (by scalar_tac))
-  rw [hi2, bind_ok]
   obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec
     (UScalar.add_spec (x := i2) (y := core.convert.num.FromU64U16.from ends.remote_port) (by scalar_tac))
-  rw [hi4, bind_ok]
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
-  rw [hml, bind_ok]
   obtain ⟨s1, h1facts, h1empty⟩ := start_sending_full_spec bR bM eR eM lw
       { c0 with
         owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml,
@@ -693,7 +686,6 @@ theorem open_active_ecn_spec {B E : Type}
   obtain ⟨nagle, idle, ackDelay, keepAlive, userTimeout, keepAliveAt, userTimeoutAt,
     retries, r2, r2Syn, unaSince, r1, negativeAdvice, tos, hop, challenge, ecn, cc,
     timestamps, reports⟩ := h1_set
-  rw [hs1, bind_ok]
   have hmss : ∃ r_mss s_mss : U64,
       user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
       0 < s_mss.val ∧ s_mss.val ≤ 65535 := by
@@ -702,12 +694,10 @@ theorem open_active_ecn_spec {B E : Type}
     | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.DEFAULT_MSS_V4_eq]⟩
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.DEFAULT_MSS_V6_eq]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
-  rw [hmss, bind_ok, uncurry_apply_pair]
   obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, repair, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
-  rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
-  rw [hm, bind_ok]
-  refine ⟨_, ⟨rfl, rfl, h1_gen, h1_ends, h1_op, h1_now, h1_owes, rfl,
+  refine ⟨_, ⟨(TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mpr
+      (.opened href hres hpc hi2 hi4 hml hs1 hmss hcg hm), rfl, h1_gen, h1_ends, h1_op, h1_now, h1_owes, rfl,
     ⟨⟨pc, by rw [h1_ends]; exact hpc, by rw [h1_txb, h1_ends, hi4v, hi2v, hlp, hrp]⟩,
      by rw [h1_ends, h1_txm]; exact hml⟩,
     h1_ack, h1_isn, h1_rst, rfl, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,

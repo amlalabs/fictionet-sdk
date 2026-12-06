@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.OpenActive
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -264,7 +265,7 @@ theorem open_active_extra_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64) {generation : U64}
     (hcl : c.state = .Closed)
-    (href : user.Conn.open_active_refusal c ends = ok none)
+    (_href : user.Conn.open_active_refusal c ends = ok none)
     (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     ColdMaskSound c' ∧
     rowPendingReports c' = [] ∧
@@ -294,103 +295,99 @@ theorem open_active_extra_spec {B E : Type}
     c'.agreed.ecn = conn.Ecn.Off ∧
     c'.settings = conn.Settings.DEFAULT ∧
     c'.retrans.probe_at = seq.FAR := by
-  unfold user.Conn.open_active at h
-  rw [href, bind_ok] at h
-  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
-  rw [hres, bind_ok] at h
-  obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
-  rw [hpc, bind_ok] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
-  rw [hml, bind_ok] at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  have hs1_facts :
-      s1.reports = c.reports ∧
-      (RttProofs.config s1.rtt_config).Valid ∧
-      s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-      (RttProofs.tcp s1.rtt).Bounded ∧
-      s1.rtt.rto.val = 1000 ∧
-      s1.rtt.short_syn_timeout = false ∧
-      s1.keep_alive_from = now ∧ s1.outstanding_since = now ∧ s1.last_heard = now ∧
-      s1.timers.idle = seq.FAR ∧ s1.send.iss = seq.CYCLE ∧
-      s1.agreed.send_shift = 0#u8 ∧ s1.agreed.stamps = conn.Stamps.Off ∧
-      s1.keep_alive_owed = conn.KeepAlive.No ∧
-      s1.retrans.probe_since = seq.FAR ∧
-      s1.has_rx_ack_window = false ∧
-      s1.send_cold.urgent_active = false ∧
-      s1.probes_unanswered = 0#u8 ∧
-      s1.probe_answered = conn.Answered.No ∧
-      s1.karn.active = false ∧
-      s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT ∧
-      s1.retrans.probe_at = seq.FAR := by
-    unfold user.Conn.start_sending at hs1
-    obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
-    have hstart_eq : start = seq.CYCLE :=
-      UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
-    rw [hseat, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lw.as_ref] at hs1
-    obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
-    rw [hsh, bind_ok] at hs1
-    obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
-    have htc_val : (RttProofs.config tc).Valid := by
-      rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
-    have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
-      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
-      exact (ok_inj htc).symm
-    obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
-    have hrt_sst : rt.short_syn_timeout = false := by
-      unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
-      exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
-    rw [htc, bind_ok, hrt, bind_ok] at hs1
-    obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4_eq])
-    rw [hcg0, bind_ok] at hs1
-    simp only [lift, bind_ok] at hs1
-    rw [settle_idle_spec, bind_ok] at hs1
-    unfold alive.Conn.start_idle at hs1
-    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
-    rw [harm, bind_ok] at hs1
-    have hidle_far : idle1 = seq.FAR := (hcl_far (Or.inl hcl)).2.2
-    obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-    rw [hm1] at hs1
-    have hrto_val : rt.rto.val = 1000 := by
-      have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by
-        rw [hrt_eq]; rfl
-      have hinit : (RttProofs.config tc).initialRto = 1000 := by
-        rw [htc_cfg]
-      exact hr.trans hinit
-    have htc_repr : (RttProofs.config tc).Representable := by
-      rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
-    have hrbnd : (RttProofs.tcp rt).Bounded := by
-      rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
-    obtain rfl := ok_inj hs1
-    exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
-      rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
-  have hmss : ∃ r_mss s_mss : U64,
-      user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
-      s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
-    unfold user.Conn.mss_for
-    cases ends.network with
-    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.MSS_V4_eq]⟩
-    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.MSS_V6_eq]⟩
-  obtain ⟨r_mss, s_mss, hmss, hsm_le, hrm_le⟩ := hmss
-  rw [hmss, bind_ok, uncurry_apply_pair] at h
-  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
-  rw [hcg, bind_ok] at h
-  obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-  have hcms := refresh_cold_mask_sound bR bM eR eM _ m hm
-  rw [hm, bind_ok] at h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  dsimp only
-  obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
-  refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
-    f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
-  refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
-  · rw [hcg_rec, f11]
-  · rw [hcg_rec, f11]; simp [seq.CYCLE_eq, seq.LIMIT_eq]
+  cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
+  | @opened _ s1 _ _ _ _ _ rMss sMss cgRun _ resetSettings _ _ _ _ hs1 mssFor congestionOpened
+      refreshColdMask =>
+    obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
+    rw [hres] at resetSettings
+    obtain rfl := ok_inj resetSettings
+    have hs1_facts :
+        s1.reports = c.reports ∧
+        (RttProofs.config s1.rtt_config).Valid ∧
+        s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+        (RttProofs.tcp s1.rtt).Bounded ∧
+        s1.rtt.rto.val = 1000 ∧
+        s1.rtt.short_syn_timeout = false ∧
+        s1.keep_alive_from = now ∧ s1.outstanding_since = now ∧ s1.last_heard = now ∧
+        s1.timers.idle = seq.FAR ∧ s1.send.iss = seq.CYCLE ∧
+        s1.agreed.send_shift = 0#u8 ∧ s1.agreed.stamps = conn.Stamps.Off ∧
+        s1.keep_alive_owed = conn.KeepAlive.No ∧
+        s1.retrans.probe_since = seq.FAR ∧
+        s1.has_rx_ack_window = false ∧
+        s1.send_cold.urgent_active = false ∧
+        s1.probes_unanswered = 0#u8 ∧
+        s1.probe_answered = conn.Answered.No ∧
+        s1.karn.active = false ∧
+        s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT ∧
+        s1.retrans.probe_at = seq.FAR := by
+      unfold user.Conn.start_sending at hs1
+      obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+      have hstart_eq : start = seq.CYCLE :=
+        UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
+      rw [hseat, bind_ok] at hs1
+      unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
+      simp only [bind_ok, lw.as_ref] at hs1
+      obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
+      rw [hsh, bind_ok] at hs1
+      obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
+      have htc_val : (RttProofs.config tc).Valid := by
+        rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
+      have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
+        unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
+        exact (ok_inj htc).symm
+      obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
+      have hrt_sst : rt.short_syn_timeout = false := by
+        unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
+        exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
+      rw [htc, bind_ok, hrt, bind_ok] at hs1
+      obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+        (by simp [conn.DEFAULT_MSS_V4_eq])
+      rw [hcg0, bind_ok] at hs1
+      simp only [lift, bind_ok] at hs1
+      rw [settle_idle_spec, bind_ok] at hs1
+      unfold alive.Conn.start_idle at hs1
+      obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
+      rw [harm, bind_ok] at hs1
+      have hidle_far : idle1 = seq.FAR := (hcl_far (Or.inl hcl)).2.2
+      obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+      rw [hm1] at hs1
+      have hrto_val : rt.rto.val = 1000 := by
+        have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by
+          rw [hrt_eq]; rfl
+        have hinit : (RttProofs.config tc).initialRto = 1000 := by
+          rw [htc_cfg]
+        exact hr.trans hinit
+      have htc_repr : (RttProofs.config tc).Representable := by
+        rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
+      have hrbnd : (RttProofs.tcp rt).Bounded := by
+        rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
+      obtain rfl := ok_inj hs1
+      exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
+        rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
+    have hmss : ∃ r_mss s_mss : U64,
+        user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
+        s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
+      unfold user.Conn.mss_for
+      cases ends.network with
+      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.MSS_V4_eq]⟩
+      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.MSS_V6_eq]⟩
+    obtain ⟨r_mss, s_mss, hmss, hsm_le, hrm_le⟩ := hmss
+    rw [hmss] at mssFor
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj mssFor)
+    obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
+    rw [hcg] at congestionOpened
+    obtain rfl := ok_inj congestionOpened
+    obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+    have hcms := refresh_cold_mask_sound bR bM eR eM _ m hm
+    rw [hm] at refreshColdMask
+    obtain rfl := ok_inj refreshColdMask
+    dsimp only [TcpEffect.synSentRow]
+    obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
+    refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
+      f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
+    refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
+    · rw [hcg_rec, f11]
+    · rw [hcg_rec, f11]; simp [seq.CYCLE_eq, seq.LIMIT_eq]
 
 theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o, user.Conn.open_passive_refusal c = ok o ∧

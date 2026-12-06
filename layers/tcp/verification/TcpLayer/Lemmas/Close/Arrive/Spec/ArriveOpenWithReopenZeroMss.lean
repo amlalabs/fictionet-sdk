@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.OpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,26 +442,11 @@ theorem open_active_no_early_fin (c d : conn.Conn B E) (ends : conn.Ends) (now :
     {generation : U64}
     (run : user.Conn.open_active iR iM eR eM c ends now generation = ok (.Ok (), d)) :
     d.incarnation.recv_cold.early_fin = seq.FAR := by
-  unfold user.Conn.open_active at run
-  obtain ⟨refusal, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  cases refusal with
-  | some e => cases TcpLayerArrive.ok_inj run
-  | none =>
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨started, hstarted, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨masked, hmasked, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked hmasked
-    change started.incarnation.recv_cold.early_fin = seq.FAR
-    exact start_sending_no_early_fin iR iM eR eM _ started hstarted
+  cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp run with
+  | opened _ _ _ _ _ _ startSending _ _ refreshColdMask =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refreshColdMask
+    have started := start_sending_no_early_fin iR iM eR eM _ _ startSending
+    exact started
 
 #print axioms open_active_no_early_fin
 #print axioms start_sending_no_early_fin

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.User.OpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -593,27 +594,11 @@ theorem RowTwFacts.of_open_active {B E : Type}
     {c c' : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
     (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     RowTwFacts c' := by
-  unfold user.Conn.open_active at h
-  obtain ⟨ref, _, h⟩ := bind_ok_inv h
-  cases ref with
-  | some _ => cases ok_inj h
-  | none =>
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
+  cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
+  | opened _ _ _ _ _ _ hs1 _ _ hs3 =>
     obtain ⟨_, hm, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
     rw [hm] at hs3
     obtain rfl := ok_inj hs3
-    obtain rfl := (Prod.mk.inj (ok_inj h)).2
     obtain ⟨hp, hecn, _, _, _⟩ := start_sending_tw_challenge_facts lw hs1
     refine ⟨fun _ _ => hp, (fun htw => by cases htw), fun _ _ => hecn, ?_, ?_⟩
     · intro hftw

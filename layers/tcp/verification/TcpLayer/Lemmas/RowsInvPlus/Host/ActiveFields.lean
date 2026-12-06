@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.User.OpenActive
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -73,7 +74,7 @@ theorem open_active_records_fields {B E : Type}
     (lw : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64) {generation : U64}
     (_hcl : c.state = .Closed)
-    (href : user.Conn.open_active_refusal c ends = ok none)
+    (_href : user.Conn.open_active_refusal c ends = ok none)
     (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
@@ -93,106 +94,96 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.limited_credit = 0#u8 ∧
     c'.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
     c'.send_cold.first_syn_ack = .Gone := by
-  unfold user.Conn.open_active at h
-  rw [href, bind_ok] at h
-  obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
-  rw [hres, bind_ok] at h
-  obtain ⟨pc, hpc, -⟩ := TcpLayerTopHandshakeConnOps.pseudo_const_spec ends.network
-  rw [hpc, bind_ok] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨ml, hml, -⟩ := TcpLayerTopHandshakeConnOps.max_segment_len_spec ends.network
-  rw [hml, bind_ok] at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
-      s1.retrans.probe_at = seq.FAR ∧
-      s1.send_cold.path_mss = seq.FAR ∧ s1.send_cold.ts_bytes = 0#u32 ∧
-      s1.send_cold.ts_bytes_at = 0#u64 ∧ s1.send_cold.prev_loss_end = 0#u64 ∧
-      s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
-      s1.recv_cold.early_fin = seq.FAR ∧ s1.send_cold.active_ts_offer = .Current ∧
-      s1.send_cold.timer_resent_end = 0#u64 ∧ s1.send_cold.limited_credit = 0#u8 ∧
-      s1.send_cold.first_syn_ack = .Gone := by
-    unfold user.Conn.start_sending at hs1
-    obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
-    rw [hseat, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lw.as_ref] at hs1
-    obtain ⟨sh, hsh, -, -⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
-    rw [hsh, bind_ok] at hs1
-    obtain ⟨tc, htc, -⟩ := ok_of_spec RttProofs.config_default_spec
-    rw [htc, bind_ok] at hs1
-    have hrt_ex : ∃ rt, fictionet_core.rtt.Tcp.new tc = ok rt := by
-      unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    obtain ⟨rt, hrt⟩ := hrt_ex
-    rw [hrt, bind_ok] at hs1
-    obtain ⟨cg0, hcg0, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4_eq])
-    rw [hcg0, bind_ok] at hs1
-    simp only [lift, bind_ok] at hs1
-    rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
-    unfold alive.Conn.start_idle at hs1
-    obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
-    rw [harm, bind_ok] at hs1
-    obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
-    rw [hm1] at hs1
-    obtain rfl := ok_inj hs1
-    exact ⟨by simp [conn.RetransLimits.DEFAULT], rfl, rfl,
-      by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
-      by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
-      rfl, by simp [conn.RecvCold.EMPTY], by simp [conn.RecvCold.EMPTY], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-      by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-      by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-      by simp [conn.Conn.send_cold, conn.SendCold.EMPTY]⟩
-  obtain ⟨⟨rmss, smss⟩, hmss, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
-  have hrec1 : cg1.recover = s1.incarnation.send.iss := by
-    unfold congestion.Congestion.opened at hcg1
-    obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
-    obtain rfl := ok_inj hc
-    rfl
-  have hcg1_rec : cg1.recovery = .None := by
-    unfold congestion.Congestion.opened congestion.Congestion.new at hcg1
-    obtain ⟨out, hout, hcg1⟩ := bind_ok_inv hcg1
-    obtain ⟨_, _, hout⟩ := bind_ok_inv hout
-    obtain ⟨_, _, hout⟩ := bind_ok_inv hout
-    obtain rfl := ok_inj hout
-    obtain rfl := ok_inj hcg1
-    rfl
-  -- `Congestion::new` with the default SMSS: the initial window and ssthresh at the
-  -- largest window
-  have hsm2 : smss.val ≤ 65535 ∧ 0 < smss.val := by
-    have hmss2 : ∃ r s : U64,
-        user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
-      unfold user.Conn.mss_for
-      cases ends.network with
-      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq],
-          by simp [conn.DEFAULT_MSS_V4_eq]⟩
-      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq],
-          by simp [conn.DEFAULT_MSS_V6_eq]⟩
-    obtain ⟨r', s', hms', hsle⟩ := hmss2
-    rw [hms'] at hmss
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hmss)
-    exact hsle
-  have hsm : smss.val ≤ 65535 := hsm2.1
-  obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, -, -, -, -, hcgo_cw⟩ :=
-    TcpLayerTopHandshakeConnOps.congestion_opened_spec smss s1.incarnation.send.iss .Partial hsm
-  have hceq : cg1 = cgo := ok_inj (hcg1.symm.trans hcgo)
-  have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val
-  have hcwL : cg1.cwnd.val ≤ 1073725440 := by rw [hceq, hcgo_cw]; omega
-  have hssL : cg1.ssthresh.val ≤ 1073725440 := by rw [hceq, hcgo_ss]; decide
-  have hwide : cg1.mss.val < cg1.cwnd.val := by
-    rw [hceq, hcgo_cw, hcgo_mss]
-    exact TcpLayerTopRowReads.lt_initialWindow hsm2.2
-  obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
-  rw [hm2, bind_ok] at h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13⟩ := hs1_f
-  have hmpos : 0 < cg1.mss.val := by rw [hceq, hcgo_mss]; exact hsm2.2
-  have hmss_ss : cg1.mss.val ≤ cg1.ssthresh.val := by rw [hceq, hcgo_mss, hcgo_ss]; omega
-  exact ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
-    hmss_ss, f13⟩
+  cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
+  | @opened _ s1 _ _ _ _ _ rmss smss cg1 _ resetSettings _ _ _ _ hs1 hmss hcg1 refreshColdMask =>
+    obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
+    rw [hres] at resetSettings
+    obtain rfl := ok_inj resetSettings
+    have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
+        s1.retrans.probe_at = seq.FAR ∧
+        s1.send_cold.path_mss = seq.FAR ∧ s1.send_cold.ts_bytes = 0#u32 ∧
+        s1.send_cold.ts_bytes_at = 0#u64 ∧ s1.send_cold.prev_loss_end = 0#u64 ∧
+        s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
+        s1.recv_cold.early_fin = seq.FAR ∧ s1.send_cold.active_ts_offer = .Current ∧
+        s1.send_cold.timer_resent_end = 0#u64 ∧ s1.send_cold.limited_credit = 0#u8 ∧
+        s1.send_cold.first_syn_ack = .Gone := by
+      unfold user.Conn.start_sending at hs1
+      obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
+      rw [hseat, bind_ok] at hs1
+      unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
+      simp only [bind_ok, lw.as_ref] at hs1
+      obtain ⟨sh, hsh, -, -⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
+      rw [hsh, bind_ok] at hs1
+      obtain ⟨tc, htc, -⟩ := ok_of_spec RttProofs.config_default_spec
+      rw [htc, bind_ok] at hs1
+      have hrt_ex : ∃ rt, fictionet_core.rtt.Tcp.new tc = ok rt := by
+        unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+      obtain ⟨rt, hrt⟩ := hrt_ex
+      rw [hrt, bind_ok] at hs1
+      obtain ⟨cg0, hcg0, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+        (by simp [conn.DEFAULT_MSS_V4_eq])
+      rw [hcg0, bind_ok] at hs1
+      simp only [lift, bind_ok] at hs1
+      rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
+      unfold alive.Conn.start_idle at hs1
+      obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
+      rw [harm, bind_ok] at hs1
+      obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
+      rw [hm1] at hs1
+      obtain rfl := ok_inj hs1
+      exact ⟨by simp [conn.RetransLimits.DEFAULT], rfl, rfl,
+        by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
+        by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
+        rfl, by simp [conn.RecvCold.EMPTY], by simp [conn.RecvCold.EMPTY], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY]⟩
+    have hrec1 : cg1.recover = s1.incarnation.send.iss := by
+      unfold congestion.Congestion.opened at hcg1
+      obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
+      obtain rfl := ok_inj hc
+      rfl
+    have hcg1_rec : cg1.recovery = .None := by
+      unfold congestion.Congestion.opened congestion.Congestion.new at hcg1
+      obtain ⟨out, hout, hcg1⟩ := bind_ok_inv hcg1
+      obtain ⟨_, _, hout⟩ := bind_ok_inv hout
+      obtain ⟨_, _, hout⟩ := bind_ok_inv hout
+      obtain rfl := ok_inj hout
+      obtain rfl := ok_inj hcg1
+      rfl
+    -- `Congestion::new` with the default SMSS: the initial window and ssthresh at the
+    -- largest window
+    have hsm2 : smss.val ≤ 65535 ∧ 0 < smss.val := by
+      have hmss2 : ∃ r s : U64,
+          user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
+        unfold user.Conn.mss_for
+        cases ends.network with
+        | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq],
+            by simp [conn.DEFAULT_MSS_V4_eq]⟩
+        | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq],
+            by simp [conn.DEFAULT_MSS_V6_eq]⟩
+      obtain ⟨r', s', hms', hsle⟩ := hmss2
+      rw [hms'] at hmss
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hmss)
+      exact hsle
+    have hsm : smss.val ≤ 65535 := hsm2.1
+    obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, -, -, -, -, hcgo_cw⟩ :=
+      TcpLayerTopHandshakeConnOps.congestion_opened_spec smss s1.incarnation.send.iss .Partial hsm
+    have hceq : cg1 = cgo := ok_inj (hcg1.symm.trans hcgo)
+    have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val
+    have hcwL : cg1.cwnd.val ≤ 1073725440 := by rw [hceq, hcgo_cw]; omega
+    have hssL : cg1.ssthresh.val ≤ 1073725440 := by rw [hceq, hcgo_ss]; decide
+    have hwide : cg1.mss.val < cg1.cwnd.val := by
+      rw [hceq, hcgo_cw, hcgo_mss]
+      exact TcpLayerTopRowReads.lt_initialWindow hsm2.2
+    obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
+    rw [hm2] at refreshColdMask
+    obtain rfl := ok_inj refreshColdMask
+    obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13⟩ := hs1_f
+    have hmpos : 0 < cg1.mss.val := by rw [hceq, hcgo_mss]; exact hsm2.2
+    have hmss_ss : cg1.mss.val ≤ cg1.ssthresh.val := by rw [hceq, hcgo_mss, hcgo_ss]; omega
+    exact ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
+      hmss_ss, f13⟩
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
