@@ -29,7 +29,7 @@ private theorem addressed4_loop_spec
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link cast a at' ⦃ r =>
+        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, PrefixRejects4 host.config.loopback s e then .Not
           else final4F g4 d (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -107,7 +107,7 @@ private theorem addressed4_loop_spec
       host.limit host.limit4 host.icmp host.payload_max host.routes4_len
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
-      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 = host := by
+      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits = host := by
     cases host; rfl
   intro n
   induction n with
@@ -260,7 +260,7 @@ theorem addressed4_spec
             host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-            host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link c0 addresses 0#usize) ⦃ r =>
+            host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, PrefixRejects4 c.loopback s e then .Not
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by

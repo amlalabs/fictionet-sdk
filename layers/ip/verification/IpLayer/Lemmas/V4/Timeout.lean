@@ -45,7 +45,7 @@ private theorem v4_source_for_error4_loop_spec
           host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
           host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
           host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
-          host.link_mtu6 host.acquiring4 host.pmtu4 dst src s4 k = ok from_ ∧
+          host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧
         (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
           ∀ e ∈ (s4.val.take host.v4_len.val).drop k.val,

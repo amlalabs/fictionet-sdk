@@ -48,19 +48,20 @@ def Host.add_route6
     memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut
       self.routes6
   let i := Slice.len places
-  if self.routes6_len >= i
+  let (_, i1) := self.route_limits
+  if (self.routes6_len >= i) || (self.routes6_len >= i1)
   then let t := as_mut_back places
        ok (false, { self with routes6 := t })
   else
     let places1 ← Slice.update places self.routes6_len route
-    let i1 ← self.routes6_len + 1#usize
+    let i2 ← self.routes6_len + 1#usize
     let t := as_mut_back places1
     ok (true,
       {
         self
           with
           last6 := (0#u128, 0#u128, none),
-          routes6_len := i1,
+          routes6_len := i2,
           last6_until := core.num.U64.MAX,
           routes6 := t
       })

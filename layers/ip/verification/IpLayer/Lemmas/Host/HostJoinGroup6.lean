@@ -1,4 +1,6 @@
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Effect.Host.Add4
+import IpLayer.Effect.Host.Add6
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
@@ -235,7 +237,8 @@ theorem host_add4_spec
     ∃ b h', HostAdd4Post mem h e4 cidr b h' := by
   obtain ⟨s4, hs4, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut4 h.v4 s4 hs4
-  by_cases hge : h.v4_len >= Slice.len s4
+  by_cases full : (decide (h.v4_len >= Slice.len s4) ||
+      decide (h.v4_len >= h.address_limits.fst)) = true
   · refine ⟨false, { h with v4 := back s4 },
       { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
         last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
@@ -243,11 +246,14 @@ theorem host_add4_spec
         path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
         groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
         added := fun hc => Bool.noConfusion hc }⟩
-    unfold Host.add4
-    rw [hmut, bind_ok]
-    show (if h.v4_len >= Slice.len s4 then _ else _) = _
-    simp only [hge, ↓reduceIte]
-  · have hlt : h.v4_len.val < s4.length := by scalar_tac
+    rw [IpEffect.add4_eq, hmut, bind_ok]
+    change (if (decide (h.v4_len >= Slice.len s4) ||
+        decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
+    simp only [full, ↓reduceIte]
+  · have arenaRoom : ¬ (h.v4_len >= Slice.len s4) := by
+      intro noRoom
+      exact full (by simp [noRoom])
+    have hlt : h.v4_len.val < s4.length := by scalar_tac
     obtain ⟨s4', hupd, hs4'_eq⟩ := ok_of_spec (Slice.update_spec s4 h.v4_len cidr hlt)
     have hlen' : s4'.length = s4.length := by rw [hs4'_eq]; simp [Slice.set, Slice.length]
     have hval' : s4'.val = s4.val.set h.v4_len.val cidr := by
@@ -262,10 +268,10 @@ theorem host_add4_spec
           path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
           groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
           added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
-    · unfold Host.add4
-      rw [hmut, bind_ok]
-      show (if h.v4_len >= Slice.len s4 then _ else _) = _
-      simp only [hge, ↓reduceIte, hupd, hi1, bind_ok]
+    · rw [IpEffect.add4_eq, hmut, bind_ok]
+      change (if (decide (h.v4_len >= Slice.len s4) ||
+          decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
+      simp only [full, Bool.false_eq_true, ↓reduceIte, hupd, hi1, bind_ok]
     rw [hi1v, hval']
     have htake : (s4.val.set h.v4_len.val cidr).take (h.v4_len.val + 1) =
         s4.val.take h.v4_len.val ++ [cidr] := by
@@ -349,7 +355,8 @@ theorem host_add6_readback_spec
     ∃ b h', HostAdd6ReadbackPost mem h e6 cidr b h' := by
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
-  by_cases hge : h.v6_len >= Slice.len s6
+  by_cases full : (decide (h.v6_len >= Slice.len s6) ||
+      decide (h.v6_len >= h.address_limits.snd)) = true
   · refine ⟨false, { h with v6 := back s6 },
       { run := ?_,
         frame :=
@@ -360,11 +367,14 @@ theorem host_add6_readback_spec
             groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
             redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
         shape := rfl, readback := fun _ => ⟨s6, hback s6 rfl, heq⟩ }⟩
-    unfold Host.add6
-    rw [hmut, bind_ok]
-    show (if h.v6_len >= Slice.len s6 then _ else _) = _
-    simp only [hge, ↓reduceIte]
-  · have hlt : h.v6_len.val < s6.length := by scalar_tac
+    rw [IpEffect.add6_eq, hmut, bind_ok]
+    change (if (decide (h.v6_len >= Slice.len s6) ||
+        decide (h.v6_len >= h.address_limits.snd)) = true then _ else _) = _
+    simp only [full, ↓reduceIte]
+  · have arenaRoom : ¬ (h.v6_len >= Slice.len s6) := by
+      intro noRoom
+      exact full (by simp [noRoom])
+    have hlt : h.v6_len.val < s6.length := by scalar_tac
     obtain ⟨s6', hupd, hs6'_eq⟩ := ok_of_spec (Slice.update_spec s6 h.v6_len cidr hlt)
     have hlen' : s6'.length = s6.length := by rw [hs6'_eq]; simp [Slice.set, Slice.length]
     have hval' : s6'.val = s6.val.set h.v6_len.val cidr := by
@@ -383,10 +393,10 @@ theorem host_add6_readback_spec
               redir_eq := rfl, refused_len := (fun hb => Bool.noConfusion hb),
               added := fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩ },
           shape := rfl, readback := fun hb => Bool.noConfusion hb }⟩
-    · unfold Host.add6
-      rw [hmut, bind_ok]
-      show (if h.v6_len >= Slice.len s6 then _ else _) = _
-      simp only [hge, ↓reduceIte, hupd, hi1, bind_ok]
+    · rw [IpEffect.add6_eq, hmut, bind_ok]
+      change (if (decide (h.v6_len >= Slice.len s6) ||
+          decide (h.v6_len >= h.address_limits.snd)) = true then _ else _) = _
+      simp only [full, Bool.false_eq_true, ↓reduceIte, hupd, hi1, bind_ok]
     rw [hi1v, hval']
     have htake : (s6.val.set h.v6_len.val cidr).take (h.v6_len.val + 1) =
         s6.val.take h.v6_len.val ++ [cidr] := by

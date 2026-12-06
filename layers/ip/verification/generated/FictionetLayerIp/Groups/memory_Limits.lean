@@ -103,7 +103,14 @@ def Ip.new
       reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots need
     ok (some
       {
-        host := { host with path_mtu_entries := need.path_mtu_entries },
+        host :=
+          {
+            host
+              with
+              path_mtu_entries := need.path_mtu_entries,
+              address_limits := (need.addresses4, need.addresses6),
+              route_limits := (need.routes4, need.routes6)
+          },
         reasm := r
       })
   else ok none

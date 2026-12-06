@@ -82,6 +82,7 @@ def v6.Host.for_us6_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
@@ -95,7 +96,7 @@ def v6.Host.for_us6_loop
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4
         i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6
-        destination addresses at1
+        p3 p4 destination addresses at1
   else
     let i16 ← destination >>> 120#i32
     if i16 = 255#u128
@@ -137,7 +138,9 @@ def v6.Host.for_us6_loop
             has_pmtu6 := b2,
             link_mtu6 := i15,
             acquiring4 := a2,
-            pmtu4 := t6
+            pmtu4 := t6,
+            address_limits := p3,
+            route_limits := p4
           } destination
       if b3
       then ok true
@@ -180,7 +183,9 @@ def v6.Host.for_us6_loop
               has_pmtu6 := b2,
               link_mtu6 := i15,
               acquiring4 := a2,
-              pmtu4 := t6
+              pmtu4 := t6,
+              address_limits := p3,
+              route_limits := p4
             } destination
         else ok false
     else
@@ -222,7 +227,9 @@ def v6.Host.for_us6_loop
             has_pmtu6 := b2,
             link_mtu6 := i15,
             acquiring4 := a2,
-            pmtu4 := t6
+            pmtu4 := t6,
+            address_limits := p3,
+            route_limits := p4
           } destination
       else ok false
 partial_fixpoint
@@ -258,8 +265,8 @@ def v6.Host.for_us6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4 destination
-      addresses 0#usize
+      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4
+      self.address_limits self.route_limits destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'

@@ -242,6 +242,7 @@ def Host.revalidate_owed6_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (now : Std.U64) (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
@@ -290,14 +291,16 @@ def Host.revalidate_owed6_loop
           has_pmtu6 := b2,
           link_mtu6 := i15,
           acquiring4 := a2,
-          pmtu4 := t6
+          pmtu4 := t6,
+          address_limits := p3,
+          route_limits := p4
         } «from» message.hop now
     match hop with
     | none =>
       let index1 ← index + 1#usize
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
         i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
-        a2 t6 now kept index1
+        a2 t6 p3 p4 now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
       let i16 ←
@@ -314,7 +317,7 @@ def Host.revalidate_owed6_loop
       let t7 := as_mut_back s2
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i16 with queue := t7 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 now kept1 index1
+        i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -346,8 +349,8 @@ def Host.revalidate_owed6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4 now1 0#usize
-      0#usize
+      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4
+      self.address_limits self.route_limits now1 0#usize 0#usize
   ok
     {
       self

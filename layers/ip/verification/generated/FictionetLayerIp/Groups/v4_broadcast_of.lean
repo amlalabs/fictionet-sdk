@@ -118,6 +118,7 @@ def v4.Host.addressed4_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
@@ -133,7 +134,7 @@ def v4.Host.addressed4_loop
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2
-        t6 source destination link cast1 addresses at1
+        t6 p3 p4 source destination link cast1 addresses at1
     else ok v4.Cast4.Not
   else
     let b3 ←
@@ -203,7 +204,9 @@ def v4.Host.addressed4_loop
                 has_pmtu6 := b2,
                 link_mtu6 := i15,
                 acquiring4 := a2,
-                pmtu4 := t6
+                pmtu4 := t6,
+                address_limits := p3,
+                route_limits := p4
               } destination
           if b5
           then ok v4.Cast4.Multicast
@@ -264,7 +267,9 @@ def v4.Host.addressed4_loop
                         has_pmtu6 := b2,
                         link_mtu6 := i15,
                         acquiring4 := a2,
-                        pmtu4 := t6
+                        pmtu4 := t6,
+                        address_limits := p3,
+                        route_limits := p4
                       } destination
                   if b8
                   then ok v4.Cast4.Ours
@@ -328,7 +333,9 @@ def v4.Host.addressed4_loop
                       has_pmtu6 := b2,
                       link_mtu6 := i15,
                       acquiring4 := a2,
-                      pmtu4 := t6
+                      pmtu4 := t6,
+                      address_limits := p3,
+                      route_limits := p4
                     } destination
                 if b7
                 then ok v4.Cast4.Ours
@@ -392,7 +399,9 @@ def v4.Host.addressed4_loop
                     has_pmtu6 := b2,
                     link_mtu6 := i15,
                     acquiring4 := a2,
-                    pmtu4 := t6
+                    pmtu4 := t6,
+                    address_limits := p3,
+                    route_limits := p4
                   } destination
               if b7
               then ok v4.Cast4.Ours
@@ -442,8 +451,9 @@ def v4.Host.addressed4
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4 source
-      destination link cast addresses 0#usize
+      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4
+      self.address_limits self.route_limits source destination link cast
+      addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::timed_out]:
     Source: 'layers/ip/src/v4.rs'

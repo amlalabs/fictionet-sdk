@@ -47,13 +47,14 @@ def Host.add6
     memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut
       self.v6
   let i := Slice.len places
-  if self.v6_len >= i
+  let (_, i1) := self.address_limits
+  if (self.v6_len >= i) || (self.v6_len >= i1)
   then let t := as_mut_back places
        ok (false, { self with v6 := t })
   else
     let places1 ← Slice.update places self.v6_len cidr
-    let i1 ← self.v6_len + 1#usize
+    let i2 ← self.v6_len + 1#usize
     let t := as_mut_back places1
-    ok (true, { self with v6 := t, v6_len := i1 })
+    ok (true, { self with v6 := t, v6_len := i2 })
 
 end fictionet_layer_ip

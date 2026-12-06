@@ -78,7 +78,9 @@ def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (config : Config)
     has_pmtu6 := false
     link_mtu6 := 0#u32
     acquiring4 := Acquiring.No
-    pmtu4 := w.pmtu4Back w.pmtu4Filled }
+    pmtu4 := w.pmtu4Back w.pmtu4Filled
+    address_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
+    route_limits := (core.num.Usize.MAX, core.num.Usize.MAX) }
 
 theorem host_new_eq
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}

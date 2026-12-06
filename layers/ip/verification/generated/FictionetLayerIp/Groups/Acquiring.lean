@@ -77,6 +77,8 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   link_mtu6 : Std.U32
   acquiring4 : Acquiring
   pmtu4 : Clause0_PathMtu4
+  address_limits : (Std.Usize × Std.Usize)
+  route_limits : (Std.Usize × Std.Usize)
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Acquiring}::clone]:
     Source: 'layers/ip/src/lib.rs'

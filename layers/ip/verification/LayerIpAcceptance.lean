@@ -1,5 +1,7 @@
 import RfcAcceptance
 import IpLayer.Top.Rfc.Reasm6Delivers
+import IpLayer.Effect.HostNew
+import IpLayer.Effect.New
 import IpLayer.Top.Routes.SelectSource4Loop
 import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HeaderTo
@@ -321,8 +323,10 @@ theorem ip_starts_net_default :
   simp only [hmb_ok, hany_f, Bool.false_eq_true, ↓reduceIte, host_addrs_valid, bind_ok]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧
-      ip0.host.config = hostCfg ∧ ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize ∧
-      ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize ∧ ip0.host.link_mtu6 = 0#u32 := by
+      ip0.host.config = hostCfg ∧
+      (ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize) ∧
+      (ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize) ∧
+      ip0.host.link_mtu6 = 0#u32 ∧ ip0.host.address_limits = (4#usize, 4#usize) := by
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by
       rw [IpEffect.arenas_fit_effect]
       refine .fits (s4 := hostArenas.addresses4) (s6 := hostArenas.addresses6)
@@ -381,9 +385,12 @@ theorem ip_starts_net_default :
     rw [hlay, bind_ok, hfit, bind_ok]
     simp only [↓reduceIte]
     rw [howed, bind_ok, hh0, bind_ok, hr0, bind_ok]
-    let host := { h0 with path_mtu_entries := need.path_mtu_entries }
-    exact ⟨{ host, reasm := r0 }, rfl, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩
-  obtain ⟨ip0, hip0, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩ := hnew
+    let host := { h0 with
+      path_mtu_entries := need.path_mtu_entries
+      address_limits := (need.addresses4, need.addresses6)
+      route_limits := (need.routes4, need.routes6) }
+    exact ⟨{ host, reasm := r0 }, rfl, hcfg0, ⟨hv4l0, hv4len0⟩, ⟨hv6l0, hv6len0⟩, hlink0, rfl⟩
+  obtain ⟨ip0, hip0, hcfg0, ⟨hv4l0, hv4len0⟩, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩ := hnew
   rw [hip0, bind_ok]
   -- Loop 0: add `hostV4`
   have hlen4 : Slice.len hostAddrs4 = 1#usize := UScalar.eq_of_val_eq (by simp [hostAddrs4, slOf, Slice.from_val])
@@ -401,31 +408,32 @@ theorem ip_starts_net_default :
     have hx1 : x = 1#usize := UScalar.eq_of_val_eq (by rw [hxv]; rfl)
     rw [hx, hx1]
   have hloop0 : ∃ ip1, Ip.build_loop0 testMem hostAddrs4 ip0 true 0#usize = ok (ip1, true) ∧
-      ip1.host.config = hostCfg ∧ ip1.host.v6.length = 4 ∧ ip1.host.v6_len = 0#usize ∧ ip1.host.link_mtu6 = 0#u32 := by
+      ip1.host.config = hostCfg ∧ (ip1.host.v6.length = 4 ∧ ip1.host.v6_len = 0#usize) ∧
+      ip1.host.link_mtu6 = 0#u32 ∧ ip1.host.address_limits = (4#usize, 4#usize) := by
     have hadd4 : ∃ h1, Host.add4 testMem ip0.host hostV4 = ok (true, h1) ∧
-        h1.config = hostCfg ∧ h1.v6.length = 4 ∧ h1.v6_len = 0#usize ∧ h1.link_mtu6 = 0#u32 := by
+        h1.config = hostCfg ∧ (h1.v6.length = 4 ∧ h1.v6_len = 0#usize) ∧
+        h1.link_mtu6 = 0#u32 ∧ h1.address_limits = (4#usize, 4#usize) := by
       have hnge : ¬ (ip0.host.v4_len >= Slice.len ip0.host.v4) := by
         intro h; have h1 : (Slice.len ip0.host.v4).val ≤ ip0.host.v4_len.val := h
         rw [hv4len0] at h1
         have h2 : (Slice.len ip0.host.v4).val = 4 := hv4l0
         have h3 : (0#usize).val = 0 := rfl; omega
+      have withinLimit : ¬ (ip0.host.v4_len >= ip0.host.address_limits.fst) := by
+        rw [hv4len0, addressLimits0]; decide
+      have notFull : (decide (ip0.host.v4_len >= Slice.len ip0.host.v4) ||
+          decide (ip0.host.v4_len >= ip0.host.address_limits.fst)) = false := by
+        simp [hnge, withinLimit]
       have hlt04 : ip0.host.v4_len.val < ip0.host.v4.length := by rw [hv4len0, hv4l0]; decide
       obtain ⟨p1, hp1, _⟩ := IpLayerWire.ok_of_spec (Slice.update_spec ip0.host.v4 ip0.host.v4_len hostV4 hlt04)
-      have hspec : Host.add4 testMem ip0.host hostV4
-          ⦃ p => p.1 = true ∧ p.2.config = hostCfg ∧ p.2.v6.length = 4 ∧ p.2.v6_len = 0#usize ∧ p.2.link_mtu6 = 0#u32 ⦄ := by
-        unfold Host.add4
-        have hm : testMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut ip0.host.v4
-            ⦃ p => p = (ip0.host.v4, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hu : Slice.update ip0.host.v4 ip0.host.v4_len hostV4 ⦃ s => s = p1 ⦄ := by rw [hp1]; simp
-        have ha : ip0.host.v4_len + 1#usize ⦃ x => x = 1#usize ⦄ := by rw [hv4len0, hadd01]; simp
-        step with hm as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        simp only [hnge, ↓reduceIte]
-        step with hu as ⟨_, e⟩; subst e
-        step with ha as ⟨_, e⟩
-        exact ⟨hcfg0, hv6l0, hv6len0, hlink0⟩
-      obtain ⟨⟨b, h1⟩, hh1, rfl, h1cfg, h1v6l, h1v6len, h1link⟩ := IpLayerWire.ok_of_spec hspec
-      exact ⟨h1, hh1, h1cfg, h1v6l, h1v6len, h1link⟩
-    obtain ⟨h1, hh1, hcfg1, hv6l1, hv6len1, hlink1⟩ := hadd4
+      refine ⟨{ ip0.host with v4 := p1, v4_len := 1#usize }, ?_, hcfg0, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩
+      have arena : testMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut ip0.host.v4 =
+          ok (ip0.host.v4, fun slice => slice) := by simp [testMem, idAsMut]
+      rw [IpEffect.add4_eq, arena, bind_ok]
+      change (if (decide (ip0.host.v4_len >= Slice.len ip0.host.v4) ||
+          decide (ip0.host.v4_len >= ip0.host.address_limits.fst)) = true then _ else _) = _
+      simp only [notFull, Bool.false_eq_true, ↓reduceIte, hp1, bind_ok]
+      rw [hv4len0, hadd01, bind_ok]
+    obtain ⟨h1, hh1, hcfg1, fields⟩ := hadd4
     have hspec : Ip.build_loop0 testMem hostAddrs4 ip0 true 0#usize ⦃ p => p = ({ ip0 with host := h1 }, true) ⦄ := by
       rw [Ip.build_loop0]
       have hlt01 : ((0#usize < 1#usize) && true) = true := by decide
@@ -440,8 +448,9 @@ theorem ip_starts_net_default :
       rw [Ip.build_loop0]
       simp [hlen4]
     obtain ⟨p, hp, rfl⟩ := IpLayerWire.ok_of_spec hspec
-    exact ⟨_, hp, hcfg1, hv6l1, hv6len1, hlink1⟩
-  obtain ⟨ip1, hip1, hcfg1, hv6l1, hv6len1, hlink1⟩ := hloop0
+    exact ⟨_, hp, hcfg1, fields⟩
+  obtain ⟨ip1, hip1, hcfg1, fields⟩ := hloop0
+  obtain ⟨⟨hv6l1, hv6len1⟩, hlink1, addressLimits1⟩ := fields
   have hloop1 : ∃ ip2, Ip.build_loop1 testMem hostAddrs6 ip1 true 0#usize = ok (ip2, true) ∧
       ip2.host.config = hostCfg ∧ ip2.host.link_mtu6 = 0#u32 := by
     have hadd6 : ∃ h2, Host.add6 testMem ip1.host hostV6 = ok (true, h2) ∧ h2.config = hostCfg ∧ h2.link_mtu6 = 0#u32 := by
@@ -450,22 +459,21 @@ theorem ip_starts_net_default :
         rw [hv6len1] at h1
         have h2 : (Slice.len ip1.host.v6).val = 4 := hv6l1
         have h3 : (0#usize).val = 0 := rfl; omega
+      have withinLimit : ¬ (ip1.host.v6_len >= ip1.host.address_limits.snd) := by
+        rw [hv6len1, addressLimits1]; decide
+      have notFull : (decide (ip1.host.v6_len >= Slice.len ip1.host.v6) ||
+          decide (ip1.host.v6_len >= ip1.host.address_limits.snd)) = false := by
+        simp [hnge, withinLimit]
       have hlt04 : ip1.host.v6_len.val < ip1.host.v6.length := by rw [hv6len1, hv6l1]; decide
       obtain ⟨p1, hp1, _⟩ := IpLayerWire.ok_of_spec (Slice.update_spec ip1.host.v6 ip1.host.v6_len hostV6 hlt04)
-      have hspec : Host.add6 testMem ip1.host hostV6
-          ⦃ p => p.1 = true ∧ p.2.config = hostCfg ∧ p.2.link_mtu6 = 0#u32 ⦄ := by
-        unfold Host.add6
-        have hm : testMem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut ip1.host.v6
-            ⦃ p => p = (ip1.host.v6, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hu : Slice.update ip1.host.v6 ip1.host.v6_len hostV6 ⦃ s => s = p1 ⦄ := by rw [hp1]; simp
-        have ha : ip1.host.v6_len + 1#usize ⦃ x => x = 1#usize ⦄ := by rw [hv6len1, hadd01]; simp
-        step with hm as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        simp only [hnge, ↓reduceIte]
-        step with hu as ⟨_, e⟩; subst e
-        step with ha as ⟨_, e⟩
-        exact ⟨hcfg1, hlink1⟩
-      obtain ⟨⟨b, h2⟩, hh2, rfl, h2cfg, h2link⟩ := IpLayerWire.ok_of_spec hspec
-      exact ⟨h2, hh2, h2cfg, h2link⟩
+      refine ⟨{ ip1.host with v6 := p1, v6_len := 1#usize }, ?_, hcfg1, hlink1⟩
+      have arena : testMem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut ip1.host.v6 =
+          ok (ip1.host.v6, fun slice => slice) := by simp [testMem, idAsMut]
+      rw [IpEffect.add6_eq, arena, bind_ok]
+      change (if (decide (ip1.host.v6_len >= Slice.len ip1.host.v6) ||
+          decide (ip1.host.v6_len >= ip1.host.address_limits.snd)) = true then _ else _) = _
+      simp only [notFull, Bool.false_eq_true, ↓reduceIte, hp1, bind_ok]
+      rw [hv6len1, hadd01, bind_ok]
     obtain ⟨h2, hh2, hcfg2, hlink2⟩ := hadd6
     have hspec : Ip.build_loop1 testMem hostAddrs6 ip1 true 0#usize ⦃ p => p = ({ ip1 with host := h2 }, true) ⦄ := by
       rw [Ip.build_loop1]
@@ -859,7 +867,9 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     has_pmtu6 := false
     link_mtu6 := 0#u32
     acquiring4 := .No
-    pmtu4 := hostArenas.path_mtu4 }
+    pmtu4 := hostArenas.path_mtu4
+    address_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
+    route_limits := (core.num.Usize.MAX, core.num.Usize.MAX) }
 
 -- Behavioral mutant 1: returns the FIRST active matching IPv4 route instead of
 -- the longest-prefix match.

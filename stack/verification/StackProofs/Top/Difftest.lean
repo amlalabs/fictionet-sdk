@@ -7,6 +7,8 @@ import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.New
 import IpLayer.Lemmas.Host.HostJoinGroup6
+import IpLayer.Effect.HostNew
+import IpLayer.Effect.New
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Step.DropTo
 import IpLayer.Step.Prepare
@@ -1678,7 +1680,9 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       has_pmtu4 := false
       has_pmtu6 := false
       link_mtu6 := 0#u32, acquiring4 := .No
-      pmtu4 := Std.Array.from_slice arenas.path_mtu4 pm4_1 }
+      pmtu4 := Std.Array.from_slice arenas.path_mtu4 pm4_1
+      address_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
+      route_limits := (core.num.Usize.MAX, core.num.Usize.MAX) }
   have hhost_eq : fictionet_layer_ip.Host.new
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
@@ -1736,7 +1740,10 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
-    { host := { h0 with path_mtu_entries := need.path_mtu_entries }
+    { host := { h0 with
+        path_mtu_entries := need.path_mtu_entries
+        address_limits := (need.addresses4, need.addresses6)
+        route_limits := (need.routes4, need.routes6) }
       reasm := r0 }
   refine ⟨ip0, ?_, ?_, ?_, ?_⟩
   · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new

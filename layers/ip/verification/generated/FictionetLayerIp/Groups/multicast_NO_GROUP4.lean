@@ -143,7 +143,9 @@ def Host.new
       has_pmtu6 := false,
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
-      pmtu4 := pmtu41
+      pmtu4 := pmtu41,
+      address_limits := (core.num.Usize.MAX, core.num.Usize.MAX),
+      route_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
     }
 
 end fictionet_layer_ip

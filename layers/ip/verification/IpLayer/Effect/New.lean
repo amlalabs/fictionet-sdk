@@ -33,7 +33,10 @@ theorem ip_new_eq
           arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
         let reasm ← reasm.Reassembly.new mem arenas.reassembly arenas.slots need
         ok (some {
-          host := { host with path_mtu_entries := need.path_mtu_entries }
+          host := { host with
+            path_mtu_entries := need.path_mtu_entries
+            address_limits := (need.addresses4, need.addresses6)
+            route_limits := (need.routes4, need.routes6) }
           reasm })
       else ok none) := by
   unfold Ip.new
@@ -63,7 +66,10 @@ inductive IpNewRun
       (hostNew : Host.new mem config arenas.addresses4 arenas.addresses6
         arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) = ok hostState)
       (reasmNew : reasm.Reassembly.new mem arenas.reassembly arenas.slots layout = ok reasmState)
-      (hostEq : ip.host = { hostState with path_mtu_entries := layout.path_mtu_entries })
+      (hostEq : ip.host = { hostState with
+        path_mtu_entries := layout.path_mtu_entries
+        address_limits := (layout.addresses4, layout.addresses6)
+        route_limits := (layout.routes4, layout.routes6) })
       (reasmEq : ip.reasm = reasmState) :
       IpNewRun mem config limits arenas (some ip)
 
@@ -75,7 +81,7 @@ theorem ip_new_to_run
     (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (h : Ip.new mem config limits arenas = ok res) :
     IpNewRun mem config limits arenas res := by
-  unfold Ip.new at h
+  rw [ip_new_eq] at h
   obtain ⟨layout, hlay, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨fit, hfit, h⟩ := CodecMeaning.bind_eq_ok h
   cases fit with
@@ -99,7 +105,7 @@ theorem ip_new_of_run
     (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (r : IpNewRun mem config limits arenas res) :
     Ip.new mem config limits arenas = ok res := by
-  unfold Ip.new
+  rw [ip_new_eq]
   cases r with
   | unfit hlay hfit =>
     simp [hlay, hfit]

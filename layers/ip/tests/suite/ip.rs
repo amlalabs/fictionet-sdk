@@ -866,6 +866,88 @@ fn arenas_smaller_than_the_layout_are_refused() {
     }
 }
 
+#[test]
+fn oversized_arenas_respect_address_and_route_limits() {
+    let limits = Limits {
+        addresses4: 1,
+        addresses6: 1,
+        routes4: 1,
+        routes6: 1,
+        ..Limits::new(1500, 1504)
+    };
+    let oversized = || {
+        let mut arenas = heap(&limits);
+        arenas.addresses4.push(NO_CIDR4);
+        arenas.addresses6.push(NO_CIDR6);
+        arenas.routes4.push(NO_ROUTE4);
+        arenas.routes6.push(NO_ROUTE6);
+        arenas
+    };
+    let config = Config::new(1500);
+    let mut l = Ip::new(config, &limits, oversized()).expect("the arenas fit");
+    let first4 = Cidr4 {
+        address: ME,
+        prefix: 24,
+    };
+    let second4 = Cidr4 {
+        address: ME + 1,
+        ..first4
+    };
+    let first6 = Cidr6 {
+        address: ME6,
+        prefix: 64,
+    };
+    let second6 = Cidr6 {
+        address: ME6 + 1,
+        ..first6
+    };
+    let route4 = Route4 {
+        prefix: 0xc000_0200,
+        prefix_len: 24,
+        gateway: ME + 1,
+        expires_at: u64::MAX,
+    };
+    let route6 = Route6 {
+        prefix: 0x2001_0db8_abcd_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: ME6 + 1,
+        expires_at: u64::MAX,
+    };
+    assert!(l.host.add4(first4));
+    assert!(l.host.add6(first6));
+    assert!(l.host.add_route4(route4));
+    assert!(l.host.add_route6(route6));
+    let added = [
+        l.host.add4(second4),
+        l.host.add6(second6),
+        l.host.add_route4(Route4 {
+            prefix: 0xc633_6400,
+            ..route4
+        }),
+        l.host.add_route6(Route6 {
+            prefix: 0x2001_0db8_ffff_0000_0000_0000_0000_0000,
+            ..route6
+        }),
+    ];
+    assert_eq!(added, [false; 4]);
+    assert_eq!(l.host.addresses4(), &[first4]);
+    assert_eq!(l.host.addresses6(), &[first6]);
+    assert_eq!(l.host.routes4(), &[route4]);
+    assert_eq!(l.host.routes6(), &[route6]);
+    assert!(
+        Ip::build(
+            config,
+            &limits,
+            oversized(),
+            &[first4, second4],
+            &[first6, second6],
+            &[],
+            &[],
+        )
+        .is_none()
+    );
+}
+
 /// The ICMP messages owed are as many as their arena has places: with
 /// one, of three echo requests one reply goes, the others are lost.
 #[test]

@@ -432,6 +432,8 @@ pub struct Host<M: Memory> {
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
     acquiring4: Acquiring,
     pmtu4: M::PathMtu4,
+    address_limits: (usize, usize),
+    route_limits: (usize, usize),
 }
 
 /// Whether the host takes a unicast IPv4 datagram to an address it does
@@ -508,6 +510,8 @@ impl<M: Memory> Host<M> {
             link_mtu6: 0,
             acquiring4: Acquiring::No,
             pmtu4,
+            address_limits: (usize::MAX, usize::MAX),
+            route_limits: (usize::MAX, usize::MAX),
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -861,11 +865,10 @@ impl<M: Memory> Host<M> {
         &self.routes6.as_ref()[..self.routes6_len]
     }
 
-    /// Adds `cidr` to the IPv4 addresses; answers whether its arena had
-    /// room.
+    /// Adds `cidr` to the IPv4 addresses if the table has room.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
-        if self.v4_len >= places.len() {
+        if (self.v4_len >= places.len()) | (self.v4_len >= self.address_limits.0) {
             return false;
         }
         places[self.v4_len] = cidr;
@@ -873,11 +876,10 @@ impl<M: Memory> Host<M> {
         true
     }
 
-    /// Adds `cidr` to the IPv6 addresses; answers whether its arena had
-    /// room.
+    /// Adds `cidr` to the IPv6 addresses if the table has room.
     pub fn add6(&mut self, cidr: Cidr6) -> bool {
         let places = self.v6.as_mut();
-        if self.v6_len >= places.len() {
+        if (self.v6_len >= places.len()) | (self.v6_len >= self.address_limits.1) {
             return false;
         }
         places[self.v6_len] = cidr;
@@ -885,10 +887,10 @@ impl<M: Memory> Host<M> {
         true
     }
 
-    /// Adds a static IPv4 route; answers whether its arena had room.
+    /// Adds a static IPv4 route if the table has room.
     pub fn add_route4(&mut self, route: Route4) -> bool {
         let places = self.routes4.as_mut();
-        if self.routes4_len >= places.len() {
+        if (self.routes4_len >= places.len()) | (self.routes4_len >= self.route_limits.0) {
             return false;
         }
         places[self.routes4_len] = route;
@@ -905,10 +907,10 @@ impl<M: Memory> Host<M> {
         self.last4_until = u64::MAX;
     }
 
-    /// Adds a static IPv6 route; answers whether its arena had room.
+    /// Adds a static IPv6 route if the table has room.
     pub fn add_route6(&mut self, route: Route6) -> bool {
         let places = self.routes6.as_mut();
-        if self.routes6_len >= places.len() {
+        if (self.routes6_len >= places.len()) | (self.routes6_len >= self.route_limits.1) {
             return false;
         }
         places[self.routes6_len] = route;
@@ -1466,6 +1468,8 @@ impl<M: Memory> Ip<M> {
             (path_mtu4, path_mtu6),
         );
         host.path_mtu_entries = need.path_mtu_entries;
+        host.address_limits = (need.addresses4, need.addresses6);
+        host.route_limits = (need.routes4, need.routes6);
         Some(Self {
             host,
             reasm: Reasm::new(reassembly, slots, &need),
