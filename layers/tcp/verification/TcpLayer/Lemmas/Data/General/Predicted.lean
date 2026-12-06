@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 /-! # `arrive_open`'s header-predicted branches answer what the general path answers
 
@@ -209,7 +210,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   have hc2st : c2.state = .Established := by rw [hc2eq]; exact hx4st
   have hc2fin : c2.send.fin = .None := by rw [hc2eq]; show (tsAfter y seg.stamps).send.fin = _; rw [hx4send]; exact hyfin
   refine ⟨hr, ⟨y, hack2⟩, ?_⟩
-  rw [arrive_open_general_eq]
+  rw [TcpEffect.arrive_open_general_eq]
   by_cases hlim2 : c2.recv.next >= seq.LIMIT
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by
@@ -406,7 +407,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     hpos4 htz
   have hx4fin : (tsAfter y seg.stamps).send.fin = .None := by rw [hx4send]; exact hyfin
   refine ⟨hr, ⟨y, hack2⟩, ?_⟩
-  rw [arrive_open_general_eq]
+  rw [TcpEffect.arrive_open_general_eq]
   by_cases hlim2 : y.recv.next >= seq.LIMIT
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by

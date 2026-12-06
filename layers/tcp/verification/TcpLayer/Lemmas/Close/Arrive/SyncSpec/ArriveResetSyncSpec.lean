@@ -27,6 +27,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -116,10 +117,6 @@ theorem conn_unsent_spec (c : conn.Conn B E) :
     exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hlt)
   refine ⟨s2, ?_, by omega⟩
   simp only [hs1, bind_ok, lift, hs2]
-
-theorem ts_idle_limit_ms_spec :
-    arrive.TS_IDLE_LIMIT_MS = ok 2073600000#u64 :=
-  TcpLayerArrive.ts_idle_limit_ms_eq
 
 theorem segment_length_spec_sync (seg : arrive.Seg) (htext : seg.text.val ≤ 65535) :
     ∃ len : U64, arrive.segment_length seg = ok len ∧

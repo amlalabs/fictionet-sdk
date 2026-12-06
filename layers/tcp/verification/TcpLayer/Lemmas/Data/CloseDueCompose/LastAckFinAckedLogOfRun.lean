@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -694,7 +695,7 @@ theorem arrive_open_sync_total
   have hgen : ∃ final, arrive.Conn.arrive_open_general mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes = ok (.None, final) := by
-    rw [TcpLayerTopDataGeneralPredictedGeneral.arrive_open_general_eq]
+    rw [TcpEffect.arrive_open_general_eq]
     exact TcpLayerTopCloseArriveTotal.arrive_open_general_with_sync_total_spec
       (mem := mem) (laws := laws) c seg bytes
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false

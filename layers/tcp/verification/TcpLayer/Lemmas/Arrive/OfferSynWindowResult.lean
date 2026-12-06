@@ -217,13 +217,6 @@ theorem le32_nat (s t : UInt32) : TcpProtoSpec.le32 s t =
 
 /-! ## PAWS -/
 
-theorem ts_idle_limit_ms_eq : arrive.TS_IDLE_LIMIT_MS = ok 2073600000#u64 := by
-  have h : arrive.TS_IDLE_LIMIT_MS ⦃ fun x => x = 2073600000#u64 ⦄ := by
-    unfold arrive.TS_IDLE_LIMIT_MS
-    step*
-  obtain ⟨x, hx, rfl⟩ := ok_of_spec h
-  exact hx
-
 /-- RFC 7323 section 5.3 as `rfc/tcp` states it, for any `tsRecentValid`:
 the verdict accepts exactly a segment in the window that R1 does not
 reject. -/

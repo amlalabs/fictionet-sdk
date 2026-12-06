@@ -18,6 +18,11 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
+import TcpLayer.Effect.Arrive.PawsRejectsFields
+import TcpLayer.Effect.Arrive.Constants
+import Library
+import TcpLayer.Effect.Arrive.PawsRejects
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -71,69 +76,38 @@ theorem paws_rejects_fields_spec {B E : Type}
         ∃ v e, stamps = some (v, e) ∧
           seq.lt32 v c.incarnation.ts_recent = ok true ∧
           c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs) := by
-  unfold arrive.Conn.paws_rejects_fields
-  obtain ⟨br, hbr, hbr_t, hbr_f⟩ := TcpLayerHas.has_iff flags arrive.RST
-  rw [hbr, bind_ok]
-  cases br with
-  | true =>
-    simp only [↓reduceIte]
-    exact ⟨false, rfl, ⟨(fun h => by cases h), (fun ⟨h0, _⟩ => absurd h0 (hbr_t.mp rfl))⟩⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have hr0 : (flags &&& arrive.RST) = 0#u8 := hbr_f.mp rfl
-    cases hst : c.incarnation.agreed.stamps with
-    | Off =>
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨false, rfl, ⟨(fun h => by cases h), (fun ⟨_, hs, _⟩ => by cases hs)⟩⟩
-    | On =>
-      simp only [bind_ok, ↓reduceIte]
-      cases stamps with
-      | none =>
-        exact ⟨false, rfl, ⟨(fun h => by cases h), (fun ⟨_, _, v, e, hs, _⟩ => by cases hs)⟩⟩
-      | some p =>
-        rcases p with ⟨v, e⟩
-        obtain ⟨blt, hblt⟩ : ∃ blt : Bool, seq.lt32 v c.incarnation.ts_recent = ok blt := by
-          unfold seq.lt32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-        change ∃ b : Bool,
-          (do
-            let b2 ← seq.lt32 v c.incarnation.ts_recent
-            if b2 = true then do
-              let i ← seq.sub0 c.now c.incarnation.recv_cold.ts_recent_at
-              let i1 ← arrive.TS_IDLE_LIMIT_MS
-              ok (decide (i ≤ i1))
-            else ok false) = ok b ∧ _
-        rw [hblt, bind_ok]
-        cases blt with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine ⟨false, rfl, ⟨(fun h => by cases h), ?_⟩⟩
-          rintro ⟨_, _, v', e', hpeq, hlt', _⟩
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpeq)
-          rw [hblt] at hlt'; cases ok_inj hlt'
-        | true =>
-          simp only [↓reduceIte]
-          obtain ⟨el, hel, helv⟩ := sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
-          rw [hel, bind_ok]
-          have hlim : arrive.TS_IDLE_LIMIT_MS = ok 2073600000#u64 := by
-            unfold arrive.TS_IDLE_LIMIT_MS
-            obtain ⟨i0, hi0, hi0v⟩ := ok_of_spec (UScalar.mul_spec (x := 24#u64) (y := 24#u64) (by scalar_tac))
-            obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := i0) (y := 60#u64) (by scalar_tac))
-            obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.mul_spec (x := i1) (y := 60#u64) (by scalar_tac))
-            obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := i2) (y := 1000#u64) (by scalar_tac))
-            rw [hi0, bind_ok, hi1, bind_ok, hi2, bind_ok, hi3]
-            congr 1; apply UScalar.eq_of_val_eq
-            rw [hi3v, hi2v, hi1v, hi0v]
-            decide
-          rw [hlim, bind_ok]
-          refine ⟨decide (el ≤ 2073600000#u64), rfl, ?_⟩
-          have hts_eq : TcpProtoSpec.tsIdleLimitMs = 2073600000 := rfl
-          constructor
-          · intro hle
-            have hle_v : el.val ≤ 2073600000 := of_decide_eq_true hle
-            exact ⟨hr0, trivial, v, e, rfl, hblt, by rw [hts_eq, ← helv]; exact hle_v⟩
-          · rintro ⟨_, _, v', e', hpeq, _, hle_v⟩
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpeq)
-            exact decide_eq_true (by change el.val ≤ 2073600000; rw [helv, ← hts_eq]; exact hle_v)
+  obtain ⟨b, run⟩ := TcpLayerPaws.paws_rejects_fields_run c flags stamps
+  refine ⟨b, (TcpEffect.paws_rejects_fields_effect bR bM eR eM c flags stamps b).mpr run, ?_⟩
+  have hts_eq : TcpProtoSpec.tsIdleLimitMs = 2073600000 := rfl
+  match run with
+  | .reset (readRst := readRst) .. =>
+    rw [TcpLayerHas.has_eq] at readRst
+    have hne : (flags &&& arrive.RST) ≠ 0#u8 := bne_iff_ne.mp (Library.ok_inj readRst)
+    exact ⟨(fun h => by cases h), (fun ⟨h0, _⟩ => absurd h0 hne)⟩
+  | .off (agreed := agreed) .. =>
+    exact ⟨(fun h => by cases h), (fun ⟨_, hs, _⟩ => by rw [agreed] at hs; cases hs)⟩
+  | .noStamp (absent := absent) .. =>
+    exact ⟨(fun h => by cases h), (fun ⟨_, _, v, e, hs, _⟩ => by rw [absent] at hs; cases hs)⟩
+  | .notOlder (stamp := stamp) (lt32 := lt32) .. =>
+    refine ⟨(fun h => by cases h), ?_⟩
+    rintro ⟨_, _, v', e', hpeq, hlt', _⟩
+    rw [stamp] at hpeq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpeq)
+    rw [lt32] at hlt'; cases Library.ok_inj hlt'
+  | .older (value := v) (echo := e) (elapsed := el) (bound := lim) (readRst := readRst)
+      (agreed := agreed) (stamp := stamp) (lt32 := lt32) (sub0 := sub0) (limit := limit) .. =>
+    rw [TcpLayerHas.has_eq] at readRst
+    have hr0 : (flags &&& arrive.RST) = 0#u8 := by
+      have := Library.ok_inj readRst; simpa using this
+    obtain ⟨el', hel, helv⟩ := sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
+    rw [sub0] at hel; obtain rfl := Library.ok_inj hel
+    have hlim := arrive.TS_IDLE_LIMIT_MS_val lim limit
+    constructor
+    · intro hle
+      have hle_v : el.val ≤ lim.val := of_decide_eq_true hle
+      exact ⟨hr0, agreed, v, e, stamp, lt32, by rw [hts_eq, ← helv, ← hlim]; exact hle_v⟩
+    · rintro ⟨_, _, v', e', hpeq, _, hle_v⟩
+      exact decide_eq_true (by change el.val ≤ lim.val; rw [helv, hlim, ← hts_eq]; exact hle_v)
 
 theorem paws_rejects_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -146,8 +120,9 @@ theorem paws_rejects_spec {B E : Type}
         c.incarnation.agreed.stamps = .On ∧
         ∃ v e, seg.stamps = some (v, e) ∧
           seq.lt32 v c.incarnation.ts_recent = ok true ∧
-          c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs) :=
-  paws_rejects_fields_spec bR bM eR eM c seg.flags seg.stamps
+          c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs) := by
+  rw [TcpEffect.paws_rejects_eq]
+  exact paws_rejects_fields_spec bR bM eR eM c seg.flags seg.stamps
 
 theorem seq_arm_spec (base delay : U64) :
     ∃ r : U64, seq.arm base delay = ok r ∧

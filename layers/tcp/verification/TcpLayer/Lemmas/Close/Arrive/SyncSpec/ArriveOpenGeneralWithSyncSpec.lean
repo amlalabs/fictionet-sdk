@@ -26,6 +26,11 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.NoteTimestamp
+import Library
+import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,32 +59,11 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
               TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
               decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) := by
-  unfold arrive.Conn.paws_rejects_fields
-  rw [TcpLayerHas.has_eq, bind_ok]
-  cases hrst : ((flags &&& arrive.RST) != 0#u8)
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hst : c.incarnation.agreed.stamps with
-    | Off => simp
-    | On =>
-      simp only [bind_ok, ↓reduceIte]
-      cases hss : stamps with
-      | none => rfl
-      | some p =>
-        rcases p with ⟨v, echo⟩
-        simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val)
-        · simp
-        · simp only [↓reduceIte, Bool.true_and]
-          obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
-          rw [hd, bind_ok, ts_idle_limit_ms_spec, bind_ok]
-          congr 1
-          have hlim : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
-          by_cases hle : d <= 2073600000#u64
-          · have hlev : d.val ≤ (2073600000#u64).val := hle
-            rw [decide_eq_true hle, decide_eq_true (by omega)]
-          · have hlev : ¬ (d.val ≤ (2073600000#u64).val) := hle
-            rw [decide_eq_false hle, decide_eq_false (by omega)]
-  · simp
+  rw [TcpLayerArrive.paws_rejects_fields_eq]
+  have hr : ((flags &&& arrive.RST) != 0#u8) = (TcpProtoSpec.Flags.ofNat flags.val).rst :=
+    Library.ok_inj ((TcpLayerHas.has_eq flags arrive.RST).symm.trans (TcpLayerArrive.has_rst flags))
+  rw [hr]
+  rcases stamps with _ | ⟨v, e⟩ <;> cases c.incarnation.agreed.stamps <;> rfl
 
 theorem paws_rejects_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.paws_rejects iR iM eR eM c seg =
@@ -88,8 +72,9 @@ theorem paws_rejects_spec (c : conn.Conn B E) (seg : arrive.Seg) :
             | .On, some (v, _) =>
               TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
               decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
-            | _, _ => false) :=
-  paws_rejects_fields_spec iR iM eR eM c seg.flags seg.stamps
+            | _, _ => false) := by
+  rw [TcpEffect.paws_rejects_eq]
+  exact paws_rejects_fields_spec iR iM eR eM c seg.flags seg.stamps
 
 /-- Total spec for `arrive.Conn.note_timestamp` (with antipode/24-day idle guard). -/
 theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
@@ -105,30 +90,52 @@ theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
           c' = if upd then
                  { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.incarnation.recv_cold with ts_recent_at := c.now } }
                else c := by
-  unfold arrive.Conn.note_timestamp
   cases hst : seg.stamps with
-  | none => exact ⟨c, rfl, rfl⟩
+  | none => exact ⟨c, (TcpEffect.note_timestamp_effect iR iM eR eM c seg c).mpr (.noStamp hst), rfl⟩
   | some p =>
     rcases p with ⟨val, echo⟩
     have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
     obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
     have hidle : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
-    refine ⟨_, ?_, pos, hpos, rfl⟩
-    simp only [uncurry_apply_pair, hpos, bind_ok]
+    have le32 := seq_le32_spec c.incarnation.ts_recent val
     by_cases hle : pos <= c.last_ack_sent
     · have hlev : pos.val ≤ c.last_ack_sent.val := hle
-      simp only [hle, hlev, decide_true, Bool.true_and, ↓reduceIte, seq_le32_spec, bind_ok]
       cases hle32 : TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat val.val)
-      · simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, hd, bind_ok, ts_idle_limit_ms_spec]
-        by_cases hgt : d > 2073600000#u64
+      · rw [hle32] at le32
+        by_cases hgt : 2073600000#u64 < d
         · have hgtv : (2073600000#u64).val < d.val := hgt
-          simp [hgt, show TcpProtoSpec.tsIdleLimitMs < c.now.val - c.incarnation.recv_cold.ts_recent_at.val by omega]
+          refine ⟨_, (TcpEffect.note_timestamp_effect iR iM eR eM c seg _).mpr
+            (.idle hst hpos hle le32 hd arrive.TS_IDLE_LIMIT_MS_eq hgt), pos, hpos, ?_⟩
+          have over : TcpProtoSpec.tsIdleLimitMs <
+              c.now.val - c.incarnation.recv_cold.ts_recent_at.val := by omega
+          dsimp only
+          split
+          · rfl
+          · rename_i hno; exfalso; apply hno; simp [hle32, hlev, over]
         · have hgtv : ¬ ((2073600000#u64).val < d.val) := hgt
-          simp [hgt, show ¬ (TcpProtoSpec.tsIdleLimitMs < c.now.val - c.incarnation.recv_cold.ts_recent_at.val) by omega]
-      · simp
+          refine ⟨_, (TcpEffect.note_timestamp_effect iR iM eR eM c seg _).mpr
+            (.older hst hpos hle le32 hd arrive.TS_IDLE_LIMIT_MS_eq (Nat.le_of_not_lt hgt)), pos, hpos, ?_⟩
+          have within : ¬ (TcpProtoSpec.tsIdleLimitMs <
+              c.now.val - c.incarnation.recv_cold.ts_recent_at.val) := by omega
+          dsimp only
+          split
+          · rename_i hyes; exfalso; simp [hle32, within] at hyes
+          · rfl
+      · rw [hle32] at le32
+        refine ⟨_, (TcpEffect.note_timestamp_effect iR iM eR eM c seg _).mpr
+          (.newer hst hpos hle le32), pos, hpos, ?_⟩
+        dsimp only
+        split
+        · rfl
+        · rename_i hno; exfalso; apply hno; simp [hle32, hlev]
     · have hlev : ¬ (pos.val ≤ c.last_ack_sent.val) := hle
-      simp [hle, hlev]
+      refine ⟨_, (TcpEffect.note_timestamp_effect iR iM eR eM c seg _).mpr
+        (.past hst hpos (Nat.lt_of_not_le hle)), pos, hpos, ?_⟩
+      dsimp only
+      split
+      · rename_i hyes; exfalso; simp [hlev] at hyes
+      · rfl
 
 /-- For any Phase 3 arrival (`state ≠ Established` or `FIN = true`), header
 prediction is always `false`, so `arrive_open` equals `arrive_open_general`. -/
@@ -211,45 +218,34 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     let ce' : Bool := if useWith then ce else false
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack' sack_len' ce' := by
-  unfold arrive.Conn.arrive_open_with
-  rw [time_wait_syn_freshness_spec, ordinary]
+  dsimp only
+  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg = ok none := by
+    simp only [time_wait_syn_freshness_spec, ordinary, Bool.false_eq_true, ↓reduceIte]
   have notAwaited : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
     unfold arrive.Conn.crossing_awaited
     cases state : c.incarnation.state
     case SynReceived => exact (hns state).elim
     all_goals
       cases c.incarnation.send_cold.crossing <;> simp only [bind_ok, Bool.false_and]
-  simp only [notAwaited, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok]
-  have restoreOrder (run : Result (arrive.Reply × conn.Conn B E)) :
-      (do
-        let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
-        ok (reply, row)) = run := by
-    rw [Std.bind_assoc]
-    calc
-      _ = Std.bind run Result.ok := by
-        congr 1
-        funext value
-        cases value
-        simp only [bind_ok, uncurry_apply_pair]
-      _ = run := Std.bind_pure run
-  have heta : ∀ (e : conn.Ecn) (s : conn.Sack),
-      c.incarnation.agreed.ecn = e → c.incarnation.agreed.sack = s →
-      ({ c with incarnation.agreed := { c.incarnation.agreed with sack := s, ecn := e } } : conn.Conn B E) = c := by
-    intro e s he hs; rw [← he, ← hs]
-  cases he : c.incarnation.agreed.ecn <;> cases hs : c.incarnation.agreed.sack <;> (
-    have h_eq := heta _ _ he hs
-    simp only [bind_ok, uncurry_apply_pair, h_eq]
-    by_cases hcond : ((((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
-        decide (decoded.options.sack_len > 0#u8)) &&
+  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ends ce now fresh notAwaited]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have pairBind (run : Result (arrive.Reply × conn.Conn B E)) :
+      (do let (reply, row) ← run; ok (reply, row)) = run := by
+    exact Std.bind_pure run
+  have pick : (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
+        decide (decoded.options.sack_len > 0#u8) &&
         ((seg.flags &&& arrive.ACK) != 0#u8)) ||
-      (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) = true
-    · simp only [he, hs] at hcond ⊢
-      simp only [hcond, ↓reduceIte]
-      exact restoreOrder _
-    · simp only [he, hs] at hcond ⊢
-      simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-      rw [arrive_open_eq_general_of_phase3 iR iM eR eM c seg bytes hp3]
-      exact restoreOrder _)
+      (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) =
+      TcpEffect.withOptions c decoded seg ce := by
+    unfold TcpEffect.withOptions TcpEffect.openWithSackOn TcpEffect.openWithEcnOn
+    cases c.incarnation.agreed.sack <;> cases c.incarnation.agreed.ecn <;> rfl
+  rw [pick]
+  cases TcpEffect.withOptions c decoded seg ce
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [pairBind, arrive_open_eq_general_of_phase3 iR iM eR eM c seg bytes hp3,
+      TcpEffect.arrive_open_general_eq]
+  · simp only [↓reduceIte]
+    exact pairBind _
 
 /-- Master branch-by-branch spec for `arrive.Conn.arrive_open_general_with`
 on ANY non-`SynReceived` row (`state ≠ SynReceived`), handling RST, missing

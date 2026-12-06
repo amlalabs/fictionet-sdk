@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 /-! # The general path on a header-predicted segment, by the functions it calls
 
@@ -31,8 +33,7 @@ TS.Recent (`tsAfter`), the text, and then either the row the text step closed
   no FIN queued or sent.
 
 (`_on`: Timestamps agreed; `_off`: not.) Each builds the run through
-`TcpEffect.arrive_open_general_with_effect`; `arrive_open_general_eq` unfolds
-only `arrive_open_general`.
+`TcpEffect.arrive_open_general_with_effect`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -47,17 +48,6 @@ namespace TcpLayerTopDataGeneralPredictedGeneral
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopDataGeneralPredictedSpec
-
-/-- `arrive_open_general` is `arrive_open_general_with` with no SACK blocks and no CE mark. -/
-theorem arrive_open_general_eq {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) :
-    arrive.Conn.arrive_open_general iR iM eR eM c seg bytes =
-      arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := by
-  unfold arrive.Conn.arrive_open_general
-  rfl
 
 theorem state_eta {B E : Type} (x : conn.Conn B E) (s : conn.State) (h : x.state = s) :
     ({ x with incarnation := { x.incarnation with state := s } } : conn.Conn B E) = x := by

@@ -17,6 +17,9 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.PawsRejectsFields
+import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,30 +82,38 @@ theorem paws_rejects_fields_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8
             | none => false
             | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat x.incarnation.ts_recent.val) &&
               decide (x.now.val - x.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)) := by
-  unfold arrive.Conn.paws_rejects_fields
-  rw [has_rst, bind_ok]
-  split
-  · rfl
-  · cases x.incarnation.agreed.stamps
-    · simp
-    · simp only [bind_ok, ↓reduceIte]
-      cases stamps with
-      | none => rfl
+  rw [TcpEffect.paws_rejects_fields_effect]
+  have readRst := has_rst flags
+  cases hr : (TcpProtoSpec.Flags.ofNat flags.val).rst
+  · rw [hr] at readRst
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    cases agreed : x.incarnation.agreed.stamps
+    · exact .off readRst agreed
+    · cases stamps with
+      | none => exact .noStamp readRst agreed rfl
       | some p =>
         obtain ⟨v, e⟩ := p
-        simp only [uncurry_apply_pair]
         obtain ⟨b, hb, hv⟩ := ok_of_spec (lt32_spec v x.incarnation.ts_recent)
-        rw [hb, bind_ok, hv]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat x.incarnation.ts_recent.val)
-        · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and]
-        · simp only [↓reduceIte, Bool.true_and]
-          obtain ⟨d, hd, hdv⟩ := ok_of_spec (sub0_spec x.now x.incarnation.recv_cold.ts_recent_at)
-          rw [hd, bind_ok, ts_idle_limit_ms_eq, bind_ok]
-          congr 1
-          have hle : (d ≤ 2073600000#u64) ↔ d.val ≤ (2073600000#u64).val := by
-            constructor <;> intro h <;> scalar_tac
-          have h207 : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := rfl
-          rw [decide_eq_decide, hle, hdv, h207]
+        obtain ⟨d, hd, hdv⟩ := ok_of_spec (sub0_spec x.now x.incarnation.recv_cold.ts_recent_at)
+        subst hv
+        dsimp only
+        cases hl : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat x.incarnation.ts_recent.val)
+        · rw [hl] at hb
+          simp only [Bool.false_and]
+          exact .notOlder readRst agreed rfl hb
+        · rw [hl] at hb
+          simp only [Bool.true_and]
+          have same : decide (d ≤ 2073600000#u64) = decide (x.now.val -
+              x.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs) := by
+            have hle : (d ≤ 2073600000#u64) ↔ d.val ≤ (2073600000#u64).val := by
+              constructor <;> intro h <;> scalar_tac
+            have h207 : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := rfl
+            rw [decide_eq_decide, hle, hdv, h207]
+          rw [← same]
+          exact .older readRst agreed rfl hb hd arrive.TS_IDLE_LIMIT_MS_eq
+  · rw [hr] at readRst
+    simp only [↓reduceIte]
+    exact .reset readRst
 
 /-- `paws_rejects` on the row `x` and the segment fields `sg`. -/
 theorem paws_rejects_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -114,8 +125,9 @@ theorem paws_rejects_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           | .On => match sg.stamps with
             | none => false
             | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat x.incarnation.ts_recent.val) &&
-              decide (x.now.val - x.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)) :=
-  paws_rejects_fields_eq iR iM eR eM x sg.flags sg.stamps
+              decide (x.now.val - x.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)) := by
+  rw [TcpEffect.paws_rejects_eq]
+  exact paws_rejects_fields_eq iR iM eR eM x sg.flags sg.stamps
 
 section ackcheck
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -593,7 +605,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       by_cases hs : c.incarnation.state = .SynReceived
       · exact Or.inr (hsent hs)
       · exact Or.inl hs)
-  unfold arrive.Conn.arrive_open_general at h
+  rw [TcpEffect.arrive_open_general_eq] at h
   have run := (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _ false
     reply c').mp h
   have rstSet (read : arrive.has sg.flags arrive.RST = ok true) : f.rst = true := by

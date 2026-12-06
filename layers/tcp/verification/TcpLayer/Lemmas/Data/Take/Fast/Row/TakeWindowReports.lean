@@ -20,6 +20,9 @@ import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.Constants
+import Library
+import TcpLayer.Lemmas.Arrive.ArriveRfc
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,36 +127,23 @@ theorem paws_mono {B E : Type}
     (x : conn.Conn B E) (n : U64) (flags : U8) (st : Option (U32 × U32)) (hn : x.now.val ≤ n.val)
     (h : arrive.Conn.paws_rejects_fields iR iM eR eM x flags st = ok false) :
     arrive.Conn.paws_rejects_fields iR iM eR eM { x with now := n } flags st = ok false := by
-  unfold arrive.Conn.paws_rejects_fields at h ⊢
-  rw [TcpLayerHas.has_eq, bind_ok] at h ⊢
+  rw [TcpLayerArrive.paws_rejects_fields_eq] at h ⊢
+  have h' := Library.ok_inj h
+  congr 1
+  revert h'
+  dsimp only
   split
-  · rfl
-  rename_i hrst
-  simp only [hrst, Bool.false_eq_true, ↓reduceIte] at h
-  cases hs : x.agreed.stamps
-  · simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  simp only [hs, bind_ok, ↓reduceIte] at h ⊢
-  cases st with
-  | none => rfl
-  | some p =>
-    obtain ⟨v, e⟩ := p
-    simp only [uncurry_apply_pair] at h ⊢
-    obtain ⟨b2, hb2⟩ : ∃ b, seq.lt32 v x.ts_recent = ok b := by
-      unfold seq.lt32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    rw [hb2, bind_ok] at h ⊢
-    cases b2
-    · rfl
-    simp only [↓reduceIte, TcpLayerArrive.ts_idle_limit_ms_eq, bind_ok] at h ⊢
-    obtain ⟨d1, hd1, hd1v⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec x.now x.recv_cold.ts_recent_at)
-    obtain ⟨d2, hd2, hd2v⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec n x.recv_cold.ts_recent_at)
-    rw [hd1, bind_ok] at h
-    rw [hd2, bind_ok]
-    have h1 : ¬ d1.val ≤ (2073600000#u64 : U64).val := by
-      intro hle; have := ok_inj h; simp only [decide_eq_false_iff_not] at this
-      exact this ((uscalar_le_iff _ _).mpr hle)
-    have h2 : ¬ d2 ≤ 2073600000#u64 := by
-      intro hle; have := (uscalar_le_iff _ _).mp hle; omega
-    simp [h2]
+  · intro _; rfl
+  · cases x.incarnation.agreed.stamps
+    · intro _; rfl
+    · cases st with
+      | none => intro _; rfl
+      | some p =>
+        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        intro h'
+        rcases h' with h' | h'
+        · exact Or.inl h'
+        · exact Or.inr (by omega)
 
 section reports
 variable {B E : Type}

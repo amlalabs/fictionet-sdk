@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.ArriveOpenWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,8 +45,8 @@ theorem time_wait_syn_stale_silent {B E : Type}
     (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg = false) :
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
       ok (arrive.Reply.None, c) := by
-  unfold arrive.Conn.arrive_open_with
-  simp [time_wait_syn_freshness_rfc, hScope, hStale]
+  exact TcpEffect.arrive_open_with_stale_eq iR iM eR eM c decoded seg bytes ends ce now
+    (by simp only [time_wait_syn_freshness_rfc, hScope, hStale, ↓reduceIte])
 
 variable {M Bf Rn Rw Ow : Type}
 

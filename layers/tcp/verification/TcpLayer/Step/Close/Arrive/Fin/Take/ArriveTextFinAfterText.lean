@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -209,7 +210,7 @@ theorem arrive_open_fin (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.S
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (r, x) := by
   obtain ⟨hd, ha⟩ := fin_not_predicted iR iM eR eM c seg hfin
   have hg := TcpLayerTopDataGeneralPredictedFall.arrive_open_fall iR iM eR eM c x r seg bytes hd ha h
-  unfold arrive.Conn.arrive_open_general at hg
+  rw [TcpEffect.arrive_open_general_eq] at hg
   exact hg
 
 /-- `arrive_open_with` on a segment with <FIN>, on a row not in TIME-WAIT,

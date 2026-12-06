@@ -23,6 +23,8 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Arrive.PawsRejects
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -56,7 +58,7 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataGeneralPredictedSpec
 
-open TcpLayerArrive (ok_inj bind_ok_inv ts_idle_limit_ms_eq)
+open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
 
 /-! ## Control bits -/
@@ -165,15 +167,6 @@ theorem advance_una_eq {B E : Type}
   unfold arrive.Conn.advance_una
   rfl
 
-theorem paws_rejects_eq {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (x : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.paws_rejects iR iM eR eM x seg =
-      arrive.Conn.paws_rejects_fields iR iM eR eM x seg.flags seg.stamps := by
-  unfold arrive.Conn.paws_rejects
-  rfl
-
 theorem receive_window_congr {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -279,15 +272,27 @@ theorem note_timestamp_eq {B E : Type}
     (x : conn.Conn B E) (seg : arrive.Seg) (hon : x.agreed.stamps = .On)
     (hpos : seq.lift_seq x.recv.next seg.seq = ok x.recv.next) :
     arrive.Conn.note_timestamp iR iM eR eM x seg = ok (tsAfter x seg.stamps) := by
-  unfold arrive.Conn.note_timestamp tsAfter
+  rw [TcpEffect.note_timestamp_effect]
+  unfold tsAfter
   rw [hon]
   cases hs : seg.stamps with
-  | none => rfl
+  | none => exact .noStamp hs
   | some p =>
     obtain ⟨v, e⟩ := p
-    simp only [hpos, bind_ok, seq.le32, seq.sub0, lift, ts_idle_limit_ms_eq, decide_eq_true_eq,
-      uncurry_apply_pair]
-    split_ifs <;> rfl
+    have le32 : seq.le32 x.incarnation.ts_recent v =
+        ok (decide (core.num.U32.wrapping_sub v x.incarnation.ts_recent < 2147483648#u32)) := by
+      unfold seq.le32; simp only [lift, bind_ok]
+    have sub0 : seq.sub0 x.now x.incarnation.recv_cold.ts_recent_at =
+        ok (core.num.U64.saturating_sub x.now x.incarnation.recv_cold.ts_recent_at) := by
+      unfold seq.sub0; rfl
+    dsimp only
+    split_ifs with covers newer idle
+    · exact .newer hs hpos covers (by rw [le32, decide_eq_true newer])
+    · exact .idle hs hpos covers (by rw [le32, decide_eq_false newer]) sub0
+        arrive.TS_IDLE_LIMIT_MS_eq idle
+    · exact .older hs hpos covers (by rw [le32, decide_eq_false newer]) sub0
+        arrive.TS_IDLE_LIMIT_MS_eq (Nat.le_of_not_lt idle)
+    · exact .past hs hpos (Nat.lt_of_not_le covers)
 
 /-! ## The text -/
 

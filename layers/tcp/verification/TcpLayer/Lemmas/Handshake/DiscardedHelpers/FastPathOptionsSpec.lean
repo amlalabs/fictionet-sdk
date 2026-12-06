@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -225,47 +226,6 @@ theorem holds_value_iff_checksumOk (net : fictionet_proto_tcp.segment.Network)
     rw [hv1v, CodecMeaning.pendingSum, hodd', hstv', hfc_eq, hv2v, Wire.internetChecksum, Wire.onesSum]
   rw [hvv', ← hbeq, hbe]
   simp
-
-theorem paws_rejects_fields_total {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (flags : U8) (stamps : Option (U32 × U32)) :
-    ∃ b : Bool, arrive.Conn.paws_rejects_fields bR bM eR eM c flags stamps = ok b := by
-  unfold arrive.Conn.paws_rejects_fields
-  simp only [TcpLayerHas.has_eq, lift, bind_ok]
-  split
-  · exact ⟨false, rfl⟩
-  · cases c.agreed.stamps with
-    | Off => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨false, rfl⟩
-    | On =>
-      simp only [bind_ok, ↓reduceIte]
-      cases stamps with
-      | none => exact ⟨false, rfl⟩
-      | some p =>
-        rcases p with ⟨val, ecr⟩
-        change ∃ b, (do
-          let b2 ← seq.lt32 val c.ts_recent
-          if b2 = true then do
-            let i ← seq.sub0 c.now c.recv_cold.ts_recent_at
-            let i1 ← arrive.TS_IDLE_LIMIT_MS
-            ok (decide (i ≤ i1))
-          else ok false) = ok b
-        obtain ⟨b, hb, -⟩ := ok_of_spec (TcpLayerArrive.lt32_spec val c.ts_recent)
-        rw [hb, bind_ok]
-        cases b with
-        | false => exact ⟨false, rfl⟩
-        | true =>
-          obtain ⟨i, hi, -⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.now c.recv_cold.ts_recent_at)
-          have hlim : ∃ lim, arrive.TS_IDLE_LIMIT_MS = ok lim := by
-            unfold arrive.TS_IDLE_LIMIT_MS
-            obtain ⟨x0, hx0, hx0v⟩ := ok_of_spec (UScalar.mul_spec (x := 24#u64) (y := 24#u64) (by scalar_tac))
-            obtain ⟨x1, hx1, hx1v⟩ := ok_of_spec (UScalar.mul_spec (x := x0) (y := 60#u64) (by simp at hx0v; scalar_tac))
-            obtain ⟨x2, hx2, hx2v⟩ := ok_of_spec (UScalar.mul_spec (x := x1) (y := 60#u64) (by simp at hx0v hx1v; scalar_tac))
-            obtain ⟨x3, hx3, -⟩ := ok_of_spec (UScalar.mul_spec (x := x2) (y := 1000#u64) (by simp at hx0v hx1v hx2v; scalar_tac))
-            exact ⟨x3, by simp [hx0, hx1, hx2, hx3, bind_ok]⟩
-          obtain ⟨lim, hlim⟩ := hlim
-          rw [hi, bind_ok, hlim, bind_ok]
-          exact ⟨decide (i ≤ lim), rfl⟩
 
 /-! ## Fast-path checksum & contradiction helpers (factored out for low heartbeat cost) -/
 
@@ -548,7 +508,7 @@ theorem fast_path_options_spec (mem : memory.Memory M Bf Rn Rw Ow)
       hlift, bind_ok, hsum_o, bind_ok]
     by_cases hts1 : o0 = 16844810#u32
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hts1), bind_ok, uncurry_apply_pair]
-      obtain ⟨b4, hb4⟩ := paws_rejects_fields_total
+      obtain ⟨b4, hb4⟩ := TcpLayerPaws.paws_rejects_fields_total
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row flags (some (o11, o2))
@@ -577,7 +537,7 @@ theorem fast_path_options_spec (mem : memory.Memory M Bf Rn Rw Ow)
         obtain ⟨i28, hi28, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec o2 16#i32 (by decide) (by decide))
         rw [hi24, bind_ok, hi25, bind_ok, hlift, bind_ok,
           hi27, bind_ok, hi28, bind_ok, hlift, bind_ok, bind_ok, uncurry_apply_pair]
-        obtain ⟨b4, hb4⟩ := paws_rejects_fields_total
+        obtain ⟨b4, hb4⟩ := TcpLayerPaws.paws_rejects_fields_total
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row flags (some (i24 ||| i25, i27 ||| i28))
@@ -604,7 +564,7 @@ theorem fast_path_options_spec (mem : memory.Memory M Bf Rn Rw Ow)
         simp only [TcpSegmentRfc.tb, List.map_cons, List.map_nil, h0, h1, h10, h11]
         exact parseOptions_ts_eol_eol _ _ _ _ _ _ _ _
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hts2), bind_ok, uncurry_apply_pair]
-        obtain ⟨b4, hb4⟩ := paws_rejects_fields_total
+        obtain ⟨b4, hb4⟩ := TcpLayerPaws.paws_rejects_fields_total
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row flags none

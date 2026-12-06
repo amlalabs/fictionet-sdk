@@ -1,6 +1,8 @@
 import FictionetLayerTcp
+import Library
 
-/-! # The constants of `arrive.rs`: the TCP header flag bits and the timestamp option length
+/-! # The constants of `arrive.rs`: the TCP header flag bits, the timestamp option length and the
+timestamp idle limit
 
 Each constant has two lemmas: `C_eq` states its value as the translation
 writes it, and `C_val` its value as a number. These are the only proofs that
@@ -49,5 +51,34 @@ theorem arrive.CWR_val : arrive.CWR.val = 128 := by rw [arrive.CWR_eq]; rfl
 theorem arrive.TIMESTAMPS_LEN_eq : arrive.TIMESTAMPS_LEN = 12#u64 := by unfold arrive.TIMESTAMPS_LEN; rfl
 
 theorem arrive.TIMESTAMPS_LEN_val : arrive.TIMESTAMPS_LEN.val = 12 := by rw [arrive.TIMESTAMPS_LEN_eq]; rfl
+
+/-- The idle time after which TS.Recent may be replaced by an older TSval
+(RFC 7323 section 5.5): 24 days in milliseconds. -/
+theorem arrive.TS_IDLE_LIMIT_MS_eq : arrive.TS_IDLE_LIMIT_MS = Result.ok 2073600000#u64 := by
+  unfold arrive.TS_IDLE_LIMIT_MS
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  obtain ⟨a, ha, hav⟩ :=
+    Library.ok_of_spec (UScalar.mul_spec (x := 24#u64) (y := 24#u64) (by rw [hmax]; decide))
+  have ha_eq : a = 576#u64 := UScalar.eq_of_val_eq (by rw [hav]; decide)
+  subst ha_eq
+  obtain ⟨b, hb, hbv⟩ :=
+    Library.ok_of_spec (UScalar.mul_spec (x := 576#u64) (y := 60#u64) (by rw [hmax]; decide))
+  have hb_eq : b = 34560#u64 := UScalar.eq_of_val_eq (by rw [hbv]; decide)
+  subst hb_eq
+  obtain ⟨c, hc, hcv⟩ :=
+    Library.ok_of_spec (UScalar.mul_spec (x := 34560#u64) (y := 60#u64) (by rw [hmax]; decide))
+  have hc_eq : c = 2073600#u64 := UScalar.eq_of_val_eq (by rw [hcv]; decide)
+  subst hc_eq
+  obtain ⟨d, hd, hdv⟩ :=
+    Library.ok_of_spec (UScalar.mul_spec (x := 2073600#u64) (y := 1000#u64) (by rw [hmax]; decide))
+  have hd_eq : d = 2073600000#u64 := UScalar.eq_of_val_eq (by rw [hdv]; decide)
+  subst hd_eq
+  rw [ha, bind_ok, hb, bind_ok, hc, bind_ok, hd]
+
+theorem arrive.TS_IDLE_LIMIT_MS_val (lim : U64) (h : arrive.TS_IDLE_LIMIT_MS = Result.ok lim) :
+    lim.val = 2073600000 := by
+  rw [arrive.TS_IDLE_LIMIT_MS_eq] at h
+  rw [← Library.ok_inj h]; rfl
 
 end fictionet_layer_tcp

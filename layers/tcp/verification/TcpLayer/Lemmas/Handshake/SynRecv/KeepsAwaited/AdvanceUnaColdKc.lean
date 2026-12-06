@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -504,20 +505,7 @@ theorem heard_kc (x d : conn.Conn B E) (now : U64) (h : alive.Conn.heard iR iM e
 
 theorem note_timestamp_kc (x d : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM x seg = ok d) : Kc d = Kc x := by
-  unfold arrive.Conn.note_timestamp at h
-  cases hst : seg.stamps with
-  | none => rw [hst] at h; rw [← ok_inj h]
-  | some p =>
-    rw [hst] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> rw [← ok_inj h]
-    · rw [← ok_inj h]
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM x seg d).mp h <;> rfl
 
 end ack
 

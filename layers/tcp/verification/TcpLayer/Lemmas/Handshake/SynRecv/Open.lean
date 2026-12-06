@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -111,19 +113,13 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
-  unfold arrive.Conn.arrive_open_with
   have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg = ok none := by
     simp [arrive.Conn.time_wait_syn_freshness, hsr]
-  rw [absent, bind_ok, TcpLayerTopDataGeneralRowWith.crossing_awaited_read, hsr, bind_ok]
-  obtain ⟨ha, hha⟩ : ∃ ha, arrive.has sg.flags arrive.ACK = ok ha := by
-    exact ⟨_, TcpLayerHas.has_eq _ _⟩
-  rw [hha, bind_ok]
-  have hag : ∀ (e : conn.Ecn) (k : conn.Sack), c.incarnation.agreed.ecn = e → c.incarnation.agreed.sack = k →
-      ({ c with incarnation.agreed := { c.incarnation.agreed with sack := k, ecn := e } } : conn.Conn B E) = c := by
-    intro e k h1 h2; subst h1 h2; rfl
-  have repack (run : Result (arrive.Reply × conn.Conn B E)) :
+  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded sg bytes ends ce now absent
+    (TcpLayerTopDataGeneralRowWith.crossing_awaited_read bR bM eR eM c), hsr]
+  have retail (run : Result (arrive.Reply × conn.Conn B E)) :
       (do
-        let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
+        let (reply, row) ← run
         if (match conn.State.SynReceived, c.incarnation.send_cold.crossing with
             | .SynReceived, .Awaited => true
             | _, _ => false) then
@@ -138,23 +134,20 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           ok (reply, next)
         | .Settled => ok (reply, row)
         | .Arrived => ok (reply, row)) := by
-    simp only [bind_tc_eq, Std.bind_assoc]
     congr 1
     funext pair
     rcases pair with ⟨reply, row⟩
-    cases c.incarnation.send_cold.crossing <;>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  cases he : c.incarnation.agreed.ecn <;> cases hk : c.incarnation.agreed.sack <;>
-    simp only [bind_ok, uncurry_apply_pair, hag _ _ he hk] <;>
-    split
-  all_goals
-    first
-    | exact ⟨decoded.options.sack, decoded.options.sack_len, ce, repack _, id, fun _ => rfl⟩
-    | (simp only [arrive_open_synReceived_spec bR bM eR eM c sg bytes hsr,
-         arrive.Conn.arrive_open_general]
-       -- Not taken: the selection test failed, so with ECN on the segment carried no CE mark.
-       exact ⟨Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, 0#u8, false,
-         repack _, (fun h => nomatch h), fun hOn => by clear repack hag; cases ce <;> simp_all⟩)
+    cases c.incarnation.send_cold.crossing <;> rfl
+  cases pick : TcpEffect.withOptions c decoded sg ce
+  · simp only [Bool.false_eq_true, ↓reduceIte, arrive_open_synReceived_spec bR bM eR eM c sg bytes hsr,
+      TcpEffect.arrive_open_general_eq]
+    refine ⟨Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, 0#u8, false,
+      retail _, (fun h => nomatch h), fun hOn => ?_⟩
+    unfold TcpEffect.withOptions TcpEffect.openWithEcnOn at pick
+    rw [hOn] at pick
+    cases ce <;> simp_all
+  · simp only [↓reduceIte]
+    exact ⟨decoded.options.sack, decoded.options.sack_len, ce, retail _, id, fun _ => rfl⟩
 
 /-- Outside an awaited crossing the receive result already is the final row. -/
 theorem arrive_open_with_synReceived_spec {B E : Type}

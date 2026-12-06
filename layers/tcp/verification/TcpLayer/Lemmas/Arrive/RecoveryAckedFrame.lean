@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -290,18 +291,7 @@ theorem note_timestamp_full_frame (x d : conn.Conn B E) (sg : arrive.Seg)
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.opened = x.incarnation.opened ∧ d.incarnation.send = x.incarnation.send ∧
     d.incarnation.ack_owed = x.incarnation.ack_owed ∧ d.owes = x.owes ∧ d.incarnation.agreed = x.incarnation.agreed ∧ d.incarnation.ecn = x.incarnation.ecn ∧
     d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
-  unfold arrive.Conn.note_timestamp at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM x sg d).mp h <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem sample_ack_storage (x d : conn.Conn B E) (echo : U32)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
@@ -363,18 +353,7 @@ theorem arm_idle_ef (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x
 theorem note_timestamp_ef (x d : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM x sg = ok d) :
     d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
-  unfold arrive.Conn.note_timestamp at h
-  split at h
-  · rw [← ok_inj h]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h <;> rw [← ok_inj h]
-    · rw [← ok_inj h]
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM x sg d).mp h <;> rfl
 
 end frames
 

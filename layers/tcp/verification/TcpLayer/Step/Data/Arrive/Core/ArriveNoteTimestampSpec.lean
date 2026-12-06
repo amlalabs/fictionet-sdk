@@ -15,6 +15,8 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,18 +31,6 @@ open TcpLayerAcceptable (ok_of_spec sub0_spec lift_seq_spec)
 
 /-! ## `arrive.Conn.note_timestamp` & `arrive.Conn.note_urgent` -/
 
-theorem arrive_ts_idle_limit_spec :
-    ∃ lim : U64, arrive.TS_IDLE_LIMIT_MS = ok lim ∧ lim.val = 2073600000 := by
-  unfold arrive.TS_IDLE_LIMIT_MS
-  have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [u64_max_eq, U64.max_def, U64.numBits]
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.mul_spec (x := 24#u64) (y := 24#u64) (by rw [h64]; decide))
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := i) (y := 60#u64) (by rw [h64, hiv]; decide))
-  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.mul_spec (x := i1) (y := 60#u64) (by rw [h64, hi1v, hiv]; decide))
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := i2) (y := 1000#u64) (by rw [h64, hi2v, hi1v, hiv]; decide))
-  rw [hi, bind_ok, hi1, bind_ok, hi2, bind_ok, hi3]
-  refine ⟨i3, rfl, ?_⟩
-  rw [hi3v, hi2v, hi1v, hiv]; decide
-
 theorem arrive_note_timestamp_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -49,48 +39,24 @@ theorem arrive_note_timestamp_spec {B E : Type}
       c' = { c with
         incarnation.ts_recent := c'.ts_recent
         incarnation.recv_cold := { c.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } } := by
-  unfold arrive.Conn.note_timestamp
-  cases hst : seg.stamps with
-  | none => exact ⟨c, rfl, rfl⟩
-  | some p =>
-    rcases p with ⟨val, echo⟩
-    change ∃ c',
-      (do
-        let position ← seq.lift_seq c.recv.next seg.seq
-        if position <= c.last_ack_sent then do
-          let b ← seq.le32 c.ts_recent val
-          if b then
-            ok { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }
-          else do
-            let i ← seq.sub0 c.now c.recv_cold.ts_recent_at
-            let i1 ← arrive.TS_IDLE_LIMIT_MS
-            if i > i1 then
-              ok { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }
-            else ok c
-        else ok c) = ok c' ∧ _
-    obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext)
-    simp only [hpos, bind_ok]
-    by_cases hle : pos <= c.last_ack_sent
-    · simp only [hle, ↓reduceIte]
-      have hle32 : ∃ b : Bool, seq.le32 c.ts_recent val = ok b := by
-        unfold seq.le32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-      obtain ⟨b, hb⟩ := hle32
-      rw [hb, bind_ok]
-      cases b with
-      | true =>
-        simp only [↓reduceIte]
-        exact ⟨{ c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.recv_cold.ts_recent_at)
-        obtain ⟨lim, hlim, -⟩ := arrive_ts_idle_limit_spec
-        rw [hdiff, bind_ok, hlim, bind_ok]
-        by_cases hgt : diff > lim
-        · simp only [hgt, ↓reduceIte]
-          exact ⟨{ c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
-        · simp only [hgt, ↓reduceIte]
-          exact ⟨c, rfl, rfl⟩
-    · simp only [hle, ↓reduceIte]; exact ⟨c, rfl, rfl⟩
+  have total : ∃ c', TcpEffect.NoteTimestampRun c seg c' := by
+    cases hst : seg.stamps with
+    | none => exact ⟨c, .noStamp hst⟩
+    | some p =>
+      rcases p with ⟨val, echo⟩
+      obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext)
+      by_cases hle : pos ≤ c.incarnation.last_ack_sent
+      · obtain ⟨b, hb⟩ : ∃ b : Bool, seq.le32 c.incarnation.ts_recent val = ok b := by
+          unfold seq.le32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+        cases b
+        · obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.incarnation.recv_cold.ts_recent_at)
+          by_cases hgt : 2073600000#u64 < diff
+          · exact ⟨_, .idle hst hpos hle hb hdiff arrive.TS_IDLE_LIMIT_MS_eq hgt⟩
+          · exact ⟨_, .older hst hpos hle hb hdiff arrive.TS_IDLE_LIMIT_MS_eq (Nat.le_of_not_lt hgt)⟩
+        · exact ⟨_, .newer hst hpos hle hb⟩
+      · exact ⟨_, .past hst hpos (Nat.lt_of_not_le hle)⟩
+  obtain ⟨c', run⟩ := total
+  exact ⟨c', (TcpEffect.note_timestamp_effect bR bM eR eM c seg c').mpr run, run.frame⟩
 
 #print axioms arrive_note_timestamp_spec
 end TcpLayerTopDataArriveCore

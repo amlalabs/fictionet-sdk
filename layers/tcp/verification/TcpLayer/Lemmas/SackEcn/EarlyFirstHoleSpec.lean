@@ -14,6 +14,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -602,20 +603,7 @@ theorem note_timestamp_ecn_eq
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (seg : arrive.Seg) (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.agreed = c.incarnation.agreed ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.note_timestamp at h
-  cases hst : seg.stamps with
-  | none => rw [hst] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  | some p =>
-    rw [hst] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM c seg c').mp h <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The SYN-RECEIVED row whose SYN,ACK has not gone is in SYN-RECEIVED with
 SND.UNA = SND.MAX. -/

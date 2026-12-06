@@ -19,6 +19,9 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
+import TcpLayer.Effect.Arrive.PawsRejects
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,45 +208,13 @@ theorem seq_lt32_spec (s t : U32) :
   simp only [lift, bind_ok]
   exact ⟨_, rfl⟩
 
-theorem arrive_paws_rejects_fields_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (flags : U8) (stamps : Option (U32 × U32)) :
-    ∃ b : Bool, arrive.Conn.paws_rejects_fields bR bM eR eM c flags stamps = ok b := by
-  unfold arrive.Conn.paws_rejects_fields
-  rw [TcpLayerHas.has_eq, bind_ok]
-  by_cases hrst : ((flags &&& arrive.RST) != 0#u8) = true
-  · simp only [hrst, ↓reduceIte]; exact ⟨false, rfl⟩
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-    cases c.incarnation.agreed.stamps
-    · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨false, rfl⟩
-    · simp only [bind_ok, ↓reduceIte]
-      cases stamps with
-      | none => exact ⟨false, rfl⟩
-      | some p =>
-        rcases p with ⟨val, echo⟩
-        change ∃ b, (do
-          let b2 ← seq.lt32 val c.incarnation.ts_recent
-          if b2 then do
-            let i ← seq.sub0 c.now c.incarnation.recv_cold.ts_recent_at
-            let i1 ← arrive.TS_IDLE_LIMIT_MS
-            ok (i <= i1)
-          else ok false) = ok b
-        obtain ⟨b2, hb2⟩ := seq_lt32_spec val c.incarnation.ts_recent
-        rw [hb2, bind_ok]
-        cases b2 with
-        | false => exact ⟨false, rfl⟩
-        | true =>
-          obtain ⟨d, hd, -⟩ := ok_of_spec (sub0_spec c.now c.incarnation.recv_cold.ts_recent_at)
-          simp only [↓reduceIte, hd, TcpLayerArrive.ts_idle_limit_ms_eq, bind_ok]
-          exact ⟨_, rfl⟩
-
 theorem arrive_paws_rejects_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
-    ∃ b : Bool, arrive.Conn.paws_rejects bR bM eR eM c seg = ok b :=
-  arrive_paws_rejects_fields_spec bR bM eR eM c seg.flags seg.stamps
+    ∃ b : Bool, arrive.Conn.paws_rejects bR bM eR eM c seg = ok b := by
+  rw [TcpEffect.paws_rejects_eq]
+  exact TcpLayerPaws.paws_rejects_fields_total bR bM eR eM c seg.flags seg.stamps
 
 #print axioms alive_zwp_acked_readback
 #print axioms conn_tx_tsval_spec
@@ -251,6 +222,5 @@ theorem arrive_paws_rejects_spec {B E : Type}
 #print axioms arrive_sample_karn_spec
 #print axioms arrive_sample_from_ack_spec
 #print axioms seq_lt32_spec
-#print axioms arrive_paws_rejects_fields_spec
 #print axioms arrive_paws_rejects_spec
 end TcpLayerTopDataArriveAck

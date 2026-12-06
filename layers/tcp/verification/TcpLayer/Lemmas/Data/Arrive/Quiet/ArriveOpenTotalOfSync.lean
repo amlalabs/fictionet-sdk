@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,7 +234,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   have hgen : ∃ next, arrive.Conn.arrive_open_general iR iM eR eM c seg bytes = ok (.None, next) := by
-    unfold arrive.Conn.arrive_open_general
+    rw [TcpEffect.arrive_open_general_eq]
     exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text
   have slots := wf
   unfold SlotWf at slots

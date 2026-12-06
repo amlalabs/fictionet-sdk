@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.Text.NoText
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,18 +161,7 @@ variable {B E : Type}
 
 theorem note_timestamp_tw_kept (x d : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM x sg = ok d) : TwKept x d := by
-  unfold arrive.Conn.note_timestamp at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM x sg d).mp h <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem heard_tw_kept (x d : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM x now = ok d) : TwKept x d := by

@@ -32,6 +32,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Arrive.ArriveOpenWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -174,8 +175,8 @@ theorem arrive_open_with_reopen_spec (c : conn.Conn B E)
         ok (reply, cleared)
       else ok (arrive.Reply.None, reopened)) := by
   obtain ⟨hScope, hFresh⟩ := Bool.and_eq_true_iff.mp h
-  unfold arrive.Conn.arrive_open_with
-  simp only [time_wait_syn_freshness_spec, hScope, hFresh, ↓reduceIte, bind_ok]
+  exact TcpEffect.arrive_open_with_fresh_eq iR iM eR eM c decoded seg bytes ends ce now
+    (by simp only [time_wait_syn_freshness_spec, hScope, hFresh, ↓reduceIte])
 
 theorem arrive_open_with_stale_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 /-! # The `COLD_IW` bit across the receive side of an arrival (`TcpLayerTopArriveTextIw`)
 
@@ -423,20 +424,7 @@ theorem heard_iw (c c' : conn.Conn B E) (now : U64)
 
 theorem note_timestamp_iw (c c' : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') : IwKeep c c' := by
-  unfold arrive.Conn.note_timestamp at h
-  cases hst : seg.stamps with
-  | none => rw [hst] at h; rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
-  | some p =>
-    rw [hst] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM c seg c').mp h <;> exact ⟨rfl, id, rfl⟩
 
 /-- The receive side before the text (`heard`, the timestamp, the ECN echo): the bit kept. -/
 theorem pre_text_iw {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc : Bool}

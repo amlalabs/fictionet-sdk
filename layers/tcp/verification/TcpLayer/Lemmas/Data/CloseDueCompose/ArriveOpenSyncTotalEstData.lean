@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Specs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -324,7 +325,7 @@ theorem arrive_open_ts_step_total {B E : Type} (c : conn.Conn B E) (value : U32)
       obtain ⟨i18, hi18, -⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.sub0_spec c.now c.incarnation.recv_cold.ts_recent_at)
       have hi19 : arrive.TS_IDLE_LIMIT_MS = ok 2073600000#u64 :=
-        TcpLayerArrive.ts_idle_limit_ms_eq
+        arrive.TS_IDLE_LIMIT_MS_eq
       by_cases hgt : (2073600000 : Nat) < i18.val
       · exact ⟨value, { c.incarnation.recv_cold with ts_recent_at := c.now },
           by simp [bind_ok, hle, hb7, hi18, hi19, hgt]⟩

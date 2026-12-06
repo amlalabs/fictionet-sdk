@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,7 +95,7 @@ theorem ts_block (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
     | some p =>
       obtain ⟨v, e⟩ := p
       simp only [stampsOn, ↓reduceIte, uncurry_apply_pair, seq.le32, seq.sub0, lift, bind_ok,
-        TcpLayerArrive.ts_idle_limit_ms_eq, decide_eq_true_eq]
+        arrive.TS_IDLE_LIMIT_MS_eq, decide_eq_true_eq]
       split_ifs <;> simp only [bind_ok, uncurry_apply_pair]
 
 end

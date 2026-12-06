@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.General.Predicted
 import TcpLayer.Lemmas.Data.General.Predicted.Fall
 import TcpLayer.Lemmas.Data.General.Predicted.General
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +81,7 @@ theorem arrive_open_general_of_env
     (h : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (r, x)) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (r, x) := by
-  rw [← arrive_open_general_eq]
+  rw [← TcpEffect.arrive_open_general_eq]
   by_cases hD : ∃ w rm, PredData iR iM eR eM c seg w rm
   · obtain ⟨w, rm, hd⟩ := hD
     obtain ⟨hr, -, hg⟩ := arrive_open_predicted_data_eq_general iR iM eR eM c x r seg bytes w rm

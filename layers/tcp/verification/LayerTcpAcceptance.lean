@@ -75,6 +75,11 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Arrive.ArriveOpenWith
 
 /-! # RFC acceptance: the TCP layer
 
@@ -387,7 +392,7 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hst : c.incarnation.state = .Established) :
     ∃ r c', arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (r, c') := by
   have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (r, c') := by
-    unfold arrive.Conn.arrive_open_general
+    rw [TcpEffect.arrive_open_general_eq]
     obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.incarnation.recv.next sg.seq hB2)
     obtain ⟨hne0, hne1⟩ := hp_ne p hp
     have huns : user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
@@ -2311,7 +2316,7 @@ theorem witness_arrive_open_with :
   have hre : arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
     unfold arrive.Conn.can_reopen_time_wait; rw [htwf, bind_ok]
   have hpaws : arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
-    unfold arrive.Conn.paws_rejects; rw [TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
+    rw [TcpEffect.paws_rejects_eq, TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
   obtain ⟨L, hL, hLv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerArrive.segment_length_spec noAckSegR (by simp [noAckSegR, ackSegR]))
   have hL0 : L = 0#u64 := UScalar.eq_of_val_eq (by rw [hLv]; decide)
@@ -2331,17 +2336,14 @@ theorem witness_arrive_open_with :
   have hhow : ∃ c'',
       arrive.Conn.arrive_open_with asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded noAckSegR (sl [])
         ecnAgreedRow.incarnation.ends true 0#u64 = ok (.None, c'') ∧ c''.incarnation.agreed.ecn = .On := by
-    unfold arrive.Conn.arrive_open_with
-    rw [htwf, bind_ok]
-    dsimp only
     have hca : arrive.Conn.crossing_awaited asRef asMut asRefRuns asMutRuns ecnAgreedRow = ok false := by
       unfold arrive.Conn.crossing_awaited; simp [ecnAgreedRow, row, defSendCold, conn.SendCold.EMPTY]
-    rw [hca, bind_ok, TcpLayerArrive.has_ack, bind_ok, hack]
-    have hsack : ecnAgreedRow.incarnation.agreed.sack = .Off := rfl
+    rw [TcpEffect.arrive_open_with_open_eq asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded
+      noAckSegR (sl []) ecnAgreedRow.incarnation.ends true 0#u64 htwf hca]
+    have hpick : TcpEffect.withOptions ecnAgreedRow dummyDecoded noAckSegR true = true := rfl
     have hecn : ecnAgreedRow.incarnation.agreed.ecn = .On := rfl
     have hst : ecnAgreedRow.incarnation.agreed.stamps = .Off := rfl
-    simp only [hecn, hsack, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_or,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    simp only [hpick, Bool.false_eq_true, ↓reduceIte]
     have hgw : ∃ c'', arrive.Conn.arrive_open_general_with asRef asMut asRefRuns asMutRuns ecnAgreedRow
         noAckSegR (sl []) dummyDecoded.options.sack dummyDecoded.options.sack_len true = ok (.None, c'') ∧
         c''.incarnation.agreed.ecn = .On := by
@@ -2358,10 +2360,8 @@ theorem witness_arrive_open_with :
       exact ⟨_, (TcpEffect.arrive_open_general_with_effect asRef asMut asRefRuns asMutRuns _ _ _ _ _ _
         _ _).mpr (.noAck checks rfl rfl rfl), rfl⟩
     obtain ⟨c'', hgw_eq, hc_ecn'⟩ := hgw
-    have hrow_id : ({ ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with agreed := { ecnAgreedRow.incarnation.agreed with sack := .Off, ecn := .On } } } :
-        conn.Conn (Slice U8) (Slice assemble.Run)) = ecnAgreedRow := rfl
     refine ⟨c'', ?_, hc_ecn'⟩
-    rw [hrow_id, hgw_eq]
+    rw [hgw_eq]
     simp
   obtain ⟨c'', h'', hc_ecn⟩ := hhow
   exact ⟨.None, c'', hre, hrst, hsyn, by simp [ecnAgreedRow, row], hpaws,

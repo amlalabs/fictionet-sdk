@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Open
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # `Conn::arrive_open`'s header-predicted pure-ACK branch, by the functions it calls
 
@@ -141,7 +142,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
            obtain ⟨v, e⟩ := p
            rw [hss] at hts3
            simp only [uncurry_apply_pair, seq.le32, seq.sub0, lift, bind_ok,
-             TcpLayerArrive.ts_idle_limit_ms_eq, decide_eq_true_eq] at hts3
+             arrive.TS_IDLE_LIMIT_MS_eq, decide_eq_true_eq] at hts3
            dsimp only
            split_ifs at hts3 ⊢ <;>
              simp only [bind_ok, uncurry_apply_pair] at hts3 <;>

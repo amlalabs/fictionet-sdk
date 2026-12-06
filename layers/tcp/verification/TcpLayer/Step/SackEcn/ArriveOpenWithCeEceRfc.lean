@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.ArriveOpenWith
+import Library
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,28 +81,34 @@ theorem arrive_open_with_ce_ece_rfc
   intro hc_ecn
   have hscope : TcpLayerTier1.timeWaitSynScope c seg = false := by
     simp [TcpLayerTier1.timeWaitSynScope, hno_syn]
-  unfold arrive.Conn.arrive_open_with at h
-  simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true,
-    ↓reduceIte, bind_ok] at h
-  obtain ⟨aw, haw, h⟩ := bind_ok_inv h
-  obtain ⟨has_ack, hack_eq, h⟩ := bind_ok_inv h
-  rw [hc_ecn] at h
-  simp only [bind_ok, uncurry_apply_pair, Bool.true_and, Bool.or_true, ↓reduceIte] at h
-  obtain ⟨⟨s_sk, _⟩, hs_eq, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hs_id : s_sk = c.incarnation.agreed.sack := by
-    cases hsk : c.incarnation.agreed.sack <;> rw [hsk] at hs_eq <;> exact (Prod.mk.inj (ok_inj hs_eq)).1.symm
-  subst hs_id
-  have hag : ({ c.incarnation.agreed with sack := c.incarnation.agreed.sack, ecn := .On } : conn.Agreed) = c.incarnation.agreed := by
-    cases h_ag : c.incarnation.agreed with
-    | mk _ _ _ _ _ _ _ ecn_v =>
-      rw [h_ag] at hc_ecn; dsimp only at hc_ecn; subst hc_ecn; rfl
-  rw [hag] at h
-  obtain ⟨⟨mid, rep⟩, hdisp, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨r1, s1⟩, hgw, hdisp⟩ := bind_ok_inv hdisp
-  simp only [uncurry_apply_pair] at hdisp
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hdisp)
+  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg = ok none := by
+    simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true, ↓reduceIte]
+  have hpick : TcpEffect.withOptions c decoded seg true = true := by
+    unfold TcpEffect.withOptions TcpEffect.openWithEcnOn
+    rw [hc_ecn]
+    simp
+  obtain ⟨aw, r1, s1, haw, hgw, h⟩ : ∃ (aw : Bool) (r1 : arrive.Reply) (s1 : conn.Conn B E),
+      arrive.Conn.crossing_awaited iR iM eR eM c = ok aw ∧
+      arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes decoded.options.sack
+        decoded.options.sack_len true = ok (r1, s1) ∧
+      (if aw then (do
+          let next ← arrive.Conn.crossing_syn_ack iR iM eR eM s1 seg
+          ok (r1, next))
+        else ok (r1, s1)) = ok (reply, c') := by
+    match (TcpEffect.arrive_open_with_effect iR iM eR eM c decoded seg bytes ends true now reply c').mp h with
+    | .crossed (crossing := haw) (path := path) (synAck := synAck) .. =>
+      match path with
+      | .options (general := general) .. =>
+        exact ⟨true, _, _, haw, general, by simp only [↓reduceIte, synAck, bind_ok]⟩
+      | .plain (pick := pick) .. => rw [hpick] at pick; cases pick
+    | .opened (crossing := haw) (path := path) .. =>
+      match path with
+      | .options (general := general) .. =>
+        exact ⟨false, _, _, haw, general, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
+      | .plain (pick := pick) .. => rw [hpick] at pick; cases pick
+    | .reopened (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
+    | .refused (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
+    | .stale (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
   suffices core : ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → s1.incarnation.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → s1 = c) by
     cases aw

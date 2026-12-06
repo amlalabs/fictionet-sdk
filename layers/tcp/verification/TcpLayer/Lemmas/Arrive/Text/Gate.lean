@@ -22,6 +22,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -416,20 +417,7 @@ theorem heard_bit (c c' : conn.Conn B E) (now : U64)
 
 theorem note_timestamp_bit (c c' : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') : BitKeep c c' := by
-  unfold arrive.Conn.note_timestamp at h
-  cases hst : seg.stamps with
-  | none => rw [hst] at h; rw [← ok_inj h]; exact ⟨rfl, id⟩
-  | some p =>
-    rw [hst] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, id⟩
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, id⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, id⟩
+  cases (TcpEffect.note_timestamp_effect iR iM eR eM c seg c').mp h <;> exact ⟨rfl, id⟩
 
 /-- The receive side before the text (`heard`, the timestamp, the ECN echo): the bit kept. -/
 theorem pre_text_bit {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc : Bool}
