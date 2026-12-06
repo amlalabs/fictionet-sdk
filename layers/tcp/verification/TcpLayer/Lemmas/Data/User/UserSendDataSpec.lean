@@ -28,6 +28,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.User.SendWrittenUrgent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -568,43 +569,53 @@ theorem user_send_written_spec {B E : Type}
       exact ⟨.Err .InsufficientResources, c, (hrun _).mpr (.noRoom ho hpl hrm hgt), hwf, rfl, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨ho, by cases he'; rfl, Or.inr hgtv⟩⟩,
         fun hok => by cases hok⟩
-    · have hle : count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
-        have : ¬ rm.val < count.val := hgt
-        rw [hrmv] at this; omega
-      simp only [hgt, ↓reduceIte]
-      obtain ⟨r', hcm, hr'eq, hlen', hwf'⟩ := ring_commit_spec lw c.send_buffer count hwf hle
-      have hcap' : (lw.view r'.storage).length = (lw.view c.send_buffer.storage).length := by
-        rw [hr'eq]
-      simp only [hcm, bind_ok]
-      cases urgent with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨.Ok (), { c with owes := true, send_buffer := r' }, rfl,
-          hwf', hcap', rfl, rfl, (fun _ h => by cases h), fun _ => ?_⟩
-        exact ⟨trivial, hle, hlim, rfl, hr'eq, hlen', fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
-      | true =>
-        simp only [↓reduceIte, lift, bind_ok]
-        set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
-        obtain ⟨text_start, hts, htsv⟩ := TcpEffect.max64_exists c.incarnation.send.una i2
-        have hts_val : text_start = if c.incarnation.send.una >= i2 then c.incarnation.send.una else i2 := by
-          apply UScalar.eq_of_val_eq
-          by_cases hge : c.incarnation.send.una >= i2
-          · have : i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
-          · have : ¬ i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
-        set endU := core.num.U64.saturating_add text_start (UScalar.cast .U64 r'.len)
-        obtain ⟨c1, hc1, hc1eq, hdef1⟩ := refresh_cold_mask_spec bR bM eR eM
-          { c with
-            owes := true
-            send_buffer := r'
-            incarnation.send_cold := { c.incarnation.send_cold with urgent := endU, urgent_active := (r'.len > 0#usize) } }
-        rw [hts, bind_ok, hc1, bind_ok]
-        refine ⟨.Ok (), c1, rfl, by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
-          (have h := refresh_cold_mask_lim bR bM eR eM _ c1 hc1; h), (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, hlim, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
-        · rw [hc1eq]
-        · rw [hc1eq]; exact hr'eq
-        · rw [hc1eq]; exact hlen'
-        · rw [hc1eq]; exact ⟨by show decide ((0#usize).val < r'.len.val) = decide (0 < r'.len.val); rfl, by rw [← hts_val]⟩
+    have hle : count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
+      have : ¬ rm.val < count.val := hgt
+      rw [hrmv] at this; omega
+    obtain ⟨r', hcm, hr'eq, hlen', hwf'⟩ := ring_commit_spec lw c.send_buffer count hwf hle
+    have hcap' : (lw.view r'.storage).length = (lw.view c.send_buffer.storage).length := by
+      rw [hr'eq]
+    have hcount_owes : 0 < count.val → TcpEffect.sendOwes c count = true := by
+      intro hpos
+      have hgt : count > 0#usize := by show (0#usize).val < count.val; exact hpos
+      show (c.owes || decide (count > 0#usize)) = true
+      rw [decide_eq_true hgt, Bool.or_true]
+    have hkept_owes : c.owes = true → TcpEffect.sendOwes c count = true := by
+      intro h
+      show (c.owes || decide (count > 0#usize)) = true
+      rw [h, Bool.true_or]
+    cases urgent with
+    | false =>
+      refine ⟨.Ok (), TcpEffect.plainRow c count r', (hrun _).mpr (.taken ho hpl hrm hgt hcm),
+        hwf', hcap', rfl, rfl, (fun _ h => by cases h), fun _ => ?_⟩
+      exact ⟨ho, hle, hlim, rfl, hr'eq, hlen', fun _ => ⟨rfl, rfl⟩, (fun h => by cases h),
+        hkept_owes, hcount_owes⟩
+    | true =>
+      set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
+      obtain ⟨text_start, hts, htsv⟩ := TcpEffect.max64_exists c.incarnation.send.una i2
+      have hts_val : text_start = if c.incarnation.send.una >= i2 then c.incarnation.send.una else i2 := by
+        apply UScalar.eq_of_val_eq
+        by_cases hge : c.incarnation.send.una >= i2
+        · have : i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
+        · have : ¬ i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
+      obtain ⟨c1, hc1, hc1eq, hdef1⟩ := refresh_cold_mask_spec bR bM eR eM
+        (TcpEffect.urgentRow c count text_start r')
+      refine ⟨.Ok (), c1, (hrun _).mpr (.takenUrgent ho hpl hrm hgt hcm hts hc1),
+        by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
+        (have h := refresh_cold_mask_lim bR bM eR eM _ c1 hc1; h), (fun _ h => by cases h), fun _ => ?_⟩
+      refine ⟨ho, hle, hlim, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_, ?_, ?_⟩
+      · rw [hc1eq]
+      · rw [hc1eq]; exact hr'eq
+      · rw [hc1eq]; exact hlen'
+      · rw [hc1eq]; exact ⟨by show decide (r'.len > 0#usize) = decide (0 < r'.len.val); rfl, by rw [← hts_val]⟩
+      · intro h
+        rw [hc1eq]
+        show (TcpEffect.sendOwes c count || _) = true
+        rw [hkept_owes h, Bool.true_or]
+      · intro h
+        rw [hc1eq]
+        show (TcpEffect.sendOwes c count || _) = true
+        rw [hcount_owes h, Bool.true_or]
 #print axioms set_ack_spec
 #print axioms refresh_cold_mask_spec
 #print axioms receive_window_spec
