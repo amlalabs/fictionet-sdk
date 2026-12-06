@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.Total.Available
 import DhcpEngine.Effect.Server.Receive.InRange
 import DhcpEngine.Effect.Server.Request.AddressValid
+import DhcpEngine.Effect.Server.Receive.ServerHold
 
 set_option linter.unusedSimpArgs false
 
@@ -68,7 +69,6 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (offer : server.Offer)
     (hk : offer.key.length.val ≤ 255) :
     ∃ r, server.receive.Server.hold inst s offer = ok r := by
-  unfold server.receive.Server.hold
   obtain ⟨so, back, href, ⟨hmut, -⟩⟩ := laws.offers s.arenas.offers
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
@@ -79,7 +79,9 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
     exact ho
   obtain ⟨res, rows', ht, -⟩ := DhcpServerOfferD.hold_table_spec so s.offers_len offer
     (by rw [← hview]; exact inv.olen) hrows hk
-  cases res <;> simp [hmut, ht]
+  cases res with
+  | none => exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.refused hmut ht)⟩
+  | some n => exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.held hmut ht)⟩
 
 /-- DHCPDISCOVER returns from every invariant state. -/
 theorem discover_total (config : server.config.Config) (s : server.Server M B O D J)

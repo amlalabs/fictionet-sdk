@@ -2,6 +2,7 @@ import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Table.DropClientOffers
 import DhcpEngine.Effect.Server.Table.Hold
+import DhcpEngine.Effect.Server.Receive.ServerHold
 
 /-! # Holding an offer keeps the invariant
 
@@ -87,7 +88,6 @@ theorem hold_spec (inst : server.Memory M B O D J)
     (held : Bool) (s' : server.Server M B O D J)
     (h : server.receive.Server.hold inst s offer = ok (held, s')) :
     HoldSpec inst config s offer held s' := by
-  unfold server.receive.Server.hold at h
   obtain ⟨so, back, href, ⟨hmut, hback⟩⟩ := laws.offers s.arenas.offers
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
@@ -98,7 +98,6 @@ theorem hold_spec (inst : server.Memory M B O D J)
     exact ho
   obtain ⟨res, rows', ht, ⟨hl', hres⟩⟩ := hold_table_spec so s.offers_len offer
     (by rw [← hview]; exact inv.olen) hrows hok.key
-  simp [hmut, ht] at h
   have hview' : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows') =
       rows'.val := by
     simp [viewOf, hback rows' hl']
@@ -114,7 +113,8 @@ theorem hold_spec (inst : server.Memory M B O D J)
     exact this
   cases res with
   | none =>
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.refused hmut ht)] at h
+    simp only [Result.ok.injEq, Prod.mk.injEq, DhcpServerRecv.withOffers] at h
     obtain ⟨rfl, rfl⟩ := h
     have hoffers : offersOf inst { s with arenas := { s.arenas with offers := back rows' } } =
         offersOf inst s := by
@@ -146,7 +146,8 @@ theorem hold_spec (inst : server.Memory M B O D J)
     }
   | some n =>
     obtain ⟨hn, kept, hkept, ⟨hsub, hka⟩⟩ := hres
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.held hmut ht)] at h
+    simp only [Result.ok.injEq, Prod.mk.injEq, DhcpServerRecv.withHeld] at h
     obtain ⟨rfl, rfl⟩ := h
     have hoffers : offersOf inst
         { s with offers_len := n, arenas := { s.arenas with offers := back rows' } } =
