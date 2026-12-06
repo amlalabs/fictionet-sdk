@@ -1,4 +1,5 @@
 import RfcFormUdp
+import RfcFormUdpCoherentView
 
 /-!
 # Positive and negative witnesses for `RfcFormUdp`
@@ -166,8 +167,8 @@ theorem r3_c1_neg_static_unowned_bound_port_rejected :
           { dynamicOwnFacts.sendFacts [] [] req with ownsSourcePort := decide (req.srcPort = 0) } }
     ¬ badFacts.Coherent := by
   intro badFacts hcoh
-  have h53 := (hcoh.2.2.2.2.2.2.2 [⟨none, 53, none⟩] []
-    { srcPort := 53, destination := peer4, dstPort := 80, data := [] }).2.2.2.2.2.1
+  have h53 := (((coherent_iff _).mp hcoh).send [⟨none, 53, none⟩] []
+    { srcPort := 53, destination := peer4, dstPort := 80, data := [] }).owns_source_port
     (Or.inr ⟨⟨none, 53, none⟩, List.mem_cons_self, rfl⟩)
   cases h53
 
@@ -195,9 +196,9 @@ theorem r3_c4_neg_phantom_route_rejected :
             route := [bogusRoute], routeSegmentsLeft := 1 } }
     ¬ badRouteFacts.Coherent := by
   intro badRouteFacts hcoh
-  have hr := (hcoh.2.2.2.2.2.2.2 [] []
+  have hr := (((coherent_iff _).mp hcoh).send [] []
     { srcPort := 1234, source := some host6, destination := peer6, dstPort := 53,
-      data := [1, 2, 3], options := [] }).2.2.2.2.2.2.2.1 rfl
+      data := [1, 2, 3], options := [] }).no_route rfl
   rcases hr with h | h <;> cases h
 
 /-- Negative 2: a configuration that grants
@@ -211,9 +212,9 @@ theorem r3_c4_neg_configured_bootstrap_rejected :
           { dynamicOwnFacts.sendFacts ports boots req with bootstrap := true } }
     ¬ badBootFacts.Coherent := by
   intro badBootFacts hcoh
-  have hi := (hcoh.2.2.2.2.2.2.2 [] []
+  have hi := (((coherent_iff _).mp hcoh).send [] []
     { srcPort := 1234, source := some (.v4 [0, 0, 0, 0] rfl), destination := peer4,
-      dstPort := 53, data := [1, 2, 3] }).2.2.2.2.2.2.1
+      dstPort := 53, data := [1, 2, 3] }).bootstrap
   cases hi
 
 /-! ## `Facts.Coherent` requires valid `ephemeralDraw` -/
@@ -245,7 +246,7 @@ theorem r3_m1_neg_invalid_empty_draw_rejected :
       { dynamicOwnFacts with ephemeralDraw := fun _ _ _ => {} }
     ¬ badDrawFacts.Coherent := by
   intro badDrawFacts hcoh
-  have hv := hcoh.2.2.2.2.2.2.1 0 [] ⟨none, 0, none⟩
+  have hv := ((coherent_iff _).mp hcoh).draw_valid 0 [] ⟨none, 0, none⟩
   exact absurd hv.1 (by decide)
 
 /-! ## Host-level `localFragmentation` (no per-request toggle) -/
@@ -262,8 +263,8 @@ theorem r3_m3_neg_per_request_frag_toggle_rejected :
     ¬ badFragFacts.Coherent := by
   intro badFragFacts hcoh
   obtain ⟨d, hd⟩ : ∃ d : Bytes, d.length = 1500 := ⟨List.replicate 1500 0, List.length_replicate⟩
-  have hf := (hcoh.2.2.2.2.2.2.2 [] []
-    { srcPort := 0, destination := peer4, dstPort := 53, data := d }).2.2.1
+  have hf := (((coherent_iff _).mp hcoh).send [] []
+    { srcPort := 0, destination := peer4, dstPort := 53, data := d }).local_fragmentation
   have hf' : decide (1480 < d.length) = false := hf
   rw [hd] at hf'
   cases hf'

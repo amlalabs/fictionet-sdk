@@ -286,10 +286,11 @@ theorem take_rfc
                   rintro (h | h | ⟨h1, h2⟩)
                   · rw [hdb'] at h; cases h
                   · simp only [hyl, List.map_cons, List.map_nil, List.cons.injEq, and_true] at h
-                    have c0 : b0.val = 255 := (ueq b0 255).1 h.1
-                    have c1 : b1.val = 255 := (ueq b1 255).1 h.2.1
-                    have c2 : b2.val = 255 := (ueq b2 255).1 h.2.2.1
-                    have c3 : b3.val = 255 := (ueq b3 255).1 h.2.2.2
+                    obtain ⟨e0, e1, e2, e3⟩ := h
+                    have c0 : b0.val = 255 := (ueq b0 255).1 e0
+                    have c1 : b1.val = 255 := (ueq b1 255).1 e1
+                    have c2 : b2.val = 255 := (ueq b2 255).1 e2
+                    have c3 : b3.val = 255 := (ueq b3 255).1 e3
                     exact hlt.2 (by omega)
                   · simp only [hyl, List.map_cons, List.headD_cons, tn] at h1 h2
                     exact hlt.1 (by omega)

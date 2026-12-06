@@ -427,7 +427,7 @@ input_file layerUdpAcceptancePins where
 
 @[default_target] lean_lib layerUdpRfcForm where
   srcDir := "layers/udp/verification/rfc-form"
-  roots := #[`RfcFormUdp, `RfcFormUdpReading, `RfcFormUdpAuditR3Witnesses, `RfcFormUdpViews]
+  roots := #[`RfcFormUdp, `RfcFormUdpReading, `RfcFormUdpAuditR3Witnesses, `RfcFormUdpViews, `RfcFormUdpCoherentView]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 

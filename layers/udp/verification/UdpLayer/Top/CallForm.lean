@@ -152,8 +152,9 @@ theorem udp_meets_rfc
     Lawful.of_chain hM
   have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst :=
     Lawful.of_chain hP
+  obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
   have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
-    { law := RowsLaw.of_chain _ ⟨hRows.1, hRows.2.1⟩, past := hRows.2.2.1, none_back := hRows.2.2.2 }
+    { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
   obtain ⟨n, hcfg, hsim0⟩ := new_sim mem hRows' config host arenas s₀ hb start
   have hcoh : facts.Coherent :=
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
