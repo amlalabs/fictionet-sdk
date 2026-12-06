@@ -33,10 +33,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -265,7 +261,7 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hreq := request_header_post.run
         exact ⟨o, s', .idle settle hreq_len hge3 (.request ha hreq)⟩
   · have hlen8 : s3.owed.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     have hready_lt : ready.val < s3.owed_len.val := by
       have : ready.val ≠ s3.owed_len.val := fun e => hreq_len (UScalar.eq_of_val_eq e)
       omega
@@ -275,7 +271,7 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have : idx.val = (s3.owed_start.val + ready.val) % 8 := by simpa using hidxv
       omega
     obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
     exact ⟨_, _, .owed settle hreq_len (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen⟩
 
@@ -486,7 +482,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hreq_len : ready = s3.owed_len := by
     by_contra hne
     have hlen8 : s3.owed.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     have hready_lt : ready.val < s3.owed_len.val := by
       have : ready.val ≠ s3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e)
       omega
@@ -496,7 +492,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have : idx.val = (s3.owed_start.val + ready.val) % 8 := by simpa using hidxv
       omega
     obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
     cases (run.owed_of settle hne (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen).1
   -- Step A4: Finish `prepare Mem s now` to get `inv'`, `hsol'`, `s'.now < s'.arp_due`, `s'.now < s'.due`
@@ -605,7 +601,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hw'_eq, hoff'_eq, hup0']
     have hf1 : ¬ (s'.owed_len < s'.owed_len) := fun h => by have : s'.owed_len.val < s'.owed_len.val := h; omega
     have hf2 : ¬ (0#usize > 0#usize) := fun h => by have : 0 < 0 := h; omega
-    simp [hf1, hf2]
+    simp
   have hlt_w : max s.now.val (min now.val (U64.max - 1)) < w.val := by
     rw [← hs'_now_val, hw_min]
     split_ifs <;> assumption
@@ -739,7 +735,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hrdy3_eq : rdy3 = t3.owed_len := by
       by_contra hne
       have hlen8 : t3.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
       have hready_lt : rdy3.val < t3.owed_len.val := by
         have : rdy3.val ≠ t3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e)
         omega
@@ -749,7 +745,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have : idx.val = (t3.owed_start.val + rdy3.val) % 8 := by simpa using hidxv
         omega
       obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec t3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+        (Slice.index_usize_spec t3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
       obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
       cases (run_w.owed_of settle_w hne (mem_owed_ref t3.owed) (by rw [hlen8]; exact hidx) ho holen).1
     -- Step B4: Finish `prepare Mem s' w` -> `t3'` (optional `next_due`) and `s_fin` (optional `request_header`)

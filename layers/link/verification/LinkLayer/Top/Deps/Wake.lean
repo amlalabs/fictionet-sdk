@@ -36,10 +36,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -374,7 +370,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           hlen_s3, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hpos)] at huns
         have hle_scr : len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
           have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-            simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+            simp [Slice.len, Array.val_to_slice, Array.repeat_val]
           scalar_tac
         obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok len (by omega)
         simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns
@@ -602,7 +598,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             hrl_d0, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hnot_gt0), hreq4, Std.bind_ok] at huns
           have hle_scr : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
             have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-              simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+              simp [Slice.len, Array.val_to_slice, Array.repeat_val]
             change MIN_FRAME.val ≤ _
             rw [size, h60]; decide
           obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok MIN_FRAME (by omega)
@@ -755,7 +751,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           hrl_0, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hnot_gt0), hreq4, Std.bind_ok] at huns
         have hle_scr : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
           have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-            simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+            simp [Slice.len, Array.val_to_slice, Array.repeat_val]
           change MIN_FRAME.val ≤ _
           rw [size, h60]; decide
         obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok MIN_FRAME (by omega)
@@ -772,7 +768,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hready_lt : ready.val < s3.owed_len.val := by
       have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
     have h8 : s3.owed.to_slice.len = 8#usize :=
-      UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s3.owed.property])
+      UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
     obtain ⟨idx, hidx, hidx_mod, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready 8#usize = ok idx ∧
         idx.val = (s3.owed_start.val + ready.val) % 8 ∧ idx.val < 8 := by
       have h8v : (8#usize).val = 8 := rfl
@@ -870,7 +866,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     rw [hidx, Std.bind_ok, hitem, Std.bind_ok, hn_ok, Std.bind_ok] at huns
     have hle_scr : n_len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
       have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-        simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+        simp [Slice.len, Array.val_to_slice, Array.repeat_val]
       scalar_tac
     obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok n_len hn_le96
     simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns

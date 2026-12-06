@@ -27,10 +27,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -224,7 +220,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             sent := 0#u8, failed := false, want_ns := .Nothing, ns_spaced_from := n.ns_spaced_from } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
+        simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
         unfold discovery.Link.apply6 at hnt
         have hq : nd.NO_ACTIONS.queued = .Keep := by simp [LinkEffect.no_actions_eq]
         have hnr : nd.NO_ACTIONS.routers = .Keep := by simp [LinkEffect.no_actions_eq]
@@ -233,10 +229,10 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
           simp [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
         simp only [hlive, Bool.false_or, Bool.or_false, hnr, hq, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hplace_ok, cache_len_eq,
-          hne8, mem_cache_ref, array_as_ref_eq, hidx, decide_false, Bool.false_and,
-          same_reach_spec, hrc, after1, hns, Bool.true_or, Bool.or_true, not_false_eq_true,
-          decide_true, Bool.and_false, Bool.or_false] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, hrc, reduceCtorEq, decide_false, Bool.false_or, not_false_eq_true, decide_true, Bool.true_or,
+          hne8, array_as_ref_eq, hidx, decide_false, Bool.false_and,
+          same_reach_spec, hrc, after1, hns,
+          Bool.and_false, Bool.or_false] at hnt
+        simp only [hrc, reduceCtorEq, decide_false, not_false_eq_true, decide_true, Bool.true_or,
           ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hnt
         exact hnt
       obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, -, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hunr_le, hp_live⟩ :=
@@ -275,7 +271,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
             capacity := fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
               rw [hup_eq]
-              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1]) }⟩
+              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, after1]) }⟩
       intro n' hn' _ _ _
       rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
       rw [hp_eq]
@@ -286,7 +282,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hs'_id : s' = s := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_f, Std.bind_ok] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
           { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
@@ -315,7 +311,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             sent := 0#u8, failed := false, want_ns := .Unicast, ns_spaced_from := n.ns_spaced_from } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
+        simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
         unfold discovery.Link.apply6 at hnt
         have hq : acts.queued = .Keep := by simp [acts, LinkEffect.no_actions_eq]
         have hnr : acts.routers = .Keep := by simp [acts, LinkEffect.no_actions_eq]
@@ -324,10 +320,10 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
           simp [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
         simp only [hlive, Bool.false_or, Bool.or_false, hnr, hq, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hplace_ok, cache_len_eq,
-          hne8, mem_cache_ref, array_as_ref_eq, hidx, decide_false, Bool.false_and,
-          same_reach_spec, hrc, after1, hns, Bool.true_or, Bool.or_true, not_false_eq_true,
+          hne8, array_as_ref_eq, hidx, decide_false, Bool.false_and,
+          same_reach_spec, hrc, after1, hns, not_false_eq_true,
           decide_true, Bool.and_false, Bool.or_false] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, hrc, reduceCtorEq, decide_false, Bool.false_or, not_false_eq_true, decide_true, Bool.true_or,
+        simp only [hrc, reduceCtorEq, decide_false, not_false_eq_true, decide_true, Bool.true_or,
           ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hnt
         exact hnt
       obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, hp_uns, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hunr_le, hp_live⟩ :=
@@ -340,7 +336,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         unfold cacheSlotWeight
         rw [hp_addr, hp_live, hp_ent, beq_false_of_ne hnz]
         simp only [Bool.false_eq_true, ↓reduceIte, after1]
-        cases place'.want_ns <;> simp [hp_live] <;> omega
+        cases place'.want_ns <;> simp <;> omega
       have hcore_lt : coreWakeRank s' < coreWakeRank s := by
         have hcore_s' : coreWakeRank s' =
             (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
@@ -368,7 +364,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
             capacity := fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
               rw [hup_eq]
-              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1]) }⟩
+              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, after1]) }⟩
       intro n' hn' _ _ _
       rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
       refine ⟨fun h => (by rw [hp_ent] at h; cases h), fun h => (by rw [hp_ent] at h; cases h), fun _ hwn' => ?_, fun hwn' => ?_⟩
@@ -386,7 +382,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hs'_id : s' = s := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_f, Std.bind_ok] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
           { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
@@ -425,7 +421,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               sent := n.sent, failed := false, want_ns := sol_a, ns_spaced_from := n.ns_spaced_from } = ok s' := by
           unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
           rw [hrc, hel_t, Std.bind_ok] at hnt
-          simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
+          simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
           unfold discovery.Link.apply6 at hnt
           have hq : acts.queued = .Keep := by simp [acts, LinkEffect.no_actions_eq]
           have hnr : acts.routers = .Keep := by simp [acts, LinkEffect.no_actions_eq]
@@ -437,8 +433,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           | Nothing => exact absurd hsol_c hsol_nz
           | Multicast | Unicast =>
             simp only [hlive, Bool.false_or, Bool.or_false, hnr, hq, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hplace_ok, cache_len_eq,
-              hne8, mem_cache_ref, array_as_ref_eq, hidx, decide_false, Bool.false_and,
-              same_reach_spec, hrc, hns, hsol_c, Bool.true_or, Bool.or_true, not_true_eq_false,
+              hne8, array_as_ref_eq, hidx, decide_false, Bool.false_and,
+              same_reach_spec, hrc, hns, hsol_c, Bool.or_true, not_true_eq_false,
               not_false_eq_true, decide_true, Bool.and_false, Bool.or_false, Bool.and_self] at hnt
             exact hnt
         obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, hp_uns, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hunr_le, hp_live⟩ :=
@@ -595,7 +591,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have happly : discovery.Link.apply6 Mem s s.now n.address none nd.NO_ACTIONS .No = ok s' := by
             unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
             rw [hrc_p, hel_t, Std.bind_ok] at hnt
-            simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
+            simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
             exact hnt
           unfold discovery.Link.apply6 at happly
           have hpl_lt8 : place < 8#usize := hpl
@@ -604,7 +600,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           let s4 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } }
           have hnote : discovery.Link.note_ns_evicted Mem s n.ns_spaced_from = ok s4 := note_ns_evicted_spec s n.ns_spaced_from
           obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
-            (Slice.update_spec s4.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+            (Slice.update_spec s4.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice]; omega))
           let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s4.nd.cache sl2
           have hc_val : c_arr.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
             have hb : sl2.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
@@ -614,8 +610,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             have hr0 : nd.NO_ACTIONS.routers = .Keep := by simp [LinkEffect.no_actions_eq]
             have hq0 : nd.NO_ACTIONS.queued = .Keep := by simp [LinkEffect.no_actions_eq]
             simp only [hr0, hq0, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
-              hplace_ok, cache_len_eq, hpl_lt8, mem_cache_ref, array_as_ref_eq, hidx, hnote,
-              mem_cache_mut, array_as_mut_eq, uncurry_apply_pair, hsl2, ok.injEq] at happly
+              hplace_ok, cache_len_eq, hpl_lt8, array_as_ref_eq, hidx, hnote,
+              array_as_mut_eq, uncurry_apply_pair, hsl2, ok.injEq] at happly
             exact happly.symm
           have hunr_eq : unresolvedNoCacheCount s' = unresolvedNoCacheCount s := by
             have hcache_s' : s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by rw [hs'_val]; exact hc_val
@@ -687,7 +683,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hs'_id : s' = s := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_f, Std.bind_ok] at hnt
-        simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
           { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,

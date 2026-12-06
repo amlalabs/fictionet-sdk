@@ -23,10 +23,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerReceive
 
@@ -84,7 +80,7 @@ theorem mac_broadcast (o : Slice U8) (h : 6 ≤ o.length) :
   rw [mac_eq_iff, mac_toList _ h, broadcast_toList]
   exact ⟨map_ofWire_inj, fun e => by rw [e]⟩
 
-theorem isGroup_mac (o : Slice U8) (h : 6 ≤ o.length) :
+theorem isGroup_mac (o : Slice U8) (_h : 6 ≤ o.length) :
     _root_.Link.Eth.isGroup (_root_.Link.Eth.macAt (wire o) 0) = true ↔
       (o.val.getD 0 0#u8).val % 2 = 1 := by
   unfold _root_.Link.Eth.isGroup _root_.Link.Eth.macAt
@@ -208,7 +204,7 @@ theorem be128_loop_spec (b : Slice U8) (at' : Usize) (hbound : at'.val + 16 ≤ 
           calc 256 ^ i.val * 256 = 256 ^ (i.val + 1) := by rw [Nat.pow_succ]
             _ ≤ 256 ^ 16 := Nat.pow_le_pow_right (by omega) this
         have h2 : (256 : Nat) ^ 16 = U128.size := by
-          simp [U128.size, UScalar.size, U128.numBits, UScalarTy.numBits]
+          simp [U128.size, U128.numBits, UScalarTy.numBits]
         omega
       have hmod : (acc.val <<< 8) % U128.size = acc.val * 256 := by
         rw [Nat.shiftLeft_eq, Nat.mod_eq_of_lt hpow]
@@ -221,7 +217,7 @@ theorem be128_loop_spec (b : Slice U8) (at' : Usize) (hbound : at'.val + 16 ≤ 
     have hb128 : b128.val = bval.val := by
       rw [UScalar.cast_val_eq]
       have := bval.hBounds
-      simp [U128.size, UScalar.size, UScalarTy.numBits] at this ⊢
+      simp [UScalarTy.numBits] at this ⊢
       omega
     have hor : (s1 ||| b128).val = acc.val * 256 + bval.val := by
       rw [UScalar.val_or, hs1v, hb128]
@@ -298,7 +294,7 @@ theorem passed_spec (next : U8) :
 def wireSlice (p : Slice U8) (a b : Nat) : _root_.Link.Bytes :=
   ((wire p).drop a).take (b - a)
 
-theorem wireSlice_length (p : Slice U8) (a b : Nat) (hab : a ≤ b) (hb : b ≤ p.val.length) :
+theorem wireSlice_length (p : Slice U8) (a b : Nat) (_hab : a ≤ b) (hb : b ≤ p.val.length) :
     (wireSlice p a b).length = b - a := by
   simp [wireSlice]; omega
 
@@ -355,7 +351,7 @@ theorem extChain_empty_inv {pkt icmp raw hdrs : _root_.Link.Bytes} {first : Bool
 
 theorem skip_spec (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize)
     (hpass : next = 0#u8 ∨ next = 60#u8 ∨ next = 43#u8)
-    (hle : at'.val ≤ end'.val) (hend : end'.val ≤ p.val.length) (h40 : 40 ≤ at'.val) :
+    (hle : at'.val ≤ end'.val) (hend : end'.val ≤ p.val.length) (_h40 : 40 ≤ at'.val) :
     ∃ n a, ndwire.skip p end' next at' = ok (n, a) ∧
       ((n = 59#u8 ∧ a = at' ∧
         ∀ pkt icmp hdrs extra route,
@@ -416,18 +412,18 @@ theorem skip_spec (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize)
       have hcast : (UScalar.cast .Usize b1).val = b1.val := by
         rw [UScalar.cast_val_eq]
         have := System.Platform.numBits_eq
-        cases this <;> simp [Usize.size, UScalar.size, UScalarTy.numBits, *] <;> omega
+        cases this <;> simp [UScalarTy.numBits, *] <;> omega
       obtain ⟨i4, hi4, hi4v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := UScalar.cast .Usize b1) (y := 1#usize) (by
           have := System.Platform.numBits_eq
-          cases this <;> simp [Usize.max, Usize.rMax, Usize.numBits, UScalar.max, UScalar.size,
+          cases this <;> simp [Usize.max, Usize.numBits,
             UScalarTy.numBits, *] at * <;> omega))
       have hi4v' : i4.val = b1.val + 1 := by
         have h1u : (1#usize).val = 1 := rfl; omega
       obtain ⟨length, hlen_ok, hlenv⟩ := LinkStationSend.ok_of_spec
         (Usize.mul_spec (x := 8#usize) (y := i4) (by
           have := System.Platform.numBits_eq
-          cases this <;> simp [Usize.max, Usize.rMax, Usize.numBits, UScalar.max, UScalar.size,
+          cases this <;> simp [Usize.max, Usize.numBits,
             UScalarTy.numBits, *] at * <;> omega))
       rw [hi4, Std.bind_ok, hlen_ok, Std.bind_ok]
       have hlen_nat : length.val = 8 * (b1.val + 1) := by

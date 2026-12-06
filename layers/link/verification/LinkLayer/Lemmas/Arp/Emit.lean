@@ -15,10 +15,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -106,7 +102,7 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
       have hss : (out1.setSlice! HEADER.val s6).val = out1.val.setSlice! HEADER.val s6.val := by
         simp [Slice.setSlice!]
       rw [hss, LinkStationSend.setSlice_eq out1.val s6.val HEADER.val (by simp [HEADER, hs6_eq, hbs_len, hout1_len])]
-      simp [HEADER, hs6_eq, hbs_len, hout1_len]
+      simp [HEADER, hs6_eq, hbs_len]
     have hout2_len : (back1 s6).val.length = 60 := by
       rw [hback1_val, hs6_eq]; simp [hout1_len, hbs_len]
     obtain ⟨⟨s4, back2⟩, hidx2, hs4v, hs4_len_eq, hback2⟩ := LinkStationSend.ok_of_spec
@@ -114,7 +110,7 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
         { start := i42 } (back1 s6) (by simp [Slice.length, hout2_len, hi42]))
     obtain ⟨s5', hfill, hs5'_len, hs5'v⟩ := LinkStationSend.ok_of_spec
       (core.slice.Slice.fill.spec core.clone.CloneU8 s4 0#u8
-        (by simp [core.clone.CloneU8, core.clone.impls.CloneU8.clone, WP.spec_ok]))
+        (by simp [core.clone.impls.CloneU8.clone, WP.spec_ok]))
     have hs4_len : s4.val.length = 18 := by rw [hs4v, List.length_drop, hout2_len, hi42]
     have hback2_val : (back2 s5').val = (back1 s6).val.take 42 ++ List.replicate 18 0#u8 := by
       rw [hback2 s5', hs5'v]
@@ -193,10 +189,10 @@ theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
     have hrt : (_root_.Link.Arp.bytes pkt).map (_root_.Link.ofWire ∘ _root_.Link.toWire) = _root_.Link.Arp.bytes pkt := by
       have hid : (_root_.Link.ofWire ∘ _root_.Link.toWire) = id := by funext x; cases x; rfl
       simp [hid]
-    simp [List.map_append, List.map_map, hrt, List.map_replicate, _root_.Link.ofWire]
+    simp [List.map_append, List.map_map, hrt, _root_.Link.ofWire]
 
 theorem eth_encodes_arp_frame (dst src : _root_.Link.Eth.Mac) (hsrc : _root_.Link.Eth.isGroup src = false)
-    (pkt : _root_.Link.Arp.Packet) (hwf : _root_.Link.Arp.WellFormed pkt)
+    (pkt : _root_.Link.Arp.Packet) (_hwf : _root_.Link.Arp.WellFormed pkt)
     (hlen28 : (_root_.Link.Arp.bytes pkt).length = 28) :
     let r : _root_.Link.Eth.Request := ⟨dst, src, none, .typed _root_.Link.Eth.etherTypeArp (_root_.Link.Arp.bytes pkt)⟩
     let w := _root_.Link.Eth.header r ++ _root_.Link.Arp.bytes pkt ++ List.replicate 18 0
@@ -493,8 +489,7 @@ theorem bytes4_from_be_bytes (b : Std.Array U8 4#usize) :
     have hval := congrArg BitVec.toNat hbv
     change (core.num.U32.from_be_bytes b).val = (BitVec.fromBEBytes (b.val.map U8.bv)).toNat at hval
     rw [hval, hb]
-    simp only [BitVec.fromBEBytes, BitVec.toNat_cast, List.map_cons, List.map_nil,
-      List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append]
+    simp only [BitVec.fromBEBytes, BitVec.toNat_cast]
     have hle4 : (BitVec.fromLEBytes [b3.bv, b2.bv, b1.bv, b0.bv]).toNat =
         b0.bv.toNat * 256 ^ 3 + b1.bv.toNat * 256 ^ 2 + b2.bv.toNat * 256 + b3.bv.toNat := by
       have h0 : (BitVec.fromLEBytes ([] : List (BitVec 8))).toNat = 0 := rfl

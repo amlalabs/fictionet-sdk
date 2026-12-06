@@ -27,10 +27,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -136,7 +132,7 @@ private theorem dadUnsent_dad_timer_le {c : _root_.Link.Calls.Config}
       omega
 
 private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (at' : Usize),
+    ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
@@ -319,7 +315,7 @@ private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
     omega
 
 private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (at' : Usize),
+    ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
@@ -473,7 +469,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     rw [h1]; unfold coreWakeRank; dsimp only [sol3]
     by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
     · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
-    · simp only [hcond, ↓reduceIte]; exact le_refl _
+    · simp only [hcond]; exact le_refl _
   have hol_all : s_out.owed_len.val ≤ s.owed_len.val := by
     change s2.owed_len.val ≤ s.owed_len.val
     have h1 : s1.owed_len.val = s.owed_len.val := by rw [hs1_eq]
@@ -556,11 +552,11 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
       (Nat.zero_le _) (by simp) hnores3 inv3.cache_nodup
   have hol4 : s4.owed_len.val ≤ s3.owed_len.val := by rw [hs4_eq]
   have hlen8 : s2.owed.to_slice.len = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8])
+    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice])
   have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s4 := by
     unfold discovery.Link.prune_owed
     rw [hs1_exec, Std.bind_ok, ← hnow1, hexp, Std.bind_ok, ← hs2_now]
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8]
+    simp only [array_as_ref_eq, Std.bind_ok, hlen8]
     rw [hloop0, Std.bind_ok]
     simp only [uncurry_apply_pair]
     rw [hloop1, Std.bind_ok]

@@ -11,10 +11,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -48,7 +44,7 @@ theorem silentAt_step_preserves_not_overdue_nud {c : _root_.Link.Calls.Config} {
     simp only [_root_.Link.Calls.NdState.applyNud, hfull, ↓reduceIte]
     exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
   · simp only [r] at hfull
-    simp only [_root_.Link.Calls.NdState.applyNud, hfull, ↓reduceIte]
+    simp only [_root_.Link.Calls.NdState.applyNud, hfull]
     by_cases hfailed : r.2.contains .addressUnreachable = true
     all_goals
       simp only [r] at hfailed

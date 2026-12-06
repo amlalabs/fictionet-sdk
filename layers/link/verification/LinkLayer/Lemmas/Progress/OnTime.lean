@@ -16,10 +16,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -189,14 +185,14 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
             exact ⟨by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hcond.1,
                    by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hne1,
                    by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm⟩
-          · simp only [hcond, ↓reduceIte] at hneq; cases hneq
+          · simp only [hcond] at hneq; cases hneq
         · rw [List.mem_filterMap] at hna
           obtain ⟨sol, hsol_mem, hsoleq⟩ := hna
           by_cases hunspec : isUnspecified sol.ip.src = false
           · simp only [hunspec, ↓reduceIte, Option.some.injEq] at hsoleq; subst hsoleq
             obtain ⟨out, -, hrel⟩ := forall₂_mem_right hnodrop hsol_mem
             exact ⟨hunspec, hrel.src_nonloopback, hrel.src_nonmcast⟩
-          · simp only [hunspec, ↓reduceIte] at hsoleq; cases hsoleq
+          · simp only [hunspec] at hsoleq; cases hsoleq
       arp_owed_nil := rfl
       clock_le := hclk
       ipv6_enabled := inv.ipv6_enabled

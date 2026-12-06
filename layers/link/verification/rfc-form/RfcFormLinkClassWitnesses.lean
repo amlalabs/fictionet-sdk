@@ -195,11 +195,6 @@ theorem nd_confirmation_clears_cooldown (missed : Bool) :
     rw [cleared] at date
     cases date
 
-#print axioms nd_exhaustion_starts_cooldown
-#print axioms nd_cooldown_expires
-#print axioms nd_exhaustion_waits_for_a_notice_slot
-#print axioms nd_confirmation_clears_cooldown
-
 /-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
 `retransTimeout` at any time, so `since` stays and the DELAY deadline holds.
 A Neighbor Cache timer is a timer's event: it needs the entry whose timer it
@@ -641,9 +636,6 @@ theorem ordinary_reports_stop_at_the_threshold :
     pushOwedUp resolutionReserve.maxOwedUp ordinaryReports [.report (.assigned yLl.toList)] =
       ordinaryReports := rfl
 
-#print axioms resolution_reserve_preserves_fifo
-#print axioms ordinary_reports_stop_at_the_threshold
-
 open Link.Examples in
 /-- The queued notice can be read and a send can be refused during cooldown. -/
 theorem arp_failure_reports_and_refuses :
@@ -937,36 +929,3 @@ end ClassWitnesses
 end Station
 end Link
 
-#print axioms Link.Calls.ClassWitnesses.bare_ack_up
-#print axioms Link.Calls.ClassWitnesses.bare_station_refused
-#print axioms Link.Calls.ClassWitnesses.bare_ack_not_bad
-#print axioms Link.Calls.ClassWitnesses.bare_nd_refused
-#print axioms Link.Calls.ClassWitnesses.bare_taken_allowed
-#print axioms Link.Calls.ClassWitnesses.incomplete_retrans_allowed
-#print axioms Link.Calls.ClassWitnesses.delay_retrans_refused
-#print axioms Link.Calls.ClassWitnesses.send6_aged_reachable_refused
-#print axioms Link.Calls.ClassWitnesses.aged_reachable_timer_stales
-#print axioms Link.Calls.ClassWitnesses.send6_from_stale_delays
-#print axioms Link.Calls.ClassWitnesses.young_reachable_send_allowed
-#print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
-#print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
-#print axioms Link.Station.ClassWitnesses.directed_broadcast_send_allowed
-#print axioms Link.Station.ClassWitnesses.limited_broadcast_send_allowed
-#print axioms Link.Station.ClassWitnesses.ordinary_unicast_send_refused
-#print axioms Link.Station.ClassWitnesses.fresh_after_took
-#print axioms Link.Station.ClassWitnesses.stale_send_refused
-#print axioms Link.Calls.ClassWitnesses.dad_refused_not_counted
-#print axioms Link.Calls.ClassWitnesses.dad_refused_not_assigned
-#print axioms Link.Calls.ClassWitnesses.dad_refused_spaced
-#print axioms Link.Calls.ClassWitnesses.router_within_slack_not_overdue
-#print axioms Link.Calls.ClassWitnesses.router_expired_overdue
-#print axioms Link.Calls.ClassWitnesses.router_expired_not_done
-#print axioms Link.Calls.ClassWitnesses.router_listed_not_done
-#print axioms Link.Calls.ClassWitnesses.router_expires_not_early
-#print axioms Link.Calls.ClassWitnesses.others_never_put_off_retransmission
-#print axioms Link.Calls.ClassWitnesses.retransmission_not_overdue_at_retrans_timer
-#print axioms Link.Calls.ClassWitnesses.retransmission_spaced
-#print axioms Link.Station.ClassWitnesses.flush_not_early
-#print axioms Link.Station.ClassWitnesses.own_multicast_not_up
-#print axioms Link.Station.ClassWitnesses.peer_multicast_up
-#print axioms Link.Station.ClassWitnesses.own_multicast_up_refused

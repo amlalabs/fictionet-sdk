@@ -340,7 +340,4 @@ theorem nothing_not_receive (rec : Recognition) (rb ra : Prop) (w : Option U64) 
       (receive rec) receiveRead log :=
   Spec.nothing_fails _ _ _ _ rb ra w sp (receive rec) receiveRead log
 
-#print axioms handsUp_refines
-#print axioms nothing_not_receive
-
 end Link

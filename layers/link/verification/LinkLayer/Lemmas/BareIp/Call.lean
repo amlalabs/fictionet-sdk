@@ -21,10 +21,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerBareIp
 
@@ -324,7 +320,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hw1, Std.bind_ok]
         have hcap4 : nd.Nd.own_capacity Mem s1.nd = ok 4#usize := by
           unfold nd.Nd.own_capacity; rw [bare_own_ref, Std.bind_ok]
-          congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s1.nd.own.property])
+          congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.nd.own.property])
         rw [hcap4, Std.bind_ok]
         have hsown4 : s.nd.own.val.length = 4 := s.nd.own.property
         have hs1own4 : s1.nd.own.val.length = 4 := s1.nd.own.property
@@ -483,7 +479,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     simp at hy; subst hy; rw [hs1_take, List.mem_map] at hx
                     obtain ⟨o, ho, rfl⟩ := hx
                     have hne := (List.mem_filter.mp ho).2
-                    intro heq; rw [heq] at hne; simp [newOwn] at hne
+                    intro heq; rw [heq] at hne; simp at hne
                   case ownAssigned =>
                     intro i hi o ho
                     have hmem : o ∈ arr1.val.take l1.val := List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hi]; exact ho)
@@ -583,7 +579,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         unfold nd.Nd.entry
         rw [hpl, Std.bind_ok, bare_cache_ref, Std.bind_ok]
         have hlen8 : s1.nd.cache.to_slice.len = 8#usize :=
-          UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s1.nd.cache.property])
+          UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.nd.cache.property])
         simp [hlen8]
       unfold discovery.Link.confirm6
       rw [hentry, Std.bind_ok]
@@ -693,7 +689,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         rw [inv1.own_eq, List.any_map]
         rw [ite_eq_left (by
           rw [List.any_eq_true]
-          exact ⟨o0, List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hplt_v]; exact hop_get), by simp [Function.comp_def, hop_addr]⟩)]
+          exact ⟨o0, List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hplt_v]; exact hop_get), by simp [hop_addr]⟩)]
       have hst : _root_.Link.Calls.Step c q1 (.queryReport (ip6Of addr).toList (some (.assigned (ip6Of addr).toList))) q1 := ⟨hrep_some.symm, rfl⟩
       let es := [_root_.Link.Calls.Ev.tick now1.val, .queryReport (ip6Of addr).toList (some (.assigned (ip6Of addr).toList))]
       have hrun' := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hst))

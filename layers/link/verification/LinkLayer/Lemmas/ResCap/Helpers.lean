@@ -27,10 +27,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerResCap
 
@@ -76,21 +72,21 @@ private theorem slice_set_val {α : Type} (sl : Slice α) (i : Usize) (v : α) :
 
 theorem cache_len_ok (n : ArrayNd) : nd.Nd.cache_len Mem n = ok 8#usize := by
   unfold nd.Nd.cache_len
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, n.cache.property])
+  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.cache.property])
 
 private theorem nb_len_ok (s : ArrayLink) : Link.neighbours_len Mem s = ok 8#usize := by
   unfold Link.neighbours_len
-  simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s.neighbours.property])
+  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property])
 
 theorem routers_len_ok (n : ArrayNd) : nd.Nd.routers_len Mem n = ok 2#usize := by
   unfold nd.Nd.routers_len
-  simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   congr 1
-  exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, n.routers.property])
+  exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.routers.property])
 
 theorem cacheNodup_set_zero {s after : ArrayLink} {idx : Nat}
     (hnd : CacheNodup s) (hcache : after.nd.cache.val = s.nd.cache.val.set idx nd.NO_NEIGHBOUR6) :
@@ -178,7 +174,7 @@ theorem slice_update_ok_bounds {α : Type} {n : Usize} (arr : Std.Array α n)
     by_contra hge
     have hnone : arr.val[idx.val]? = none := List.getElem?_eq_none (Nat.le_of_not_lt hge)
     unfold Slice.update at h
-    simp [Slice.length, Array.val_to_slice, hge, hnone] at h
+    simp [Array.val_to_slice, hnone] at h
   have hlt_n : idx.val < n.val := by rw [← arr.property]; exact hlt
   obtain ⟨sl', hsl', hsl'v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec arr.to_slice idx v (by simp [Slice.length, Array.val_to_slice, arr.property]; exact hlt_n))
@@ -195,7 +191,7 @@ theorem slice_index_mut_ok_bounds {α : Type} {n : Usize} (arr : Std.Array α n)
     by_contra hge
     have hnone : arr.val[idx.val]? = none := List.getElem?_eq_none (Nat.le_of_not_lt hge)
     unfold Slice.index_mut_usize Slice.index_usize at h
-    simp [Slice.length, Array.val_to_slice, hge, hnone] at h
+    simp [Array.val_to_slice, hnone] at h
   have hlt_n : idx.val < n.val := by rw [← arr.property]; exact hlt
   obtain ⟨⟨e', back'⟩, him, he', hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec arr.to_slice idx (by simp [Slice.length, Array.val_to_slice, arr.property]; exact hlt_n))
@@ -215,7 +211,7 @@ theorem slice_index_ok_bounds {α : Type} {n : Usize} (arr : Std.Array α n)
     by_contra hge
     have hnone : arr.val[idx.val]? = none := List.getElem?_eq_none (Nat.le_of_not_lt hge)
     unfold Slice.index_usize at h
-    simp [Slice.length, Array.val_to_slice, hge, hnone] at h
+    simp [Array.val_to_slice, hnone] at h
   have hlt_n : idx.val < n.val := by rw [← arr.property]; exact hlt
   obtain ⟨e', hi, he'⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec arr.to_slice idx (by simp [Slice.length, Array.val_to_slice, arr.property]; exact hlt_n))
@@ -261,7 +257,7 @@ theorem pop_owed_fields {s s' : ArrayLink} {item : Owed} {k : Usize}
   have hge1 : 1 ≤ s.owed_len.val := by
     by_contra hlt
     have h0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by change s.owed_len.val = 0; omega)
-    rw [h0] at hl1; simp [HSub.hSub, Sub.sub, UScalar.sub] at hl1
+    rw [h0] at hl1; simp [HSub.hSub, UScalar.sub] at hl1
   obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   rw [hr, ok.injEq] at hl1; subst hl1
@@ -671,11 +667,11 @@ theorem refresh_deadlines_resCapInv {s s' : ArrayLink}
       intro arr arr' ret rch k hk hm hl
       have hlt : k < 8#usize := by scalar_tac
       rw [discovery.Link.refresh_deadlines_loop1.eq_1, ite_eq_left hlt] at hl
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hl
+      simp only [array_as_ref_eq, Std.bind_ok] at hl
       obtain ⟨n, -, hl⟩ := result_bind_eq_ok hl
       split_ifs at hl
       · obtain ⟨dl, -, hl⟩ := result_bind_eq_ok hl
-        simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hl
+        simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hl
         obtain ⟨⟨n1, back⟩, him, hl⟩ := result_bind_eq_ok hl
         obtain ⟨klt, hread, hback⟩ := slice_index_mut_ok_bounds arr k n1 back him
         obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
@@ -828,7 +824,7 @@ theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} 
       rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact ⟨rfl, rfl⟩
   rcases hbr_eq with ⟨rfl, rfl⟩
-  simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
   obtain ⟨sl3, hsl3, h⟩ := result_bind_eq_ok h
   obtain ⟨hat8, hc_val⟩ := slice_update_ok_bounds s.nd.cache at' _ sl3 hsl3
   rw [cache_len_8] at hat8
@@ -907,7 +903,7 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     rw [ite_eq_left hj_u] at h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨dl, -, h⟩ := result_bind_eq_ok h
-    simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+    simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
     obtain ⟨⟨en, back⟩, him, h_sched⟩ := result_bind_eq_ok h
     simp only [uncurry_apply_pair] at h_sched
     obtain ⟨_, hread_en, hback⟩ := slice_index_mut_ok_bounds s.nd.cache (UScalar.ofNat j (by scalar_tac)) en back him

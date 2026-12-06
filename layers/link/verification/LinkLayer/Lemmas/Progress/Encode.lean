@@ -20,10 +20,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -227,7 +223,7 @@ theorem ready_owed_offset_spec (s : ArrayLink)
   have hs8 : s.owed.val.length = 8 := s.owed.property
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, hs8]
+    simp [Slice.len, Array.val_to_slice, hs8]
   obtain ⟨off, loop_post⟩ :=
     ready_owed_offset_loop_spec s.owed_start s.owed_len s.owed.to_slice hs hlen
       (by simp [hs8]) s.owed_len.val 0#usize (by scalar_tac) (by scalar_tac)
@@ -238,7 +234,7 @@ theorem ready_owed_offset_spec (s : ArrayLink)
       { off_run := ?_, le := loop_post.le, ready_all := fun j hj => hall j (by scalar_tac) hj,
         at_off := hhit }⟩
   unfold discovery.Link.ready_owed_offset
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   rw [hlen8]
   exact loop_post.run
 
@@ -992,7 +988,7 @@ theorem arp_owed_encodable_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
   let arr : Std.Array U8 60#usize := Array.repeat 60#usize 0#u8
   let buf : Slice U8 := arr.to_slice
   obtain ⟨out', r, arp_reply_step_post⟩ :=
-    LinkLayerArp.arp_reply_step inv arp o hrel buf (by simp [buf, arr, Array.val_to_slice, arr.property])
+    LinkLayerArp.arp_reply_step inv arp o hrel buf (by simp [buf, arr, Array.val_to_slice])
   have henc := arp_reply_step_post.encodes
   exact ⟨r, out'.val.map _root_.Link.ofWire, henc⟩
 

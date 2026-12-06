@@ -20,10 +20,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -57,8 +53,6 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   have step := address4_spec_with_frame_post.step
   have valid := address4_spec_with_frame_post.inv
   exact ⟨s', q', { run := run, step := step, inv := valid }⟩
-
-#print axioms address4_spec_with_frame
 
 /-- Preparing an ARP request can append failure notices and retains unread notices. -/
 theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
@@ -178,7 +172,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     exact hn1v.trans hn0v.symm
   rw [hn1_eq] at hidx_mut
   obtain ⟨sender, hsender, hsenderv⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.addresses.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice, addrs_len_4]))
+    (Slice.index_usize_spec s.addresses.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice]))
   obtain ⟨sent, countRun, countValue⟩ := LinkStationSend.ok_of_spec
     (U8.add_spec (x := n0.sent) (y := 1#u8) (by scalar_tac))
   let n_new : Neighbour := { n0 with sent, asked := .At s.now }
@@ -302,7 +296,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     exact hnone ea hea_mem hspa
   have hwf_pkt : _root_.Link.Arp.WellFormed pkt := by
     refine ⟨?_, ?_, ?_, ?_, by simp [pkt], by simp [pkt], by simp [pkt]⟩
-    · simp [pkt, s.address.property, (Std.Array.repeat 6#usize 0#u8).property]
+    · simp [pkt, s.address.property]
     · simp [pkt, bytes4_length]
     · simp [pkt, s.address.property]
     · simp [pkt, bytes4_length]
@@ -313,12 +307,12 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     · refine ⟨bytes4 sender, ?_, by simp [bytes4_length], inv1.station_hrd.symm, rfl, rfl,
         hst_hw.symm, rfl, ?_, rfl⟩
       · simpa [_root_.Link.Calls.State.station, _root_.Link.Eth.etherTypeIPv4] using hsender_q1
-      · simp [pkt, hst_hw, s.address.property, (Std.Array.repeat 6#usize 0#u8).property]
+      · simp [pkt, hst_hw, s.address.property]
     · refine ⟨by rw [macOf_toList, hst_hw], rfl, hbc, rfl⟩
     · have hsrc_ind : _root_.Link.Eth.isGroup (macOf s.address) = false := by
         rw [← inv1.station_mac]; exact c.station.recog.station_individual
       have hlen28 : (_root_.Link.Arp.bytes pkt).length = 28 := by
-        simp [_root_.Link.Arp.bytes, pkt, s.address.property, (Std.Array.repeat 6#usize 0#u8).property, bytes4_length, _root_.Link.u16]
+        simp [_root_.Link.Arp.bytes, pkt, s.address.property, bytes4_length, _root_.Link.u16]
       have hbytes' : out'.val.map _root_.Link.ofWire =
           _root_.Link.Eth.header r ++ _root_.Link.Arp.bytes pkt ++ List.replicate 18 0 := by
         simpa [r, pkt, arpOut, s1] using hwa_bytes
@@ -567,7 +561,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   · unfold fictionet_layer_link.Link.write_request
     rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)]
-    simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, array_as_mut_eq, Std.bind_ok]
     exact hrun
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).below_nil)]; rfl
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).above_nil)]; rfl

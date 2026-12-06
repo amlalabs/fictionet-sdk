@@ -37,10 +37,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCor
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -87,7 +83,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
             rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
           unfold discovery.Link.resolve6 at hres
-          simp only [hmcast, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
+          simp only [hmcast, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
           by_cases hdue : s.due ≤ s.now
           · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
             have htim := timers_post.run
@@ -293,7 +289,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
             have hres_u := hres
             unfold discovery.Link.resolve6 at hres_u
-            simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
+            simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             obtain ⟨s1, _, q1, timers_quiescent_full_post⟩ :=
               timers_quiescent_full inv hdue
             have htim := timers_quiescent_full_post.run
@@ -371,7 +367,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     rcases hnb_st1_r with hrc | hrc <;> simp [hrc] at hrf
               · -- `HasHole s'.nd.cache`: in `resolve6_now`, `pl < 8` eviction branch reaches `apply6` inserting `.Incomplete`!
                 unfold discovery.Link.resolve6_now at hrn1
-                simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn1
+                simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn1
                 obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
                 have hpl := place_post.run
                 have hpl_le := place_post.idx_le
@@ -383,13 +379,13 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   exact hpl_ge h0 k_st (by omega) nb_st1 hs1_st hnb_st1_a
                 rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left hpl8] at hrn1
                 obtain ⟨en0, hen0, -⟩ := LinkStationSend.ok_of_spec
-                  (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+                  (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
                 obtain ⟨ac, hac_eq, hacv⟩ := active_count_spec s1.nd
                 have hac0 : ac.val = 0 := by rw [hacv.1, hac1_zero]
                 obtain ⟨ac1, hac1, hac1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := ac) (y := 1#usize) (usize_add1_bound (by omega)))
                 have hac1e : ac1.val = ac.val + 1 := by simpa using hac1v
                 have hlt8 : ac1 < 8#usize := by show ac1.val < (8#usize).val; have : (8#usize).val = 8 := rfl; omega
-                simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok, bind_tc_ok, hen0, hac_eq, hac1, cache_len_eq] at hrn1
+                simp only [array_as_ref_eq, Std.bind_ok, hen0, hac_eq, hac1, cache_len_eq] at hrn1
                 have hnot_eq : s' ≠ s1 := by
                   intro heq; subst s'
                   rcases hguard_s' with ⟨_, hac7'⟩ | hdest_none'
@@ -431,10 +427,10 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hrn1
                     exact absurd hrn1.symm hnot_eq
                   | true =>
-                  simp only [↓reduceIte, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair] at hrn1
+                  simp only [↓reduceIte, note_ns_evicted_spec, Std.bind_ok, array_as_mut_eq, uncurry_apply_pair] at hrn1
                   obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
                     (Slice.update_spec s1.nd.cache.to_slice pl nd.NO_NEIGHBOUR6
-                      (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+                      (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
                   rw [hsl2, Std.bind_ok] at hrn1
                   let t_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s1.nd.cache sl2
                   have ht_val : t_arr.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
@@ -509,7 +505,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
             have hres_u := hres
             unfold discovery.Link.resolve6 at hres_u
-            simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
+            simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
                 s1.now = s.now ∧ StateInv c s1 q1 ∧
@@ -633,7 +629,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     now := s.now, due := s.due, unheld_since := s.unheld_since, arp_due := s.arp_due } : ArrayLink) = s := by
                   cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
                 rw [hl0, Std.bind_ok] at htim_u
-                simp only [uncurry_apply_pair, hs_repack, hl1, Std.bind_ok] at htim_u
+                simp only [uncurry_apply_pair, hl1, Std.bind_ok] at htim_u
                 obtain ⟨n3, timers_loop2_pure_post⟩ :=
                   timers_loop2_pure 2 s2.nd s.now 0#usize (by decide) rfl
                 have hl2 := timers_loop2_pure_post.run
@@ -779,7 +775,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             · right; left
               have hres_u' : discovery.Link.resolve6_now Mem s1 s1.now addr = ok s' := hs1_now ▸ hres_u
               unfold discovery.Link.resolve6_now at hres_u'
-              simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u'
+              simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u'
               obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
               have hpl := place_post.run
               have hpl_le := place_post.idx_le
@@ -868,8 +864,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                 { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No m_a hm_a
                 h0 hm (fun _ _ _ => h1)
-                ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
-                (fun _ _ _ _ => by simp [LinkEffect.no_actions_eq])
+                ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp at h⟩
+                (fun _ _ _ _ => by simp)
                 (by simp [LinkEffect.no_actions_eq])
                 (fun _ _ _ _ => by rw [hac1_zero hhat1]; omega)
                 (fun _ nb hnb heq => absurd heq (habs1 nb hnb))
@@ -885,7 +881,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 exact ⟨i, hi_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem (by rw [s1.nd.own.property]; have := inv1.own_len_le; omega)], ho_st⟩
               obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl
               obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
-              have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass1_ex (by simp [LinkEffect.no_actions_eq])
+              have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass1_ex (by simp)
               have hnb'_live : nb'.failed = false := by
                 cases hfl : nb'.failed
                 · rfl

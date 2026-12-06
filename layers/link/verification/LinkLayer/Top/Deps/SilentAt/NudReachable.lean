@@ -7,10 +7,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -50,7 +46,7 @@ theorem silentAt_step_preserves_not_overdue_nud_reachable
         List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem hlt
       by_cases hxa : x = a
       · subst hxa; simp at hmem
-      · simp only [hxa, ↓reduceIte] at hlt
+      · simp only [hxa] at hlt
         exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
     · right; right; right; left
       have hsol0 : sol ∈ q.nd.owedNa := by

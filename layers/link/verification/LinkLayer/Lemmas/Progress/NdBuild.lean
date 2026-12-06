@@ -11,10 +11,6 @@ open LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -70,7 +66,7 @@ theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
   let pkt : _root_.Link.Bytes := hdr ++ icmp
   let r : Request := ⟨dstMac, s.mac, none, .typed etherTypeIPv6 pkt⟩
   have hhdr_len : hdr.length = 40 := by
-    simp [hdr, u16_length]
+    simp [hdr]
   have hpkt_len : pkt.length = 40 + icmp.length := by
     simp [pkt, hhdr_len]
   have hsend : _root_.Link.Model.sendable r = true := by
@@ -99,30 +95,30 @@ theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
     · have h7 : _root_.Link.byteAt hdr 7 = 255 := by
         have h1 : hdr = ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length) ++ ([58, 255] ++ ip.src.toList ++ ip.dst.toList) := by
           simp [hdr, List.append_assoc]
-        rw [h1, byteAt_append_right_ge (by simp [u16_length])]
-        simp [u16_length, _root_.Link.byteAt]
+        rw [h1, byteAt_append_right_ge (by simp)]
+        simp [_root_.Link.byteAt]
       rw [h7, hhop]
     · have h8 : ip6At hdr 8 = ip.src := by
         have h1 : hdr = ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length ++ [58, 255]) ++ (ip.src.toList ++ ip.dst.toList) := by
           simp [hdr, List.append_assoc]
-        rw [h1, ip6At_append_right_ge (by simp [u16_length])]
+        rw [h1, ip6At_append_right_ge (by simp)]
         have hlen8 : ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length ++ [58, 255]).length = 8 := by
-          simp [u16_length]
+          simp
         rw [hlen8, Nat.sub_self, ip6At_of_toList]
       exact h8
     · have h24 : ip6At hdr 24 = ip.dst := by
         have h1 : hdr = ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length ++ [58, 255] ++ ip.src.toList) ++ (ip.dst.toList ++ []) := by
           simp [hdr, List.append_assoc]
-        rw [h1, ip6At_append_right_ge (by simp [u16_length])]
+        rw [h1, ip6At_append_right_ge (by simp)]
         have hlen24 : ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length ++ [58, 255] ++ ip.src.toList).length = 24 := by
-          simp [u16_length]
+          simp
         rw [hlen24, Nat.sub_self, ip6At_of_toList]
       exact h24
     · have h6 : _root_.Link.byteAt hdr 6 = 58 := by
         have h1 : hdr = ([0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length) ++ ([58, 255] ++ ip.src.toList ++ ip.dst.toList) := by
           simp [hdr, List.append_assoc]
-        rw [h1, byteAt_append_right_ge (by simp [u16_length])]
-        simp [u16_length, _root_.Link.byteAt]
+        rw [h1, byteAt_append_right_ge (by simp)]
+        simp [_root_.Link.byteAt]
       rw [h6, hext, hsec]
       exact .upper true
     · simp [hext, hsec]
@@ -153,7 +149,7 @@ theorem solicitedNode_is_solicitedNode (a : Ip6) : isSolicitedNode (solicitedNod
   simp only [solicitedNode, Vector.getElem_ofFn]
   split
   · rfl
-  · simp [List.getD_eq_getElem?_getD, Vector.getElem?_toList, hj, ‹¬ j < 13›]
+  · simp [List.getD_eq_getElem?_getD, hj, ‹¬ j < 13›]
 
 theorem allNodes_props :
     isUnspecified allNodes = false ∧ isLoopback allNodes = false ∧ isMulticast allNodes = true := by
@@ -213,15 +209,15 @@ theorem build_common_ns (ip : IpFields) (target : Ip6) (opts : List RawOption) :
       ([0, 0, 0, 0] ++ target.toList ++ opts.flatMap RawOption.bytes) := by
     simp [icmp, build, z, ht2, hd4]
   have h4_len : ([UInt8.ofNat 135, 0] ++ _root_.Link.u16 (checksumFor ip z)).length = 4 := by
-    simp [u16_length]
+    simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, checksum_build ip (.ns target) opts⟩
-  · rw [hicmp_eq]; simp [u16_length]; omega
+  · rw [hicmp_eq]; simp; omega
   · rw [hicmp_eq, List.append_assoc, byteAt_append_left_lt (by decide)]; decide
   · rw [hicmp_eq, List.append_assoc, byteAt_append_left_lt (by decide)]; decide
   · simp only [bodyOf, Body.ns.injEq]
     rw [hicmp_eq]
     have h8 : ([UInt8.ofNat 135, 0] ++ _root_.Link.u16 (checksumFor ip z) ++ [0, 0, 0, 0]).length = 8 := by
-      simp [u16_length]
+      simp
     have hrew : [UInt8.ofNat 135, 0] ++ _root_.Link.u16 (checksumFor ip z) ++
         ([0, 0, 0, 0] ++ target.toList ++ opts.flatMap RawOption.bytes) =
         ([UInt8.ofNat 135, 0] ++ _root_.Link.u16 (checksumFor ip z) ++ [0, 0, 0, 0]) ++
@@ -235,7 +231,7 @@ theorem build_common_ns (ip : IpFields) (target : Ip6) (opts : List RawOption) :
         opts.flatMap RawOption.bytes := by
       simp [List.append_assoc]
     rw [hrew]
-    exact List.drop_left' (by simp [u16_length])
+    exact List.drop_left' (by simp)
   · intro i hi4 hi8
     rw [hicmp_eq, byteAt_append_right_ge (by omega), h4_len]
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
@@ -261,14 +257,13 @@ theorem build_common_na (ip : IpFields) (r so o : Bool) (target : Ip6) (opts : L
       ([flags, 0, 0, 0] ++ target.toList ++ opts.flatMap RawOption.bytes) := by
     simp [icmp, build, z, ht2, hd4]
   have h4_len : ([UInt8.ofNat 136, 0] ++ _root_.Link.u16 (checksumFor ip z)).length = 4 := by
-    simp [u16_length]
+    simp
   have hb4 : _root_.Link.byteAt icmp 4 = (if r then 128 else 0) + (if so then 64 else 0) + (if o then 32 else 0) := by
     rw [hicmp_eq, byteAt_append_right_ge (by omega), h4_len]
-    simp only [Nat.sub_self, List.cons_append, _root_.Link.byteAt, List.getD_cons_zero, flags,
-      UInt8.toNat_ofNat]
+    simp only [Nat.sub_self, List.cons_append, _root_.Link.byteAt, List.getD_cons_zero, flags]
     cases r <;> cases so <;> cases o <;> decide
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, checksum_build ip (.na r so o target) opts⟩
-  · rw [hicmp_eq]; simp [u16_length]; omega
+  · rw [hicmp_eq]; simp; omega
   · rw [hicmp_eq, List.append_assoc, byteAt_append_left_lt (by decide)]; decide
   · rw [hicmp_eq, List.append_assoc, byteAt_append_left_lt (by decide)]; decide
   · simp only [bodyOf, Body.na.injEq, hb4]
@@ -278,7 +273,7 @@ theorem build_common_na (ip : IpFields) (r so o : Bool) (target : Ip6) (opts : L
     · cases r <;> cases so <;> cases o <;> decide
     · rw [hicmp_eq]
       have h8 : ([UInt8.ofNat 136, 0] ++ _root_.Link.u16 (checksumFor ip z) ++ [flags, 0, 0, 0]).length = 8 := by
-        simp [u16_length]
+        simp
       have hrew : [UInt8.ofNat 136, 0] ++ _root_.Link.u16 (checksumFor ip z) ++
           ([flags, 0, 0, 0] ++ target.toList ++ opts.flatMap RawOption.bytes) =
           ([UInt8.ofNat 136, 0] ++ _root_.Link.u16 (checksumFor ip z) ++ [flags, 0, 0, 0]) ++
@@ -292,7 +287,7 @@ theorem build_common_na (ip : IpFields) (r so o : Bool) (target : Ip6) (opts : L
         opts.flatMap RawOption.bytes := by
       simp [List.append_assoc]
     rw [hrew]
-    exact List.drop_left' (by simp [u16_length])
+    exact List.drop_left' (by simp)
   · refine ⟨?_, fun i hi5 hi8 => ?_⟩
     · rw [hb4]; cases r <;> cases so <;> cases o <;> decide
     · rw [hicmp_eq, byteAt_append_right_ge (by omega), h4_len]

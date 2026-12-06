@@ -13,10 +13,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerReceive
 
@@ -128,7 +124,7 @@ theorem cache_is_router_in_loop_spec (cache : Slice nd.Neighbour6) (address : U1
     cases hr : cache.val[at'.val].entry.router <;>
       by_cases hfailed : cache.val[at'.val].failed = true <;>
       by_cases heq : cache.val[at'.val].address = address <;>
-      simp [hr, hfailed, heq, add, Std.bind_ok, tail] <;>
+      simp [hfailed, heq, add, Std.bind_ok, tail] <;>
       first
       | exact Or.inl ⟨heq, Bool.eq_false_iff.mpr hfailed⟩
       | intro ha hf
@@ -180,7 +176,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases o.state with
     | Tentative => simp
     | Assigned =>
-      simp only [Option.isSome_some, Bool.true_and]
+      simp only []
       by_cases he : o.address = a
       · subst he; simp
       · have hne : ip6Of o.address ≠ ip6Of a := fun e => he (ip6Of_inj e)
@@ -197,7 +193,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     unfold _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test
     rw [inv.own_eq, Bool.eq_iff_iff]
     simp only [List.any_eq_true, beq_iff_eq, Bool.and_eq_true, Option.isSome_iff_exists,
-      List.findSome?_eq_some_iff, List.mem_filterMap]
+      List.findSome?_eq_some_iff]
     constructor
     · rintro ⟨o, ho, haddr, hst⟩
       have ho_t : o.state = .Tentative := by cases hs : o.state <;> simp [hs] at hst; rfl
@@ -308,7 +304,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
               by_cases hx : x.destination = 0#u128
               · simp [hx]
               · have hne : ip6Of x.destination ≠ ip6Of 0#u128 := fun e => hx (ip6Of_inj e)
-                simp [hx, hne]
+                simp [hne]
             · simp only [hz, ↓reduceIte]
               have hpred : (fun x : nd.Dest6 => x.destination == d) =
                   (fun x : nd.Dest6 => x.destination != 0#u128 && decide (ip6Of x.destination = ip6Of d)) := by
@@ -359,7 +355,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   by_cases hr0 : r.address = 0#u128
                   · simp [hr0]
                   · have hne : ip6Of r.address ≠ ip6Of 0#u128 := fun e => hr0 (ip6Of_inj e)
-                    simp [hr0, hne]
+                    simp [hne]
                 · have hne0 : (h != 0#u128) = true := bne_iff_ne.mpr hh0
                   simp only [hne0, Bool.true_and]
                   refine List.any_congr rfl fun r => ?_
@@ -382,7 +378,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     by_cases hn0 : n.address = 0#u128
                     · simp [hn0]
                     · have hne : ip6Of n.address ≠ ip6Of 0#u128 := fun e => hn0 (ip6Of_inj e)
-                      simp [hn0, hne]
+                      simp [hne]
                   rw [hf]; rfl
                 · have hne0 : (h != 0#u128) = true := bne_iff_ne.mpr hh0
                   simp only [hne0, Bool.true_and]
@@ -409,7 +405,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         by_contra hne
                         exact inv.cache_nodup i1 i2 (by omega) (by omega) hne
                           s.nd.cache.val[i1] s.nd.cache.val[i2]
-                          (by simp [hi1]) (by simp [hi2])
+                          (by simp) (by simp)
                           (by rw [hnh]; exact hh0) (by rw [hEq]; exact hh0)
                           (by rw [hnh, hEq])
                       subst hieq; rfl
@@ -639,7 +635,7 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       · rw [hs]
         cases hgs : got.slla <;>
           simp [gatherOne, hgs, _root_.Link.Calls.slla, LinkNdOptionRead.meaning, hmac_eth,
-            OrElse.orElse, Option.orElse]
+            Option.orElse]
       · rw [ht]
         cases hgs : got.slla <;>
           simp [gatherOne, hgs, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
@@ -654,7 +650,7 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       · rw [ht]
         cases hgt : got.tlla <;>
           simp [gatherOne, hgt, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning, hmac_eth,
-            OrElse.orElse, Option.orElse]
+            Option.orElse]
       · rw [hm]
         cases hgt : got.tlla <;>
           simp [gatherOne, hgt, _root_.Link.Calls.mtus, LinkNdOptionRead.meaning]
@@ -678,11 +674,11 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
         rw [ht, this]; simp [_root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
       · rw [hm]
         unfold _root_.Link.Calls.mtus
-        simp only [List.map_cons, List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne]
+        simp only [List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne]
         split <;> rename_i hok
         · have hnz : m ≠ 0#u32 := fun e => by rw [e] at hok; exact absurd hok.1 (by decide)
-          simp [hok, hnz]
-        · simp [hok]
+          simp [hnz]
+        · simp
     | Unknown _ _ =>
       refine ⟨hh', ?_, ?_, ?_⟩
       · simpa [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning] using hs
@@ -694,8 +690,8 @@ theorem bind_eq_ok_iff {α β : Type} {x : Result α} {f : α → Result β} {y 
     (h : (x >>= f) = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
   cases x with
   | ret a => exact ⟨a, rfl, by simpa [Std.bind] using h⟩
-  | vis _ _ => simp [Std.bind] at h
-  | div => simp [Std.bind] at h
+  | vis _ _ => simp at h
+  | div => simp at h
 
 /-- Updating the native directed broadcast table establishes agreement with the new station configuration. -/
 theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Station.Config)

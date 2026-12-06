@@ -34,10 +34,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCor
 open LinkLayerNdRecv LinkLayerEthArrive LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -152,7 +148,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, call_time_eq, callNow_callNow, advance_spec, s1, now1]; rfl
+    simp only [hmed, Std.bind_ok, call_time_eq, callNow_callNow, advance_spec, s1, now1]; rfl
   obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
   have hE := hE0
   rw [harrive_unfold] at hE
@@ -246,7 +242,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         (match x with | .Unicast => ok true | .Multicast => ok false | .Broadcast => ok false) = ok (!isGroupCast x) := fun x => by cases x <;> rfl
     rw [hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok] at hE
     by_cases hdrop_uni : (!isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)
-    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte] at hE
+    · simp only [hdrop_uni, ↓reduceIte] at hE
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hdrop_uni
       have hcast_uni : cast = .Unicast := by cases hcg : cast <;> simp [hcg, isGroupCast] at hdrop_uni ⊢
       have hnot_grp := huni_iff.mp hcast_uni
@@ -787,10 +783,5 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   now_eq := hnow1_val
                   clean := hclean1
                   below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
-
-#print axioms prepare_prefix_spec
-#print axioms owes_of_prepare_prefix_ready
-#print axioms prepare_none_of_prefix_readback
-#print axioms arrive_dispatch_top_spec
 
 end LinkLayerNdBridge

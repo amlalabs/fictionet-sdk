@@ -20,10 +20,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -980,7 +976,5 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
       omega
   · rw [ite_eq_right h8, ok.injEq, Prod.mk.injEq] at hreq
     cases hreq.1
-
-#print axioms lt_pureExactArpDue_of_request_header_none
 
 end LinkLayerProgress

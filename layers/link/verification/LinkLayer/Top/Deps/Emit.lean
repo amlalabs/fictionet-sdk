@@ -18,10 +18,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -393,9 +389,9 @@ theorem arp_output_at {c : _root_.Link.Calls.Config}
     rw [dadRead, Std.bind_ok, ite_eq_right dadNone, nsRead, Std.bind_ok]
     have cacheCount : nd.Nd.cache_len Mem emission.nd = ok 8#usize := by
       unfold nd.Nd.cache_len
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+      simp only [array_as_ref_eq, Std.bind_ok]
       congr 1
-      exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, emission.nd.cache.property])
+      exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, emission.nd.cache.property])
     have nsNone : ¬ ns < 8#usize := by
       intro h
       have below : ns.val < 8 := h
@@ -417,7 +413,7 @@ theorem arp_output_at {c : _root_.Link.Calls.Config}
       recheck, Std.bind_ok]
     have fits : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
       have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-        simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+        simp [Slice.len, Array.val_to_slice, Array.repeat_val]
       have frameSize : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
       change MIN_FRAME.val ≤ _
       rw [size, frameSize]

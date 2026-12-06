@@ -15,10 +15,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdWire LinkLayerNdCore
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerResCap
 
@@ -64,12 +60,12 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     rw [cache_len_ok, Std.bind_ok] at h
     by_cases hlt : pl < 8#usize
     · rw [ite_eq_left hlt] at h
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at h
+      simp only [array_as_ref_eq, Std.bind_ok] at h
       obtain ⟨ev, hev, h⟩ := result_bind_eq_ok h
       obtain ⟨_, hread⟩ := slice_index_ok_bounds s1.nd.cache pl ev hev
       obtain ⟨s2, hne, h⟩ := result_bind_eq_ok h
       have hne_f := note_ns_evicted_fields hne
-      simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
       obtain ⟨sl2, hsl2, h⟩ := result_bind_eq_ok h
       obtain ⟨_, hc_val⟩ := slice_update_ok_bounds s2.nd.cache pl nd.NO_NEIGHBOUR6 sl2 hsl2
       rw [ok.injEq] at h; subst h
@@ -93,7 +89,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       · rw [ite_eq_left hv8, ok.injEq] at h; subst h
         exact ⟨hr1, hs1_f.1, hs1_f.2.2.1, by rw [hs1_f.2.2.2]⟩
       · rw [ite_eq_right hv8] at h
-        simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at h
+        simp only [array_as_ref_eq, Std.bind_ok] at h
         obtain ⟨ev, hev, h⟩ := result_bind_eq_ok h
         obtain ⟨hvlt, hread_v⟩ := slice_index_ok_bounds s1.nd.cache v ev hev
         obtain ⟨s2, hne, h⟩ := result_bind_eq_ok h
@@ -148,7 +144,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     · rw [ite_eq_right hpl8] at h
       have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun e => hpl8 (UScalar.eq_of_val_eq e); omega
       obtain ⟨haddr_nz, nb0, hread0, hnb0_a⟩ := hpl_lt hpl_lt8
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at h
+      simp only [array_as_ref_eq, Std.bind_ok] at h
       obtain ⟨cur, hcur, h⟩ := result_bind_eq_ok h
       obtain ⟨_, hread_cur⟩ := slice_index_ok_bounds s1.nd.cache pl cur hcur
       have hcur_eq : cur = nb0 := by rw [hread0, Option.some.injEq] at hread_cur; exact hread_cur.symm
@@ -341,7 +337,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       intro x y k hk hm hrx hl
       have hlt : k < 8#usize := by scalar_tac
       rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok, ite_eq_left hlt] at hl
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hl
+      simp only [array_as_ref_eq, Std.bind_ok] at hl
       obtain ⟨n, hn, hl⟩ := result_bind_eq_ok hl
       obtain ⟨hk8, hread_n⟩ := slice_index_ok_bounds x.nd.cache k n hn
       rw [cache_len_8] at hk8
@@ -353,7 +349,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           obtain ⟨⟨s1, b⟩, hs1, hx1⟩ := result_bind_eq_ok hx1
           obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
           split_ifs at hx1
-          · simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
+          · simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
             obtain ⟨⟨entry, back⟩, him, hx1⟩ := result_bind_eq_ok hx1
             obtain ⟨_, hread_e, hback⟩ := slice_index_mut_ok_bounds x.nd.cache k entry back him
             obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
@@ -455,7 +451,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
   · obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
     rw [cache_len_ok, Std.bind_ok] at h
     split_ifs at h
-    · simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at h
+    · simp only [array_as_ref_eq, Std.bind_ok] at h
       obtain ⟨en, hen, h⟩ := result_bind_eq_ok h
       obtain ⟨hpl8, hread⟩ := slice_index_ok_bounds s.nd.cache pl en hen
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -470,7 +466,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
           rw [has_resolution_credit_spec s true (resCapInv_owed_up_len_le hr), ok.injEq, decide_eq_true_eq] at hbcr
           obtain ⟨s1, hne, h⟩ := result_bind_eq_ok h
           have hne_f := note_ns_evicted_fields hne
-          simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
           obtain ⟨sl2, hsl2, h⟩ := result_bind_eq_ok h
           obtain ⟨_, hc_val⟩ := slice_update_ok_bounds s1.nd.cache pl nd.NO_NEIGHBOUR6 sl2 hsl2
           let s2 : ArrayLink := { s1 with nd := { s1.nd with cache := arrayMutBack s1.nd.cache sl2 } }

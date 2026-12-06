@@ -16,10 +16,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerState
 
@@ -87,7 +83,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
           have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
           obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec source
           obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
-            (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
+            (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
             hr0inv
           have hrok := hrun.inRange
           have hrok' : _root_.Link.Nd.Host.ReachableTimeOk 30000 rm.val := by rwa [hrt] at hrok
@@ -338,9 +334,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 simp [_root_.Link.Calls.State.initial, linkCfg, nd₀, nd.MAX_ETHERNET_MTU,
                   nd.REACHABLE_TIME_MS, nd.RETRANS_TIMER_MS]
               mtu_bounds := by simp [nd₀, nd.MAX_ETHERNET_MTU]
-              retrans_bounds := by simp [nd₀, nd.RETRANS_TIMER_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
+              retrans_bounds := by simp [nd₀, nd.RETRANS_TIMER_MS, U32.max, U32.numBits, UScalarTy.numBits]
               reachable_bounds := by
-                refine ⟨?_, by simp [nd₀, nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits], by simpa [nd₀, hrt] using hrok'⟩
+                refine ⟨?_, by simp [nd₀, nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits], by simpa [nd₀, hrt] using hrok'⟩
                 unfold _root_.Link.Nd.Host.ReachableTimeOk at hrok'
                 simp only [nd₀]; omega
               enabled_eq := by simp [_root_.Link.Calls.State.initial, nd₀]
@@ -391,7 +387,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
   | created _ _ _ hnd_run hnb_mut hnb_fill fields =>
         obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec source
         obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
-          (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
+          (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
           hr0inv
         obtain ⟨o1, ho1, -, -⟩ := LinkStationSend.ok_of_spec
           (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone arenas.own.to_slice nd.NO_OWN (own_clone_eq _))
@@ -448,8 +444,6 @@ theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
     rw [empty] at len
     have zero : s.owed_up_len.val = 0 := by simpa [ringElems] using len.symm
     exact resolution_capacity_of_ordinary_length s (by omega)
-
-#print axioms new_resolution_capacity
 
 /-! ## Clock advancement (`tick`) and ARP table expiry flushing -/
 
@@ -704,7 +698,6 @@ theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : Array
     ∃ es q', FlushExpiredWithNdPost c s q es q' :=
   inv.flush_expired_nd_aux q.arp.table.length (le_refl _)
 
-
 /-- What `flush_expired` gives about `es`, `q'`. -/
 structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
@@ -920,7 +913,5 @@ theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8
     all_goals
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective run)
       exact sameUp
-
-#print axioms emit_owed_up_eq
 
 end LinkLayerState

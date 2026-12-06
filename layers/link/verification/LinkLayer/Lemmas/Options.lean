@@ -153,4 +153,3 @@ theorem options_skip_spec (p : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 
 end LinkLayerOptions
 
-#print axioms LinkLayerOptions.options_skip_spec

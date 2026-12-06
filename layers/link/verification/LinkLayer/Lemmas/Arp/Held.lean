@@ -17,10 +17,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -33,10 +29,10 @@ theorem held_eq_spec (s : ArrayLink) (at' : Usize) (now : U64) :
         | some n => decide (n.kept = .Resolved ∧ now.val < n.until.val)
         | none => false) := by
   unfold fictionet_layer_link.Link.held
-  simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   have hlen8 : s.neighbours.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, s.neighbours.property]
+    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
   rw [hlen8]
   by_cases hge : at' ≥ 8#usize
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
@@ -88,7 +84,7 @@ theorem unheld_spec (s : ArrayLink) (now : U64) :
   unfold fictionet_layer_link.Link.unheld
   rw [unheld_live_spec, Std.bind_ok]
   cases hu : s.unheld_since with
-  | Never => simp [unheldFrom, hu]
+  | Never => simp [unheldFrom]
   | At u =>
     by_cases h : now.val < u.val + s.keep_ms.val
     · simp [unheldFrom, h]; cases s; simp_all
@@ -122,7 +118,7 @@ theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
     have hlt : at' < 8#usize := by scalar_tac
     have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice, nb_len_8]; omega))
+      (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     have hget : s.neighbours.val[at'.val]? = some n := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     have hfalse_cont :
@@ -149,7 +145,7 @@ theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
     | Empty | Resolved =>
       apply hfalse_cont (fun h => by rw [hk'] at h; cases h)
       rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+      simp only [array_as_ref_eq, Std.bind_ok]
       rw [hn, Std.bind_ok, spaced_spec]
       cases n.want <;> simp only [hk', Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     | Unresolved =>
@@ -157,7 +153,7 @@ theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
       | No =>
         apply hfalse_cont (fun _ h => by rw [hw'] at h; cases h)
         rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-        simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+        simp only [array_as_ref_eq, Std.bind_ok]
         rw [hn, Std.bind_ok, spaced_spec]
         simp only [hk', hw', Std.bind_ok, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       | Yes =>
@@ -170,7 +166,7 @@ theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
                            found := fun _ => ⟨n, hget, hk', hw', tries, by simp [asked]⟩,
                            none_between := by omega }⟩
             rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-            simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [array_as_ref_eq, Std.bind_ok]
             rw [hn, Std.bind_ok, spaced_spec]
             simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, decide_true, ↓reduceIte]
           | At t =>
@@ -179,18 +175,18 @@ theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
                              found := fun _ => ⟨n, hget, hk', hw', tries, by simp [asked, spaced]⟩,
                              none_between := by omega }⟩
               rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-              simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+              simp only [array_as_ref_eq, Std.bind_ok]
               rw [hn, Std.bind_ok, spaced_spec]
               simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, spaced, decide_true, ↓reduceIte]
             · apply hfalse_cont (fun _ _ _ => ⟨t, asked, by omega⟩)
               rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-              simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+              simp only [array_as_ref_eq, Std.bind_ok]
               rw [hn, Std.bind_ok, spaced_spec]
               simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, decide_true, spaced, decide_false,
                 Bool.false_eq_true, ↓reduceIte]
         · apply hfalse_cont (fun _ _ tries => False.elim (available (by scalar_tac)))
           rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-          simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+          simp only [array_as_ref_eq, Std.bind_ok]
           rw [hn, Std.bind_ok, spaced_spec]
           simp only [hk', hw', Std.bind_ok, Bool.true_and, available, decide_false, Bool.false_and,
             Bool.false_eq_true, ↓reduceIte]
@@ -478,7 +474,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       rw [hget] at hn'; cases hn'
       simp [hnot_held n (List.mem_of_getElem? hget) haddr]
   rw [hb_false]
-  simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   -- Helper for writing the new entry at `at1 < 8`
   have hwrite : ∀ (at1 : Usize) (asked : When), at1.val < 8 →
       ∃ s', (do
@@ -500,7 +496,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
       (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since) := by
     intro at1 asked hat1_lt
-    simp only [mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+    simp only [array_as_mut_eq, Std.bind_ok]
     obtain ⟨⟨_, back_nb⟩, hmut, -, hback_nb⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.neighbours.to_slice at1 (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hat1_lt))
     obtain ⟨lim, hlim, hlimv⟩ := LinkStationSend.ok_of_spec
@@ -569,7 +565,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     have hne_u : idx ≠ 8#usize := fun e => by rw [e] at hlt8; simp at hlt8
     obtain ⟨old, hold_get, hold_ne, hold_addr⟩ := hidx_ok hlt8
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_u)]
-    simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
     have hn0_eq : n0 = old := by
@@ -677,7 +673,7 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
       · simp [hbc]
       · simp only [hbc, Bool.false_eq_true, ↓reduceIte, hsh4, Std.bind_ok]
         by_cases hmc : sh4 = 14#u8
-        · simp [hmc, hidx1, hidx2, hidx3, Std.bind_ok, lift]
+        · simp [hmc, Std.bind_ok, lift]
         · simp [hmc, lift, Std.bind_ok]
   obtain ⟨b_bc, b_mc, hbc_iff, hmc_iff, hdest_f⟩ := hdest_eq
   rw [hdest_f] at hnone
@@ -693,7 +689,7 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
   rw [hmc_f] at hnone; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
   obtain ⟨dst, dstRead, -⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.lookup_spec Mem s s.neighbours.to_slice
-      (by simp [mem_nb_ref, array_as_ref_eq]) (core.num.U32.from_be_bytes a) s.now)
+      (by simp [array_as_ref_eq]) (core.num.U32.from_be_bytes a) s.now)
   rw [dstRead, Std.bind_ok] at hnone
   cases dst with
   | some mac =>
@@ -721,12 +717,11 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
       have bound := address.hBounds
       simpa [UScalarTy.numBits] using bound
     have high : _root_.Link.byteAt (bytes4 address) 0 / 16 = address.val / 2 ^ 28 := by
-      simp [bytes4, Wire.beBytes, _root_.Link.byteAt, LinkStationSend.ofWire_toNat, Wire.byte_val,
-        Nat.mod_eq_of_lt (by omega : address.val / 256 ^ 3 < 256)]
+      simp [bytes4, Wire.beBytes, _root_.Link.byteAt, Wire.byte_val]
       omega
     have lowByte : b3.val = address.val % 256 := by
       have h := congrArg (fun xs : _root_.Link.Bytes => (_root_.Link.byteAt xs 3)) asBytes
-      simp [bytes4, Wire.beBytes, _root_.Link.byteAt, LinkStationSend.ofWire_toNat,
+      simp [bytes4, Wire.beBytes, _root_.Link.byteAt,
         Wire.byte_val, hb] at h
       exact h.symm
     have low : (address &&& 3#u32) = 3#u32 → b3 &&& 3#u8 = 3#u8 := by
@@ -772,7 +767,7 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
         have hmj : s.neighbours.val[idx.val] = n0 := by
           rw [List.getElem?_eq_getElem hj] at hn0_get; exact Option.some.inj hn0_get
         rw [hmj] at hmr hmu
-        simp only [hmr, hmu, and_self, decide_true, ↓reduceIte, mem_nb_ref, array_as_ref_eq, Std.bind_ok] at dstRead
+        simp only [hmr, hmu, and_self, decide_true, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at dstRead
         obtain ⟨x, hx, -⟩ := LinkStationSend.ok_of_spec
           (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
         rw [hx, Std.bind_ok, ok.injEq] at dstRead; cases dstRead
@@ -827,7 +822,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
   have ha4 : a.val.length = 4 := a.property
   obtain ⟨r, er, hr⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [mem_nb_ref, array_as_ref_eq]) a)
+    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
   by_cases hbig : rq.bytes > MTU
   · refine ⟨.Never .TooLarge, { run := ?_, now_case := (fun _ h => by cases h),
                                 later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
@@ -884,7 +879,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
         rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]; rfl
       obtain ⟨out', hwrap, -, -, hlen', hdrop', hsends⟩ :=
-        LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [mem_nb_ref, array_as_ref_eq])
+        LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
           now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
           inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache
       have sends : _root_.Link.Eth.SendsIpv4 (q.station c).st (q.arp.fresh c.station.timeout)

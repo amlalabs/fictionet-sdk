@@ -23,10 +23,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -584,7 +580,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       let self3 ← (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept)
       _) = _
     rw [scanRead]
-    simp only [Std.bind_ok, bind_tc_ok]
+    simp only [bind_tc_ok]
     rfl
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, { run := ?_,
@@ -670,7 +666,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                                                                 clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
                                                                                                 rank_le := fun h => by cases h }⟩
       · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, bind_tc_ok, Std.bind_ok]; rfl
+        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, Std.bind_ok]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hitem_case, readOwedUp, readToIp]; rfl
@@ -696,7 +692,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                                                                    clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
                                                                                                    rank_le := fun h => by cases h }⟩
       · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, bind_tc_ok, Std.bind_ok]; rfl
+        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, Std.bind_ok]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hitem_case, readOwedUp, readToIp]; rfl
@@ -733,7 +729,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                                                    clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
                                                                                    rank_le := fun h => by cases h }⟩
       · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, bind_tc_ok, Std.bind_ok]; rfl
+        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, Std.bind_ok]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hread_x]; rfl
@@ -771,7 +767,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                                                    clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
                                                                                    rank_le := fun h => by cases h }⟩
       · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, bind_tc_ok, Std.bind_ok]; rfl
+        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, Std.bind_ok]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
       · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hread_x]; rfl

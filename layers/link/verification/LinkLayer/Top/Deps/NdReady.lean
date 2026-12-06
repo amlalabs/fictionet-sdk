@@ -16,10 +16,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -241,15 +237,15 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             by_contra hgt
             have hlt_s : s.nd.solicitations.val < 256 := by
               have hb := s.nd.solicitations.hBounds
-              simp only [UScalar.size, UScalarTy.numBits] at hb; omega
+              simp only [UScalarTy.numBits] at hb; omega
             have hmax : U8.max = 255 := by
-              simp [U8.max, U8.rMax, UScalar.max, UScalar.size, UScalarTy.numBits, U8.numBits]
+              simp [U8.max, UScalarTy.numBits, U8.numBits]
             have hs255 : s.nd.solicitations = 255#u8 :=
               UScalar.eq_of_val_eq (by change s.nd.solicitations.val = 255; omega)
             rw [hs255] at hi
             have h255 : (255#u8 : U8) + 1#u8 = fail .integerOverflow := by
               change UScalar.add 255#u8 1#u8 = fail .integerOverflow
-              simp [UScalar.add, UScalar.tryMk, UScalar.tryMkOpt, UScalar.max, UScalar.size, UScalarTy.numBits]
+              simp [UScalar.add, UScalar.tryMk, UScalar.tryMkOpt, UScalarTy.numBits]
             rw [h255] at hi; simp at hi
           obtain ⟨i', hi', hi'v⟩ := LinkStationSend.ok_of_spec (U8.add_spec hle)
           rw [hi, ok.injEq] at hi'; subst hi'; omega
@@ -766,7 +762,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
   rw [hmed, call_time_eq, Std.bind_ok] at h
   have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
     cases s; simp only at hmed; subst hmed; rfl
-  simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth] at h
+  simp only [Std.bind_ok] at h
   obtain ⟨s1, hadv, h⟩ := bind_ok_elim h
   rw [advance_spec, callNow_callNow, ok.injEq] at hadv
   have hso1 : SolicitAtInv s1 := by rw [← hadv]; exact hsol

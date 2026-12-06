@@ -1365,7 +1365,6 @@ theorem ownRefused_time_eq (c : Config) (d : OwnRefused) (hd : ∀ t a, d ≠ .d
   | dadNs t a => exact absurd rfl (hd t a)
   | _ => rfl
 
-
 /-! ## Checks: the reading is not vacuous
 
 The station's example of `RfcFormLinkStation.lean` (Y answering X's ARP
@@ -1680,17 +1679,3 @@ end Checks
 end Calls
 end Link
 
-#print axioms Link.Calls.Checks.took_allowed
-#print axioms Link.Calls.Checks.took_not_finished
-#print axioms Link.Calls.Checks.answered_finished
-#print axioms Link.Calls.Checks.ns_valid_x
-#print axioms Link.Calls.Checks.ns_owes
-#print axioms Link.Calls.Checks.owed_not_done
-#print axioms Link.Calls.Checks.step_na
-#print axioms Link.Calls.Checks.answered_done
-#print axioms Link.Calls.Checks.addr4_below_cap_cannot_noop
-#print axioms Link.Calls.Checks.addr4_at_cap_noops
-#print axioms Link.Calls.Checks.addr6_at_cap_noops
-#print axioms Link.Calls.Checks.addr6_below_cap_cannot_noop
-#print axioms Link.Calls.Checks.bare_ip_in_allowed
-#print axioms Link.Calls.Checks.bare_ip_in_refused_on_eth

@@ -15,10 +15,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerBareIp
 
@@ -72,19 +68,19 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         (l ++ es ++ [.station .taken])
         ((h ++ .below below :: Machines.Calls.answer (.Up x)) ++ [.above (.refusal why)]) :=
       bare_kept_extend hrun' (LinkLayerProgress.runs_single_step hst) hkept'
-        (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
-        (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+        (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     rw [List.append_assoc] at hkept''
     exact ⟨s, [.station .taken], rfl, ⟨q', hrun'', by simpa [List.append_assoc] using hkept'', inv'⟩,
-      fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
+      fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
       bare_onTime hrun'' inv' _ _⟩
   unfold arrive_ip at harr_eq
   cases hbytes : below.bytes.val with
   | nil =>
     have hemp : core.slice.Slice.is_empty below.bytes = ok true := by
-      simp [core.slice.Slice.is_empty, Slice.len, Slice.length, hbytes]
+      simp [core.slice.Slice.is_empty, Slice.length, hbytes]
     rw [hemp, Std.bind_ok, ite_eq_left rfl, Std.bind_ok] at harr_eq
     have hst : _root_.Link.Calls.Step c q (.bareIpIn raw none) q := ⟨inv.bareIp_true, rfl, by simp [raw, hbytes]⟩
     have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
@@ -100,17 +96,17 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       bare_onTime hrun' inv _ _, (fun hc => by cases hc), href_helper .Done _ hrel'⟩⟩
   | cons b0 rest =>
     have hne : core.slice.Slice.is_empty below.bytes = ok false := by
-      simp [core.slice.Slice.is_empty, Slice.len, Slice.length, hbytes]
+      simp [core.slice.Slice.is_empty, Slice.length, hbytes]
     have hidx0 : Slice.index_usize below.bytes 0#usize = ok b0 := by
       simp [Slice.index_usize, Slice.getElem?_Usize_eq, hbytes]
     obtain ⟨v, hshr, hvv⟩ := LinkStationSend.ok_of_spec (U8.ShiftRight_IScalar_spec (x := b0) (y := 4#i32) (by decide) (by decide))
     have hv_val : v.val = b0.val / 16 := by simpa [Nat.shiftRight_eq_div_pow] using hvv.1
     rw [hne, Std.bind_ok, ite_eq_right (show ¬ (false = true) by decide), hidx0, Std.bind_ok, hshr, Std.bind_ok] at harr_eq
     have hb0_of : (_root_.Link.ofWire b0).toNat = b0.val := by
-      simp [_root_.Link.ofWire, UInt8.toNat_ofNat, Nat.mod_eq_of_lt (show b0.val < 256 by have := b0.hBounds; simp [UScalarTy.numBits] at *; omega)]
+      simp [_root_.Link.ofWire]
     by_cases hv4 : b0.val / 16 = 4
     · split at harr_eq
-      · simp only [input_of, IPV4, IPV6, Std.bind_ok, ↓reduceIte] at harr_eq
+      · simp only [input_of, IPV4, Std.bind_ok, ↓reduceIte] at harr_eq
         have hst : _root_.Link.Calls.Step c q (.bareIpIn raw (some (.ipv4 raw .unicast))) q :=
           ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv4]⟩
         have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
@@ -134,7 +130,7 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         · simp only [input_of, IPV4, IPV6, Std.bind_ok, show ¬ (0x86dd#u16 = 0x0800#u16) by decide,
             not_true_eq_false, decide_false, ↓reduceIte] at harr_eq
           have hst : _root_.Link.Calls.Step c q (.bareIpIn raw (some (.ipv6 raw false))) q :=
-            ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv4, hv6]⟩
+            ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv6]⟩
           have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
           have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
             (xs := .below below :: Machines.Calls.answer (.Up (.Packet (.Ipv6 below.bytes false))))
@@ -289,7 +285,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         (xs := Machines.Calls.pulled (.Up toIp))
         (by simp [Machines.Calls.pulled, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.pulled, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.pulled, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hread_eq])
+        (by simp [Machines.Calls.pulled, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hread_eq])
         (by simp [Machines.Calls.pulled, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       refine ⟨.Up toIp, s2, [.tick now1.val, .up (readOwedUp item)], hexec, ⟨q2, hrun2, hkept2, inv2⟩,
         fun e he => by
@@ -302,12 +298,12 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         LinkStep.station_iff.mpr ⟨q2.arp, q2.nd.missedDeadline, { station := rfl, missed := rfl, next := (by cases q2; rfl), ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inl rfl }⟩
       have hrun3 := LinkLayerState.runs_append hrun2 (LinkLayerProgress.runs_single_step hst_t)
       have hkept3 := bare_kept_extend hrun2 (LinkLayerProgress.runs_single_step hst_t) hkept2 (xs := [.above (.refusal why)])
-        (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
-        (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+        (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       exact ⟨s2, [.station .taken], rfl, ⟨q2, hrun3, by rw [Machines.Calls.pulled] at hkept3; simp only [List.append_assoc, List.cons_append, List.nil_append] at hkept3 ⊢; exact hkept3, inv2⟩,
-        fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
+        fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
         bare_onTime hrun3 inv2 _ _⟩
 
 theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
@@ -490,7 +486,7 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · have hbf : b = false := by cases b <;> simp at hbt ⊢
       have hnmem : (_root_.Link.Eth.etherTypeIPv4, bytes4 addr) ∉ q.addrs4 := fun h => hbt (hmem_iff.mp h)
       have hlen4 : Slice.len s.addresses.to_slice = 4#usize :=
-        UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s.addresses.property])
+        UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.addresses.property])
       by_cases hlt4 : s.addresses_len < 4#usize
       · have hlt4n : s.addresses_len.val < 4 := hlt4
         obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
@@ -747,7 +743,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     discovery.Link.drop_owed_na Mem s addr = ok s := by
   unfold discovery.Link.drop_owed_na
   have hlen8 : Slice.len s.owed.to_slice = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s.owed.property])
+    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed.property])
   rw [bare_owed_ref, Std.bind_ok]; dsimp only; rw [hlen8]
   rw [discovery.Link.drop_owed_na_loop, inv.owed_len_zero, ite_eq_right (show ¬ (0#usize < 0#usize) by decide), Std.bind_ok]
   have hs_mk : ({

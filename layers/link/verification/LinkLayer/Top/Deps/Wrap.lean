@@ -37,10 +37,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -535,7 +531,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       simp only [macOf, Vector.getElem_ofFn, List.getD_eq_getElem _ _ hi1, List.getD_eq_getElem _ _ hi2] at hv
       apply UScalar.eq_of_val_eq
       have hnat := congrArg UInt8.toNat hv
-      simp only [_root_.Link.ofWire, UInt8.toNat_ofNat] at hnat
+      simp only [_root_.Link.ofWire] at hnat
       exact hnat
     exact (Std.Array.eq_iff s1.address s.address).mpr hval
   have hhdr_raw : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now _) := hhdr
@@ -687,9 +683,9 @@ private theorem resolve6_now_eq_of_place_8_all_stale {c : _root_.Link.Calls.Conf
       have hdm : decide (addr.val / 2 ^ 120 = 0xff) = false := decide_eq_false hnm
       simp only [hd0, hd1, hdm, Bool.or_self]
     have hclen : nd.Nd.cache_len Mem s.nd = ok 8#usize := by
-      unfold nd.Nd.cache_len; simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+      unfold nd.Nd.cache_len; simp only [array_as_ref_eq, Std.bind_ok]
       congr 1
-      exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s.nd.cache.property])
+      exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.nd.cache.property])
     simp only [hcond, Bool.false_eq_true, ↓reduceIte, hpl hnz, hclen, Std.bind_ok] at hr
     have hnot_lt : ¬ (8#usize < 8#usize) := by decide
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt)] at hr
@@ -770,7 +766,7 @@ private theorem resolve6_now_eq_of_place_8_all_stale {c : _root_.Link.Calls.Conf
           rw [hnb'_e] at hst; cases hst
 
 private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {sa sb : ArrayLink} {qa : _root_.Link.Calls.State} (inv_a : StateInv c sa qa)
+    ∀ (m : Nat) {sa sb : ArrayLink} {qa : _root_.Link.Calls.State} (_inv_a : StateInv c sa qa)
       (k : Usize), k.val ≤ sa.owed_len.val → sa.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem sa sa.now 8#usize k = ok
         (sb.medium, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts,
@@ -811,7 +807,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
         have hlt8 : s_add.val < 8 := by have : ¬ (8 ≤ s_add.val) := fun h => hc h; omega
         exact ⟨s_add, rfl, hlt8⟩
     rw [hidx, Std.bind_ok] at hloop_u
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok] at hloop_u
+    simp only [array_as_ref_eq, Std.bind_ok] at hloop_u
     obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec sa.owed.to_slice idx
         (by simp [Slice.length, Array.val_to_slice, sa.owed.property]; exact hidx_lt))
@@ -868,19 +864,19 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
               have hnb'_inc : nb'.entry.reach = .Incomplete :=
                 (inv_a.cache_failed nb' (List.mem_of_getElem? hnb') (hnb'_addr ▸ hnz) hnb'_fl).1
               have hclen : nd.Nd.cache_len Mem sa.nd = ok 8#usize := by
-                unfold nd.Nd.cache_len; simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+                unfold nd.Nd.cache_len; simp only [array_as_ref_eq, Std.bind_ok]
                 congr 1
-                exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, sa.nd.cache.property])
+                exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, sa.nd.cache.property])
               have hr6_u := hr6
               unfold discovery.Link.resolve6_now at hr6_u
               rw [(LinkLayerNdCore.is_multicast_spec out.destination).1, Std.bind_ok] at hr6_u
               by_cases hskip : (((decide (out.destination = 0#u128) || decide (out.destination = 1#u128)) ||
                   decide (out.destination.val / 2 ^ 120 = 0xff))) = true
               · simp only [hskip, ↓reduceIte, ok.injEq] at hr6_u; exact hr6_u.symm
-              · simp only [hskip, ↓reduceIte, hpl_ok, hclen, Std.bind_ok] at hr6_u
+              · simp only [hskip, hpl_ok, hclen, Std.bind_ok] at hr6_u
                 have hpl_u : pl < 8#usize := hlt8
                 rw [ite_eq_left_of_eq_true _ _ (eq_true hpl_u)] at hr6_u
-                simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hr6_u
+                simp only [array_as_ref_eq, Std.bind_ok] at hr6_u
                 obtain ⟨nb'', hnb''_idx, hnb''_eq⟩ := LinkStationSend.ok_of_spec
                   (Slice.index_usize_spec sa.nd.cache.to_slice pl
                     (by simp [Slice.length, Array.val_to_slice, sa.nd.cache.property]; exact hlt8))
@@ -894,7 +890,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
                 have hac_lt : ac.val < 8 := by rw [hac_v.1]; exact inv_a.active_count_lt
                 obtain ⟨ac1, hac1, -⟩ := LinkStationSend.ok_of_spec
                   (Usize.add_spec (x := ac) (y := 1#usize) (by clear * - hac_lt; scalar_tac))
-                simp only [Std.bind_ok, hac, hac1, hclen, Bool.false_and, Bool.false_eq_true,
+                simp only [Std.bind_ok, hac, hac1, Bool.false_and, Bool.false_eq_true,
                   ↓reduceIte, ok.injEq] at hr6_u
                 exact hr6_u.symm
             · have hpl_eq8 : pl = 8#usize := UScalar.eq_of_val_eq (by change pl.val = 8; omega)
@@ -932,9 +928,9 @@ theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
   have hnoexp2 := expire_anycast_owed_post.anycast_fresh
   have inv2 := expire_anycast_owed_post.inv
   rw [← hnow1, hexp, Std.bind_ok] at hpr
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok] at hpr
+  simp only [array_as_ref_eq, Std.bind_ok] at hpr
   have hlen8 : s2.owed.to_slice.len = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s2.owed.property])
+    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s2.owed.property])
   rw [hlen8] at hpr
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   obtain ⟨s3, _, q3, prune_owed_loop0_post⟩ :=

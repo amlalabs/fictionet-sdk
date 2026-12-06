@@ -30,10 +30,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -247,7 +243,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem hlt
         by_cases hxh : x = hop
         · subst hxh; simp at hmem
-        · simp only [hxh, ↓reduceIte] at hlt
+        · simp only [hxh] at hlt
           exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
       · right; right; right; left
         have hsol0 : sol ∈ q1.nd.owedNa := by
@@ -576,7 +572,7 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
       exact ⟨.request t target req r w0, LinkStepOwn.request_iff.mpr ⟨arp', m, { station := hst, missed := hm, next := hq', ethernet := hb.resolve_left (by intro h; cases h) }⟩, rfl, rfl, rfl, rfl, rfl⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
     | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
-      simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ha hd
+      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha hd
   | na t s reply opts ip icmp r w0 =>
     exact ⟨.na t s reply opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
   | ns t target act opts ip icmp r w0 =>
@@ -704,7 +700,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         missedDeadline := m } }
   have hstep : _root_.Link.Calls.Step c q ev q_u := hstep_own
   have hRA : q_u.nd.dadRetryAt (ip6Of o.address) = s.now.val + s.nd.retrans_ms.val := by
-    simp only [q_u, _root_.Link.Calls.NdState.dadRetryAt, eq_self_iff_true, ite_true]
+    simp only [q_u, _root_.Link.Calls.NdState.dadRetryAt, ite_true]
     rw [inv.vars_eq]
   refine ⟨s', [ev], q_u, { run := hun,
                            runs := runs_single hstep,
@@ -819,8 +815,8 @@ theorem dad_refused_burst {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | At t =>
         have := hpass t hr
         have ht := t.hBounds
-        simp only; simp only [UScalar.size, UScalarTy.numBits] at hnow ht; omega
-    simp only [UScalar.size, UScalarTy.numBits] at hnow
+        simp only; simp only [UScalarTy.numBits] at hnow ht; omega
+    simp only [UScalarTy.numBits] at hnow
     omega
 
 /-- What `unsent_run_of_emit_run` gives about `es'`. -/

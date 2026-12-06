@@ -21,10 +21,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -237,7 +233,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hcl4 := discovery_read_dispatch_post.clean
       have hrs24 := discovery_read_dispatch_post.preserved
       have inv4 := discovery_read_dispatch_post.inv
-      simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
+      simp only [lift, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
       have hdisp_ok' := hs2_now ▸ hdisp_ok
       refine ⟨true, s4, hdisp_ok', (fun h => by cases h), fun _ => ⟨es2 ++ es4, q4,
         runs_append hrun2 hrun4,
@@ -270,7 +266,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hcl4 := discovery_read_dispatch_post.clean
       have hrs4 := discovery_read_dispatch_post.preserved
       have inv4 := discovery_read_dispatch_post.inv
-      simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
+      simp only [lift, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
       exact ⟨true, s4, hdisp_ok, (fun h => by cases h), fun _ =>
         ⟨es4, q4, hrun4, hbel4, hab4, hup4, hdn4, htm4, hcl4, hrs4, inv4⟩⟩
 

@@ -26,10 +26,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -241,7 +237,7 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
   obtain ⟨n4, hn4, hn4_0, hn4_ne⟩ := halo config.owed
   have hlay : memory.layout config = ok ⟨config.addresses, n1, config.addresses6, n2, n3, n4⟩ := by
     unfold memory.layout
-    simp only [hn1, hn2, hn3, hn4, bind_tc_ok, Std.bind_ok]
+    simp only [hn1, hn2, hn3, hn4, Std.bind_ok]
   have hge : ∀ (x y : Usize) (b : Nat), (x.val = 0 → y.val = 1) → (x.val ≠ 0 → y = x) →
       1 ≤ b → (y.val ≤ b ↔ x.val ≤ b) := by
     intro x y b h0 hne hb
@@ -259,10 +255,8 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
   have hfit_false : memory.Arenas.fit Mem arenas
       ⟨config.addresses, n1, config.addresses6, n2, n3, n4⟩ = ok false := by
     unfold memory.Arenas.fit
-    simp only [mem_addrs_ref, mem_nb_ref, mem_own_ref, mem_cache_ref, mem_routers_ref, mem_owed_ref,
-      array_as_ref_eq, bind_tc_ok, Std.bind_ok, Array.val_to_slice,
-      arenas.addresses.property, arenas.neighbours.property, arenas.own.property,
-      arenas.neighbours6.property, arenas.routers6.property, arenas.owed.property]
+    simp only [
+      array_as_ref_eq, Std.bind_ok]
     by_cases h1 : 4 < config.addresses.val
     · simp [h1]
     · by_cases h2 : 8 < n1.val
@@ -718,7 +712,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | station se =>
       cases se with
       | request t0 _ _ _ _ =>
-        simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ht
+        simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht
         subst ht
         replace hstep := LinkStep.station_iff.mp hstep
         obtain ⟨_, m, hstep⟩ := hstep
@@ -726,10 +720,10 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
         obtain rfl := hstep.next
         exact ⟨hm_false m hm, hcl.2.1⟩
       | reply _ _ =>
-        simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ht
+        simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht
       | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
       | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
-        simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
+        simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
     | na t0 sol reply opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
       replace hstep := LinkStep.na_iff.mp hstep

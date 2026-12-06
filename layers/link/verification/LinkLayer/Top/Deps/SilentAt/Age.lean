@@ -10,10 +10,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -48,10 +44,10 @@ theorem silentAt_step_preserves_not_overdue_age {c : _root_.Link.Calls.Config} {
     cases hs : _root_.Link.Nd.Host.addressState t o.validUntil o.preferredUntil <;>
       cases hst : o.status with
       | tentative _ =>
-        simp only [hs, hst, Prod.fst, Option.some.injEq, reduceCtorEq] at ho'
+        simp only [hs, hst, Option.some.injEq, reduceCtorEq] at ho'
         try (cases ho'; exact ⟨rfl, rfl, fun _ h => by simp [hst] at h ⊢; exact h⟩)
       | assigned dep =>
-        cases dep <;> simp only [hs, hst, Prod.fst, Option.some.injEq, reduceCtorEq] at ho'
+        cases dep <;> simp only [hs, hst, Option.some.injEq, reduceCtorEq] at ho'
         all_goals cases ho'
         all_goals exact ⟨rfl, rfl, fun _ h => by first | cases h | (rw [hst] at h; cases h)⟩
   have hnd_own' : (own'.map (·.address)).Nodup := by

@@ -24,10 +24,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCor
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -112,7 +108,7 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
           List.append_nil] at h1
         obtain ⟨q1, hst1, hrun1⟩ := ih h1
         have h2 := congrArg (fun l => l.getLast?) hl
-        simp only [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton,
+        simp only [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
           List.getLast?_eq_some_getLast (List.cons_ne_nil _ _), Option.some.injEq,
           List.getLast_cons (List.cons_ne_nil e1 tl')] at h2
         have hrecons : (e1 :: tl').dropLast ++ [(e1 :: tl').getLast (List.cons_ne_nil _ _)] = e1 :: tl' :=

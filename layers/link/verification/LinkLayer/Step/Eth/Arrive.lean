@@ -15,10 +15,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerEthArrive
 
@@ -136,7 +132,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, call_time_eq, callNow_callNow, advance_spec, s1, now1]
+    simp only [hmed, Std.bind_ok, call_time_eq, callNow_callNow, advance_spec, s1, now1]
     rfl
   rw [harrive_unfold]
   obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
@@ -159,7 +155,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1, rfl, Or.inl rfl,
       .snoc hrun_tick hstep_bad, rfl, rfl, rfl, rfl, ?_, inv1⟩
     intro e he
-    simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl
     · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
     · exact Or.inl rfl
@@ -183,7 +179,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
         .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
       intro e he
-      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
       · exact Or.inl rfl
@@ -205,7 +201,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok]
     by_cases hdrop_uni : (!isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)
     · -- Branch 2: Unrecognized unicast frame -> Arrival.Done
-      simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte]
+      simp only [hdrop_uni, ↓reduceIte]
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hdrop_uni
       have hcast_uni : cast = .Unicast := by
         cases hcg : cast <;> simp [hcg, isGroupCast] at hdrop_uni ⊢
@@ -226,7 +222,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
         intro e he
-        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl
         · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
         · exact Or.inl rfl
@@ -236,7 +232,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
         intro e he
-        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl
         · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
         · exact Or.inl rfl
@@ -266,7 +262,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
-          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
           rcases he with rfl | rfl
           · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
           · exact Or.inl rfl
@@ -276,7 +272,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
-          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
           rcases he with rfl | rfl
           · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
           · exact Or.inl rfl
@@ -307,7 +303,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
-          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
           rcases he with rfl | rfl
           · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
           · exact Or.inl rfl
@@ -348,7 +344,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv4 sub cast))))], q1,
             rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
-          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
           rcases he with rfl | rfl
           · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
           · exact Or.inl rfl
@@ -361,7 +357,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             obtain ⟨handled, s', hdisc_ok, htrue, hfalse⟩ :=
               hdisc f frame.source sub q1 inv1 hrec_f hrecog hftag rfl hf_v6
             rw [hdisc_ok]
-            simp only [Std.bind_tc_ok, Std.bind_ok]
+            simp only [Std.bind_ok]
             cases handled with
             | true =>
               obtain ⟨es2, q', hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩ := htrue rfl
@@ -404,7 +400,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))],
                 q1, rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
               intro e he
-              simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at he
               rcases he with rfl | rfl
               · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
               · exact Or.inl rfl
@@ -468,7 +464,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
                 .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
               intro e he
-              simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at he
               rcases he with rfl | rfl
               · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
               · exact Or.inl rfl

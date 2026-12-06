@@ -9,10 +9,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerReceive
 
@@ -110,11 +106,11 @@ theorem mbyte_props {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
         rcases val with ⟨opt1, del⟩
         cases del with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at ho
+          simp only [] at ho
           obtain ⟨-, rfl⟩ := ok_prod_inj ho
           exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
         | true =>
-          simp only [↓reduceIte] at ho
+          simp only [] at ho
           obtain ⟨-, rfl⟩ := ok_prod_inj ho
           exact ⟨rfl, rfl, rfl, rfl, Or.inr ⟨_, rfl⟩⟩
       | Break _ =>
@@ -182,7 +178,7 @@ theorem mbyte_props {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
                 obtain ⟨_, _, hm⟩ := bind_eq_ok_iff hm
                 obtain ⟨-, rfl⟩ := ok_prod_inj hm; exact ⟨ht2.trans ht, hr2.trans hr, hd2.trans hd,
                   hend2.trans hend1, ho2.imp (fun e => e.trans hout1) id⟩
-            · simp only [hcond, ↓reduceIte] at hm
+            · simp only [hcond] at hm
               obtain ⟨-, rfl⟩ := ok_prod_inj hm; exact ⟨ht, hr, hd, hend1, Or.inl hout1⟩
       unfold fictionet_proto_link.ndp.Message.option_byte at ho
       cases hhv : u.option_have.val with
@@ -369,7 +365,7 @@ theorem run_header_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverVie
           cases hca : Usize.checked_add s.total size with
           | none => simp only [hca] at h; exact absurd (ok_prod_inj h).1 (by simp)
           | some total =>
-            simp only [hca, Std.bind_ok] at h
+            simp only [hca] at h
             obtain ⟨im, _, h⟩ := bind_eq_ok_iff h
             split at h
             · exact absurd (ok_prod_inj h).1 (by simp)
@@ -611,8 +607,8 @@ theorem mbyte_total_eq {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       rw [hca] at hc; simp at hc
       have hmax_lt : LinkNdRun.MAX ≤ Usize.max := by
         unfold LinkNdRun.MAX
-        cases System.Platform.numBits_eq <;> simp [Usize.max, Usize.rMax, Usize.numBits,
-          UScalar.max, UScalar.size, UScalarTy.numBits, *]
+        cases System.Platform.numBits_eq <;> simp [Usize.max, Usize.numBits,
+          UScalarTy.numBits, *]
       omega
     | some v =>
       rw [hca] at hc; exact ⟨v, rfl, by simp at hc; exact hc.2.1⟩
@@ -668,8 +664,8 @@ theorem mbyte_total_eq {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       | Continue v =>
         rcases v with ⟨_, del⟩
         cases del with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at hk; obtain ⟨-, rfl⟩ := ok_prod_inj hk; rfl
-        | true => simp only [↓reduceIte] at hk; obtain ⟨-, rfl⟩ := ok_prod_inj hk; rfl
+        | false => simp only [] at hk; obtain ⟨-, rfl⟩ := ok_prod_inj hk; rfl
+        | true => simp only [] at hk; obtain ⟨-, rfl⟩ := ok_prod_inj hk; rfl
       | Break _ => obtain ⟨_, _, hk⟩ := bind_eq_ok_iff hk; obtain ⟨-, rfl⟩ := ok_prod_inj hk; rfl
     have h_after : ∀ (u1 : fictionet_proto_link.ndp.Message R) (r0 : core.result.Result Unit fictionet_proto_link.ndp.Error),
         u1.total = u.total →
@@ -718,7 +714,7 @@ theorem mbyte_total_eq {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
             cases cf2 with
             | Continue _ => obtain ⟨-, rfl⟩ := ok_prod_inj hm; exact (h_fin _ _ _ _ hfin).trans ht
             | Break _ => obtain ⟨_, _, hm⟩ := bind_eq_ok_iff hm; obtain ⟨-, rfl⟩ := ok_prod_inj hm; exact (h_fin _ _ _ _ hfin).trans ht
-          · simp only [hcond, ↓reduceIte] at hm
+          · simp only [hcond] at hm
             obtain ⟨-, rfl⟩ := ok_prod_inj hm; exact ht
     unfold fictionet_proto_link.ndp.Message.option_byte at ho
     cases hhv : u.option_have.val with

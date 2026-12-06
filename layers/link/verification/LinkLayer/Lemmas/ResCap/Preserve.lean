@@ -17,10 +17,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdWire LinkLayerNdCore
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerResCap
 
@@ -206,7 +202,7 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
     cases b1 with
     | true =>
-      simp only [↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+      simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
       obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
       simp only [uncurry_apply_pair] at h
       obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
@@ -242,7 +238,7 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
           have huf := unheld_fields hu
           exact resCapInv_frame hr huf.1 (congrArg nd.Nd.cache huf.2.1) (by rw [huf.2.2])
         · rw [ite_eq_right hfull] at h
-          simp only [mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
           obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
           simp only [uncurry_apply_pair] at h
           obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at1 n back him
@@ -368,7 +364,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
           Link.ask_at Mem { s with neighbours := t } ready
         else ok s) = ok s'), ResolutionCapacity s' := by
     intro idx isMiss h1
-    simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok] at h1
+    simp only [array_as_ref_eq, Std.bind_ok] at h1
     obtain ⟨before, hbef, h1⟩ := result_bind_eq_ok h1
     obtain ⟨hidx8, hread_b⟩ := slice_index_ok_bounds s.neighbours idx before hbef
     obtain ⟨unres, hunres, h1⟩ := result_bind_eq_ok h1
@@ -380,7 +376,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at hunres
           cases hkp : before.kept <;> simp [hkp] at hunres; rfl
-      simp only [↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
+      simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
       obtain ⟨⟨n, back⟩, him, h1⟩ := result_bind_eq_ok h1
       obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours idx n back him
       obtain ⟨n1, -, h1⟩ := result_bind_eq_ok h1
@@ -395,7 +391,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
       cases bcr with
       | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h1; subst h1; exact cap
       | true =>
-        simp only [↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
+        simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
         obtain ⟨⟨n, back⟩, him, h1⟩ := result_bind_eq_ok h1
         obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours idx n back him
         obtain ⟨n1, -, h1⟩ := result_bind_eq_ok h1
@@ -442,7 +438,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           split_ifs at h
           · rw [ok.injEq] at h; subst h; exact cap
-          · simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok] at h
+          · simp only [array_as_ref_eq, Std.bind_ok] at h
             obtain ⟨before, hbef, h⟩ := result_bind_eq_ok h
             obtain ⟨hpl8, hread_b⟩ := slice_index_ok_bounds s.neighbours pl before hbef
             obtain ⟨unres, hunres, h⟩ := result_bind_eq_ok h
@@ -450,7 +446,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
             | true =>
               have hbk : before.kept = .Unresolved := by
                 cases hkp : before.kept <;> simp [hkp] at hunres; rfl
-              simp only [↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+              simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
               obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
               simp only [uncurry_apply_pair] at h
               obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
@@ -465,7 +461,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
               cases bcr with
               | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact cap
               | true =>
-                simp only [↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+                simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
                 obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
                 simp only [uncurry_apply_pair] at h
                 obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
@@ -543,7 +539,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           rw [cache_len_ok, Std.bind_ok] at hw6
           split_ifs at hw6
           · rw [ok.injEq] at hw6; subst hw6; exact hra.1
-          · simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hw6
+          · simp only [array_as_ref_eq, Std.bind_ok] at hw6
             obtain ⟨n, hn, hw6⟩ := result_bind_eq_ok hw6
             obtain ⟨hpl8, hread_n⟩ := slice_index_ok_bounds sa.nd.cache pl n hn
             rw [cache_len_8] at hpl8
@@ -622,7 +618,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
         obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed; simp only [uncurry_apply_pair] at hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hed; rw [← hed.1]; exact cap1.frame rfl rfl (le_refl _)
+        simp only [ok.injEq, Prod.mk.injEq] at hed; rw [← hed.1]; exact cap1.frame rfl rfl (le_refl _)
       · obtain ⟨ns, -, hwnd⟩ := result_bind_eq_ok hwnd
         obtain ⟨_, -, hwnd⟩ := result_bind_eq_ok hwnd
         split_ifs at hwnd
@@ -637,13 +633,13 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
           obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
           obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
-          simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hens
+          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hens
           obtain ⟨⟨entry, back⟩, him, hens⟩ := result_bind_eq_ok hens
           simp only [uncurry_apply_pair] at hens
           obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s1.nd.cache ns entry back him
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hens; rw [← hens.1]
+          simp only [ok.injEq, Prod.mk.injEq] at hens; rw [← hens.1]
           exact cap1.replace_nd hread rfl (hback _) (le_refl _)
         · obtain ⟨_, -, hwnd⟩ := result_bind_eq_ok hwnd
           split_ifs at hwnd
@@ -673,7 +669,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
       · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
         obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        simp only [mem_nb_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+        simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
         obtain ⟨⟨n1, back⟩, him, h⟩ := result_bind_eq_ok h
         obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s2.neighbours pl n1 back him
         obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -779,7 +775,7 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
       obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      simp only [uncurry_apply_pair, ok.injEq] at h; subst h; exact cap1.frame rfl rfl (le_refl _)
+      simp only [ok.injEq] at h; subst h; exact cap1.frame rfl rfl (le_refl _)
     · rw [ite_eq_right hdad] at h; exact hdrop s1 (q.at now1.val) rdy inv1 cap1 h
   · rw [ite_eq_right hrdy] at h; exact hdrop s1 (q.at now1.val) rdy inv1 cap1 h
 
@@ -848,12 +844,5 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
                   simp only [uncurry_apply_pair] at h
                   split_ifs at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
                 · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-
-#print axioms resolve4_preserves_resolution_capacity
-#print axioms resolve6_preserves_resolution_capacity
-#print axioms wrap_preserves_resolution_capacity
-#print axioms emit_preserves_resolution_capacity
-#print axioms unsent_preserves_resolution_capacity
-#print axioms arrive_preserves_resolution_capacity
 
 end LinkLayerResCap

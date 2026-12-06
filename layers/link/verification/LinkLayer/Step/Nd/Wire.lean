@@ -24,10 +24,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -74,7 +70,7 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
       by_cases h0 : out.destination = 0#u128
       · simp [h0] at hsent
       · by_cases h1 : out.destination = 1#u128
-        · simp [h0, h1] at hsent
+        · simp [h1] at hsent
         · exact ⟨h0, h1⟩
     refine ⟨h01.1, h01.2, fun hsol => ?_⟩
     rw [hhdr] at hav
@@ -274,7 +270,7 @@ theorem owed_na_emit_spec
     have ht_eq : _root_.Link.Nd.ip6At ((Wire.beBytes 16 target.val).map _root_.Link.ofWire) 0 = sol.target :=
       htarget_ip6
     rw [ht_eq]
-    refine ⟨hsrc_ass, by simp [rep, _root_.Link.Nd.Host.naReply, _root_.Link.Calls.NdState.sender],
+    refine ⟨hsrc_ass, by simp [_root_.Link.Nd.Host.naReply, _root_.Link.Calls.NdState.sender],
       hsol_nm, hdst_msol, hsol_ty, hsol_cb, ?_, ?_, hsol_tgt.symm, ?_, ?_, ?_, fun h => False.elim h⟩
     · rw [hout_dst, hrep_dst]
     · exact hrep_sol
@@ -418,7 +414,7 @@ theorem dad_refused_spec
   let o' : nd.Own := { o with deadline := dl, refused := .At s.now }
   let s4 := imback o'
   have hs4_val : s4.val = s.nd.own.val.set idx.val o' := by
-    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice, slice_set_val]
+    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice]
   let ownArr' := arrayMutBack s.nd.own s4
   have hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val o' := by
     dsimp only [ownArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hown4]; simp), hs4_val]
@@ -429,7 +425,6 @@ theorem dad_refused_spec
     unfold discovery.Link.dad_refused
     simp only [lift, Std.bind_ok]
     rw [hdl, Std.bind_ok]
-    (try rw [mem_own_mut])
     rw [array_as_mut_eq, bind_pair_ok, him, bind_pair_ok, hdue', Std.bind_ok]
   refine ⟨s', hrun, ?_, ?_, rfl, dl, hownArr'_val⟩
   · -- the reading's refused `dadNs`
@@ -664,7 +659,7 @@ theorem wrapping6_loop_spec (out : Slice U8) (hlen : 14 ≤ out.val.length) :
   have h2 : bs[j]'(by omega) = out.val.getD (38 + j) 0#u8 := by
     simp [bs]
   rw [h2]
-  simp only [_root_.Link.Nd.ip6At, Vector.getElem_ofFn, _root_.Link.byteAt]
+  simp only [_root_.Link.Nd.ip6At, Vector.getElem_ofFn]
   by_cases hlt : 38 + j < out.val.length
   · have hlt2 : 24 + j < ((out.val.drop 14).map _root_.Link.ofWire).length := by
       rw [List.length_map, List.length_drop]; omega
@@ -772,7 +767,7 @@ theorem wrap_v6_eth_spec
       dsimp only [wire, r, _root_.Link.Eth.Client.data, pkt]
       rw [hwhv, List.map_append, hhdr]
     have hlim : _root_.Link.Eth.FrameLimit.envelope.withoutFcs = 1996 := by
-      simp [_root_.Link.Eth.FrameLimit.withoutFcs, _root_.Link.Eth.FrameLimit.envelope]
+      simp [_root_.Link.Eth.FrameLimit.withoutFcs]
     have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
     have hhdr_data_le : (_root_.Link.Eth.header r).length + r.body.data.length ≤
         _root_.Link.Eth.FrameLimit.envelope.withoutFcs := by

@@ -12,10 +12,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -125,7 +121,7 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
   routers_dom : ∀ a d, q.nd.routers a = some d → a ∈ rdom
 
 theorem SimInv.mem_of_test {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
-    {q : _root_.Link.Calls.State} {cur_t : Nat} (si : SimInv c dom rdom q cur_t)
+    {q : _root_.Link.Calls.State} {cur_t : Nat} (_si : SimInv c dom rdom q cur_t)
     {a : Ip6} {d : Dad} (ht : q.nd.test a = some d) :
     ∃ o ∈ q.nd.own, o.address = a ∧ o.status = .tentative d := by
   unfold _root_.Link.Calls.NdState.test at ht
@@ -284,7 +280,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     cases hu : isUnspecified s.ip.src with
     | true =>
       refine ⟨multicastMac allNodes, fun _ => rfl, fun h => by
-        simp only [allNodes_props.2.2] at h; cases h⟩
+        simp only [] at h; cases h⟩
     | false =>
       have hres : (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true := by
         rcases hready with h1 | h2
@@ -762,7 +758,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             cases z.status <;> simp [hza, hax, ih]
           · simp only [hza, ↓reduceIte]
             split
-            · cases z.status <;> simp [ih]
+            · cases z.status <;> simp
             · exact ih
       exact hfeq q.nd.own
   have hnod' : ¬ q'.nd.Overdue c next_t := by

@@ -13,7 +13,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
 
 namespace LinkStateFrame
 
@@ -76,7 +75,7 @@ def ConfFld.Touched (f : ConfFld) (changed : List Part) (specChanged : List Spec
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (_q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .medium => s.medium = .Ethernet
   | .stationHrd => c.station.st.hrd = 1

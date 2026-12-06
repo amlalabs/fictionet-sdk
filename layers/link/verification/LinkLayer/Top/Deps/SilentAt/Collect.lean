@@ -10,10 +10,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -60,7 +56,7 @@ theorem silentAt_step_preserves_not_overdue_collect {c : _root_.Link.Calls.Confi
     simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at hmem
     by_cases hxa : x = a
     · subst hxa; simp at hmem
-    · simp only [_root_.Link.Calls.NdState.setEntry, hxa, ↓reduceIte] at hlt
+    · simp only [_root_.Link.Calls.NdState.setEntry, hxa] at hlt
       exact ⟨x, act, hmem.1, hlt⟩
   · right; right; right; left
     refine ⟨sol, hsol, hany, ?_, hlt⟩

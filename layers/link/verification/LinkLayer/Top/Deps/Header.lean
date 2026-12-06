@@ -34,10 +34,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -282,16 +278,16 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         runs_single hstep
       have hpad_eq : (Machines.Calls.pad MIN_FRAME.val out'.val).map _root_.Link.ofWire =
           (out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0 := by
-        rw [pad_map_ofWire, h60]; change _ = _ ++ List.replicate (60 - out.length) 0
+        rw [pad_map_ofWire, h60]
         have : out'.val.length = out.length := hlen'
         rw [this]
       have hkept' := kept_extend hrun hrun_es hkept
         (xs := [.above (.unit rq (out.val.drop HEADER.val)),
                 .down (.unit () (Machines.Calls.pad MIN_FRAME.val out'.val))])
-        (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps, linkReading, readAddress, hhop, h14])
-        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps, linkReading, hpad_eq])
+        (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readAddress, hhop, h14])
+        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, hpad_eq])
       have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
@@ -299,7 +295,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (by rw [inv.clock_eq]; exact le_max_left _ _) id
       exact ⟨s, out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hcap, hfresh⟩,
-        at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps]), hon⟩
+        at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
     · intro hlat now s' hwant hguard
       subst hlat
       have nativeLater : linkLayer.header s rq = ok .Later := ho
@@ -315,7 +311,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _ at hwant
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at hwant
         rw [inv.medium] at hwant
-        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, advance_spec, hhop, lift] at hwant
+        simp only [Std.bind_ok, advance_spec, hhop, lift] at hwant
         have hs_m : { s with medium := Medium.Ethernet, now := now1 } = s1 := by
           have hm := inv.medium; cases s; simp only [s1] at *; rw [hm]
         change (if false = true then _ else Link.resolve4 Mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U32.from_be_bytes a)) = ok s' at hwant
@@ -444,7 +440,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               rw [hready, ok.injEq] at hr'; subst hr'
               have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
             have h8 : s3.owed.to_slice.len = 8#usize :=
-              UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s3.owed.property])
+              UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
             obtain ⟨idx, hidx, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready s3.owed.to_slice.len = ok idx ∧ idx.val < 8 := by
               unfold ring_at
               have hlen_le := inv3.owed_len_le; have hst_lt := inv3.owed_start_lt
@@ -570,7 +566,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           | vis _ _ => simp [er] at ho
           | div => simp [er] at ho
           | ret dst =>
-            simp only [er, bind_tc_ok, Std.bind_ok] at ho
+            simp only [er, Std.bind_ok] at ho
             cases dst with
             | some _ => simp [core.option.Option.is_some] at ho
             | none =>
@@ -713,12 +709,12 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           rw [inv.medium, call_time_eq, Std.bind_ok] at hwr
           have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
             have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
-          simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop] at hwr
+          simp only [Std.bind_ok, hhop] at hwr
           obtain ⟨od, -, hwr⟩ := bind_ok_elim hwr
           cases od with
           | none => rw [ok.injEq, Prod.mk.injEq] at hwr; rw [← hwr.1]
           | some _ =>
-            simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth] at hwr
+            simp only [Std.bind_ok] at hwr
             obtain ⟨s2, _, hbr, hwr⟩ := bind_pair_ok_elim hwr
             obtain ⟨_, -, hbr⟩ := bind_ok_elim hbr
             obtain ⟨s2', hw6, hbr⟩ := bind_ok_elim hbr
@@ -760,7 +756,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _ at hwant
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at hwant
         rw [inv.medium] at hwant
-        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, advance_spec, hhop, lift] at hwant
+        simp only [Std.bind_ok, advance_spec, hhop, lift] at hwant
         have hs_m : { s with medium := Medium.Ethernet, now := now1 } = s1 := by
           have hm := inv.medium; cases s; simp only [s1] at *; rw [hm]
         change (if false = true then _ else discovery.Link.resolve6 Mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U128.from_be_bytes a)) = ok s' at hwant
@@ -781,7 +777,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ho_u
         simp only [hhop, Std.bind_ok, uncurry_apply_pair] at ho_u
         rw [inv.medium] at ho_u
-        simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hs_eth, lift,
+        simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift,
           h1, decide_true, Bool.or_true] at ho_u
         split_ifs at ho_u <;> simp at ho_u
       have hcond6_1 :

@@ -10,10 +10,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -41,7 +37,7 @@ theorem silentAt_step_preserves_not_overdue_tick {c : _root_.Link.Calls.Config} 
 theorem silentAt_step_preserves_not_overdue_arpResolutionFailed {c : _root_.Link.Calls.Config} {t : Nat}
     {q q' : _root_.Link.Calls.State} {nh}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.arpResolutionFailed nh) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.arpResolutionFailed nh))
+    (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.arpResolutionFailed nh))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
@@ -57,7 +53,7 @@ theorem silentAt_step_preserves_not_overdue_arpResolutionFailed {c : _root_.Link
 theorem silentAt_step_preserves_not_overdue_collectDest {c : _root_.Link.Calls.Config} {t : Nat}
     {q q' : _root_.Link.Calls.State} {d : Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collectDest d) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectDest d))
+    (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectDest d))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :

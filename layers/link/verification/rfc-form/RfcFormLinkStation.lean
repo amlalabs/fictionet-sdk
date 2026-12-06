@@ -618,17 +618,3 @@ end Checks
 end Station
 end Link
 
-#print axioms Link.Station.Checks.took_allowed
-#print axioms Link.Station.Checks.took_not_finished
-#print axioms Link.Station.Checks.answered_finished
-#print axioms Link.Station.Checks.decline_unasked_allowed
-#print axioms Link.Station.Checks.decline_asked_refused
-#print axioms Link.Station.Checks.short_not_minimum
-#print axioms Link.Station.Checks.short_request_taken
-#print axioms Link.Station.Checks.tagged_request_not_arp
-#print axioms Link.Station.Checks.tagged_request_dropped
-#print axioms Link.Station.Checks.forget_after_holdBack_allowed
-#print axioms Link.Station.Checks.flush_refused_before_timeout
-#print axioms Link.Station.Checks.forget_inside_holdBack_refused
-#print axioms Link.Station.Checks.request_inside_holdBack_refused
-#print axioms Link.Station.Checks.holdBack_counted_from_start

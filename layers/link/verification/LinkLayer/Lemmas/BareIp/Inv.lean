@@ -35,10 +35,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerBareIp
 
@@ -72,7 +68,6 @@ theorem bare_usize_add1_bound {i : Usize} (hi : i.val ≤ 16) :
     i.val + (1#usize).val ≤ Usize.max := by
   scalar_tac
 
-
 theorem bare_addrs4_pair_inj {a b : U32}
     (h : (_root_.Link.Eth.etherTypeIPv4, bytes4 a) = (_root_.Link.Eth.etherTypeIPv4, bytes4 b)) :
     a = b :=
@@ -94,7 +89,7 @@ theorem bare_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · obtain ⟨a, d, htest, -⟩ := h1
     unfold _root_.Link.Calls.NdState.test at htest
     rw [inv.own_eq, List.findSome?_map] at htest
-    rw [List.findSome?_eq_none_iff.mpr (by intro o _; simp [Function.comp_def])] at htest
+    rw [List.findSome?_eq_none_iff.mpr (by intro o _; simp)] at htest
     cases htest
   · obtain ⟨a, en, hca, -⟩ := h2
     rw [inv.nd_cache_none a] at hca; cases hca

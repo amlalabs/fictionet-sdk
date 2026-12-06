@@ -21,10 +21,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -265,7 +261,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have hw6 : (q1.station c).st.hw.length = 6 := by simp [_root_.Link.Calls.State.station, inv1.station_hw, s.address.property]
           rw [hgood.1, hhrd1, hfind_eq]
           simp only [ne_eq, not_true_eq_false, ↓reduceIte, chk, hw6, hsha6, hspa4, bytes4_length,
-            and_false, List.head?_cons, Option.map_some, Option.some.injEq]
+            and_false]
           by_cases hc : (pkt.pro, pkt.tpa) ∈ (q1.station c).st.addrs
           · by_cases hop : pkt.op = _root_.Link.Arp.opRequest <;> simp [hc, hop]
           · simp [hc]
@@ -284,7 +280,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           unfold _root_.Link.Arp.receive
           have hw6 : (q1.station c).st.hw.length = 6 := by simp [_root_.Link.Calls.State.station, inv1.station_hw, s.address.property]
           rw [hgood.1, hhrd1, hfind_eq]
-          simp only [ne_eq, not_true_eq_false, ↓reduceIte, chk, hw6, hsha6, hspa4, bytes4_length,
+          simp only [ne_eq, not_true_eq_false, ↓reduceIte, chk, hw6, hsha6, bytes4_length,
             and_false, hgood.2.1, hspa_eq, htpa_eq, _root_.Link.Arp.opRequest, _root_.Link.Arp.opReply]
           by_cases hc : (2048, bytes4 target) ∈ (q1.station c).st.addrs
           · by_cases hop : pkt.op = 1 <;> simp [hc, hop, List.any_eq_true]
@@ -671,7 +667,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         -- Now branch on whether `target` is one of our IPv4 addresses
         by_cases ht_ours : target ∈ s.addresses.val.take s.addresses_len.val
         · -- We ARE the target!
-          simp only [ht_ours, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hR
+          simp only [ht_ours, decide_true, ↓reduceIte] at hR
           have hcont : (0x0800, bytes4 target) ∈ (q1.station c).st.addrs := by
             simpa [_root_.Link.Calls.State.station] using (ours_iff_mem_addrs4 inv1 target).mpr ht_ours
           let tbl2 := if mergeSpec then tbl1 else tbl1 ++ [⟨0x0800, bytes4 sender, pkt.sha⟩]
@@ -1179,7 +1175,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               hsil2 rfl rfl rfl rfl rfl
             exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
         · -- We are NOT the target
-          simp only [ht_ours, decide_false, Bool.not_false, ↓reduceIte] at hR
+          simp only [ht_ours, decide_false] at hR
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
             intro h
             exact ht_ours ((ours_iff_mem_addrs4 inv1 target).mp (by simpa [_root_.Link.Calls.State.station] using h))

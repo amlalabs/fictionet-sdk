@@ -39,10 +39,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -216,11 +212,11 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   -- Match `s4` with `s'` via `discovery.Link.prune_owed`
   have hlen8 : s2.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s4 := by
     unfold discovery.Link.prune_owed
     rw [hs1_exec, Std.bind_ok, ← hnow1, hexp, Std.bind_ok, ← hs2_now]
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8]
+    simp only [array_as_ref_eq, Std.bind_ok, hlen8]
     rw [hloop0, Std.bind_ok]
     simp only [uncurry_apply_pair]
     rw [hloop1, Std.bind_ok]
@@ -480,8 +476,6 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       readItem readLength).2]
     exact capacity3
 
-#print axioms prepare_preserves_resolution_capacity
-
 /-- Native Link commands preserve the resolution reservation carried by the driver. -/
 theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {call : fictionet_interface_packets.LinkCall} {answer}
@@ -506,7 +500,7 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     change (do
       let next ← fictionet_layer_link.Link.address4 Mem s1 request
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
-    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
     rw [← run.2, frame]
     exact capacity1.frame rfl rfl (le_refl _)
   | Address request =>
@@ -517,7 +511,7 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     change (do
       let next ← discovery.Link.request Mem s1 s1.now request
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
-    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
     rw [← run.2]
     exact keepsCapacity capacity1
   | Confirm confirm =>
@@ -528,7 +522,7 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     change (do
       let next ← discovery.Link.confirm6 Mem s1 s1.now confirm
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
-    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
     rw [← run.2]
     exact keepsCapacity capacity1
   | Report address =>
@@ -538,18 +532,16 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
       match report with
       | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, s1)
       | some value => ok (fictionet_interface_packets.LinkAnswer.Reported value, s1)) = ok (answer, s') at run
-    cases report <;> simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
+    cases report <;> simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
       rw [← run.2] <;> exact capacity1
   | Parameters =>
     obtain ⟨parameters, native, _⟩ := LinkLayerNdCore.parameters_spec inv1
     change (do
       let parameters ← discovery.Link.parameters Mem s1
       ok (fictionet_interface_packets.LinkAnswer.Parameters parameters, s1)) = ok (answer, s') at run
-    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
     rw [← run.2]
     exact capacity1
-
-#print axioms call_preserves_resolution_capacity
 
 /-- Timers spend their reservations and a successful upward pull frees its queue slot. -/
 theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -637,8 +629,6 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
         (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
   cases item <;> simp only [lift, Std.bind_ok, packet, ok.injEq, Prod.mk.injEq] at run <;>
     rw [← run.2] <;> exact available
-
-#print axioms pull_preserves_resolution_capacity
 
 /-! ## Section 4: Quiet, pull, and ARP helpers -/
 

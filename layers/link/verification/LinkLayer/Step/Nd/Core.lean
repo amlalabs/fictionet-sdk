@@ -19,10 +19,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -41,9 +37,9 @@ theorem owed_up_len_32 (s : ArrayLink) : s.owed_up.val.length = 32 := s.owed_up.
 theorem own_capacity_eq (n : ArrayNd) :
     nd.Nd.own_capacity Mem n = ok 4#usize := by
   unfold nd.Nd.own_capacity
-  simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok, ok.injEq]
+  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
   apply UScalar.eq_of_val_eq
-  simp [Slice.len, Slice.length, Array.val_to_slice, own_len_4]
+  simp [Slice.len, Array.val_to_slice]
 
 /-- If `dropped` is non-empty under `StateInv`, any `missedAt` at `t ≥ s.now` yields `m = true`. -/
 theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -134,7 +130,7 @@ theorem unresolvedCount_filter_le (l : List Owed) (p : Owed → Bool) :
     simp only [List.filter_cons]
     by_cases hp : p x = true
     · simp only [hp, ↓reduceIte, List.countP_cons]; omega
-    · simp only [hp, ↓reduceIte, List.countP_cons]
+    · simp only [hp, List.countP_cons]
       cases x with
       | Arp _ => simpa using ih
       | Nd out => cases out.target_link <;> simp <;> omega
@@ -191,8 +187,8 @@ theorem resolve_owed_na_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       refine ⟨s', ?_, hs'_eq, inv'⟩
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       have hlen8 : s.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-      simp [hne1, hne2, mem_owed_ref, array_as_ref_eq, hlen8, hs']
+        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
+      simp [hne1, hne2, array_as_ref_eq, hlen8, hs']
 
 /-- `next_due = U64.MAX` iff there are no active timers (no tentative own, no active/reachable cache
 entry, no `want_ns ≠ Nothing`, no router, and `solicit_at = U64.MAX`). -/
@@ -309,8 +305,6 @@ theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s
   rw [native]
   exact preserves cap
 
-#print axioms confirm6_preserves_resolution_capacity
-
 /-- An IPv6 address command preserves every pending resolution's terminal credit. -/
 theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} {rq : fictionet_interface_packets.AddressRequest}
@@ -322,8 +316,6 @@ theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
   rw [run, ok.injEq] at native
   rw [native]
   exact preserves cap
-
-#print axioms request_preserves_resolution_capacity
 
 private theorem take_remove_mem_take_succ {α : Type} (l : List α) (j k : Nat) (x : α)
     (hx : x ∈ (l.take j ++ l.drop (j + 1)).take k) :
@@ -358,8 +350,6 @@ theorem prepare_none_ready_offset_before_due {c : _root_.Link.Calls.Config}
     discovery.Link.ready_owed_offset Mem next = ok next.owed_len :=
   (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl
 
-#print axioms prepare_none_ready_offset_before_due
-
 /-- A real before-deadline selection and its completed emission keep an
 initially empty upward queue empty. This says nothing about device supply. -/
 theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
@@ -377,8 +367,5 @@ theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
   have hp := prepare_owed_up_eq_before_due inv now early arpEarly (some header) ready
   have he := LinkLayerState.emit_owed_up_eq prepared next now out written emitted
   exact ⟨hp.trans empty, he.trans (hp.trans empty)⟩
-
-#print axioms prepare_owed_up_eq_before_due
-#print axioms prepare_emit_owed_up_empty_before_due
 
 end LinkLayerNdCore

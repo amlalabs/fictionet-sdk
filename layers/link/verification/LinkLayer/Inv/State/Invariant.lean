@@ -11,10 +11,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerState
 
@@ -794,25 +790,19 @@ def LinkRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link
 /-! ## Clones and `Link.new` -/
 
 theorem own_clone_eq (v : nd.Own) : nd.Own.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
-  simp [nd.Own.Insts.CoreCloneClone, nd.Own.Insts.CoreCloneClone.clone,
-    nd.OwnState.Insts.CoreCloneClone.clone, nd.Dad.Insts.CoreCloneClone.clone]
+  simp [nd.Own.Insts.CoreCloneClone.clone]
 
 theorem nb6_clone_eq (v : nd.Neighbour6) :
     nd.Neighbour6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
-  simp [nd.Neighbour6.Insts.CoreCloneClone, nd.Neighbour6.Insts.CoreCloneClone.clone,
-    nd.Entry.Insts.CoreCloneClone.clone, nd.Reach.Insts.CoreCloneClone.clone,
-    nd.IsRouter.Insts.CoreCloneClone.clone, nd.Solicit.Insts.CoreCloneClone.clone,
-    When.Insts.CoreCloneClone.clone]
+  simp [nd.Neighbour6.Insts.CoreCloneClone.clone]
 
 theorem router6_clone_eq (v : nd.Router6) :
     nd.Router6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
-  simp [nd.Router6.Insts.CoreCloneClone, nd.Router6.Insts.CoreCloneClone.clone]
+  simp [nd.Router6.Insts.CoreCloneClone.clone]
 
 theorem nb_clone_eq (v : Neighbour) :
     Neighbour.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
-  simp [Neighbour.Insts.CoreCloneClone, Neighbour.Insts.CoreCloneClone.clone,
-    Kept.Insts.CoreCloneClone.clone, Want.Insts.CoreCloneClone.clone,
-    When.Insts.CoreCloneClone.clone]
+  simp [Neighbour.Insts.CoreCloneClone.clone]
 
 /-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
 `macOf address` is an individual MAC (`isGroup = false`). -/

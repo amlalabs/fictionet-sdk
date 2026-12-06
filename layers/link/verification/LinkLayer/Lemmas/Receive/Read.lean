@@ -18,10 +18,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerReceive
 
@@ -327,12 +323,12 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
       simp [hge, List.slice, he]
   rw [ndwire.read_loop, his_empty, Std.bind_ok]
   by_cases hemp : CodecMeaning.pieceHeld id input = []
-  · simp only [hemp, decide_true, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [hemp, decide_true]
     rw [hemp] at hfold
     simp only [List.foldl_nil, ok.injEq] at hfold
     subst hfold
     exact ⟨_, rfl, rfl, rfl, hgot⟩
-  · simp only [hemp, decide_false, Bool.not_false, Bool.and_true, ↓reduceIte]
+  · simp only [hemp, decide_false]
     -- Run one `ndwire.parse_step`
     obtain ⟨s1, i1, did1, hloop, hv1, hrec1, consumed, hsplit, hfeed1, htot1, hstop1, hpos1⟩ :=
       ndp_pull_loop_drive ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView rx v hcalls hans
@@ -843,7 +839,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       | cons entry rest ih =>
         by_cases keep : entry.1 = target
         · have miss : target ≠ sought := Ne.symm different
-          simp [List.find?_cons, keep, miss, ih]
+          simp [keep, miss, ih]
         · simp [List.find?_cons, keep, ih]
     have sameStart : q'.failed4.find? (fun entry => entry.1 == sought) =
         q.failed4.find? (fun entry => entry.1 == sought) := by
@@ -973,7 +969,5 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
           exact List.mem_cons_of_mem _ (List.mem_filter.mpr ⟨formal, by simpa using different⟩)
         · exact List.mem_cons.mpr (Or.inl (Prod.ext (congrArg bytes4 same.symm) (date.symm.trans cooldownValue)))
   exact ⟨event, preserved, ⟨cooled, slot, rfl, rfl, rfl, cooldownValue⟩, other⟩
-
-#print axioms arpFailureUpdate_step
 
 end LinkLayerReceive

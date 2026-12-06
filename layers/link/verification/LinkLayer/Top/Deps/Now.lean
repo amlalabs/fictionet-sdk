@@ -25,10 +25,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -205,7 +201,7 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
   unfold discovery.Link.emit_dad at hemit
-  simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok] at hemit
+  simp only [array_as_ref_eq, Std.bind_ok] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
@@ -215,7 +211,7 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨dl, -, hemit⟩ := bind_ok_elim hemit
-  simp only [mem_own_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hemit
+  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hemit
   obtain ⟨⟨tested, back1⟩, hmut, htv, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; exact hidx4))
   rw [hmut, Std.bind_ok] at hemit
@@ -309,7 +305,7 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hcf := inv.cache_fields n hn_mem hn_nz
   obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.want_ns_sent hn_want
   unfold discovery.Link.emit_ns at hemit
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hemit
+  simp only [array_as_ref_eq, Std.bind_ok] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, _, _⟩, -, hemit⟩ := bind_ok_elim hemit
@@ -319,7 +315,7 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, dl⟩, -, hemit⟩ := bind_ok_elim hemit
-  simp only [uncurry_apply_pair, mem_cache_mut, array_as_mut_eq, Std.bind_ok] at hemit
+  simp only [uncurry_apply_pair, array_as_mut_eq, Std.bind_ok] at hemit
   obtain ⟨⟨en0, back1⟩, hmut, henv, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, hcache8]; exact hplace))
   rw [hmut, Std.bind_ok] at hemit
@@ -455,7 +451,7 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
   rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
   have hne8 : idx ≠ 8#usize := fun e => by rw [e] at hidx_lt; simp at hidx_lt
   rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)] at hwr
-  simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hwr
+  simp only [array_as_ref_eq, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨⟨n1, back1⟩, hmut, hn1v, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))

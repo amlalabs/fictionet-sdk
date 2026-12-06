@@ -13,7 +13,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
 
 namespace LinkStateFrame
 
@@ -73,7 +72,7 @@ def ArpFld.Touched (f : ArpFld) (changed : List Part) (specChanged : List SpecPa
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def ArpFld.holds (f : ArpFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .clockEq => q.arp.clock = s.now.val
   | .addrs4Len => s.addresses_len.val ≤ 4

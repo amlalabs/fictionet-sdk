@@ -10,10 +10,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerState
 
@@ -27,7 +23,7 @@ theorem ringElems_zero {α : Type} [Inhabited α] (buf : List α) (start cap : N
     ringElems buf start 0 cap = [] := rfl
 
 theorem ringElems_pop {α : Type} [Inhabited α] (buf : List α) (start len cap : Nat)
-    (hcap : 0 < cap) :
+    (_hcap : 0 < cap) :
     ringElems buf start (len + 1) cap =
       buf.getD (start % cap) default :: ringElems buf ((start + 1) % cap) len cap := by
   unfold ringElems
@@ -463,7 +459,7 @@ private theorem count_resolution_slots {Row : Type} (pending : Row → Bool)
         result.val = tally.val + (sl.val.drop index.val).countP pending := by
   have slots : sl.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, length]
+    simp [Slice.len, length]
   intro fuel
   induction fuel with
   | zero =>
@@ -572,7 +568,7 @@ theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
     change used.val < (32#usize).val ↔ _
     scalar_tac
   unfold Link.has_resolution_credit
-  simp only [mem_nb_ref, mem_cache_ref, array_as_ref_eq, Std.bind_ok, arpRun, ndRun, sumRun,
+  simp only [array_as_ref_eq, Std.bind_ok, arpRun, ndRun, sumRun,
     resolution_notices_spec, arpMaxRun, usedRun, up_capacity_spec]
   cases ipv6 <;> simp [arpLimit, liveLimit, physicalLimit]
   all_goals split <;> simp_all

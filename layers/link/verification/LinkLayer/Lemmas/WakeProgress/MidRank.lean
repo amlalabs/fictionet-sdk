@@ -25,10 +25,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -100,7 +96,7 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
       left
       have hpl8_nat : pl.val < 8 := hpl8
       obtain ⟨en0, hen0, hen0v⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+        (Slice.index_usize_spec s.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; omega))
       obtain ⟨_, nb_p, hnb_p_get, hnb_p_addr⟩ := hpl_lt hpl8_nat
       have hen0_eq : en0 = nb_p := by
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8_nat : pl.val < s.nd.cache.val.length)
@@ -121,7 +117,7 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
       unfold discovery.Link.resolve6_now at hr
       rw [hmcast, Std.bind_ok] at hr
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hpl, cache_len_eq, ite_eq_left hpl8,
-        mem_cache_ref, array_as_ref_eq, hen0, hac, hac1, Std.bind_ok, hrc] at hr
+        array_as_ref_eq, hen0, hac, hac1, Std.bind_ok, hrc] at hr
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hr
       exact hr.symm
     have hpl_not_lt : ¬ (pl < 8#usize) := hpl8
@@ -221,7 +217,7 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
           have hact_s : acts.solicit = .Multicast := rfl
           simp only [hact_r, hact_q, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, hpl_eq8, after1,
             cache_len_eq, hv_exec, ite_eq_right_of_eq_false _ _ (eq_false hv_ne8),
-            mem_cache_ref, array_as_ref_eq, hidx_v, decide_true, Bool.true_and] at happly
+            array_as_ref_eq, hidx_v, decide_true, Bool.true_and] at happly
           rw [hs3_step, Std.bind_ok] at happly
           obtain ⟨sb, hsb⟩ : ∃ sb : Bool, discovery.same_reach nb_v.entry.reach .Incomplete = ok sb := by
             unfold discovery.same_reach; cases nb_v.entry.reach <;> exact ⟨_, rfl⟩
@@ -518,7 +514,7 @@ structure PruneOwedLoop0MidRankPostPost (c : _root_.Link.Calls.Config) (s : Arra
 
 /-- Pass 1 rank postcondition for `discovery.Link.prune_owed_loop0`. -/
 theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q)
       (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       ∃ s' q', PruneOwedLoop0MidRankPostPost c s k s' q' := by
   intro m; induction m with
@@ -646,7 +642,7 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
       hea2.trans hea1, hrsd2.trans hrsd1, hlrs2.trans hlrs1, hret2.trans hret1, hrch2.trans hrch1,
       Nat.le_trans hdue2 hdue1, hcm_all, hnsm_all, hinv', fun cap => cap2 (cap1 cap)⟩
     rw [discovery.Link.prune_owed_loop0, ite_eq_left hlt]
-    simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem]
+    simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem]
     have hstep_b : (do
         let self1 ←
           match item with
@@ -712,7 +708,7 @@ theorem prune_owed_loop1_midRank_post :
         obtain ⟨s', hloop, hs'_eq, hmid'⟩ := ih s j1 hst hlen (by omega) (by omega) hnores hnodup
         refine ⟨s', ?_, hs'_eq, hmid'⟩
         rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-        simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, hj1]
+        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, hj1]
         exact hloop
       | Nd out =>
         by_cases hall : out.destination = nd.ALL_NODES
@@ -723,7 +719,7 @@ theorem prune_owed_loop1_midRank_post :
           obtain ⟨s', hloop, hs'_eq, hmid'⟩ := ih s j1 hst hlen (by omega) (by omega) hnores hnodup
           refine ⟨s', ?_, hs'_eq, hmid'⟩
           rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, skip, Bool.false_eq_true, ↓reduceIte, hj1]
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, skip, Bool.false_eq_true, ↓reduceIte, hj1]
           exact hloop
         · have readCache : (out.destination != nd.ALL_NODES) = true := by simp [hall]
           have hres_eval : ∃ ores : Option (Std.Array U8 6#usize),
@@ -741,8 +737,8 @@ theorem prune_owed_loop1_midRank_post :
             have hpl_ne := place_post.no_dup
             have hclen : s.nd.cache.to_slice.len = 8#usize := by
               apply UScalar.eq_of_val_eq
-              simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
-            simp only [hpl, Std.bind_ok, mem_cache_ref, array_as_ref_eq, hclen]
+              simp [Slice.len, Array.val_to_slice]
+            simp only [hpl, Std.bind_ok, array_as_ref_eq, hclen]
             by_cases hpl8 : pl < 8#usize
             · have hpl8_n : pl.val < 8 := hpl8
               have hne8 : pl ≠ 8#usize := fun h => by rw [h] at hpl8_n; exact absurd hpl8_n (by decide)
@@ -767,18 +763,18 @@ theorem prune_owed_loop1_midRank_post :
                     (haddr.trans hnb_addr.symm))
               cases bad : nb.failed with
               | true =>
-                simp only [bad, ↓reduceIte, Std.bind_ok]
+                simp only [↓reduceIte, Std.bind_ok]
                 exact ⟨none, rfl, (fun _ impossible => by cases impossible),
                   fun _ row member nonzero address => Or.inl (by rw [sameRow row member nonzero address, bad])⟩
               | false =>
-                simp only [bad, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+                simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
                 cases hrc : nb.entry.reach with
                 | Incomplete =>
-                  refine ⟨none, by simp [hrc, Std.bind_ok], (fun _ impossible => by cases impossible), ?_⟩
+                  refine ⟨none, by simp [Std.bind_ok], (fun _ impossible => by cases impossible), ?_⟩
                   intro _ row member nonzero address
                   exact Or.inr (by rw [sameRow row member nonzero address, hrc])
                 | Reachable | Stale | Delay | Probe =>
-                  refine ⟨some nb.entry.link, by simp [hrc, Std.bind_ok], (fun _ _ => ?_), (fun impossible => by cases impossible)⟩
+                  refine ⟨some nb.entry.link, by simp [Std.bind_ok], (fun _ _ => ?_), (fun impossible => by cases impossible)⟩
                   exact ⟨nb, List.mem_of_getElem? hnb_get, hnb_addr ▸ hnz_d, hnb_addr, bad, by simp [hrc]⟩
             · have heq8 : pl = 8#usize := by
                 have h8v : (8#usize).val = 8 := rfl
@@ -847,8 +843,8 @@ theorem prune_owed_loop1_midRank_post :
               ih s1 j1 hst hlen (by change j1.val ≤ s.owed_len.val; omega) (by change 2 * s.owed_len.val - j1.val ≤ m; omega) hnores1 hnodup
             refine ⟨s', ?_, by rw [hs'_eq], by omega⟩
             rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-            simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, readCache, ↓reduceIte,
-              hores_exec, mem_owed_mut, array_as_mut_eq]
+            simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, readCache, ↓reduceIte,
+              hores_exec, array_as_mut_eq]
             change Std.bind (s.owed.to_slice.update idx (Owed.Nd out_k)) (fun s2_ =>
               Std.bind (j + 1#usize) (fun j1_ =>
                 discovery.Link.prune_owed_loop1 Mem s.nd (arrayMutBack s.owed s2_)
@@ -911,8 +907,8 @@ theorem prune_owed_loop1_midRank_post :
                 (by change 2 * s.owed_len.val - j1.val ≤ m; omega) hnores_mid hnodup
             refine ⟨s', ?_, by rw [hs'_eq], hmid'.trans hmid_le⟩
             rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-            simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c,
-              readCache, ↓reduceIte, hores_exec, mem_owed_mut, array_as_mut_eq]
+            simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c,
+              readCache, ↓reduceIte, hores_exec, array_as_mut_eq]
             change Std.bind (s.owed.to_slice.update idx (Owed.Nd out_r)) (fun updated =>
               Std.bind (j + 1#usize) (fun index =>
                 discovery.Link.prune_owed_loop1 Mem s.nd (arrayMutBack s.owed updated)

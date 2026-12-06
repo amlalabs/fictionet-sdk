@@ -13,7 +13,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
 
 namespace LinkStateFrame
 
@@ -71,7 +70,7 @@ def NdFld.Touched (f : NdFld) (changed : List Part) (specChanged : List SpecPart
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def NdFld.holds (f : NdFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .routersNodup => ∀ i j, i < 2 → j < 2 → i ≠ j →
         ∀ r1 r2, s.nd.routers.val[i]? = some r1 → s.nd.routers.val[j]? = some r2 →

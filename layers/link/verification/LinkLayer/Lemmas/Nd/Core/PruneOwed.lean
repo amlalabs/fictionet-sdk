@@ -713,8 +713,6 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
   subst actual
   exact frame early
 
-#print axioms prune_owed_up_eq_before_due
-
 /-- Before the effective ND and ARP deadlines, actual Link preparation retains
 its upward notice count even when it prunes queued frames. -/
 theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
@@ -948,8 +946,5 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | Parameters p => exact ⟨_, _, rfl⟩
   | Unreachable hop => simp only [lift, Std.bind_ok, packet]; exact ⟨_, _, rfl⟩
   | Unreachable4 hop => simp only [lift, Std.bind_ok, packet]; exact ⟨_, _, rfl⟩
-
-#print axioms owed_up_zero_of_pull_nothing
-#print axioms pull_up_of_owed_up_pos
 
 end LinkLayerNdCore

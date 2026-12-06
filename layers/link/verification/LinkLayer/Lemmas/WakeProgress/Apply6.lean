@@ -23,10 +23,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -176,12 +172,12 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
           rcases hdl1_ok with ⟨-, -, hdl_eq⟩
           rw [hdl_eq]; dsimp only [place']; rw [hpe]; exact ⟨trivial, rfl⟩
       · refine ⟨place, ?_, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ h => absurd h has0⟩
-        simp only [Std.bind_ok, uncurry_apply_pair, hasrc, has0, Bool.false_eq_true, not_false_eq_true, decide_true,
+        simp only [Std.bind_ok, uncurry_apply_pair, hasrc, has0, Bool.false_eq_true,
           decide_false, Bool.and_false, ↓reduceIte]
         cases place; simp at hwn; subst hwn; rfl
   obtain ⟨place', hstep1_ok, hp_addr, hp_ent, hp_last, hp_failed, hp_same, hp_uns⟩ := hstep1
   obtain ⟨sl3, hsl3, hsl3v⟩ := LinkStationSend.ok_of_spec
-    (Slice.update_spec s.nd.cache.to_slice at' place' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+    (Slice.update_spec s.nd.cache.to_slice at' place' (by simp [Slice.length, Array.val_to_slice]; omega))
   let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s.nd.cache sl3
   have hc_val : c_arr.val = s.nd.cache.val.set at'.val place' := by
     have hb : sl3.val = s.nd.cache.val.set at'.val place' := by rw [hsl3v, slice_set_val, Array.val_to_slice]
@@ -333,7 +329,7 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
           let i5 ← discovery.active_at i4
           Link.schedule Mem self1 i5
       discovery.Link.resolve_owed_na Mem self2 s.now place'.address place'.entry) = ok s' := by
-      simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl3]
+      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl3]
       change (do
         let self1 ← Link.schedule Mem s_c place'.deadline
         let b1 ← match place'.want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
@@ -356,20 +352,20 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
     all_goals
       by_cases has0 : asrc = 0#u128
       · simp only [has0, not_true_eq_false, Bool.false_eq_true, not_false_eq_true, decide_true,
-          decide_false, Bool.and_self, Bool.and_false, Bool.false_and, ↓reduceIte, Std.bind_ok,
+          decide_false, Bool.and_self, Bool.false_and, ↓reduceIte, Std.bind_ok,
           uncurry_apply_pair, lift] at hsplit ⊢
         first
         | exact hsplit.trans hcont
         | (cases hrc : place.entry.reach <;>
-            simp only [hrc, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, lift] at hsplit ⊢ <;>
+            simp only [hrc, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] at hsplit ⊢ <;>
             first
             | exact hsplit.trans hcont
             | (obtain ⟨dl2, hdl2, -, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms);
                simp only [hdl2, Std.bind_ok, uncurry_apply_pair] at hsplit ⊢;
                exact hsplit.trans hcont))
       · simp only [has0, not_true_eq_false, Bool.false_eq_true, not_false_eq_true, decide_true,
-          decide_false, Bool.and_self, Bool.and_false, Bool.false_and, ↓reduceIte, Std.bind_ok,
-          uncurry_apply_pair, lift] at hsplit ⊢
+          decide_false, Bool.and_self, Bool.and_false, ↓reduceIte, Std.bind_ok,
+          uncurry_apply_pair] at hsplit ⊢
         exact hsplit.trans hcont
   unfold discovery.Link.finish_apply6
   exact hrewrite
@@ -472,15 +468,15 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         · have hnot0 : ¬ (0 < 0) := Nat.lt_irrefl 0
           have hc' : ¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) :=
             fun h => hc ⟨by omega, h.2⟩
-          simp only [hnot0, hc, hc', ↓reduceIte] at hv_rfc
+          simp only [hc', ↓reduceIte] at hv_rfc
           cases hv_rfc
       · rintro ⟨hs1, hle⟩
         have hc : 1 ≤ o.dad.sent.val ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := ⟨by omega, hle⟩
         have hnot0 : ¬ (0 < 0) := Nat.lt_irrefl 0
-        cases hv : v <;> rw [hv] at hv_rfc <;> simp only [hnot0, hc, hs1, ↓reduceIte] at hv_rfc
+        cases hv : v <;> rw [hv] at hv_rfc <;> simp only [hc, hs1] at hv_rfc
         · cases hv_rfc
         · cases hv_rfc
-    simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
+    simp only [array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
     cases hv : v with
     | Pending | Duplicate =>
       have hnot_u : ¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) := by
@@ -490,7 +486,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     | Unique =>
       have hu := hv_unique_iff.mp hv
       simp only [hv, Std.bind_ok, ↓reduceIte,
-        mem_own_mut, array_as_mut_eq, uncurry_apply_pair] at hdad_e
+        array_as_mut_eq, uncurry_apply_pair] at hdad_e
       obtain ⟨⟨o1, hb1⟩, hm1, -, hb1v⟩ := LinkStationSend.ok_of_spec
         (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; omega))
       rw [hm1, Std.bind_ok] at hdad_e
@@ -618,7 +614,7 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
 
 /-- Loop rank & quiescence postcondition for `discovery.Link.timers_loop0`. -/
 theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (at' : Usize),
+    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       ∃ s' es q', TimersLoop0RankPostPost c s q at' s' es q' := by
   intro k
@@ -719,7 +715,7 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
       by rw [hs'_eq, hs1_eq], by omega, by omega, ?_, ?_, ?_,
       fun hceq => (hceq2 (by omega)).trans (hceq1 (by omega)), hinv', fun cap => cap2 (cap1 cap)⟩
     · rw [discovery.Link.timers_loop0, ite_eq_left hlt]
-      simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok, ho]
+      simp only [array_as_ref_eq, Std.bind_ok, ho]
       cases hst : o.state <;> simp only [hst, Std.bind_ok, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1_exec ⊢
       · by_cases hdl : o.deadline ≤ s.now
         · have hd_dl : decide (o.deadline ≤ s.now) = true := decide_eq_true hdl
@@ -754,7 +750,7 @@ theorem u8_sat_add_1 (x : U8) (hx : x.val < 255) :
     (core.num.U8.saturating_add x 1#u8).val = x.val + 1 := by
   have h := UScalar.saturating_add_val_eq x 1#u8
   change (core.num.U8.saturating_add x 1#u8).val = min (UScalar.max .U8) (x.val + (1#u8).val) at h
-  have hmax : (UScalar.max .U8 : Nat) = 255 := by simp [UScalar.max, U8.max, U8.numBits]
+  have hmax : (UScalar.max .U8 : Nat) = 255 := by simp [U8.max, U8.numBits]
   have h1 : (1#u8).val = 1 := rfl
   omega
 

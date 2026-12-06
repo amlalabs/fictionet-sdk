@@ -11,10 +11,6 @@ open LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -335,7 +331,7 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
             have hse := h.setEntry_agree t ip.src (nsLearn ip.src (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src)) false
             rw [h.cache_eq]
             exact { hse with owedNa_perm := hse.owedNa_perm.append_right _ }
-          · simp only [ha, ↓reduceIte] at hacc1 hacc2
+          · simp only [ha] at hacc1 hacc2
             rw [hacc1, hacc2]; exact h
       | na router sol ov target =>
         simp only [_root_.Link.Calls.Accepts] at hacc1 hacc2
@@ -350,7 +346,7 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
           by_cases ha : q₂.nd.assigned target = true
           · simp only [ha, ↓reduceIte] at hacc1 hacc2
             rw [hacc1, hacc2]; exact h
-          · simp only [ha, ↓reduceIte] at hacc1 hacc2
+          · simp only [ha] at hacc1 hacc2
             rw [h.cache_eq] at hacc1
             rw [hacc1, hacc2]
             set r := naUpdate router sol ov (_root_.Link.Calls.tlla os) (q₂.nd.cache target)

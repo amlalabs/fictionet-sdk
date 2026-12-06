@@ -27,10 +27,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -142,7 +138,7 @@ theorem list_sum_map_set {α : Type} (f : α → Nat) (l : List α) (i : Nat) (x
   | nil => cases hi
   | cons a tl ih =>
     cases i with
-    | zero => simp [List.set, Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]
+    | zero => simp [List.set, Nat.add_comm, Nat.add_left_comm]
     | succ j =>
       have hj : j < tl.length := by simp at hi; omega
       have h := ih j hj
@@ -275,13 +271,13 @@ theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) 
           ((s.nd.own.val.take s.nd.own_len.val).foldl (fun acc o => min acc (fOwn o)) s.nd.solicit_at.val)) := by
     unfold pureNextDue; dsimp only
     have h0 : s.nd.solicit_at.val ≤ U64.max := hu64_le s.nd.solicit_at
-    rw [hstep_own (fun acc o => by cases h : o.state <;> simp [h]) _ _ h0]
+    rw [hstep_own (fun acc o => by cases h : o.state <;> simp) _ _ h0]
     have h1 : (s.nd.own.val.take s.nd.own_len.val).foldl (fun acc o => min acc (fOwn o)) s.nd.solicit_at.val ≤ U64.max :=
       Nat.le_trans (foldl_min_le_init _ _ _) h0
     rw [hstep_cache (fun acc n => by
         by_cases hz : (n.address == 0#u128) = true
         · simp [hz]
-        · simp only [hz, Bool.false_eq_true, ↓reduceIte]; cases h : n.want_ns <;> simp [h])
+        · simp only [hz, Bool.false_eq_true, ↓reduceIte]; cases h : n.want_ns <;> simp)
       s.nd.cache.val ((s.nd.own.val.take s.nd.own_len.val).foldl (fun acc o => min acc (fOwn o)) s.nd.solicit_at.val) h1]
     have h2 : s.nd.cache.val.foldl (fun acc n => min acc (fCache n))
         ((s.nd.own.val.take s.nd.own_len.val).foldl (fun acc o => min acc (fOwn o)) s.nd.solicit_at.val) ≤ U64.max :=
@@ -612,8 +608,8 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                   known_le := by omega,
                   unresolved_le := by omega }⟩
             apply hpre
-            simp only [eq_false hex, Bool.false_eq_true, ↓reduceIte]
-            simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair]
+            simp only [eq_false hex, ↓reduceIte]
+            simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair]
             rw [show Owed.Nd { out with «to» := link, anycast_at := w, target_link := .Known } = Owed.Nd out_k from rfl,
               hsl2, Std.bind_ok, hk1, Std.bind_ok]
             exact hs'
@@ -722,7 +718,7 @@ theorem resolve_owed_na_rank (s : ArrayLink) (dst : U128) (en : nd.Entry)
       unfold discovery.Link.resolve_owed_na
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       have hlen8 : s.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-      simp [hne1, hne2, mem_owed_ref, array_as_ref_eq, hlen8, hs']
+        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
+      simp [hne1, hne2, array_as_ref_eq, hlen8, hs']
 
 end LinkLayerWakeProgress

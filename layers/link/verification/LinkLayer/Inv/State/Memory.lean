@@ -25,10 +25,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerState
 
@@ -367,10 +363,10 @@ theorem ip6Of_from_be_bytes (a : Std.Array U8 16#usize) :
 /-! ## Basic scalar/timer helper specs -/
 
 theorem u64_max_val : core.num.U64.MAX.val = U64.max := by
-  simp [core.num.U64.MAX, U64.max, U64.rMax, U64.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
+  simp [core.num.U64.MAX, U64.max, U64.rMax, U64.numBits, UScalarTy.numBits]
 
 theorem u64_max_nat : U64.max = 2 ^ 64 - 1 := by
-  simp [U64.max, U64.rMax, U64.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
+  simp [U64.max, U64.numBits, UScalarTy.numBits]
 
 theorem u64_saturating_sub_val (x y : U64) :
     (core.num.U64.saturating_sub x y).val = x.val - y.val := by
@@ -386,7 +382,7 @@ theorem u64_saturating_add_val (x y : U64) :
   have h := UScalar.saturating_add_val_eq x y
   change (core.num.U64.saturating_add x y).val = min (UScalar.max .U64) (x.val + y.val) at h
   have hmax : (UScalar.max .U64 : Nat) = U64.max := by
-    simp [UScalar.max, U64.max, U64.rMax, U64.numBits, UScalar.size, UScalarTy.numBits]
+    simp [U64.max, U64.numBits, UScalarTy.numBits]
   omega
 
 theorem active_at_val (at' : U64) :
@@ -558,7 +554,7 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
           have room : ¬ (s.owed_up_len < 32#usize) := by
             scalar_tac
           rw [ite_eq_right room]
-        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec, refuse, Bool.false_eq_true, add]
+        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec, refuse, add]
         change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
         simp only [Bind.bind, Std.bind_ok]
     · simp only [Std.bind_ok, attempts, ↓reduceIte, add]
@@ -631,19 +627,19 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
         | _ => false) := by
     unfold fictionet_layer_link.Link.held
     rw [mem_nb_ref, Std.bind_ok, ite_eq_right within, read, Std.bind_ok]
-    cases row.kept <;> simp [Bind.bind, Std.bind_ok]
+    cases row.kept <;> simp [Std.bind_ok]
   unfold fictionet_layer_link.Link.free
   rw [held, Std.bind_ok]
   cases kept : row.kept with
-  | Unresolved => exact ⟨false, by simp [mem_nb_ref, read, kept], by simp⟩
+  | Unresolved => exact ⟨false, by simp [read, kept], by simp⟩
   | Empty =>
     by_cases past : row.until.val ≤ now.val
-    · refine ⟨isSpaced, by simp [mem_nb_ref, read, kept, elapsed, past], ?_⟩
+    · refine ⟨isSpaced, by simp [read, kept, elapsed, past], ?_⟩
       cases when : row.asked <;> simp [isSpaced, when, past]
-    · exact ⟨false, by simp [mem_nb_ref, read, kept, past], by simp [past]⟩
+    · exact ⟨false, by simp [read, kept, past], by simp [past]⟩
   | Resolved =>
     by_cases past : row.until.val ≤ now.val
-    · refine ⟨isSpaced, by simp [mem_nb_ref, read, kept, elapsed, show ¬ now.val < row.until.val by omega], ?_⟩
+    · refine ⟨isSpaced, by simp [read, kept, elapsed, show ¬ now.val < row.until.val by omega], ?_⟩
       cases when : row.asked <;> simp [isSpaced, when, past]
     · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [past]⟩
 
@@ -662,7 +658,7 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
   have size : s.neighbours.val.length = 8 := s.neighbours.property
   have sliceSize : s.neighbours.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, size]
+    simp [Slice.len, Array.val_to_slice, size]
   have scan : ∀ (fuel : Nat) (at' : Usize), 8 - at'.val = fuel → at'.val ≤ 8 →
       ∃ index, fictionet_layer_link.Link.first_empty_loop s.neighbours.to_slice at' = ok index ∧
         at'.val ≤ index.val ∧ index.val ≤ 8 ∧
@@ -702,9 +698,9 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
         · cases kept : row.kept with
           | Empty =>
             have cooled : row.until ≠ 0#u64 := fun h => fresh ⟨kept, h⟩
-            simp only [kept, Std.bind_ok, cooled, ↓reduceIte, add, finished]
+            simp only [Std.bind_ok, cooled, ↓reduceIte, add, finished]
           | Unresolved | Resolved =>
-            simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, finished]
+            simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, finished]
         · intro prior lower earlier candidate candidateEntry
           by_cases current : prior = at'.val
           · rw [current, entry, Option.some.injEq] at candidateEntry

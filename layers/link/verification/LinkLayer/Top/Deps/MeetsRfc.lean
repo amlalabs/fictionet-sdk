@@ -30,10 +30,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -279,7 +275,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       have hlt_r : ready.val < s3.owed_len.val := by
         have : ready.val ≠ s3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e); omega
       have h8 : s3.owed.to_slice.len = 8#usize :=
-        UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s3.owed.property])
+        UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
       obtain ⟨idx, hidx, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready s3.owed.to_slice.len = ok idx ∧ idx.val < 8 := by
         unfold ring_at; rw [h8]
         have hlen_le := inv3.owed_len_le; have hst_lt := inv3.owed_start_lt
@@ -426,8 +422,5 @@ theorem link_meets_rfc_of_deps
       ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
         new_resolution_capacity config arenas .Ethernet address source s₀ start, hfresh₀⟩,
       link_meets_rfc_inner _ (hdeps _)⟩
-
-#print axioms link_meets_rfc_inner
-#print axioms link_meets_rfc_of_deps
 
 end LinkLayerTop

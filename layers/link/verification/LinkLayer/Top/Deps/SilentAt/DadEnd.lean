@@ -10,10 +10,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -54,7 +50,7 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
   cases hdis0 : q.nd.ipv6Disabled with
   | true =>
     simp only [hrep_eq, _root_.Link.Nd.Host.DadVerdict.report, Option.toList_some,
-      List.any_cons, List.any_nil, Bool.or_false, hdis0, Bool.true_or, ↓reduceIte] at hn'_eq
+      List.any_cons, List.any_nil, Bool.or_false, hdis0, ↓reduceIte] at hn'_eq
     subst hn'_eq
     refine ⟨by simp [hnm, hm_f], fun hod => by simp [_root_.Link.Calls.NdState.Overdue] at hod,
       ?_, fun _ _ hx => by simp at hx⟩
@@ -62,7 +58,7 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
     exact hnd'.sublist ((List.filter_sublist).map _)
   | false =>
     simp only [hrep_eq, _root_.Link.Nd.Host.DadVerdict.report, Option.toList_some,
-      List.any_cons, List.any_nil, Bool.or_false, hdis0, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hn'_eq
+      List.any_cons, List.any_nil, Bool.or_false, hdis0, Bool.false_eq_true, ↓reduceIte] at hn'_eq
     subst hn'_eq
     refine ⟨by simp [hnm, hm_f], ?_, by simpa [hmap_own'] using hnd_own, hmatch⟩
     intro hod; apply hnod; refine ⟨hdis0, ?_⟩

@@ -31,10 +31,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerEthArrive
 
@@ -122,13 +118,13 @@ theorem cast_of_spec (dst : Std.Array U8 6#usize) :
     by_cases hbr : dst.val = BROADCAST.val
     · simp [hbr]
     · simp only [hbr, ↓reduceIte, not_false_eq_true, true_and, decide_eq_true_eq]
-      by_cases hg : (dst.val.getD 0 0#u8).val % 2 = 1 <;> simp [hg]
+      by_cases hg : (dst.val.getD 0 0#u8).val % 2 = 1 <;> simp
   · rw [heq, isGroup_macOf]
     by_cases hbr : dst.val = BROADCAST.val
     · simp only [hbr, ↓reduceIte, hbr_grp, decide_true, Bool.true_eq_false, iff_false]
       intro h; cases h
     · simp only [hbr, ↓reduceIte, decide_eq_false_iff_not]
-      by_cases hg : (dst.val.getD 0 0#u8).val % 2 = 1 <;> simp [hg]
+      by_cases hg : (dst.val.getD 0 0#u8).val % 2 = 1 <;> simp
 
 theorem recognizes_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (dst : Std.Array U8 6#usize) :
@@ -165,7 +161,7 @@ theorem input_of_spec (kind : U16) (cast : fictionet_interface_packets.LinkCast)
         { run := ?_, ipv4 := fun h => absurd h h4, ipv6 := fun _ => rfl,
           other := fun _ hn => absurd h6 hn }⟩
       unfold input_of
-      cases cast <;> simp [h4, h6, IPV4, IPV6, Std.bind_ok, isGroupCast]
+      cases cast <;> simp [h6, IPV4, IPV6, Std.bind_ok, isGroupCast]
     · exact ⟨none,
         { run := by unfold input_of; simp [h4, h6], ipv4 := fun h => absurd h h4,
           ipv6 := fun h => absurd h h6, other := fun _ _ => rfl }⟩
@@ -218,7 +214,7 @@ theorem handsUp_llc_none {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
   by_cases hrec : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ _root_.Link.Eth.OwnMulticast r f
-  · simp only [hrec, ↓reduceIte, hpay]
+  · simp only [hrec, hpay]
     cases _root_.Link.Eth.snapClient llc with
     | none => trivial
     | some p =>

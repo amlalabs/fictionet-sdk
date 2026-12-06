@@ -7,10 +7,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -52,7 +48,7 @@ theorem silentAt_step_preserves_not_overdue_nud_same
         · simp [hxa]
       cases ev <;> exact h1
     have hna_eq : n2.owedNa = q.nd.owedNa := by
-      cases ev <;> simp [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs, List.contains_nil]
+      cases ev <;> simp [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs]
     have hs_x : ∀ x, x ≠ a → n2.since x = q.nd.since x := by
       intro x hxa
       cases ev <;> simp [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs, hxa]
@@ -61,7 +57,7 @@ theorem silentAt_step_preserves_not_overdue_nud_same
       | retransTimeout _ => exact Or.inr (by simp [n2])
       | _ =>
         left
-        simp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs, ↓reduceIte]
+        simp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs]
         cases hc0 : q.nd.cache a <;> simp
     exact ⟨hc_eq, hs_x, hs_a, hns_eq, hna_eq⟩
   have hfrom_same : r = (q.nd.cache a, []) → ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by

@@ -25,16 +25,12 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
 /-- Loop rank & quiescence postcondition for `discovery.Link.timers_loop1`. -/
 theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize),
+    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (place : Usize),
       place.val ≤ 8 → 8 - place.val = k →
       s.due.val ≤ s.now.val →
       ∃ s' es q', TimersLoop1RankPostPost c s q place s' es q' := by
@@ -149,7 +145,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
               have hd1 := neighbour_timer_post.due_le
               rw [hnt, ok.injEq] at hnt'; subst hnt'; exact hd1
             refine ⟨s1, es1, q1, ?_, hr1, hs1, h1eq, hup1, hol1, hdue1, hcore1, hoth1, ?_, ?_, hrtr1, hinv1, cooldown1, cap1⟩
-            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nt, hd_nT, Bool.false_and,
+            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nT, Bool.false_and,
                 Bool.false_eq_true, Bool.true_and, hd_dl, hrec_n, hnt]
             · intro n' hn' hnz' allowed live
               obtain ⟨p1, p2, p3, p4⟩ := hpost1 n' hn' hnz' allowed live
@@ -163,7 +159,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
             have hnow_lt_dl : s.now.val < n.deadline.val := by scalar_tac
             refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, le_refl _, le_refl _, le_refl _,
               fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv, ?_, id⟩
-            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nt, hd_nT, Bool.false_and,
+            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nT, Bool.false_and,
                 Bool.false_eq_true, Bool.true_and, hd_dl]
             · intro n' hn' _ _ live
               rw [hn_get, Option.some.injEq] at hn'; subst hn'
@@ -261,8 +257,8 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
             refine ⟨s1, es1, q1, ?_, hr1, hs1, by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def],
               by omega, fun j hj hne => by rw [hs1_cval, List.getElem?_set_ne (Ne.symm hne)],
               ?_, fun _ _ _ _ => hcore_lt, fun h => by omega, hinv1, ?_, ?_⟩
-            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nf, hd_nF, hd_as0, Bool.true_and,
-                mem_cache_mut, array_as_mut_eq, hm0, lift]
+            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nf, hd_as0, Bool.true_and,
+                array_as_mut_eq, hm0, lift]
               rcases hreach_ip with hrc | hrc <;>
                 (simp only [hrc, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hdl1]; rw [hs1_def, hen0_eq, hb0v])
             · intro n' hn' _ _ _
@@ -285,7 +281,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
             refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, le_refl _, le_refl _, le_refl _,
               fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv,
               futureFailedAt_unfailed hn_get (live_of_want inv (List.mem_of_getElem? hn_get) hnz hwn_nz), id⟩
-            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nf, hd_nF, hd_as0,
+            · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nF, hd_as0,
                 Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
             · intro n' hn' _ _ _
               rw [hn_get, Option.some.injEq] at hn'; subst hn'
@@ -314,7 +310,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
       by rw [hs'_eq, hs1_eq], by omega, by omega, by omega, by omega, ?_, ?_, ?_,
       fun hceq => (hrtr2 (by omega)).trans (hrtr1 (by omega)), hinv', ?_, fun cap => cap2 (cap1 cap)⟩
     · rw [discovery.Link.timers_loop1, cache_len_eq, Std.bind_ok, ite_eq_left hlt]
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok, hn]
+      simp only [array_as_ref_eq, Std.bind_ok, hn]
       exact (congrArg (fun r => Std.bind r (fun self1 => do let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1)) hs1_exec).trans
         (by rw [Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop2)
     · intro j hj; rw [hpre2 j (by omega), hoth1 j (by omega) (by omega)]

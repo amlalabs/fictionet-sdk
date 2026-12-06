@@ -16,10 +16,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -142,10 +138,10 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         obtain ⟨n, hn_get, hne, haddr⟩ := hidx_ok hidx_lt
         rw [held_eq_spec, Std.bind_ok, hn_get] at hR
         by_cases hheld : n.kept = .Resolved ∧ s.now.val < n.until.val
-        · simp only [hheld, decide_true, ↓reduceIte] at hR
+        · simp only [hheld] at hR
           exact ⟨s, { run := hR0.trans hR.symm, frame := rfl, inv := inv, scheduled := fun _ _ _ hnot => absurd hheld (hnot n (List.mem_of_getElem? hn_get) haddr) }⟩
-        · simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte, mem_nb_ref,
-            array_as_ref_eq, mem_nb_mut, array_as_mut_eq, Std.bind_ok] at hR
+        · simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte,
+            array_as_ref_eq, array_as_mut_eq, Std.bind_ok] at hR
           obtain ⟨before, beforeRead, beforeVal⟩ := LinkStationSend.ok_of_spec
             (Slice.index_usize_spec s.neighbours.to_slice idx
               (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
@@ -451,7 +447,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
             omega
           obtain ⟨old, hold_get, hold_free⟩ := hfp_ok hfp_lt
-          simp only [mem_nb_ref, array_as_ref_eq, mem_nb_mut, array_as_mut_eq, Std.bind_ok] at hR
+          simp only [array_as_ref_eq, array_as_mut_eq, Std.bind_ok] at hR
           obtain ⟨before, beforeRead, _⟩ := LinkStationSend.ok_of_spec
             (Slice.index_usize_spec s.neighbours.to_slice fp
               (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))

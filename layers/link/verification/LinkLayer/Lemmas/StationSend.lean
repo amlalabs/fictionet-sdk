@@ -20,10 +20,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkStationSend
 
@@ -45,7 +41,7 @@ theorem allM_zip_eq (l1 l2 : List U8) (h : l1.length = l2.length) :
     List.allM (fun (p : U8 × U8) => (ok (decide (p.1 = p.2)) : Result Bool)) (List.zip l1 l2) =
       ok (decide (l1 = l2)) := by
   induction l1 generalizing l2 with
-  | nil => cases l2 <;> simp_all [List.allM] <;> rfl
+  | nil => cases l2 with | nil => rfl | cons _ _ => simp at h
   | cons x xs ih =>
     cases l2 with
     | nil => simp at h
@@ -64,7 +60,7 @@ theorem allM_zip_ne (l1 l2 : List U8) (h : l1.length = l2.length) :
         let b ← core.cmp.PartialEqU8.ne p.1 p.2
         ok (decide (¬ b = true))) = (fun (p : U8 × U8) => (ok (decide (p.1 = p.2)) : Result Bool)) := by
     funext p
-    simp [core.cmp.PartialEqU8, liftFun2, core.cmp.impls.PartialEqU8.ne]
+    simp [liftFun2, core.cmp.impls.PartialEqU8.ne]
     exact ⟨UScalar.eq_of_val_eq, fun e => e ▸ rfl⟩
   rw [hf]
   exact allM_zip_eq l1 l2 h
@@ -87,11 +83,11 @@ theorem cast_of_spec (d : Std.Array U8 6#usize) :
     cast_of d ⦃ c => c = (if d.val = BROADCAST.val then fictionet_interface_packets.LinkCast.Broadcast
       else if (d.val.getD 0 0#u8).val % 2 = 1 then .Multicast else .Unicast) ⦄ := by
   unfold cast_of
-  simp only [array_eq, bind_tc_ok, decide_eq_true_eq]
+  simp only [array_eq]
   split
   · simp_all
   · rename_i hb
-    simp only [hb, ↓reduceIte]
+    simp only [hb]
     have hd := d.property
     have hand : ∀ x : U8, (x &&& 1#u8).val = x.val % 2 := by
       intro x
@@ -126,13 +122,13 @@ theorem write_header_spec (out : Slice U8) (dst src : Std.Array U8 6#usize) (k :
   have ho : 14 ≤ out.val.length := h
   simp only [s6_post2, s5_post, s4_post, s3_post2, s2_post, s1_post, s_post2, s8_post, s7_post,
     Slice.setSlice!, Slice.from_val, Std.Array.val_to_slice]
+  rw [setSlice_eq _ _ _ (by simp; omega)]
+  rw [setSlice_eq _ _ _ (by simp [hs']; omega)]
   rw [setSlice_eq _ _ _ (by simp [hd]; omega)]
-  rw [setSlice_eq _ _ _ (by simp [hd, hs']; omega)]
-  rw [setSlice_eq _ _ _ (by simp [hd, hs', ha]; omega)]
   rw [← hk]
   have hd6 : List.drop 6 dst.val = [] := List.drop_of_length_le (by omega)
   have hs6 : List.drop 6 src.val = [] := List.drop_of_length_le (by omega)
-  simp [hd, hs', ha, List.take_append, List.drop_append, List.take_of_length_le, hd6, hs6, List.drop_of_length_le]
+  simp [hd, hs', ha, List.take_append, List.drop_append, List.take_of_length_le, List.drop_of_length_le]
 
 theorem le16 (b : BitVec 16) : b.toLEBytes = [b.setWidth 8, ((b >>> 8).setWidth 8).setWidth 8] := by
   rw [BitVec.toLEBytes, ite_eq_left_of_eq_true _ _ (by decide), BitVec.toLEBytes,
@@ -188,8 +184,8 @@ theorem place_of_loop_spec (v : Slice Neighbour) (addr : U32) (a : Usize) (ha : 
     obtain ⟨n, en, n_post⟩ := ok_of_spec (Slice.index_usize_spec v a (by scalar_tac))
     have hget : v.val[a.val]? = some n := by
       rw [List.getElem?_eq_getElem (by scalar_tac : a.val < v.val.length), n_post]
-    simp only [en, Std.bind_tc_ok, Std.bind_ok]
-    cases hk : n.kept <;> simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_and, Bool.true_and,
+    simp only [en, Std.bind_ok]
+    cases hk : n.kept <;> simp only [Std.bind_ok, Bool.false_and, Bool.true_and,
       Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
     · -- an empty place: go on
       have hA : addrAt v a.val = none := by simp [addrAt, hget, hk]
@@ -219,16 +215,16 @@ theorem held_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
       n.kept = .Resolved ∧ now.val < n.until.val ⦄ := by
   have hl := Slice.len_val v
   unfold Link.held
-  simp only [hv, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hv, Std.bind_ok]
   split
   · simp
   · rename_i hk
     have hkv : k.val < v.length := by scalar_tac
     obtain ⟨n, en, n_post⟩ := ok_of_spec (Slice.index_usize_spec v k (by scalar_tac))
-    simp only [en, Std.bind_tc_ok, Std.bind_ok]
+    simp only [en, Std.bind_ok]
     have hget : v.val[k.val]? = some n := by
       rw [List.getElem?_eq_getElem (by scalar_tac : k.val < v.val.length), n_post]
-    cases hkept : n.kept <;> simp only [Std.bind_tc_ok, Std.bind_ok, WP.spec_ok, Bool.false_and,
+    cases hkept : n.kept <;> simp only [Std.bind_ok, WP.spec_ok, Bool.false_and,
       Bool.true_and, Bool.false_eq_true, false_implies, decide_eq_true_eq]
     intro hlt
     exact ⟨hkv, n, hget, hkept, by scalar_tac⟩
@@ -242,15 +238,15 @@ theorem lookup_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
       ∃ n ∈ v.val, n.kept = .Resolved ∧ n.address = addr ∧ now.val < n.until.val ∧ n.link = dst ⦄ := by
   have hl := Slice.len_val v
   unfold Link.lookup Link.place_of
-  simp only [hv, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hv, Std.bind_ok]
   obtain ⟨k, ek, hk1, hk2, -⟩ := ok_of_spec (place_of_loop_spec v addr 0#usize (by simp) (by simp))
   obtain ⟨b, eb, hb⟩ := ok_of_spec (held_spec mi s v hv k now)
-  simp only [ek, eb, Std.bind_tc_ok, Std.bind_ok]
+  simp only [ek, eb, Std.bind_ok]
   split
   · rename_i hbt
     obtain ⟨hkv, n, hget, hres, hlt⟩ := hb hbt
     obtain ⟨n', en', n'_post⟩ := ok_of_spec (Slice.index_usize_spec v k (by scalar_tac))
-    simp only [en', Std.bind_tc_ok, Std.bind_ok, WP.spec_ok]
+    simp only [en', Std.bind_ok, WP.spec_ok]
     rintro dst ⟨⟩
     have e : n' = n := by
       rw [List.getElem?_eq_getElem (by scalar_tac : k.val < v.val.length)] at hget
@@ -309,7 +305,7 @@ theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
   unfold Link.broadcast4
   by_cases hmax : address = core.num.U32.MAX
   · simp [hmax]
-  · simp only [hmax, ↓reduceIte, lift, bind_tc_ok, bind_ok]
+  · simp only [hmax, ↓reduceIte, lift, bind_ok]
     by_cases hlow : (address &&& 3#u32) = 3#u32
     · simpa [hlow] using broadcast4_loop_spec s address 0#usize
     · simp [hlow]
@@ -337,8 +333,6 @@ theorem arp_group4_spec (s : Link M A N O N6 R6 W) (address : U32) :
   · rw [ite_eq_right multicast]
     have unicast : address.val / 2 ^ 28 ≠ 14 := fun h => multicast (group.mpr h)
     simpa only [unicast, false_or] using broadcast4_spec mi s address
-
-#print axioms arp_group4_spec
 
 /-- The IPv4 destination is broadcast, the group's Ethernet address,
 or the live resolved neighbour in the cache. -/
@@ -381,12 +375,12 @@ theorem destination_v4_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
     rw [er, bind_ok]
     cases r with
     | some d =>
-      simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+      simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
       rintro dst ⟨⟩
       obtain ⟨n, hn, hres, hna, hnt, hnl⟩ := hr d rfl
       exact .inr (.inr ⟨n, hn, hna, hres, hnt, hnl⟩)
     | none =>
-      simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte, lift, bind_ok]
+      simp only [Option.isNone_none, ↓reduceIte, lift, bind_ok]
       split
       · obtain ⟨b, eb, hb⟩ := ok_of_spec (broadcast4_spec mi s (core.num.U32.from_be_bytes a))
         rw [eb, bind_ok]
@@ -467,7 +461,7 @@ theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
+  simp only [hop, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
     uncurry_apply_pair, Link.stale_would_fill_active]
 
 theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
@@ -485,7 +479,7 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
-  simp [hop, Std.bind_tc_ok, Std.bind_ok, Machines.call_time_eq]
+  simp [hop, Std.bind_ok, Machines.call_time_eq]
   rfl
 
 /-- On the Ethernet medium, `wrap` at any time `now` for a unit to an IPv4
@@ -524,7 +518,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
   rw [header_eth mi s rq a eth hop, er] at answered
   by_cases big : rq.bytes > MTU
   · simp [big] at answered
-  simp only [big, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok] at answered
+  simp only [big, ↓reduceIte, Std.bind_ok] at answered
   cases r with
   | none =>
     simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at answered
@@ -559,7 +553,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
       simp [hx6, ha6, hb2]
     refine ⟨out', ?_, by simp, by simp, hlen, hdrop, ?_⟩
     · rw [wrap_eth mi s now rq out a eth hop, er]
-      simp only [ether_type, Std.bind_tc_ok, Std.bind_ok, ew]
+      simp only [ether_type, Std.bind_ok, ew]
     · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
       · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
           have ha := a.property
@@ -592,7 +586,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
         refine ⟨by rw [hd]; simp only [Link.Eth.maxClientData]; omega, ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨List.replicate (60 - out.length) 0, ?_, hframe⟩⟩,
           ⟨List.replicate (60 - out.length) 0, by simp, hframe⟩⟩
         · have e0 : (macOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
-            simp [macOf, getD_eq _ _ _ (by omega : 0 < s.address.val.length)]
+            simp [macOf]
           simp only [Link.Eth.isGroup, beq_eq_false_iff_ne, e0, ofWire_toNat]
           omega
         · rw [header_bytes, macOf_toList, macOf_toList]
@@ -616,4 +610,3 @@ end Memory
 
 end LinkStationSend
 
-#print axioms LinkStationSend.wrap_sends

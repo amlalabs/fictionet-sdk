@@ -24,10 +24,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
@@ -99,7 +95,7 @@ private theorem timers_loop2_pure :
         let n1 : ArrayNd := { n_drop with generation := core.num.U64.wrapping_add n_drop.generation 1#u64 }
         refine ⟨n1, ?_, by simp only [hc, ↓reduceIte, n1]; rw [hdrop_eq]; exact hr_val⟩
         rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-        simp only [mem_routers_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl2, lift]
+        simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl2, lift]
         change (do
           let n1_ ← nd.Nd.drop_router Mem { nd0 with routers := r_arr } rt.address
           ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
@@ -110,7 +106,7 @@ private theorem timers_loop2_pure :
             n1_.dest_next)) = _
         rw [hdrop, bind_tc_ok]
       · refine ⟨nd0, by rw [ite_eq_right_of_eq_false _ _ (eq_false hc)], ?_⟩
-        simp only [hc, ↓reduceIte]
+        simp only [hc]
         have hself : nd0.routers.val.set r.val rt = nd0.routers.val := by
           apply List.ext_getElem (by simp)
           intro j hj1 hj2
@@ -126,7 +122,7 @@ private theorem timers_loop2_pure :
     obtain ⟨n', hloop2, hpre2, hpost2⟩ := ih n1 now r1 (by omega) (by omega)
     refine ⟨n', ?_, ?_, ?_⟩
     · rw [discovery.Link.timers_loop2, routers_len_eq, Std.bind_ok, ite_eq_left hlt]
-      simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok, hrt, hel_eq, hn1_exec, uncurry_apply_pair, hr1]
+      simp only [array_as_ref_eq, Std.bind_ok, hrt, hel_eq, hn1_exec, uncurry_apply_pair, hr1]
       exact hloop2
     · intro j hj; rw [hpre2 j (by omega), hn1_rtr, List.getElem?_set_ne (by omega)]
     · intro j hj1 hj2 rt0 rt' h0 h'
@@ -230,15 +226,15 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       rcases hr with rfl | rfl
       · have hca : ((r.address != 0#u128) && decide (r.since.val + r.lifetime_ms.val ≤ s.now.val)) = true := by
           simp [hnz, hle]
-        simp only [hca, ↓reduceIte, nd.NO_ROUTER6, bne_self_eq_false, bne_iff_ne.mpr hnz]
+        simp only [↓reduceIte, nd.NO_ROUTER6, bne_iff_ne.mpr hnz]
         by_cases h2 : ((rb.address != 0#u128) && decide (rb.since.val + rb.lifetime_ms.val ≤ s.now.val)) = true <;>
-          simp only [h2, ↓reduceIte, Bool.false_eq_true, nd.NO_ROUTER6, bne_self_eq_false] <;>
+          simp only [h2, ↓reduceIte, Bool.false_eq_true, bne_self_eq_false] <;>
           (cases rb.address != 0#u128 <;> simp [hle])
       · have hcb : ((r.address != 0#u128) && decide (r.since.val + r.lifetime_ms.val ≤ s.now.val)) = true := by
           simp [hnz, hle]
-        simp only [hcb, ↓reduceIte, nd.NO_ROUTER6, bne_self_eq_false, bne_iff_ne.mpr hnz]
+        simp only [↓reduceIte, nd.NO_ROUTER6, bne_iff_ne.mpr hnz]
         by_cases h1 : ((ra.address != 0#u128) && decide (ra.since.val + ra.lifetime_ms.val ≤ s.now.val)) = true <;>
-          simp only [h1, ↓reduceIte, Bool.false_eq_true, nd.NO_ROUTER6, bne_self_eq_false] <;>
+          simp only [h1, ↓reduceIte, Bool.false_eq_true, bne_self_eq_false] <;>
           (cases ra.address != 0#u128 <;> simp [hle])
     have := hcore_eq _ _ rfl rfl; omega
   refine ⟨n', es, q', { run := hl2,
@@ -426,7 +422,7 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (if s.now.val < U64.max / 2 then 1 else 0) := by
     rw [wakeRank_eq_core, hunh_live_eq, harp_pure_eq, harp', hnow']
     have hd_out : s_out.due.val = pureNextDue s_out := hd4_pure
-    rw [hd_out]; simp [Nat.lt_irrefl]
+    rw [hd_out]; simp
   have hwake_s := wakeRank_eq_core s
   -- Unchanged RS fields up to `n3`
   have hn3_rs : n3.solicit_at = s.nd.solicit_at ∧ n3.solicitations = s.nd.solicitations ∧
@@ -832,7 +828,7 @@ private theorem expire_anycast_owed_loop_rank :
           ih s k1 hst hlen (by omega) (by omega)
         refine ⟨s', ?_, hs'_eq, hst', hlen', hunr', hkn'⟩
         rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-        simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
+        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
         exact hloop
       | Nd out =>
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
@@ -877,7 +873,7 @@ private theorem expire_anycast_owed_loop_rank :
             ih s1 k hs1_st (by omega) (by omega) (by omega)
           refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', by omega, by omega, by omega⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c]
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
@@ -895,7 +891,7 @@ private theorem expire_anycast_owed_loop_rank :
             ih s k1 hst hlen (by omega) (by omega)
           refine ⟨s', ?_, hs'_eq, hst', hlen', hunr', hkn'⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c]
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
@@ -917,12 +913,12 @@ theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 
     wakeRank s' ≤ wakeRank s := by
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   obtain ⟨s_out, hloop, hs'_eq, -, -, hunr', hkn'⟩ :=
     expire_anycast_owed_loop_rank s.owed_len.val s 0#usize hst hlen (Nat.zero_le _) (by simp)
   have h_exec : discovery.Link.expire_anycast_owed Mem s s.now = ok s_out := by
     unfold discovery.Link.expire_anycast_owed
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hloop, uncurry_apply_pair]
+    simp only [array_as_ref_eq, Std.bind_ok, hlen8, hloop, uncurry_apply_pair]
   rw [h_exec, ok.injEq] at hexp; subst hexp
   have hcore_le : coreWakeRank s_out ≤ coreWakeRank s := by
     have hnd : s_out.nd = s.nd := by rw [hs'_eq]

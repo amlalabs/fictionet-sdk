@@ -16,10 +16,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -166,8 +162,6 @@ theorem request_header_preserves_resolution_capacity {c : _root_.Link.Calls.Conf
     rw [finish.2, fields]
     exact (trace.preserves_capacity cap).frame rfl rfl (le_refl _)
 
-#print axioms request_header_preserves_resolution_capacity
-
 /-- What `learn_no_spec` gives about `merged`, `s'`. -/
 structure LearnNoSpecPost (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize) (merged : Bool) (s' : ArrayLink) : Prop where
   run : fictionet_layer_link.Link.learn Mem s addr link s.now .No = ok (merged, s')
@@ -235,7 +229,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         simp only [ordinary, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, neighbours_len_eq]
         rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok]
         rw [hn_get]
-        simp only [hheld, decide_true, ↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+        simp only [hheld, array_as_mut_eq, Std.bind_ok]
         exact hrun
       · have hle : s.now.val + s.keep_ms.val ≤ U64.max := by
           have : ¬ (s.now.val > lim.val) := fun hc => hovf (by scalar_tac)
@@ -257,7 +251,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         simp only [ordinary, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, neighbours_len_eq]
         rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok]
         rw [hn_get]
-        simp only [hheld, decide_true, ↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+        simp only [hheld, array_as_mut_eq, Std.bind_ok]
         exact hrun
     · refine ⟨false, s, { run := ?_, frame := rfl, merge_false := fun _ => ⟨rfl, fun m hm hma hmh => ?_⟩,
                             merge_true := fun h => by cases h }⟩
@@ -265,7 +259,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         simp only [ordinary, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, neighbours_len_eq]
         rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok]
         rw [hn_get]
-        simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+        simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
       by_cases hji : j = idx.val
@@ -283,7 +277,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
       simp only [ordinary, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, neighbours_len_eq]
       rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok]
       rw [hnone]
-      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
     have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
     exact hidx_prev j (by omega) _ (List.getElem?_eq_getElem hj) (by rw [hmh.1]; decide) hma

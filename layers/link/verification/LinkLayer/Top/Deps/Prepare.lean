@@ -36,10 +36,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -618,7 +614,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               hlen_s3, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hlen_pos)]
             have hle_scr : len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
               have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-                simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+                simp [Slice.len, Array.val_to_slice, Array.repeat_val]
               scalar_tac
             simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
             rw [hscr, Std.bind_ok]
@@ -802,7 +798,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hready_lt : ready.val < s3.owed_len.val := by
       have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
     have h8 : s3.owed.to_slice.len = 8#usize :=
-      UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s3.owed.property])
+      UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
     have hidx_spec : ∃ idx : Usize, ring_at s3.owed_start ready 8#usize = ok idx ∧
         idx.val = (s3.owed_start.val + ready.val) % 8 ∧ idx.val < 8 := by
       have h8v : (8#usize).val = 8 := rfl
@@ -835,8 +831,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       finish_topRel hrun hkept inv hrun13 (now := now) (xs := [])
         (by simpa [Machines.Calls.tookBelow] using hb13)
         (by simpa [Machines.Calls.tookAbove] using ha13)
-        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, hu13])
-        (by simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, hd13])
+        (by simp [Machines.Calls.ups, List.filterMap, hu13])
+        (by simp [Machines.Calls.downs, List.filterMap, hd13])
         ht13 inv3 hsol3
         (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_ow)
         hclk3 hclean13
@@ -871,7 +867,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [h8, hidx, Std.bind_ok, hitem_ok, Std.bind_ok, hn_ok, Std.bind_ok]
         have hle_scr : n_len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
           have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
-            simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+            simp [Slice.len, Array.val_to_slice, Array.repeat_val]
           scalar_tac
         simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
         rw [hscr, Std.bind_ok]
@@ -902,7 +898,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have h1 := congrArg (fun l => l[ready.val]?) hsplit
             rw [List.getElem?_append_right (by rw [List.length_take]; omega),
               List.length_take, Nat.min_eq_left (by omega), Nat.sub_self] at h1
-            simp only [List.cons_append, List.getElem?_cons_zero] at h1
+            simp only [List.getElem?_cons_zero] at h1
             rw [hring_get, hitem_case] at h1; exact Option.some.inj h1.symm
           subst hitem'_eq
           have htake_no_arp : owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).take ready.val) = [] := by
@@ -987,11 +983,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 rw [hwa'', Std.bind_ok]
               let ev := _root_.Link.Calls.Ev.station (.reply r (out'.val.map _root_.Link.ofWire))
               exact ⟨s'', out', [ev], q'', hemit, by rw [hn60, h60]; exact hout'_len, runs_single hstep_r,
-                by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
-                by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
-                by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
-                by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
-                by simp [ev, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps],
+                by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
                 inv'', hsol'', by change q_r.arp.clock = _; rw [inv_r.clock_eq, hmax_s3],
                 fun hcl => by
                   rw [hmax_s3] at hcl ⊢
@@ -1043,14 +1039,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             | vis _ _ => simp [hw1] at hwrite
             | div => simp [hw1] at hwrite
             | ret out1 =>
-              simp only [hw1, bind_tc_ok, Std.bind_ok] at hwrite ⊢
+              simp only [hw1, Std.bind_ok] at hwrite ⊢
               cases hi1 : core.slice.index.Slice.index_mut
                   (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } with
               | vis _ _ => simp [hi1] at hwrite
               | div => simp [hi1] at hwrite
               | ret p =>
                 rcases p with ⟨sl, back⟩
-                simp only [hi1, bind_tc_ok, Std.bind_ok] at hwrite ⊢
+                simp only [hi1, Std.bind_ok] at hwrite ⊢
                 change (do let sl1 ← ndwire.write out_nd s3.address sl; ok (back sl1)) = ok out' at hwrite
                 change (do let sl1 ← ndwire.write out_nd s3.address sl; ok (s'', back sl1)) = ok (s'', out')
                 cases hw2 : ndwire.write out_nd s3.address sl with

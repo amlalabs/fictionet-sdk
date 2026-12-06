@@ -11,10 +11,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerArp
 
@@ -42,10 +38,10 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q') := by
   unfold fictionet_layer_link.Link.arp_frame
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   have hlen8 : ∀ x : ArrayLink, x.owed.to_slice.len = 8#usize := fun x => by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   rw [hlen8 s]
   by_cases hfull : s.owed_len = 8#usize
   · left
@@ -60,7 +56,7 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     rw [ite_eq_right_of_eq_false _ _ (eq_false hfull), Std.bind_ok]
     have hrec_lt : fictionet_layer_link.discovery.Link.reclaim_unready_owed Mem s s.now = ok (true, s) := by
       unfold fictionet_layer_link.discovery.Link.reclaim_unready_owed
-      simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8 s,
+      simp only [array_as_ref_eq, Std.bind_ok, hlen8 s,
         ite_eq_left_of_eq_true _ _ (eq_true hlt_u)]
     simp only [hrec_lt, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
     obtain ⟨s', es, q', arp_post⟩ := arp_spec inv b f p hrec hrecog htag hpay hlt8

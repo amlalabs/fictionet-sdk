@@ -13,7 +13,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
 
 namespace LinkStateFrame
 
@@ -52,7 +51,7 @@ def OwnFld.Touched (f : OwnFld) (changed : List Part) (specChanged : List SpecPa
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def OwnFld.holds (f : OwnFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def OwnFld.holds (f : OwnFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .ipv6Enabled => q.nd.ipv6Disabled = false
   | .ownLenLe => s.nd.own_len.val ≤ 4

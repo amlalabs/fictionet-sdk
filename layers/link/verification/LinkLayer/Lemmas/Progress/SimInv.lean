@@ -13,10 +13,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
@@ -70,7 +66,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             simp [hza, hax, ih]
           · simp only [hza, ↓reduceIte]
             split
-            · cases z.status <;> simp [ih]
+            · cases z.status <;> simp
             · exact ih
     exact hfeq q.nd.own
   have hany_eq : ∀ t', (q'.nd.own.any fun u => u.address == t' && u.anycast) =

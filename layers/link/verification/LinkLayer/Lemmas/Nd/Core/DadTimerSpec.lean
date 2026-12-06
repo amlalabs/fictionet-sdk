@@ -471,8 +471,6 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
   subst s'
   exact ⟨hnew, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-#print axioms neighbour_timer_failed_readback
-
 abbrev LinkStateFields :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × ArrayNd × Std.Array Owed 8#usize ×

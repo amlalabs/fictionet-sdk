@@ -10,10 +10,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerTop
 
@@ -37,7 +33,7 @@ theorem silentAt_step_preserves_not_overdue_station {c : _root_.Link.Calls.Confi
   cases se with
   | flush t0 e0 a0 =>
     have ht0 : t0 = t := by
-      rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at h
+      rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
       exact h
     subst t0
     replace hstep := LinkStep.station_iff.mp hstep
@@ -46,7 +42,7 @@ theorem silentAt_step_preserves_not_overdue_station {c : _root_.Link.Calls.Confi
     obtain rfl := hstep.next
     exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
   | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _ | reply _ _ | send _ _ | request _ _ _ _ _ | taken =>
-    simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
   | holdBack | forget _ _ =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep

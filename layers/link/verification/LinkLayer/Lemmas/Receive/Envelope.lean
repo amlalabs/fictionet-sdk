@@ -10,10 +10,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerReceive
 
@@ -235,16 +231,16 @@ theorem envelope_spec (p : Slice U8) :
         have hb4_cast : (UScalar.cast .Usize b4).val = b4.val := by
           rw [UScalar.cast_val_eq]
           have := b4.hBounds
-          cases System.Platform.numBits_eq <;> simp [Usize.size, UScalar.size, UScalarTy.numBits, *] at * <;> omega
+          cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *] at * <;> omega
         have hb5_cast : (UScalar.cast .Usize b5).val = b5.val := by
           rw [UScalar.cast_val_eq]
           have := b5.hBounds
-          cases System.Platform.numBits_eq <;> simp [Usize.size, UScalar.size, UScalarTy.numBits, *] at * <;> omega
+          cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *] at * <;> omega
         obtain ⟨i5, hi5, hi5v, _⟩ := LinkStationSend.ok_of_spec
           (Usize.ShiftLeft_IScalar_spec (x := UScalar.cast .Usize b4) (y := 8#i32)
-            (by decide) (by cases System.Platform.numBits_eq <;> simp [Usize.numBits, UScalarTy.numBits, *]))
+            (by decide) (by cases System.Platform.numBits_eq <;> simp [*]))
         rw [hi5, Std.bind_ok, hidx 5#usize 5 rfl (by decide), Std.bind_ok]
-        simp only [lift, Std.bind_ok]
+        simp only [Std.bind_ok]
         have hi5_nat : i5.val = b4.val * 256 := by
           rw [hi5v, hb4_cast]
           have : (8#i32).toNat = 8 := by decide
@@ -252,7 +248,7 @@ theorem envelope_spec (p : Slice U8) :
           have hb4b := b4.hBounds
           simp [UScalarTy.numBits] at hb4b
           rw [Nat.mod_eq_of_lt]
-          cases System.Platform.numBits_eq <;> simp [Usize.size, UScalar.size, Usize.numBits, UScalarTy.numBits, *] <;> omega
+          cases System.Platform.numBits_eq <;> simp [Usize.size, Usize.numBits, UScalarTy.numBits, *] <;> omega
         let size : Usize := i5 ||| UScalar.cast .Usize b5
         have hsize_nat : size.val = _root_.Link.be16At (wire p) 4 := by
           rw [be16At_map]
@@ -263,7 +259,7 @@ theorem envelope_spec (p : Slice U8) :
           have h2 : (UScalar.cast .Usize b5).bv.toNat = b5.val := hb5_cast
           rw [h1, h2]
           have hb5_lt : b5.val < 256 := by
-            have := b5.hBounds; simp [U8.numBits, UScalarTy.numBits] at this; omega
+            have := b5.hBounds; simp [UScalarTy.numBits] at this; omega
           have hlor : (b4.val * 256) ||| b5.val = b4.val * 256 + b5.val := by
             rw [show (256 : Nat) = 2 ^ 8 by decide, ← Nat.shiftLeft_eq]
             apply Nat.eq_of_testBit_eq
