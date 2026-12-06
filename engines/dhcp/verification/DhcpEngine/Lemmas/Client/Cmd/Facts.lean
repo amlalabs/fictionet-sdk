@@ -126,8 +126,7 @@ theorem u64_of_val (i : U64) : (⟨BitVec.ofNat 64 i.val⟩ : U64) = i := by
 
 /-- The limited broadcast address is no host address. -/
 theorem broadcast_not_host : Dhcp.hostAddress (ofU32 BROADCAST) = false := by
-  have h : ofU32 BROADCAST = Dhcp.limitedBroadcast :=
-    (DhcpEngineSend.u32Of_eq_limitedBroadcast BROADCAST).2 rfl
+  have h : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
   rw [h]
   decide
 

@@ -10,6 +10,7 @@ import FictionetEngineDhcp.Groups.identity_sound
 import FictionetEngineDhcp.Groups.fresh_identifiers
 import FictionetEngineDhcp.Groups.lease_request_sound
 import DhcpBehavior
+import DhcpEngine.Effect.Client.Broadcast
 
 
 open Aeneas Aeneas.Std Result
@@ -321,7 +322,8 @@ theorem u32Of_zero : u32Of 0#u32 = 0 := rfl
 theorem u16Of_zero : u16Of 0#u16 = 0 := rfl
 
 theorem u32Of_broadcast : u32Of BROADCAST = Dhcp.limitedBroadcast := by
-  unfold u32Of BROADCAST Dhcp.limitedBroadcast
+  rw [DhcpEffect.broadcast_eq]
+  unfold u32Of Dhcp.limitedBroadcast
   rfl
 
 theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -341,7 +343,7 @@ theorem u32Of_eq_limitedBroadcast (x : U32) :
     have hn : (u32Of x).toNat = Dhcp.limitedBroadcast.toNat := congrArg UInt32.toNat h
     rw [u32Of_toNat] at hn
     apply UScalar.eq_of_val_eq
-    simpa [BROADCAST, Dhcp.limitedBroadcast] using hn
+    simpa [DhcpEffect.broadcast_eq, Dhcp.limitedBroadcast] using hn
   · intro h
     subst h
     exact u32Of_broadcast

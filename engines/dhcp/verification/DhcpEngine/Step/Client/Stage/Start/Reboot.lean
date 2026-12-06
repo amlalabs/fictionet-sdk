@@ -269,6 +269,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
                 show (ofU32 send'.destination == Dhcp.limitedBroadcast) = triedOf c₁
                 unfold triedOf
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
+                generalize BROADCAST = _b
                 rfl)
             | ctxSome => exact fun _ => by rw [hctx]; rfl
             | _ => exact absurd hf (by decide))

@@ -104,7 +104,7 @@ theorem loop0Run_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index}
     (h : RoomFor asRef m sl idx sc) : r.1.val.length = sc.val.length := by
   revert h
   induction run with
-  | done _ => intro _; rfl
+  | done _ => intro _; simp
   | step _ _ hc _ _ ih =>
     intro h
     have hlen := cover_len asRef h _ vendor _ hc
@@ -118,7 +118,7 @@ theorem loop1Run_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index}
     (h : RoomFor asRef m sl idx sc) : r.2.val.length = sc.val.length := by
   revert h
   induction run with
-  | done _ => intro _; rfl
+  | done _ => intro _; simp
   | covering _ _ _ hc _ _ ih =>
     intro h
     have hlen := cover_len asRef h _ vendor _ hc

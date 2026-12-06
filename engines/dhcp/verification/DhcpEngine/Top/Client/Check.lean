@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Client.Layout
 import DhcpEngine.Effect.Client.New
+import DhcpEngine.Effect.Dhcp.IndexNew
 import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Effect.Client.CatalogRows
 import DhcpEngine.Effect.Client.FallbackSound
@@ -111,7 +112,7 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
   have hh : sampleConfig.host = HostContext.STANDARD := rfl
   have hrows : catalog_rows (emptySlice Parameter) sampleConfig.host = ok r := by
     rw [hh]; exact hr
-  obtain ⟨i3, hi⟩ : ∃ i3, dhcp.Index.new = ok i3 := ⟨_, rfl⟩
+  obtain ⟨i3, hi⟩ := DhcpEffect.index_new_ok
   exact ⟨_, (DhcpEffect.new_effect sliceAsRef sliceClone sampleMemory sampleConfig bigArenas
     _).mpr (.made (by decide) sound_ok rfl fallback_ok rfl rfl spans_ok values_ok layout_ok rfl
       hlt hrows (DhcpEffect.fallback_row_of_empty _ (len_empty _) 28#u8) first_mask_empty ha hq hi)⟩

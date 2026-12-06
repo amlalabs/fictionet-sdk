@@ -175,11 +175,12 @@ theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
         discover_secs := secs, offer_count := 0#usize, offers := a, choose_at := none,
         discover_destination := BROADCAST }) := by
   cases (DhcpEffect.prepare_discover_effect asRef cl inst c old c').mp h with
-  | same hx => exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
+  | same hx => generalize BROADCAST = _b; exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
   | @fresh secs c'' hx hs hc =>
     refine ⟨fun h' => absurd h' hx, fun _ => ?_⟩
     obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with discover_secs := secs }
     cases DhcpEffect.ok_inj (ha.symm.trans hc)
+    generalize BROADCAST = _b
     exact ⟨secs, a, hs, rfl⟩
 
 /-- `Client.schedule_retry` read back from its answer: the next moment is

@@ -296,11 +296,13 @@ theorem prepare_discover_post (c c₁ : Client B M V D W S OFFERS OUT) (old : U3
   cases (DhcpEffect.prepare_discover_effect asRef cl inst c old c₁).mp h with
   | fresh hx hs hc₂ =>
     obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ _ hc₂
+    generalize BROADCAST = _b
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inr rfl
     }
   | same hx =>
+    generalize BROADCAST = _b
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inl ⟨rfl, rfl⟩

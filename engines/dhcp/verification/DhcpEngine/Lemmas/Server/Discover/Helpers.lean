@@ -237,7 +237,9 @@ theorem policy_duration_spec (c : server.config.Config) (w : Option Duration)
       obtain ⟨z, hz, hzw⟩ := hz
       rw [hz, bind_ok]
       cases z with
-      | true => exact ⟨_, rfl, hd⟩
+      | true =>
+        simp only [↓reduceIte]
+        exact ⟨_, rfl, hd⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [DhcpEngineValues.dur_le_spec, bind_ok]

@@ -87,6 +87,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     · refine ⟨c.discover_secs, c.offer_count, c.offers, ⟨c.choose_at, ?_,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h => absurd hxe h⟩⟩
       rw [hsame hxe]
+      generalize BROADCAST = _b
       rfl
     · obtain ⟨secs, a, hs, h⟩ := hnew hxe
       exact ⟨secs, 0#usize, a, ⟨none, h, fun h => absurd h hxe, fun _ => ⟨hs, rfl⟩⟩⟩
@@ -111,7 +112,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
   exact ⟨{
     discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca
     send := send, outputs := q', next_at := t, ei' := ei', draw := xb
-    client_eq := by rw [hc₁]; rfl
+    client_eq := by rw [hc₁]; generalize BROADCAST = _b; rfl
     message := hm
     same_xid := hcase
     new_xid := fun hxe => by
@@ -186,13 +187,13 @@ theorem retry_selecting_ok
   have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
   have hdst : send.destination = BROADCAST := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
-  have hxs : send.xid = x := by rw [hsend]; rfl
-  have hss : send.secs = secs := by rw [hsend]; rfl
+  have hxs : send.xid = x := by rw [hsend]; generalize BROADCAST = _b; rfl
+  have hss : send.secs = secs := by rw [hsend]; generalize BROADCAST = _b; rfl
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     show DhcpEngineSend.u32Of send.xid = _; rw [hxs]; rfl
   have hmdst : (DhcpEngineSend.sendToDest send).dstIp = Dhcp.limitedBroadcast := by
     show DhcpEngineSend.u32Of send.destination = _; rw [hdst]; exact hbc
-  have hprl : send.prl = .Configured := by rw [hsend]; rfl
+  have hprl : send.prl = .Configured := by rw [hsend]; generalize BROADCAST = _b; rfl
   have hsph : (stateOf asRef inst c g).phase = .selecting := by simp [stateOf, hp, phaseOf]
   have hlbl : labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send =
       .discover Dhcp.limitedBroadcast := by
@@ -253,6 +254,7 @@ theorem retry_selecting_ok
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T c c₁ _ ?inv ?step, ?grow⟩
   case grow =>
     rw [hc₁]
+    generalize BROADCAST = _b
     refine ⟨rfl, ?_, ?_⟩
     · show ei'.val ≤ c.entropy_index.val + 4
       rw [hei', hst.draws]; unfold retryDraws; split <;> omega
@@ -272,7 +274,7 @@ theorem retry_selecting_ok
     have hp1 : c₁.phase = .Selecting := by rw [hc₁]; exact hp
     exact DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
       [.xid, .lastXid, .entropyIndex, .tries, .requestAt, .knownTried, .discoverSecs, .offerCount, .offers, .chooseAt, .discoverDestination, .discoverSent, .outputs, .nextAt]
-      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | (rw [hc₁]; rfl))
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | (rw [hc₁]; generalize BROADCAST = _b; rfl))
       false (fun h => by cases h) false (fun h => by cases h)
       (by
         intro sf hsf
@@ -379,7 +381,7 @@ theorem retry_selecting_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm (by generalize BROADCAST = _b; rfl)).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm (by generalize BROADCAST = _b; rfl)).2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _
           rw [hlbl, ← hkts]
