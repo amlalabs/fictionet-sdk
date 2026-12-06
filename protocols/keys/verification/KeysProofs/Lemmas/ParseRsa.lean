@@ -3,10 +3,6 @@ import KeysProofs.Lemmas.ParseBase
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 open KeysProofs.Effect KeysChecks KeysParseBase
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 noncomputable section
 
@@ -114,22 +110,22 @@ theorem run_int (g : keys.Get) (h : Hdr) (sp : Span) (c : List UInt8) (i : Int)
     rw [hf, hn]
     generalize c.any (fun x => x != 0) = b
     generalize (c.headD 0).toNat = n
-    cases b <;> simp <;> omega
+    cases b <;> simp
   have hpd : p.val ≠ d.val := by omega
   have hpar1 : ({ g with frames := (g.frames.set p P1).set d f, depth := d } : keys.Get).frames.val[p.val]? =
       some P1 := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len, hpd]; omega
+    simp [Std.Array.set_val_eq, List.getElem?_set, hpd]; omega
   obtain ⟨fs, hfc⟩ := fc_plain_effect _ sp p d hp (by omega) _ f hpar1
     (by rw [hrf.slot]; simpa [fresh] using hslot) (hfk ▸ .integer)
   by_cases hb : 128 ≤ f.first.val ∨ f.nonzero = false
-  · rw [if_pos hb] at hfin
+  · rw [ite_eq_left hb] at hfin
     have hrun' := hrun (.Err .Integer) (.Ok f) g hfin (fun h => absurd h (by simp))
     exact ⟨{
       r := .Err .Integer, g' := _, run := hrun'
       okIff := ⟨fun h => absurd h (by simp), fun h => absurd h (hpos.mp hb)⟩
       afterOk := fun h => absurd h (by simp)
     }⟩
-  · rw [if_neg hb] at hfin
+  · rw [ite_eq_right hb] at hfin
     have hrun' := hrun (.Ok ()) _ _ hfin (fun _ => hfc)
     refine ⟨{
       r := .Ok (), g' := _, run := hrun'
@@ -137,11 +133,11 @@ theorem run_int (g : keys.Get) (h : Hdr) (sp : Span) (c : List UInt8) (i : Int)
       afterOk := fun _ => ⟨fs,
         { depth := by simp [hd]
           done := rfl
-          parent := by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len, hpd]; omega
+          parent := by simp [Std.Array.set_val_eq, List.getElem?_set, hpd]; omega
           below := ?_ }⟩
     }⟩
     intro j hj
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+    simp [Std.Array.set_val_eq, List.getElem?_set]
     split_ifs <;> first | omega | rfl
 
 /-- Outcome of running a list of INTEGERs inside frame `p`. -/
@@ -265,7 +261,7 @@ theorem run_opi (g : keys.Get) (S : keys.Frame) (hS : S.kind = .OtherPrimeInfos)
     (fresh .OtherPrimeInfo 0#usize) 0 2 (by decide)
     (fun fs j h ht h0 h2 => opi_adv _ rfl fs j h ht h0 h2) ints _ hints g1
     (fresh .OtherPrimeInfo 0#usize).fields 0#usize (by rw [hg1]) (by rw [hg1])
-    (by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]; rfl) (by simp) (by simp [hlen3])
+    (by simp [hg1, Std.Array.set_val_eq]; rfl) (by simp) (by simp [hlen3])
   have hpos : (∀ i ∈ [o.prime, o.exponent, o.coefficient], 0 < i) ↔
       (0 < o.prime ∧ 0 < o.exponent ∧ 0 < o.coefficient) := by simp
   by_cases hr2 : o2.r = .Ok ()
@@ -282,7 +278,7 @@ theorem run_opi (g : keys.Get) (S : keys.Frame) (hS : S.kind = .OtherPrimeInfos)
       have := hag2.below 1 (by decide)
       have h11 : (1#usize : Usize).val = 1 := by simp
       simp only [h11] at this ⊢
-      rw [this]; simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]
+      rw [this]; simp [hg1, Std.Array.set_val_eq]
     obtain ⟨fs3, hfc3⟩ := fc_plain_effect _ sp 1#usize 2#usize (by simp) (by simp) _
       { fresh .OtherPrimeInfo 0#usize with next := j2, fields := fs2 } hS1 (by simp [fresh])
       .otherPrimeInfo
@@ -294,14 +290,14 @@ theorem run_opi (g : keys.Get) (S : keys.Frame) (hS : S.kind = .OtherPrimeInfos)
       refine ⟨_, he3,
         { depth := by simp [hd]
           done := rfl
-          parent := by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+          parent := by simp [Std.Array.set_val_eq]
           below := ?_ }⟩
       intro i hi
       have hi0 : i = 0 := by omega
       subst hi0
       have h0 := hag2.below 0 (by decide)
-      simp [Std.Array.set_val_eq, List.getElem?_set, frames_len] at h0 ⊢
-      rw [h0]; simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]
+      simp [Std.Array.set_val_eq] at h0 ⊢
+      rw [h0]; simp [hg1, Std.Array.set_val_eq]
     exact ⟨{
       r := .Ok (), g' := g3
       run := by unfold opiEvents; rw [fold_app_ok _ _ g o2.g' (by rw [fold_app_ok _ _ g g1 h1, hrun2]), fold_one, hs3]
@@ -399,7 +395,7 @@ theorem run_opis (g : keys.Get) (R : keys.Frame) (hat : At g R) (hk : R.kind = .
   have h1 : [((.More (.Header hs sp 1#usize), none) : Ev)].foldlM stepBase (.Ok (), g) = ok (.Ok (), g1) := by
     rw [fold_one]; simp [stepBase, he, hg1]
   obtain ⟨o2⟩ := run_opi_list sp items os hitems g1 0#usize (fresh .OtherPrimeInfos 9#usize).fields
-    (by rw [hg1]) (by rw [hg1]) (by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]; rfl)
+    (by rw [hg1]) (by rw [hg1]) (by simp [hg1, Std.Array.set_val_eq]; rfl)
   have hlen := hitems.length_eq
   by_cases hr2 : o2.r = .Ok ()
   · obtain ⟨fs2, hag2⟩ := o2.afterOk hr2
@@ -412,7 +408,7 @@ theorem run_opis (g : keys.Get) (R : keys.Frame) (hat : At g R) (hk : R.kind = .
       have := hag2.below 0 (by decide)
       have h00 : (0#usize : Usize).val = 0 := by simp
       simp only [h00] at this ⊢
-      rw [this]; simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]
+      rw [this]; simp [hg1, Std.Array.set_val_eq]
     obtain ⟨fs3, hfc3⟩ := fc_plain_effect _ sp 0#usize 1#usize (by simp) (by simp) _
       { fresh .OtherPrimeInfos 9#usize with next := if items = [] then 0#usize else 1#usize, fields := fs2 } hR
       (by simp [fresh]) .otherPrimeInfos
@@ -440,7 +436,7 @@ theorem run_opis (g : keys.Get) (R : keys.Frame) (hat : At g R) (hk : R.kind = .
       have hos : os ≠ [] := by intro h; subst h; cases items <;> simp_all
       obtain ⟨g3, hs3, hat3⟩ : ∃ g3, stepBase (.Ok (), o2.g') (.More (.End hs.tag sp 1#usize), none) = ok (.Ok (), g3) ∧
           At g3 { R with next := 10#usize, fields := fs3 } :=
-        ⟨_, he3, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len] }⟩
+        ⟨_, he3, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq] }⟩
       exact ⟨{
         r := .Ok (), g' := g3
         run := by unfold opisEvents; rw [fold_app_ok _ _ g o2.g' (by rw [fold_app_ok _ _ g g1 h1, hrun2]), fold_one, hs3]
@@ -491,11 +487,11 @@ theorem run_version_rsa (g : keys.Get) (parent : keys.Frame) (hat : At g parent)
       refine ⟨rfl, ?_⟩
       rw [hfirst]; simp only [List.map_cons, List.map_nil, List.headD_cons, octet_val]; exact ha
   by_cases hc : f.length.val = 1 ∧ f.first.val ≤ 1
-  · rw [if_pos hc] at hfin
+  · rw [ite_eq_left hc] at hfin
     have hpar : ({ g with
         frames := (g.frames.set 0#usize { parent with next := 1#usize }).set 1#usize f
         depth := 1#usize } : keys.Get).frames.val[(0#usize).val]? = some { parent with next := 1#usize } := by
-      simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+      simp [Std.Array.set_val_eq]
     obtain ⟨fs, hfc⟩ := fc_version_effect _ sp 0#usize 1#usize (by simp) (by simp) _ f hpar
       (by rw [hrf.slot]; simp [fresh]) hfk (by simp [hk])
     have hrun' := hrun (.Ok ()) _ _ hfin (fun _ => hfc)
@@ -510,7 +506,7 @@ theorem run_version_rsa (g : keys.Get) (parent : keys.Frame) (hat : At g parent)
       simp only [Asn1Spec.twosComplement, Asn1Spec.bigEndian, List.foldl, List.length_singleton]
       rw [octet_val]; split <;> omega
     · exact at_after g parent _ f f hat (fun q => { q with fields := fs, version := f.first })
-  · rw [if_neg hc] at hfin
+  · rw [ite_eq_right hc] at hfin
     have hrun' := hrun (.Err .Version) (.Ok f) g hfin (fun h => absurd h (by simp))
     exact ⟨{
       r := .Err .Version, g' := _, run := hrun'
@@ -552,7 +548,7 @@ theorem step_end_root_rsa (g : keys.Get) (P : keys.Frame) (hat : At g P) (hk : P
       (r = .Ok () ↔ ¬ P.next.val < 9 ∧ ((P.version.val = 1) ↔ (P.next.val = 10))) := by
   obtain ⟨g', h⟩ := step_end_root g t sp hat.depth P hat.frame _ (finish_rsa_effect P hk)
   refine ⟨_, g', h, ?_⟩
-  split_ifs with h1 h2 <;> simp_all <;> tauto
+  split_ifs with h1 h2 <;> simp_all
 
 /-- Every INTEGER of an RSAPrivateKey is positive. -/
 structure RsaPositive (k : Keys.RsaPrivateKey) : Prop where
@@ -624,7 +620,7 @@ theorem rsa_run_impl (g0 : keys.Get) (hg0 : keys.Get.new .RsaPrivateKey = ok g0)
   have hH : [((.More (.Header h0 sp 0#usize), none) : Ev)].foldlM stepBase (.Ok (), gn.g) = ok (.Ok (), g1) := by
     rw [fold_one]; simp [stepBase, he1, hg1]
   have hat1 : At g1 (fresh .RsaPrivateKey 0#usize) :=
-    ⟨by rw [hg1], by rw [hg1], by simp [hg1, gn.rootEq, Std.Array.set_val_eq, List.getElem?_set, frames_len]⟩
+    ⟨by rw [hg1], by rw [hg1], by simp [hg1, gn.rootEq, Std.Array.set_val_eq]⟩
   obtain ⟨v1⟩ := run_version_rsa g1 _ hat1 rfl rfl h1 ht1 sp vc k.version hv hlv
   unfold rsaEvents
   have hlen8 : ints.length = 8 := by have := hints.length_eq; simpa using this
@@ -739,7 +735,7 @@ theorem math_positive (k : Keys.RsaPrivateKey) (h : k.MathValid) : RsaPositive k
         0 < o.coefficient ∧ o.coefficient < o.prime ∧ R * o.coefficient ≡ 1 [ZMOD o.prime] := by
       unfold Keys.RsaPrivateKey.MathValid at h
       dsimp only at h
-      repeat (first | exact h | exact h.1 | (rcases h with ⟨-, h⟩))
+      repeat (first | exact h | (rcases h with ⟨-, h⟩))
     have hoj := hall j hj
     exact ⟨hoj.1, hoj.2.1, hoj.2.2.1⟩
   have hp1 : 0 < k.prime1 := hrs _ (by simp [Keys.RsaPrivateKey.primes])

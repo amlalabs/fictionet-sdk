@@ -13,7 +13,6 @@ spec rules out on one concrete value. See `core/verification/README.md`,
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 
-set_option linter.unusedSimpArgs false
 
 namespace KeysAcceptance
 
@@ -169,7 +168,7 @@ theorem edPublic_ok : ∀ e, ¬ Keys.CurvePublicMust .ed25519 (edPublic.flatMap 
   have h32 : edPublic.length = 32 := rfl
   intro e
   cases e <;> simp only [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, hl, h32,
-    not_false_eq_true, ne_eq, not_true_eq_false, not_not]
+    not_false_eq_true, ne_eq, not_true_eq_false]
 
 #rfc_acceptance KeysChecks.ed25519_public_key_rfc
   (witness := ⟨0 :: edPublic, edPublic.flatMap Asn1Spec.octetBits, 0#usize, 0#usize,

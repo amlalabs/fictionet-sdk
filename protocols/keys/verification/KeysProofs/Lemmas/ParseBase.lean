@@ -4,10 +4,6 @@ import KeysProofs.Lemmas.Checks
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 open KeysProofs.Effect KeysChecks
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 noncomputable section
 
@@ -197,7 +193,7 @@ theorem run_contents (sp : Span) (p d : Usize) (hp : d.val = p.val + 1) (hlt : d
     have hpl : p.val < g.frames.val.length := by rw [frames_len]; omega
     obtain ⟨f2, hr2, hrun⟩ := run_contents sp p d hp hlt f0 h0 hk c (pre ++ [b])
       { g with frames := g.frames.set p { f' with result := .Ok () } } { f' with result := .Ok () }
-      hd hdone (by simp [Std.Array.set_val_eq, List.getElem?_set, hpl]; omega) hr'
+      hd hdone (by simp [Std.Array.set_val_eq, List.getElem?_set]; omega) hr'
       (by simp at hl ⊢; omega)
     refine ⟨f2, by simpa using hr2, ?_⟩
     have hg : { g with frames := g.frames.set p { f' with result := .Ok () }, done := false } =
@@ -263,7 +259,7 @@ theorem run_prim_open (g : keys.Get) (h : Hdr) (sp : Span) (c : List U8) (p d d1
   have hs1 : stepBase (.Ok (), g) (.More (.Header h sp d), none) = ok (.Ok (), g1) := by
     simp [stepBase, he, hg1]
   have hf1 : g1.frames.val[d.val]? = some (fresh kind slot) := by
-    simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]; omega
+    simp [hg1, Std.Array.set_val_eq, List.getElem?_set]; omega
   obtain ⟨f, hrf, hrun⟩ := run_contents sp d d1 hd1 hlt (fresh kind slot) (empty_fresh' _ _)
     (Or.inl (by simpa [fresh] using hk)) c [] g1 (fresh kind slot) (by rw [hg1]) (by rw [hg1]) hf1
     (readFrom_nil _ (empty_fresh' _ _)) (by simpa using hl)
@@ -293,7 +289,7 @@ theorem run_public_open (g : keys.Get) (h : Hdr) (sp : Span) (c : List U8) (p d 
     simp [stepBase, he, hg1]
   have hf1 : g1.frames.val[d.val]? =
       some { fresh .ImplicitBits slot with algorithm := parent'.algorithm } := by
-    simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]; omega
+    simp [hg1, Std.Array.set_val_eq, List.getElem?_set]; omega
   obtain ⟨f, hrf, hrun⟩ := run_contents sp d d1 hd1 hlt _ (empty_fresh _ _ _)
     (Or.inr halg) c [] g1 _ (by rw [hg1]) (by rw [hg1]) hf1
     (readFrom_nil _ (empty_fresh _ _ _)) (by simpa using hl)
@@ -326,13 +322,13 @@ theorem run_prim (g : keys.Get) (h : Hdr) (sp : Span) (c : List U8) (p d d1 : Us
   refine ⟨f, hrf, fun r r2 g2 hfin hfc => ?_⟩
   have hf : ({ g with frames := (g.frames.set p parent').set d f, depth := d1 } : keys.Get).frames.val[d.val]? =
       some f := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]; omega
+    simp [Std.Array.set_val_eq, List.getElem?_set]; omega
   have he := step_end_child { g with frames := (g.frames.set p parent').set d f, depth := d1 } h.tag sp
     d d1 rfl hd1 hlt (by omega) f hf r hfin r2 g2 hfc
   rw [List.foldlM_append, hrun, bind_tc_ok]
   simp only [List.foldlM_cons, List.foldlM_nil]
   rw [he]
-  rcases r with _ | e <;> rcases r2 with v | e2 <;> simp only [bind_tc_ok, pure_tc_eq] <;> rfl
+  rcases r with _ | e <;> rcases r2 with v | e2 <;> simp only [bind_tc_ok, pure_tc_eq]
 
 theorem run_public (g : keys.Get) (h : Hdr) (sp : Span) (c : List U8) (p d d1 : Usize)
     (hp : d.val = p.val + 1) (hd1 : d1.val = d.val + 1) (hlt : d1.val < 33)
@@ -359,13 +355,13 @@ theorem run_public (g : keys.Get) (h : Hdr) (sp : Span) (c : List U8) (p d d1 : 
   refine ⟨f, hrf, fun r r2 g2 hfin hfc => ?_⟩
   have hf : ({ g with frames := (g.frames.set p parent').set d f, depth := d1 } : keys.Get).frames.val[d.val]? =
       some f := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]; omega
+    simp [Std.Array.set_val_eq, List.getElem?_set]; omega
   have he := step_end_child { g with frames := (g.frames.set p parent').set d f, depth := d1 } h.tag sp
     d d1 rfl hd1 hlt (by omega) f hf r hfin r2 g2 hfc
   rw [List.foldlM_append, hrun, bind_tc_ok]
   simp only [List.foldlM_cons, List.foldlM_nil]
   rw [he]
-  rcases r with _ | e <;> rcases r2 with v | e2 <;> simp only [bind_tc_ok, pure_tc_eq] <;> rfl
+  rcases r with _ | e <;> rcases r2 with v | e2 <;> simp only [bind_tc_ok, pure_tc_eq]
 
 /-- The parser between the components of a root container whose frame is `parent`. -/
 structure At (g : keys.Get) (parent : keys.Frame) : Prop where
@@ -379,7 +375,7 @@ theorem at_after (g : keys.Get) (parent parent' f f' : keys.Frame)
             frames := ((g.frames.set 0#usize parent').set 1#usize f).set 0#usize (upd parent') } with
           frames := (((g.frames.set 0#usize parent').set 1#usize f).set 0#usize (upd parent')).set 1#usize f',
           done := false } (upd parent') :=
-  ⟨rfl, rfl, by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]⟩
+  ⟨rfl, rfl, by simp [Std.Array.set_val_eq]⟩
 
 theorem read_of (kind : keys.Kind) (slot : Usize) (c : List U8) (f : keys.Frame)
     (h : ReadFrom (fresh kind slot) c f) : Read kind slot c f where
@@ -572,7 +568,7 @@ theorem curve_private_key_aux (a : Keys.CurveAlg) (kind : keys.Kind) (hkd : kind
   have hs1 : stepBase (.Ok (), gn.g) (.More (.Header h sh 0#usize), none) = ok (.Ok (), g1) := by
     simp [stepBase, he1, hg1]
   have hf1 : g1.frames.val[(0#usize).val]? = some (fresh (curveKind a) 0#usize) := by
-    simp [hg1, Std.Array.set_val_eq, gn.rootEq, List.getElem?_set, frames_len]
+    simp [hg1, Std.Array.set_val_eq, gn.rootEq]
   obtain ⟨f, hrf, hrun⟩ := run_contents sc 0#usize 1#usize (by simp) (by simp)
     (fresh (curveKind a) 0#usize) (empty_fresh' _ _) (Or.inl (by cases a <;> simp [fresh, curveKind]))
     (c.map octet) [] g1 (fresh (curveKind a) 0#usize) (by rw [hg1]) (by rw [hg1]) hf1
@@ -584,7 +580,7 @@ theorem curve_private_key_aux (a : Keys.CurveAlg) (kind : keys.Kind) (hkd : kind
   have hfin := finish_curve a f hk2
   obtain ⟨g2, hg2⟩ : ∃ g2 : keys.Get, g2 = { g1 with frames := Std.Array.set g1.frames 0#usize f } := ⟨_, rfl⟩
   have hf2 : g2.frames.val[0]? = some f := by
-    simp [hg2, Std.Array.set_val_eq, List.getElem?_set, frames_len]
+    simp [hg2, Std.Array.set_val_eq]
   obtain ⟨g3, hs3⟩ := step_end_root g2 t se (by simp [hg2, hg1]) f hf2 _ hfin
   refine ⟨if f.length.val = a.keyLength then .Ok () else .Err .Length, g3, ?_, ?_⟩
   · rw [List.foldlM_append, List.foldlM_cons, hs1, bind_tc_ok, hcs, hrun, bind_tc_ok]

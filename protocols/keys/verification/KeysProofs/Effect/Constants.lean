@@ -4,10 +4,6 @@ import Asn1Proofs.Effect.Base
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 namespace KeysProofs.Effect
 
@@ -74,7 +70,7 @@ theorem frames_back (a : Std.Array keys.Frame 33#usize) (i : Usize) (x : keys.Fr
 
 theorem frames_get (a : Std.Array keys.Frame 33#usize) (i : Usize) (h : i.val < 33) :
     (Std.Array.to_slice a)[i]? = some (a.val[i.val]'(by rw [a.property]; simpa using h)) := by
-  simp [Std.Array.to_slice, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem]
+  simp [Std.Array.to_slice, Slice.getElem?_Usize_eq]
 
 @[simp] theorem to_slice_val' (a : Std.Array keys.Frame 33#usize) :
     (Std.Array.to_slice a).val = a.val := by simp [Std.Array.to_slice]
@@ -438,7 +434,7 @@ theorem public_key_check_curve_effect (a : U8) (w len : Usize) (x : U8) (ha : a 
       show (32 : Nat) ≠ 0 by decide]
     by_cases hl : len.val = 33
     · have : len = z := UScalar.eq_of_val_eq (by omega)
-      simp [this, hl, hzv']
+      simp [this, hzv']
     · have : len ≠ z := fun e => hl (by rw [e]; exact hzv')
       simp [this, hl]
   by_cases h4 : a = 4#u8
@@ -450,7 +446,7 @@ theorem public_key_check_curve_effect (a : U8) (w len : Usize) (x : U8) (ha : a 
       show (32 : Nat) ≠ 0 by decide]
     by_cases hl : len.val = 33
     · have : len = z := UScalar.eq_of_val_eq (by omega)
-      simp [this, hl, hzv']
+      simp [this, hzv']
     · have : len ≠ z := fun e => hl (by rw [e]; exact hzv')
       simp [this, hl]
   by_cases h5 : a = 5#u8
@@ -462,7 +458,7 @@ theorem public_key_check_curve_effect (a : U8) (w len : Usize) (x : U8) (ha : a 
       show (56 : Nat) ≠ 0 by decide]
     by_cases hl : len.val = 57
     · have : len = z := UScalar.eq_of_val_eq (by omega)
-      simp [this, hl, hzv']
+      simp [this, hzv']
     · have : len ≠ z := fun e => hl (by rw [e]; exact hzv')
       simp [this, hl]
   by_cases h6 : a = 6#u8
@@ -474,7 +470,7 @@ theorem public_key_check_curve_effect (a : U8) (w len : Usize) (x : U8) (ha : a 
       show (57 : Nat) ≠ 0 by decide]
     by_cases hl : len.val = 58
     · have : len = z := UScalar.eq_of_val_eq (by omega)
-      simp [this, hl, hzv']
+      simp [this, hzv']
     · have : len ≠ z := fun e => hl (by rw [e]; exact hzv')
       simp [this, hl]
   simp only [h3, h4, h5, h6, ↓reduceIte, kl]

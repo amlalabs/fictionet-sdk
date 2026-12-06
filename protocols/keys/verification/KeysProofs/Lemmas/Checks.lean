@@ -18,10 +18,6 @@ decide against `rfc/keys` (`Keys`) and `rfc/asn1` (`Asn1Spec`).
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 open KeysProofs.Effect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 namespace KeysChecks
 
@@ -179,7 +175,7 @@ theorem be_none : ∀ c : List UInt8,
 theorem acc_be : ∀ (c : List UInt8) (a : Nat), a < 2 ^ 128 →
     c.foldl (fun o b => accNat o (octet b).val) (some a) =
       if be a c < 2 ^ 128 then some (be a c) else none
-  | [], a, h => by simp only [List.foldl, be]; exact (if_pos h).symm
+  | [], a, h => by simp only [List.foldl, be]; exact (ite_eq_left h).symm
   | b :: c, a, h => by
     rw [List.foldl_cons]
     have hstep : accNat (some a) (octet b).val =
@@ -187,10 +183,10 @@ theorem acc_be : ∀ (c : List UInt8) (a : Nat), a < 2 ^ 128 →
     have hbe : be a (b :: c) = be (a * 256 + b.toNat) c := rfl
     rw [hstep, hbe]
     by_cases hb : a * 256 + b.toNat < 2 ^ 128
-    · rw [if_pos hb]; exact acc_be c _ hb
-    · rw [if_neg hb, be_none]
+    · rw [ite_eq_left hb]; exact acc_be c _ hb
+    · rw [ite_eq_right hb, be_none]
       have := be_ge (a * 256 + b.toNat) c
-      rw [if_neg (by omega)]
+      rw [ite_eq_right (by omega)]
 
 theorem accList_be (c : List UInt8) :
     accList (c.map octet) = if Asn1Spec.bigEndian c < 2 ^ 128 then some (Asn1Spec.bigEndian c)
@@ -248,10 +244,10 @@ theorem is_oid_read {slot : Usize} {c : List UInt8} {f : keys.Frame}
     have h16 : (256 : Nat) ^ 16 = 2 ^ 128 := by norm_num
     simp only [Asn1Spec.bigEndian] at *; unfold be at *; omega
   have hbe : ∀ x : List UInt8, Asn1Spec.bigEndian x = be 0 x := fun _ => rfl
-  rw [if_pos hdl] at hbv
+  rw [ite_eq_left hdl] at hbv
   by_cases hcd : c = d
   · subst hcd; simp only [decide_true]
-    apply hbv.mpr; refine ⟨by simp [hlen], _, ?_, rfl⟩; rw [if_pos hdl]
+    apply hbv.mpr; refine ⟨by simp [hlen], _, ?_, rfl⟩; rw [ite_eq_left hdl]
   · simp only [hcd, decide_false]
     cases b with
     | false => rfl

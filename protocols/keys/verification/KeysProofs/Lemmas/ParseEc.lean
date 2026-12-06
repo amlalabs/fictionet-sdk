@@ -3,10 +3,6 @@ import KeysProofs.Lemmas.ParseOak
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 open KeysProofs.Effect KeysChecks KeysParseBase KeysParseOak
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 noncomputable section
 
@@ -40,7 +36,7 @@ theorem run_version_ec (g : keys.Get) (parent : keys.Frame) (hat : At g parent)
   have hpar : ({ g with
       frames := (g.frames.set 0#usize { parent with next := 1#usize }).set 1#usize f
       depth := 1#usize } : keys.Get).frames.val[(0#usize).val]? = some { parent with next := 1#usize } := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+    simp [Std.Array.set_val_eq]
   obtain ⟨fs, hfc⟩ := fc_version_ec_effect _ sp 0#usize 1#usize (by simp) (by simp) _ f hpar
     (by rw [hrf.slot]; simp [fresh]) hfk (by simp [hk])
   have hv1 : v = 1 ↔ (f.length.val = 1 ∧ f.first = 1#u8) := by
@@ -60,23 +56,23 @@ theorem run_version_ec (g : keys.Get) (parent : keys.Frame) (hat : At g parent)
       simp only [Asn1Spec.twosComplement, Asn1Spec.bigEndian, List.foldl, List.length_singleton]
       split <;> omega
   by_cases hc : f.length.val = 1 ∧ f.first.val ≤ 1
-  · rw [if_pos hc] at hfin
+  · rw [ite_eq_left hc] at hfin
     by_cases h1 : f.first = 1#u8
-    · rw [if_pos h1] at hfc
+    · rw [ite_eq_left h1] at hfc
       have hrun' := hrun (.Ok ()) _ _ hfin (fun _ => hfc)
       exact ⟨{
         r := .Ok (), g' := _, run := hrun'
         okIff := ⟨fun _ => hv1.mpr ⟨hc.1, h1⟩, fun _ => rfl⟩
         afterOk := fun _ => ⟨fs, f.first, at_after g parent _ f f hat (fun q => { q with fields := fs, version := f.first })⟩
       }⟩
-    · rw [if_neg h1] at hfc
+    · rw [ite_eq_right h1] at hfc
       have hrun' := hrun (.Ok ()) _ _ hfin (fun _ => hfc)
       exact ⟨{
         r := .Err .Version, g' := _, run := hrun'
         okIff := ⟨fun h => absurd h (by simp), fun h => absurd (hv1.mp h).2 h1⟩
         afterOk := fun h => absurd h (by simp)
       }⟩
-  · rw [if_neg hc] at hfin
+  · rw [ite_eq_right hc] at hfin
     have hrun' := hrun (.Err .Version) (.Ok f) g hfin (fun h => absurd h (by simp))
     exact ⟨{
       r := .Err .Version, g' := _, run := hrun'
@@ -108,7 +104,7 @@ theorem run_privkey_ec (g : keys.Get) (parent : keys.Frame) (hat : At g parent)
   have hpar : ({ g with
       frames := (g.frames.set 0#usize { parent with next := 2#usize }).set 1#usize f
       depth := 1#usize } : keys.Get).frames.val[(0#usize).val]? = some { parent with next := 2#usize } := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+    simp [Std.Array.set_val_eq]
   obtain ⟨fs, hfc⟩ := fc_octets_ec_effect _ sp 0#usize 1#usize (by simp) (by simp) _ f hpar
     (by rw [hrf.slot]; simp [fresh]) hfk (by simp [hk])
   have hrun' := hrun (.Ok ()) _ _ (finish_simple_effect f (hfk ▸ .octets)) (fun _ => hfc)
@@ -133,7 +129,7 @@ theorem run_params_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
        else r ≠ .Ok ()) := by
   have hadv : keys.Frame.advance_tag P hc.tag =
       ok (.Ok (.Parameters, 2#usize), { P with next := 3#usize }) := by
-    rw [adv_ec2_effect _ _ hk hn, if_pos htc, finish_tag_effect _ _ _ _ 3#usize (by simp)]
+    rw [adv_ec2_effect _ _ hk hn, ite_eq_left htc, finish_tag_effect _ _ _ _ 3#usize (by simp)]
     simp [kindTag, htc]
   have he := event_child_effect g hc sp 0#usize 1#usize 2#usize hat.depth (by simp) (by simp) (by simp) P
     hat.frame _ _ _ hadv (by decide)
@@ -143,23 +139,23 @@ theorem run_params_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
   have hs1 : stepBase (.Ok (), g) (.More (.Header hc sp 1#usize), none) = ok (.Ok (), g1) := by
     simp [stepBase, he, hg1]
   have hat1 : AtAlg g1 { P with next := 3#usize } (fresh .Parameters 2#usize) :=
-    ⟨by rw [hg1], by rw [hg1], by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len],
-      by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]⟩
+    ⟨by rw [hg1], by rw [hg1], by simp [hg1, Std.Array.set_val_eq],
+      by simp [hg1, Std.Array.set_val_eq]⟩
   have h1 : [((.More (.Header hc sp 1#usize), none) : Ev)].foldlM stepBase (.Ok (), g) = ok (.Ok (), g1) := by
     rw [fold_one, hs1]
   have hadv2 := adv_params0_effect (fresh .Parameters 2#usize) h.tag rfl rfl
   rw [finish_tag_effect _ _ _ _ 1#usize (by simp)] at hadv2
   unfold wrapEvents
   by_cases ht : h.tag = univ 6#u32
-  · simp only [if_pos ht]
-    rw [if_pos (Or.inl (by rw [ht]; rfl))] at hadv2
+  · simp only [ite_eq_left ht]
+    rw [ite_eq_left (Or.inl (by rw [ht]; rfl))] at hadv2
     obtain ⟨f, hrf, hrun⟩ := run_prim g1 h sp (pc.map octet) 1#usize 2#usize 3#usize (by simp) (by simp)
       (by simp) hat1.depth hat1.done _ hat1.alg .Oid 0#usize _ hadv2 (by decide) (by simpa using hl)
     have hfk : f.kind = .Oid := hrf.kind
     have hpar : ({ g1 with
         frames := (g1.frames.set 1#usize { fresh .Parameters 2#usize with next := 1#usize }).set 2#usize f
         depth := 2#usize } : keys.Get).frames.val[(1#usize).val]? = some { fresh .Parameters 2#usize with next := 1#usize } := by
-      simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+      simp [Std.Array.set_val_eq]
     have hw : keys.Frame.curve_width f = ok (curveWidth (Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ pc)))) := by
       rw [curve_width_read (read_of _ _ _ _ hrf), curve_class]
     obtain ⟨fs, hfc⟩ := fc_params_oid_effect _ sp 1#usize 2#usize (by simp) (by simp) _ f hpar
@@ -188,16 +184,16 @@ theorem run_params_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
         hfin _ _ (fun _ => hfc2)
       obtain ⟨g3, hs3, hat3⟩ : ∃ g3, stepBase (.Ok (), g2) (.More (.End hc.tag sp 1#usize), none) = ok (.Ok (), g3) ∧
           At g3 { P with next := 3#usize, curve_len := w, fields := fs2 } :=
-        ⟨_, he2, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len] }⟩
+        ⟨_, he2, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq] }⟩
       exists .Ok (), g3
       refine ⟨by rw [fold_app_ok _ _ g _ hA2, fold_one, hs3], rfl, fs2, hat3⟩
     | Err e =>
       rw [hcw] at hrun'
       exact ⟨.Err e, _, fold_app_err _ _ g _ (.Err e) (by simp) (hA _ _ hrun'), by simp⟩
-  · simp only [if_neg ht]
+  · simp only [ite_eq_right ht]
     have hne : ¬ (kindTag .Oid = some h.tag ∨ kindTag .Oid = none) := by
       simp only [kindTag]; simp; exact fun h' => ht h'.symm
-    rw [if_neg hne] at hadv2
+    rw [ite_eq_right hne] at hadv2
     obtain ⟨g', hs⟩ := step_child_err g1 h sp 1#usize 2#usize hat1.depth (by simp) (by simp) _ hat1.alg
       _ _ hadv2
     have herr := prim_err g1 h sp 2#usize pc _ g' hs
@@ -224,7 +220,7 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
       ok (.Ok (.PublicKey, 3#usize), { P with next := 4#usize }) := by
     have hne : hc.tag ≠ ctx 0#u32 true := by rw [htc]; decide
     rcases hn with hn | hn
-    · rw [adv_ec2_effect _ _ hk hn, if_neg hne, finish_tag_effect _ _ _ _ 4#usize (by simp)]
+    · rw [adv_ec2_effect _ _ hk hn, ite_eq_right hne, finish_tag_effect _ _ _ _ 4#usize (by simp)]
       simp [kindTag, htc]
     · rw [adv_ec3_effect _ _ hk hn, finish_tag_effect _ _ _ _ 4#usize (by simp)]
       simp [kindTag, htc]
@@ -236,8 +232,8 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
   have hs1 : stepBase (.Ok (), g) (.More (.Header hc sp 1#usize), none) = ok (.Ok (), g1) := by
     simp [stepBase, he, hg1]
   have hat1 : AtAlg g1 { P with next := 4#usize } (fresh .PublicKey 3#usize) :=
-    ⟨by rw [hg1], by rw [hg1], by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len],
-      by simp [hg1, Std.Array.set_val_eq, List.getElem?_set, frames_len]⟩
+    ⟨by rw [hg1], by rw [hg1], by simp [hg1, Std.Array.set_val_eq],
+      by simp [hg1, Std.Array.set_val_eq]⟩
   have h1 : [((.More (.Header hc sp 1#usize), none) : Ev)].foldlM stepBase (.Ok (), g) = ok (.Ok (), g1) := by
     rw [fold_one, hs1]
   have hadv2 : keys.Frame.advance_tag (fresh .PublicKey 3#usize) h.tag =
@@ -250,7 +246,7 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
   have hpar : ({ g1 with
       frames := (g1.frames.set 1#usize { fresh .PublicKey 3#usize with next := 1#usize }).set 2#usize f
       depth := 2#usize } : keys.Get).frames.val[(1#usize).val]? = some { fresh .PublicKey 3#usize with next := 1#usize } := by
-    simp [Std.Array.set_val_eq, List.getElem?_set, frames_len]
+    simp [Std.Array.set_val_eq]
   obtain ⟨fs, hfc⟩ := fc_bits_effect _ sp 1#usize 2#usize (by simp) (by simp) _ f hpar
     (by rw [hrf.slot]; simp [fresh]) hfk rfl
   have hA : ∀ r g', (primEvents h sp 2#usize bc).foldlM stepBase (.Ok (), g1) = ok (r, g') →
@@ -259,7 +255,7 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
   have hfin := finish_bits_effect f (Or.inl hfk)
   obtain ⟨x, hx, -⟩ := point_length_effect P.curve_len f.second hw
   by_cases hb : f.length.val < 2 ∨ f.first.val ≠ 0
-  · rw [if_pos hb] at hfin
+  · rw [ite_eq_left hb] at hfin
     have hrun' := hrun (.Err .Bits) (.Ok f) g1 hfin (fun h => absurd h (by simp))
     exact ⟨{
       f := f, r := .Err .Bits, g' := _, readFrom := hrf
@@ -267,7 +263,7 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
       okIff := ⟨fun h => absurd h (by simp), fun ⟨h, _⟩ => by rw [hfin] at h; simp at h⟩
       afterOk := fun h => absurd h (by simp)
     }⟩
-  · rw [if_neg hb] at hfin
+  · rw [ite_eq_right hb] at hfin
     have hrun' := hrun (.Ok ()) _ _ hfin (fun _ => hfc)
     have hat2' := at_alg_after g1 _ _ { fresh .PublicKey 3#usize with next := 1#usize } f f hat1
       (fun q => { q with fields := fs, first := f.second, length := f.length })
@@ -288,12 +284,12 @@ theorem run_pubkey_ec (g : keys.Get) (P : keys.Frame) (hat : At g P)
     | Ok wanted =>
       by_cases hwl : f.length = wanted
       · subst hwl
-        simp only [eq_self_iff_true, if_true] at hfc2
+        simp only [ite_true] at hfc2
         have he2 := step_end_child g2 hc.tag sp 1#usize 2#usize hat2.depth (by simp) (by simp) (by simp) _ hat2.alg _
           hfin2 _ _ (fun _ => hfc2)
         obtain ⟨g3, hs3, hat3⟩ : ∃ g3, stepBase (.Ok (), g2) (.More (.End hc.tag sp 1#usize), none) = ok (.Ok (), g3) ∧
             At g3 { P with next := 4#usize, fields := fs2 } :=
-          ⟨_, he2, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq, List.getElem?_set, frames_len] }⟩
+          ⟨_, he2, { depth := rfl, done := rfl, frame := by simp [Std.Array.set_val_eq] }⟩
         exact ⟨{
           f := f, r := .Ok (), g' := g3, readFrom := hrf
           run := by unfold wrapEvents; rw [fold_app_ok _ _ g _ hA2, fold_one, hs3]
@@ -371,7 +367,6 @@ theorem ec_rules (km : Keys.KeyMath) (k : Keys.EcPrivateKey) :
         | (obtain ⟨q, hq, hno⟩ := he; injection hq with hq; subst hq; exact hno ⟨_, hpo⟩)
         | (simp at he; done)
         | (obtain ⟨c', hc', hl⟩ := he; simp only [Option.some.injEq] at hc'; subst hc'; exact hl hlen)
-        | (obtain ⟨o, ho, -⟩ := he; cases ho; done)
     · simp only [Keys.EcKeyMay, Keys.ecKeyParams] at hy
       exact absurd (Keys.otherNamedCurve_none hy) (by rw [hcc]; simp)
 
@@ -432,7 +427,7 @@ theorem ec_run (g0 : keys.Get) (hg0 : keys.Get.new .EcPrivateKey = ok g0) (km : 
   have hH : [((.More (.Header h0 sp 0#usize), none) : Ev)].foldlM stepBase (.Ok (), gn.g) = ok (.Ok (), g1) := by
     rw [fold_one]; simp [stepBase, he1, hg1]
   have hat1 : At g1 (fresh .EcPrivateKey 0#usize) :=
-    ⟨by rw [hg1], by rw [hg1], by simp [hg1, gn.rootEq, Std.Array.set_val_eq, List.getElem?_set, frames_len]⟩
+    ⟨by rw [hg1], by rw [hg1], by simp [hg1, gn.rootEq, Std.Array.set_val_eq]⟩
   obtain ⟨v1⟩ := run_version_ec g1 _ hat1 rfl rfl h1 ht1 sp vc v hv hlv
   unfold ecEvents
   by_cases hr1 : v1.r = .Ok ()
@@ -476,7 +471,7 @@ theorem ec_run (g0 : keys.Get) (hg0 : keys.Get.new .EcPrivateKey = ok g0) (km : 
       have e6 := spec_tag_univ h4.tag hcon 6#u32
       simp only [Option.map_some]
       by_cases ht6 : h4.tag = univ 6#u32
-      · simp only [if_pos ht6] at hout3
+      · simp only [ite_eq_left ht6] at hout3
         have hs6 : specTagBase h4.tag = ⟨.universal, 6⟩ := e6.mpr ht6
         rw [hs6]
         cases hcw : curveWidth (Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ pc))) with
@@ -545,7 +540,7 @@ theorem ec_run (g0 : keys.Get) (hg0 : keys.Get.new .EcPrivateKey = ok g0) (km : 
               have hcc' := hok.curveEq
               rw [hcc] at hcc'; cases hcc'
               exact hr6 (hr6iff.mpr (hok.pubOk bits (by simp)))
-      · simp only [if_neg ht6] at hout3
+      · simp only [ite_eq_right ht6] at hout3
         have hn6 : specTagBase h4.tag ≠ ⟨.universal, 6⟩ := fun h' => ht6 (e6.mp h')
         refine ⟨r3, g4, fold_app_err _ _ gn.g g4 r3 hout3 (fold_app_err _ _ gn.g g4 r3 hout3
           (by rw [fold_app_ok _ _ gn.g pk2.g' hHVK]; exact hP)), ?_⟩

@@ -2,10 +2,6 @@ import KeysProofs.Effect.Frame
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 namespace KeysProofs.Effect
 
@@ -62,7 +58,7 @@ theorem piece_one_effect (b : U8) : Nonempty (PieceOneOutcome b) := by
   refine ⟨{
     piece := _
     call := by
-      simp only [fictionet_core.piece.Piece.new, Std.Array.Insts.CoreConvertAsRefSlice,
+      simp only [fictionet_core.piece.Piece.new,
         Std.Array.Insts.CoreConvertAsRefSlice.as_ref, bind_ok]
       rfl
     bytesEq := rfl
@@ -82,7 +78,7 @@ theorem piece_next_one_effect (b : U8) (P : fictionet_core.piece.Piece (Std.Arra
   · simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
       fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hs, hb, hlt,
       Std.Array.Insts.CoreConvertAsRefSlice.as_ref, core.slice.Slice.get,
-      core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq, h1, lift]
+      Slice.getElem?_Usize_eq, h1, lift]
   · have hge : P.end ≤ 1#usize := by show P.end.val ≤ (1#usize).val; simp [he]
     simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
       fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hge]
@@ -97,7 +93,7 @@ theorem frame_step_loop_end_effect (f : keys.Frame)
       ok (f.result, f.kind, f.fields, f.next, f.slot, f.version, f.first, f.second, f.nonzero,
         f.length, f.oid, f.algorithm, f.curve_len, f.key_len, Q, true) := by
   rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop]
-  cases h : f.result <;> simp [core.result.Result.is_ok, h, hq]
+  cases h : f.result <;> simp [core.result.Result.is_ok, hq]
 
 theorem frame_step_loop_one_effect (f : keys.Frame) (b : U8) (hres : f.result = .Ok ())
     (P Q : fictionet_core.piece.Piece (Std.Array U8 1#usize))
@@ -149,7 +145,7 @@ theorem event_root_effect (g : keys.Get) (h : Hdr) (sp : Span) (last : Bool)
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     hd, csub0, kind_tag_effect, ht, core.option.Option.is_some_and, event_closure_effect,
     frame_new_effect, kind_eq_effect, hk, lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl,
+    Slice.getElem?_Usize_eq,
     h1, core.option.Option.ok_or, Library.result_branch_ok, frames_back]
 
 theorem event_child_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize)
@@ -163,10 +159,10 @@ theorem event_child_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize)
         { g with frames := (g.frames.set p parent').set d (fresh kind slot), depth := d1,
                  done := false }) := by
   have hpl : p.val < 33 := by omega
-  have hl2 : d.val < (g.frames.val.set p.val parent').length := by simp [frames_len]; omega
+  have hl2 : d.val < (g.frames.val.set p.val parent').length := by simp; omega
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, frame_new_effect, kind_eq_effect, hk,
-    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice,
+    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
     Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl2, frames_back, cadd1 d d1 hd1,
     core.option.Option.ok_or]
 
@@ -179,7 +175,7 @@ theorem event_child_err_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d : Usize
   have hpl : p.val < g.frames.val.length := by rw [frames_len]; omega
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     hd, csub1 d p hp, hpar, hadv, lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hpl,
+    Slice.getElem?_Usize_eq,
     Library.result_branch_err, Library.result_residual_same]
 
 theorem event_public_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize)
@@ -193,15 +189,15 @@ theorem event_public_effect (g : keys.Get) (h : Hdr) (sp : Span) (p d d1 : Usize
                    { fresh .ImplicitBits slot with algorithm := parent'.algorithm },
                  depth := d1, done := false }) := by
   have hpl : p.val < 33 := by omega
-  have hl2 : d.val < (g.frames.val.set p.val parent').length := by simp [frames_len]; omega
-  have hl3 : p.val < (g.frames.val.set p.val parent').length := by simp [frames_len]; omega
+  have hl2 : d.val < (g.frames.val.set p.val parent').length := by simp; omega
+  have hl3 : p.val < (g.frames.val.set p.val parent').length := by simp; omega
   have halg : keys.Get.parent_algorithm { g with frames := g.frames.set p parent', depth := d } d =
       ok parent'.algorithm := by
     simp [keys.Get.parent_algorithm, csub1 d p hp, lift, core.slice.Slice.get,
-      core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl3]
+      Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl3]
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     hd, csub1 d p hp, hpar, hadv, Library.result_branch_ok, frame_new_effect, kind_eq_effect,
-    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice,
+    lift, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
     Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl2, frames_back, cadd1 d d1 hd1,
     core.option.Option.ok_or, halg]
 
@@ -225,7 +221,7 @@ theorem event_contents_effect (g : keys.Get) (sp : Span) (b : U8) (p d : Usize)
     rw [List.getElem?_eq_getElem hpl] at hf; exact Option.some.inj hf
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     keys.Get.contents, hd, csub1 d p hp, core.option.Option.ok_or, Library.result_branch_ok, lift,
-    Std.Array.to_slice_mut, core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice,
+    Std.Array.to_slice_mut, core.slice.Slice.get_mut,
     Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hpl, hf', po.call, hst, kind_eq_effect,
     frames_back, hrsa]
 
@@ -244,15 +240,15 @@ theorem event_end_root_effect (g : keys.Get) (t : fictionet_proto_asn1.asn1.Tag)
     simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
       keys.Get.close, hd, h10, lift, core.option.Option.ok_or, Library.result_branch_ok,
       Std.Array.to_slice, core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
-      Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl, hfr', hfin,
+      Slice.getElem?_Usize_eq, hfr', hfin,
       Library.result_branch_err, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   | Ok u =>
     have hrun : ∃ g', keys.Get.event g (.Last (.End t sp 0#usize)) none =
         ok (.Ok (.Last (.End t sp 0#usize)), g') := by
       simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
         keys.Get.close, hd, h10, lift, core.option.Option.ok_or, Library.result_branch_ok,
-        Std.Array.to_slice, core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
-        Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl, hfr', hfin,
+        Std.Array.to_slice, core.slice.Slice.get,
+        Slice.getElem?_Usize_eq, hfr', hfin,
         keys.Get.finish_close, csub0, Std.Array.to_slice_mut, core.slice.Slice.get_mut,
         kind_curve_key_length_effect]
       split <;> simp [Library.result_branch_ok]
@@ -289,9 +285,9 @@ theorem event_end_child_effect (g : keys.Get) (t : fictionet_proto_asn1.asn1.Tag
     | Ok v =>
       simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
         keys.Get.close, hd, csub1 d1 d hd1, lift, core.option.Option.ok_or, Library.result_branch_ok,
-        core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
+        core.slice.Slice.get,
         Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hl, hfr', hfin, hd0', hfc',
-        Std.Array.to_slice_mut, core.slice.Slice.get_mut, hl2, frames_back,
+        Std.Array.to_slice_mut, core.slice.Slice.get_mut, frames_back,
         List.getElem?_eq_getElem (show d.val < g2.frames.val.length by rw [hl2]; omega)]
     | Err e =>
       simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
@@ -323,8 +319,8 @@ theorem fc_plain_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   cases hfk : fr.kind <;> rw [hfk] at hk <;> cases hk
   all_goals simp_all [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back,
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl,
     array_back, kind_eq_effect]
 
 theorem fc_version_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
@@ -339,10 +335,10 @@ theorem fc_version_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val =
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    kind_eq_effect,
+    hk, hpk]
 
 theorem fc_alg_oid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -360,8 +356,8 @@ theorem fc_alg_oid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val =
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   cases x <;> simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', hrb, array_back,
     kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
     Library.result_residual_same, hk, hpk, hs, hx]
 
@@ -382,8 +378,8 @@ theorem fc_param_oid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   have h10 : (1#usize : Usize) ≠ 0#usize := by decide
   cases x <;> simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', hrb, array_back,
     kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
     Library.result_residual_same, hk, hpk, hs, hx, h10]
 
@@ -399,10 +395,10 @@ theorem fc_algid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    kind_eq_effect,
+    hk, hpk]
 
 theorem fc_public_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -421,11 +417,10 @@ theorem fc_public_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = 
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   have hrsa' : parent.algorithm ≠ keys.alg.RSA := by rw [alg_RSA_effect]; exact hrsa
   cases x <;> simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
     kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk, hx, hrsa'] <;>
-    split <;> simp
+    Library.result_residual_same, hk, hpk, hx, hrsa']
 
 theorem fc_version_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -440,10 +435,10 @@ theorem fc_version_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.va
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   by_cases h1 : fr.first = 1#u8 <;> simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk, h1]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    kind_eq_effect,
+    hk, hpk, h1]
 
 theorem fc_octets_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -457,10 +452,10 @@ theorem fc_octets_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    kind_eq_effect,
+    hk, hpk]
 
 theorem fc_params_oid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -478,8 +473,8 @@ theorem fc_params_oid_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.va
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   cases x <;> simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', hrb, array_back,
     kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
     Library.result_residual_same, hk, hpk, hs, hx]
 
@@ -495,10 +490,9 @@ theorem fc_parameters_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.va
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    hk]
 
 theorem fc_bits_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -512,10 +506,10 @@ theorem fc_bits_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.
   obtain ⟨rb, hrb⟩ := rsa_read_effect g.rsa
   refine ⟨parent.fields.set fr.slot sp, ?_⟩
   simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-    core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back, array_back,
-    kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-    Library.result_residual_same, hk, hpk]
+    core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+    List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, array_back,
+    kind_eq_effect,
+    hk, hpk]
 
 theorem fc_pubkey_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val = p.val + 1)
     (hlt : d.val < 33) (parent fr : keys.Frame) (hpar : g.frames.val[p.val]? = some parent)
@@ -536,21 +530,21 @@ theorem fc_pubkey_ec_effect (g : keys.Get) (sp : Span) (p d : Usize) (hp : d.val
   | Ok wanted =>
     by_cases hw : fr.length = wanted
     · simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-        core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-        List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back,
-        array_back, kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-        Library.result_residual_same, hk, hpk, hx, hw]
+        core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+        List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb,
+        array_back, kind_eq_effect, Library.result_branch_ok,
+        hk, hpk, hx, hw]
     · have hw2 : fr.length.val ≠ wanted.val := fun h => hw (UScalar.eq_of_val_eq h)
       simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-        core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-        List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back,
-        array_back, kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
-        Library.result_residual_same, hk, hpk, hx, hw, hw2]
+        core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+        List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb,
+        array_back, kind_eq_effect, Library.result_branch_ok,
+        hk, hpk, hx, hw, hw2]
   | Err e =>
     simp [keys.Get.finish_close, csub1 d p hp, lift, Std.Array.to_slice_mut,
-      core.slice.Slice.get_mut, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-      List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb, frames_back,
-      array_back, kind_eq_effect, Library.result_branch_ok, Library.result_branch_err,
+      core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+      List.getElem?_eq_getElem hpl, hpar', List.getElem?_eq_getElem hsl, hrb,
+      array_back, kind_eq_effect, Library.result_branch_err,
       Library.result_residual_same, hk, hpk, hx]
 
 end KeysProofs.Effect

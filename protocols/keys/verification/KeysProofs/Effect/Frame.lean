@@ -2,10 +2,6 @@ import KeysProofs.Effect.Constants
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.deprecated false
 
 namespace KeysProofs.Effect
 
@@ -53,7 +49,7 @@ theorem advance_byte_effect (f : keys.Frame) (b : U8) (h : f.length.val < Usize.
       n := n, o := f.oid, lenEq := hv, oidEq := by simp [hk]
       call := by
         simp only [keys.Frame.advance_byte, kind_eq_effect, hk, lift, hn,
-          core.option.Option.ok_or, Library.result_branch_ok, bind_ok, decide_false, ↓reduceIte]
+          core.option.Option.ok_or, Library.result_branch_ok, bind_ok, decide_false]
         split_ifs <;> simp_all
     }⟩
 
@@ -104,7 +100,7 @@ theorem is_oid_loop_effect (f : keys.Frame) (e : Slice U8) :
       exact this
     have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) e i =
         ok (some e.val[i.val]) := by
-      simp [core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
+      simp [core.slice.Slice.get,
         Slice.getElem?_Usize_eq, hi]; rfl
     obtain ⟨o', ho', hov⟩ := oid_step_effect acc e.val[i.val]
     obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
@@ -180,7 +176,7 @@ theorem finish_tag_effect (f : keys.Frame) (tag : fictionet_proto_asn1.asn1.Tag)
         finish_tag_closure_effect, lift, cadd1 slot slot1 hs, core.option.Option.ok_or,
         Library.result_branch_ok]
     · simp [keys.Frame.finish_tag, kind_tag_effect, hk, core.option.Option.is_some_and,
-        finish_tag_closure_effect, ht, Ne.symm ht]
+        finish_tag_closure_effect, ht]
 
 theorem adv_pki0_effect (f : keys.Frame) (t : fictionet_proto_asn1.asn1.Tag)
     (hk : f.kind = .PrivateKeyInfo) (hn : f.next = 0#usize) :
@@ -264,7 +260,7 @@ theorem adv_rsa9_effect (f : keys.Frame) (t : fictionet_proto_asn1.asn1.Tag)
     (hk : f.kind = .RsaPrivateKey) (hn : f.next = 9#usize) :
     keys.Frame.advance_tag f t = keys.Frame.finish_tag f t .OtherPrimeInfos 9#usize := by
   have : ¬ f.next ≤ (8#usize : Usize) := by rw [hn]; decide
-  simp [keys.Frame.advance_tag, hk, hn, this]
+  simp [keys.Frame.advance_tag, hk, hn]
 
 theorem adv_opi_int_effect (f : keys.Frame) (t : fictionet_proto_asn1.asn1.Tag)
     (hk : f.kind = .OtherPrimeInfo) (h2 : f.next.val ≤ 2) :
@@ -311,7 +307,7 @@ theorem finish_bits_effect (f : keys.Frame) (hk : f.kind = .Bits ∨ f.kind = .I
       have h0 : (f.first = 0#u8) ↔ f.first.val = 0 :=
         ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
       by_cases hf : f.first.val = 0
-      · simp [keys.Frame.finish, hk, this, h2, h0.mpr hf, hf]
+      · simp [keys.Frame.finish, hk, this, h2, h0.mpr hf]
       · have : f.first ≠ 0#u8 := fun h => hf (h0.mp h)
         simp [keys.Frame.finish, hk, this, h2, hf]
 
@@ -343,7 +339,7 @@ theorem finish_algid_effect (f : keys.Frame) (hk : f.kind = .AlgorithmIdentifier
   have h0 : (f.algorithm = 0#u8) ↔ f.algorithm.val = 0 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
   by_cases ha : f.algorithm.val = 0
-  · simp [keys.Frame.finish, hk, h0.mpr ha, ha]
+  · simp [keys.Frame.finish, hk, h0.mpr ha]
   · have : f.algorithm ≠ 0#u8 := fun h => ha (h0.mp h)
     by_cases hb : f.algorithm.val = 1 ∨ f.algorithm.val = 2
     · simp [keys.Frame.finish, hk, this, ha, algorithm_components_effect, hb, usize_bne]; split <;> rfl
@@ -372,7 +368,7 @@ theorem finish_ec_effect (f : keys.Frame) (hk : f.kind = .EcPrivateKey) :
   have h0 : (f.curve_len = 0#usize) ↔ f.curve_len.val = 0 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
   by_cases hc : f.curve_len.val = 0
-  · simp [keys.Frame.finish, hk, h0.mpr hc, hc]
+  · simp [keys.Frame.finish, hk, h0.mpr hc]
   · have : f.curve_len ≠ 0#usize := fun h => hc (h0.mp h)
     by_cases hk2 : f.key_len.val = f.curve_len.val
     · have : f.key_len = f.curve_len := UScalar.eq_of_val_eq hk2
@@ -383,7 +379,7 @@ theorem finish_ec_effect (f : keys.Frame) (hk : f.kind = .EcPrivateKey) :
 theorem finish_integer_effect (f : keys.Frame) (hk : f.kind = .Integer) :
     keys.Frame.finish f = ok (if 128 ≤ f.first.val ∨ f.nonzero = false then .Err .Integer else .Ok ()) := by
   simp only [keys.Frame.finish, hk, lift, bind_ok, first_bit]
-  by_cases h1 : 128 ≤ f.first.val <;> cases hn : f.nonzero <;> simp [h1, hn]
+  by_cases h1 : 128 ≤ f.first.val <;> cases f.nonzero <;> simp [h1]
 
 theorem finish_rsa_effect (f : keys.Frame) (hk : f.kind = .RsaPrivateKey) :
     keys.Frame.finish f = ok (if f.next.val < 9 then .Err .Shape
