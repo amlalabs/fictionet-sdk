@@ -402,7 +402,7 @@ theorem select_sender_spec
     · intro i sock hi hsi
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm sock hsi
-    · exact hm
+    · exact ⟨hm.below, hm.queued⟩
   by_cases hdef : s.deferred_at = core.num.U64.MAX
   · obtain ⟨r, hno⟩ := hnext_of s hs.count
     have hns := hno.answer

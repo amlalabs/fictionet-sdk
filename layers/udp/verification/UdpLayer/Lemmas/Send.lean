@@ -1,5 +1,6 @@
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
+import UdpLayer.Record.Clause.Host
 
 /-! # What the UDP layer may send, against `rfc/udp`
 
@@ -77,31 +78,52 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
         | .V4 _ => size4.val
         | .V6 _ => size6.val)) :
     ∃ b, fits_family remote len size4 size6 = ok b ∧ (b = true ↔ Udp.Host.SendFits f req) := by
-  unfold fits_family Udp.Host.SendFits Udp.Datagram.Fits Udp.Host.lengthLimit
-    Udp.Host.effectiveOptionLen Udp.Host.paddedOptionLen Udp.Host.routingHeaderLen
-  simp only [hlen, hopt, hroute, hfrag, List.length_nil, List.isEmpty_nil, Bool.or_true,
-    ↓reduceIte, Nat.add_zero, Udp.headerLen, Udp.maxLength, true_or, forall_const]
+  have hol : Udp.Host.effectiveOptionLen f req = 0 := by
+    simp [Udp.Host.effectiveOptionLen, Udp.Host.paddedOptionLen, Udp.Host.routingHeaderLen, hopt,
+      hroute]
+  rw [UdpClause.sendFits_iff]
+  unfold fits_family
   cases remote with
   | V4 a =>
     simp only at hfam hmms
     obtain ⟨b, hb, hbv⟩ := fits_spec len LENGTH4_MAX size4 (by rw [length4_val]; omega)
     refine ⟨b, hb, ?_⟩
-    rw [hbv, hfam, hmms]
     have h4 : LENGTH4_MAX.val = 65515 := length4_val
-    simp only [h4, ite_true]
+    rw [hbv, h4]
     constructor
-    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, (fun _ => by omega), by omega, by omega⟩
-    · rintro ⟨-, -, h1, h2⟩; exact ⟨by omega, by omega⟩
+    · rintro ⟨h1, h2⟩
+      exact {
+        datagram := ⟨hsrc, hdst, by simp only [Udp.headerLen, Udp.maxLength, hlen]; omega⟩
+        options := fun _ => by simp [hopt]
+        length := by simp only [hol, Udp.Host.lengthLimit, hfam, ite_true, Udp.headerLen, hlen]; omega
+        mms := fun _ => by simp only [hol, hmms, Udp.headerLen, hlen]; omega }
+    · intro hfit
+      have hl := hfit.length
+      have hm := hfit.mms (Or.inl hfrag)
+      simp only [hol, Udp.Host.lengthLimit, hfam, ite_true, hmms, Udp.headerLen, hlen] at hl hm
+      omega
   | V6 a =>
     simp only at hfam hmms
     obtain ⟨b, hb, hbv⟩ := fits_spec len LENGTH6_MAX size6 (by rw [length6_val]; omega)
     refine ⟨b, hb, ?_⟩
-    rw [hbv, hfam, hmms]
     have h6 : LENGTH6_MAX.val = 65535 := length6_val
-    simp only [h6, Bool.false_eq_true, ite_false]
+    rw [hbv, h6]
     constructor
-    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, (fun h => by cases h), by omega, by omega⟩
-    · rintro ⟨-, -, h1, h2⟩; exact ⟨by omega, by omega⟩
+    · rintro ⟨h1, h2⟩
+      exact {
+        datagram := ⟨hsrc, hdst, by simp only [Udp.headerLen, Udp.maxLength, hlen]; omega⟩
+        options := fun _ => by simp [hopt]
+        length := by
+          simp only [hol, Udp.Host.lengthLimit, hfam, Bool.false_eq_true, ite_false,
+            Udp.headerLen, hlen]
+          omega
+        mms := fun _ => by simp only [hol, hmms, Udp.headerLen, hlen]; omega }
+    · intro hfit
+      have hl := hfit.length
+      have hm := hfit.mms (Or.inl hfrag)
+      simp only [hol, Udp.Host.lengthLimit, hfam, Bool.false_eq_true, ite_false, hmms,
+        Udp.headerLen, hlen] at hl hm
+      omega
 
 #print axioms fits_family_rfc
 

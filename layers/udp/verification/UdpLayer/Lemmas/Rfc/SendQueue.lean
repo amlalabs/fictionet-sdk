@@ -86,13 +86,21 @@ theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = 
     rw [Nat.mul_add, Nat.mul_one]; omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi]
 
+/-- Row `j` of `t`, below `count`, holds a socket with a queued datagram. -/
+structure QueuedAt (t : R) (count j : Usize) : Prop where
+  /-- Below the count. -/
+  below : j.val < count.val
+  /-- Its socket's send queue is not empty. -/
+  queued : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
+    s.tx.len ≠ 0#usize
+
 theorem next_sender_loop_spec
     (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' seen : Usize), count.val - seen.val = k → seen.val ≤ count.val →
       (seen.val < count.val → at'.val = (a0 + seen.val) % count.val) →
       ∃ r, Udp.next_sender_loop mem t count at' seen = ok r ∧
         match r with
-        | some j => j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
+        | some j => QueuedAt mem t count j
         | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
             j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
             s.tx.len = 0#usize := by
@@ -143,7 +151,7 @@ theorem next_sender_loop_spec
     obtain ⟨o, ho⟩ := hrow at'
     have rest : (∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → s.tx.len = 0#usize) →
         (match (generalizing := false) r with
-          | some j => j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
+          | some j => QueuedAt mem t count j
           | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
               j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
               s.tx.len = 0#usize) := by
@@ -168,7 +176,7 @@ theorem next_sender_loop_spec
         refine ⟨some at', ?_, ?_⟩
         · rw [Udp.next_sender_loop]
           simp only [hlt, ↓reduceIte, ho, bind_ok, hlen]
-        · exact ⟨hatlt, s, ho, hne⟩
+        · exact { below := hatlt, queued := ⟨s, ho, hne⟩ }
       · have hlenv : s.tx.len.val = 0 := by
           have : ¬ (0 < s.tx.len.val) := hlen
           omega

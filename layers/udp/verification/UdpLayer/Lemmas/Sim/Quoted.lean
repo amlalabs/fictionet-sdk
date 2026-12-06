@@ -281,6 +281,17 @@ structure SenderAt (t : R) (port : U16) (source destination : fictionet_core.add
   /-- Its remote matches the destination. -/
   remote_ok : matches_remote sj.remote destination dst_port = ok true
 
+/-- `sender_loop` from `at'` answered row `j`: at or after `at'`, below `n`,
+and holding a socket that sent from `source` port `port` to `destination`. -/
+structure SenderFound (t : R) (port : U16) (source destination : fictionet_core.addresses.Address)
+    (dst_port : U16) (n at' j : Usize) : Prop where
+  /-- At or after where the loop started. -/
+  from_at : at'.val ≤ j.val
+  /-- Below the count. -/
+  below : j.val < n.val
+  /-- The row holds the sender. -/
+  sender : ∃ sj, SenderAt mem t port source destination dst_port j sj
+
 theorem sender_loop_spec
     (t : R) (port : U16) (source destination : fictionet_core.addresses.Address) (dst_port : U16)
     (n : Usize) (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
@@ -292,8 +303,7 @@ theorem sender_loop_spec
             mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) →
             ¬ (sj.port = port ∧ port ≠ 0#u16 ∧ bound_to sj.address source = ok true ∧
               matches_remote sj.remote destination dst_port = ok true)
-        | some j => at'.val ≤ j.val ∧ j.val < n.val ∧ ∃ sj,
-            SenderAt mem t port source destination dst_port j sj := by
+        | some j => SenderFound mem t port source destination dst_port n at' j := by
   intro k
   induction k with
   | zero =>
@@ -314,8 +324,7 @@ theorem sender_loop_spec
         by_cases e : j = at'
         · subst e; rw [hro] at hsj; simp at hsj
         · exact hrm j (by have : j.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev); omega) hj2 sj hsj
-      · obtain ⟨h1, h2, h3⟩ := hrm
-        exact ⟨by omega, h2, h3⟩
+      · exact { from_at := (by have := hrm.from_at; omega), below := hrm.below, sender := hrm.sender }
     · obtain ⟨b, hb, -⟩ := bound_to_spec s0.address source
       obtain ⟨b1, hb1, -⟩ := matches_remote_spec s0.remote destination dst_port
       by_cases hhit : (((s0.port = port) && (port != 0#u16)) && b) && b1 = true
@@ -324,7 +333,9 @@ theorem sender_loop_spec
         refine ⟨some at', ?_, ?_⟩
         · rw [Udp.sender_loop]
           simp [hlt, hro, hb, hb1, hp, h0]
-        · exact ⟨le_refl _, hltv, s0, { row := hro, port_eq := hp, port_ne := h0, bound := hb, remote_ok := hb1 }⟩
+        · exact {
+            from_at := le_refl _, below := hltv,
+            sender := ⟨s0, { row := hro, port_eq := hp, port_ne := h0, bound := hb, remote_ok := hb1 }⟩ }
       · have hhitF : ((((s0.port = port) && (port != 0#u16)) && b) && b1) = false := by simpa using hhit
         obtain ⟨r, hr, hrm⟩ := ih at1 (by omega) (by omega)
         refine ⟨r, ?_, ?_⟩
@@ -340,7 +351,6 @@ theorem sender_loop_spec
               rw [hb1, Result.ok.injEq] at hmr; subst hmr
               simp [hp, h0] at hhitF
             · exact hrm j (by have : j.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev); omega) hj2 sj hsj hmatch
-          · obtain ⟨h1, h2, h3⟩ := hrm
-            exact ⟨by omega, h2, h3⟩
+          · exact { from_at := (by have := hrm.from_at; omega), below := hrm.below, sender := hrm.sender }
 
 end UdpLayerSim

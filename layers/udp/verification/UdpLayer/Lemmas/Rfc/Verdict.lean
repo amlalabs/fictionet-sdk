@@ -138,8 +138,9 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
         · exact Or.inl ⟨hz, by rw [hbytes]; exact hm'⟩
         · exact Or.inr ⟨hz0.no_checksum, (perm _).1 hz0.permitted⟩
       · by_cases hz : H.checksum = Udp.noChecksum
-        · refine ⟨.zeroChecksumIPv6, ?_⟩
-          exact ⟨H, hp, hz, fun hpm => hnot (Or.inr ⟨hz, (perm _).1 hpm⟩)⟩
+        · refine ⟨.zeroChecksumIPv6, UdpClause.zeroChecksumIPv6_iff.2 ⟨H,
+            { header := hp, no_checksum := hz,
+              not_permitted := fun hpm => hnot (Or.inr ⟨hz, (perm _).1 hpm⟩) }⟩⟩
         · refine ⟨.checksumMismatch, UdpClause.checksumMismatch_iff.mpr ⟨H,
             { header := hp, length_ok := hlo, has_checksum := hz,
               mismatch := fun hm' => hnot (Or.inl ⟨hz, ?_⟩) }⟩⟩

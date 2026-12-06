@@ -64,6 +64,18 @@ theorem checksumMismatch_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
   simp only [rejectMismatch_fields]
   exact Iff.rfl
 
+/-- The facts of `Udp.RejectAllowed` at `.zeroChecksumIPv6`, by name. -/
+@[mk_iff rejectZeroChecksum_fields]
+structure RejectZeroChecksum (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : Prop where
+  header : Udp.parseHeader b = some h
+  no_checksum : h.checksum = Udp.noChecksum
+  not_permitted : ¬ Udp.ZeroChecksumPermitted ctx h.dstPort
+
+theorem zeroChecksumIPv6_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
+    Udp.RejectAllowed ctx b .zeroChecksumIPv6 ↔ ∃ h, RejectZeroChecksum ctx b h := by
+  simp only [rejectZeroChecksum_fields]
+  exact Iff.rfl
+
 /-- The facts of `Udp.RejectAllowed` at `.zeroChecksumAddresses`, by name. -/
 @[mk_iff rejectZeroAddresses_fields]
 structure RejectZeroAddresses (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : Prop where

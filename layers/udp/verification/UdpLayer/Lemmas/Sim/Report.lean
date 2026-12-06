@@ -314,7 +314,8 @@ theorem report_sim
           | some _ => simpa [portOfSock, remoteOf, hrem] using hprem)
         rw [hmrT] at hmr
         exact hsrm i (by simp) hin si hsi ⟨hp_eq, hp_ne, hbt, hmr⟩
-    · obtain ⟨-, hatn, s', hsa⟩ := hsrm
+    · have hatn := hsrm.below
+      obtain ⟨s', hsa⟩ := hsrm.sender
       have hs'row := hsa.row
       have hs'p := hsa.port_eq
       have hp0 := hsa.port_ne

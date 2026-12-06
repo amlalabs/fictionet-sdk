@@ -170,7 +170,8 @@ theorem prepare_spec
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm s hs
-  · obtain ⟨hatn, s, hs, hne⟩ := hm
+  · have hatn := hm.below
+    obtain ⟨s, hs, hne⟩ := hm.queued
     obtain ⟨met, hmet⟩ := lawful_ref hM s.tx.meta
     obtain ⟨pay, hpay⟩ := lawful_ref hP s.tx.payload
     have hti := hinv at' s hatn hs
