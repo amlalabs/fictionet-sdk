@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
-import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.Reasm.Builders
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -561,18 +561,14 @@ theorem reasm_keep_headers_spec
   let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
     { r with memory := backB bs', slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
-    refine hwf.frame [.memory, .slots] (by reasm_same) ?_
-    reasm_rest
-    case' memSlices =>
-      refine ⟨ss', bs', hsl.frame [.part .memory, .part .slots, .slotList, .byteList] (by reasm_same) ?_⟩
-    reasm_rest
+    refine hwf.with_memory_slots hsl ss' bs'
+        ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct
     case slotsRef => exact hss'_ref
     case memoryRef => exact hbs'_ref
     case countLe => rw [hss'_len]; exact hcnt
     case memoryFit => rw [hbs'_len]; exact hblen
     case slotWf =>
       intro i hi hil'
-      dsimp only [r'] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -591,7 +587,6 @@ theorem reasm_keep_headers_spec
         exact slotWf_of_mem_eq halign (hother_mem i heq) (hswfs i hi)
     case heldIff =>
       intro i hi hil'
-      dsimp only [r'] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -599,7 +594,6 @@ theorem reasm_keep_headers_spec
       · rw [List.getElem_set_ne (Ne.symm heq)]; exact hheld i hi
     case keysDistinct =>
       intro i j hi hj hili hilj hne hacti hactj
-      dsimp only [r'] at hi hj
       have hget : ∀ k (hk : k < ss'.val.length),
           ss'.val[k]'hk = (ss.val.set idx.val newSl)[k]'(by rw [← hss'_val]; exact hk) := by
         intro k hk; simp only [hss'_val]

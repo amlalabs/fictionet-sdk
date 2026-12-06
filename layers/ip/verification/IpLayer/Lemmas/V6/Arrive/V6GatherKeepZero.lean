@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
-import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.Reasm.Builders
 import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
@@ -501,11 +501,7 @@ theorem v6_gather_keep_zero_spec
   have hsl4_gath : sl4.phase = .Gathering := by rw [hsl4_fields]; exact hgath0
   have hsl4_nf : sl4.phase ≠ .Free := by rw [hsl4_gath]; intro hc; cases hc
   have hwf5 : ReasmWf mem r5 := by
-    refine hwf4.frame [.slots] (by reasm_same) ?_
-    reasm_rest
-    case' memSlices =>
-      refine ⟨ss5, bs4, hsl4.frame [.part .slots, .slotList] (by reasm_same) ?_⟩
-    reasm_rest
+    refine hwf4.with_slots hsl4 ss5 ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
     case slotsRef => exact hss5_ref
     case countLe => rw [hss5_len]; exact hcnt4_le
     case slotWf =>

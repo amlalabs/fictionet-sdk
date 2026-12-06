@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Reassemble.FreeSlices
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
-import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.Reasm.Builders
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -166,16 +166,11 @@ theorem reasm_unit_mut_spec
         (by rw [hi1v']; omega)
         (by rw [hu'_vlen, hi2v', hi1v']; unfold slotBase slotBytesNat; rw [Nat.add_mul, Nat.one_mul, hceil_dm]; omega) p hp1 hp2
     have hwf' : ReasmWf mem (back u') := by
-      refine hwf.frame [.memory] (by reasm_same) ?_
-      reasm_rest
-      case' memSlices =>
-        refine ⟨ss, bs', hsl0.frame [.part .memory, .byteList] (by reasm_same) ?_⟩
-      reasm_rest
+      refine hwf.with_memory hsl0 bs' ?memoryRef ?memoryFit ?slotWf
       case memoryRef => exact hbs'_ref
       case memoryFit => rw [hbs'_len]; exact hblen
       case slotWf =>
         intro j hj _
-        dsimp only [back] at hj
         by_cases heq : j = idx.val
         · subst heq
           exact (hswfs idx.val hidx).frame [] (by reasm_same [hblk_same]) (by reasm_rest)
@@ -317,17 +312,14 @@ private theorem reasm_hold_unheld_spec
     rw [hidxBackS]
     exact hrec
   have hwf' : ReasmWf mem r' := by
-    refine hwf.frame [.slots, .holding, .earliest] (by reasm_same) ?_
-    reasm_rest
+    refine ReasmWf.congr (r := r0) rfl rfl rfl rfl rfl
+      (hwf.with_slots_holding hsl ss'
+        ?holdingBound ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct)
     case holdingBound => exact Nat.le_of_lt hidx
-    case' memSlices =>
-      refine ⟨ss', bs, hsl.frame [.part .slots, .part .holding, .part .earliest, .slotList] (by reasm_same) ?_⟩
-    reasm_rest
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
     case slotWf =>
       intro i hi hil'
-      dsimp only [r', r0] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val heldSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -339,7 +331,6 @@ private theorem reasm_hold_unheld_spec
       · rw [List.getElem_set_ne (Ne.symm heq)]; exact hswfs i hi
     case heldIff =>
       intro i hi hil'
-      dsimp only [r', r0] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val heldSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -350,7 +341,6 @@ private theorem reasm_hold_unheld_spec
         · intro hh; exact absurd hh heq
     case keysDistinct =>
       intro i j hi hj hili hilj hne hacti hactj
-      dsimp only [r', r0] at hi hj
       have hget : ∀ k (hk : k < ss'.val.length),
           ss'.val[k]'hk = (ss.val.set idx.val heldSl)[k]'(by rw [← hss'_val]; exact hk) := by
         intro k hk; simp only [hss'_val]

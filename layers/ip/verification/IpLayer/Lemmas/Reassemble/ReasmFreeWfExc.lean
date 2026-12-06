@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Reassemble.FreePost
 import IpLayer.Lemmas.Reassemble.FreeSlices
 import IpLayer.Lemmas.Reassemble.ReasmOpenWf
-import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.Reasm.Builders
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -562,16 +562,11 @@ theorem reasm_abandon_wf_spec
     show ok { r with slots := backS (idxBackS { sl with phase := .Abandoned }) } = ok r'
     rw [hidxBackS]
   have hwf' : ReasmWf mem r' := by
-    refine hwf.frame [.slots] (by reasm_same) ?_
-    reasm_rest
-    case' memSlices =>
-      refine ⟨ss', bs, hsl.frame [.part .slots, .slotList] (by reasm_same) ?_⟩
-    reasm_rest
+    refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
     case slotWf =>
       intro i hi hil'
-      dsimp only [r'] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -584,7 +579,6 @@ theorem reasm_abandon_wf_spec
         exact hswfs i hi
     case heldIff =>
       intro i hi hil'
-      dsimp only [r'] at hi
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -595,7 +589,6 @@ theorem reasm_abandon_wf_spec
         exact hheld i hi
     case keysDistinct =>
       intro i j hi hj hili hilj hne hacti hactj
-      dsimp only [r'] at hi hj
       have hget : ∀ k (hk : k < ss'.val.length),
           ss'.val[k]'hk = (ss.val.set idx.val abSl)[k]'(by rw [← hss'_val]; exact hk) := by
         intro k hk; simp only [hss'_val]
@@ -801,11 +794,7 @@ theorem reasm_ends_spec
   have hsame_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS (ss.set idx sl)) =
       ok (ss.set idx sl) := hrefS _ hsame_len
   have hwf_same : ReasmWf mem { r with slots := backS (ss.set idx sl) } := by
-    refine hwf.frame [.slots] (by reasm_same) ?_
-    reasm_rest
-    case' memSlices =>
-      refine ⟨ss.set idx sl, bs, hsl.frame [.part .slots, .slotList] (by reasm_same) ?_⟩
-    reasm_rest
+    refine hwf.with_slots hsl (ss.set idx sl) ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
     case slotsRef => exact hsame_ref
     case countLe => rw [hsame_len]; exact hcnt
     case slotWf => intro i hi _; simp only [hsame_set]; exact hswfs i hi
@@ -899,16 +888,11 @@ theorem reasm_ends_spec
           hrefS ss' hss'_len
         let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS ss' }
         have hwf' : ReasmWf mem r' := by
-          refine hwf.frame [.slots] (by reasm_same) ?_
-          reasm_rest
-          case' memSlices =>
-            refine ⟨ss', bs, hsl.frame [.part .slots, .slotList] (by reasm_same) ?_⟩
-          reasm_rest
+          refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
           case slotsRef => exact hss'_ref
           case countLe => rw [hss'_len]; exact hcnt
           case slotWf =>
             intro i hi hil'
-            dsimp only [r'] at hi
             rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
               simp only [hss'_val]]
             by_cases heq : i = idx.val
@@ -921,7 +905,6 @@ theorem reasm_ends_spec
               exact hswfs i hi
           case heldIff =>
             intro i hi hil'
-            dsimp only [r'] at hi
             rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
               simp only [hss'_val]]
             by_cases heq : i = idx.val
@@ -929,7 +912,6 @@ theorem reasm_ends_spec
             · rw [List.getElem_set_ne (Ne.symm heq)]; exact hheld i hi
           case keysDistinct =>
             intro i j hi hj hili hilj hne hacti hactj
-            dsimp only [r'] at hi hj
             have hget : ∀ k (hk : k < ss'.val.length),
                 ss'.val[k]'hk = (ss.val.set idx.val newSl)[k]'(by rw [← hss'_val]; exact hk) := by
               intro k hk; simp only [hss'_val]

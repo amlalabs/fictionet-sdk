@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Runs
-import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.Reasm.Builders
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -513,16 +513,12 @@ theorem reasm_open_wf_spec
         dsimp only [ss', r', earliest']
         split_ifs <;> rfl
       have hwf' : ReasmWf mem r' := by
-        refine hwf.frame [.slots, .earliest] (by reasm_same) ?_
-        reasm_rest
-        case' memSlices =>
-          refine ⟨ss', bs, hsl.frame [.part .slots, .part .earliest, .slotList] (by reasm_same) ?_⟩
-        reasm_rest
+        refine ReasmWf.congr (r := { r with slots := backS ss' }) rfl rfl rfl rfl rfl
+          (hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct)
         case slotsRef => exact hss'_ref
         case countLe => rw [hss'_len]; exact hcnt
         case slotWf =>
           intro i hi hil'
-          dsimp only [r'] at hi
           rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSlot)[i]'(by rw [← hss'_val]; exact hil') by
             simp only [hss'_val]]
           by_cases heq : i = idx.val
@@ -545,7 +541,6 @@ theorem reasm_open_wf_spec
             exact hswfs i hi
         case heldIff =>
           intro i hi hil'
-          dsimp only [r'] at hi
           rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSlot)[i]'(by rw [← hss'_val]; exact hil') by
             simp only [hss'_val]]
           by_cases heq : i = idx.val
@@ -560,7 +555,6 @@ theorem reasm_open_wf_spec
             exact hheld i hi
         case keysDistinct =>
           intro i j hi hj hili hilj hne hacti hactj
-          dsimp only [r'] at hi hj
           have hget : ∀ k (hk : k < ss'.val.length),
               ss'.val[k]'hk = (ss.val.set idx.val newSlot)[k]'(by rw [← hss'_val]; exact hk) := by
             intro k hk; simp only [hss'_val]
