@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import ReceiveBufferProofs
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 
 /-! # `Conn::idle_due`, the one place proofs read it
 
@@ -35,18 +36,6 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-/-- `probe_answered` as a flag. -/
-def answeredFlag (a : conn.Answered) : Bool :=
-  match a with
-  | .No => false
-  | .Yes => true
-
-/-- The states where no connection can time out: CLOSED, LISTEN and TIME-WAIT. -/
-def inactive (st : conn.State) : Bool :=
-  match st with
-  | .Closed | .Listen | .TimeWait => true
-  | _ => false
 
 /-- A zero-window probe was answered on a synchronized row: the peer is alive. -/
 def ProbeAnswered (row : conn.Conn B E) : Prop :=

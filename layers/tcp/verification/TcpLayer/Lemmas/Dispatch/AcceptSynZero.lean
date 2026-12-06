@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 
@@ -254,13 +256,7 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 /-- `arm_idle` leaves the send state's cold half and the agreed values. -/
 private theorem arm_idle_cold (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.send_cold = x.send_cold := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.state := by
-    cases hx : x.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
 
 /-- `start_sending` resets the path MSS and the prior active SYN offer. -/
@@ -272,7 +268,7 @@ private theorem start_sending_path_and_offer (x d : conn.Conn B E)
   obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
   obtain ⟨started, startRun, h⟩ := bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  unfold alive.Conn.start_idle at startRun
+  rw [TcpEffect.start_idle_arm] at startRun
   rw [arm_idle_cold iR iM eR eM _ _ startRun]
   rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
   rw [← ok_inj settleRun]
@@ -292,13 +288,7 @@ private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
 /-- `arm_idle` leaves the Timestamps setting. -/
 private theorem arm_idle_offer (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.offer_timestamps = x.offer_timestamps := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.state := by
-    cases hx : x.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
 
 /-- `start_sending` leaves the Timestamps setting. -/
@@ -310,7 +300,7 @@ private theorem start_sending_offer (x d : conn.Conn B E)
   obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
   obtain ⟨started, startRun, h⟩ := bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  unfold alive.Conn.start_idle at startRun
+  rw [TcpEffect.start_idle_arm] at startRun
   rw [arm_idle_offer iR iM eR eM _ _ startRun]
   rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
   have unchanged := seat_iss_offer iR iM eR eM _ _ _ hs1

@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
+import TcpLayer.Effect.Alive.StartIdle
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -125,7 +126,7 @@ theorem open_active_records_fields {B E : Type}
       rw [hcg0, bind_ok] at hs1
       simp only [lift, bind_ok] at hs1
       rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
-      unfold alive.Conn.start_idle at hs1
+      rw [TcpEffect.start_idle_arm] at hs1
       obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
       rw [harm, bind_ok] at hs1
       obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _

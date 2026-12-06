@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopDataGeneralGoSendAgreed: `arrive_text` keeps the send state and the agreement
@@ -58,18 +59,7 @@ private theorem refresh_sa {c c' : conn.Conn B E}
 
 private theorem arm_idle_sa {c c' : conn.Conn B E} (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     saFull c' = saFull c ∧ c'.reopen = c.reopen := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s0, _⟩, hs0, h⟩ := bind_ok_inv h
-  have hse : s0 = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> simp only [hx] at hs0 <;>
-      exact (Prod.mk.inj (ok_inj hs0)).1.symm
-  subst hse
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
 private theorem note_urgent_sa {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}

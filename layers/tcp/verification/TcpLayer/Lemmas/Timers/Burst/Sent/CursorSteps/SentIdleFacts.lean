@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
@@ -66,14 +67,7 @@ theorem arm_idle_congestion {B E : Type}
     (row row' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
     row'.congestion = row.incarnation.congestion := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h; rfl
 
 open Classical in

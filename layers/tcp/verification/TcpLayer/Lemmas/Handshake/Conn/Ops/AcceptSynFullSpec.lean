@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
@@ -654,7 +655,7 @@ theorem open_active_ecn_spec {B E : Type}
     rw [hcg, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
     rw [settle_idle_spec, bind_ok] at hs1
-    unfold alive.Conn.start_idle at hs1
+    rw [TcpEffect.start_idle_arm] at hs1
     obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
     rw [harm, bind_ok] at hs1
     obtain ⟨hka, hut, -⟩ := hcl_far hc_cl

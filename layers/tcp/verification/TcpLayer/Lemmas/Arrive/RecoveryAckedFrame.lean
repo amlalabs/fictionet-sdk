@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
@@ -696,13 +697,7 @@ theorem heard_frame {B E : Type}
     d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
   cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
   | on _ h =>
-    unfold alive.Conn.arm_idle at h
-    obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-    have hseq : s = x.incarnation.state := by
-      cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-    subst hseq
-    simp only [uncurry_apply_pair] at h
-    iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    rw [TcpEffect.arm_idle_eq] at h
     rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | off => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 

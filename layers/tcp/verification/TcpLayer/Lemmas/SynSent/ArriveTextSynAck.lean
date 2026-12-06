@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
@@ -197,18 +198,9 @@ private theorem arm_idle_preserves {B E : Type} (iR : core.convert.AsRef B (Slic
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  unfold alive.Conn.arm_idle at h
-  cases hst : c.incarnation.state <;> rw [hst] at h <;> dsimp only at h <;>
-  · obtain ⟨w, hw, h⟩ := bind_ok_inv h
-    rw [← ok_inj hw] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+  rw [TcpEffect.arm_idle_eq] at h
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem heard_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))

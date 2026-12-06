@@ -1,0 +1,88 @@
+import FictionetLayerTcp
+import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
+import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
+
+/-! # `Conn::arm_idle`, the one place proofs read it
+
+`arm_idle` works the row's idle timer out from its fields. The keep-alive
+deadline (`keepAliveDue`) is `FAR` with keep-alives off, outside
+ESTABLISHED, CLOSE-WAIT and FIN-WAIT-2 (`eligibleFlag`, the test of
+`KeepAliveEligible`), or with anything outstanding; else the interval after
+`keep_alive_from`, never sooner than an RTO after it while keep-alives are
+unanswered, nor sooner than an RTO after the last keep-alive sent. A
+keep-alive already owed leaves no deadline (`keepAliveAt`). The user timeout
+deadline is `userTimeoutAt`; the idle timer is the earlier of the two
+(`idleAt`) and the wake time is settled again. Nothing else changes
+(`armed`).
+
+`arm_idle_eq` is the only proof that unfolds `alive.Conn.arm_idle`. Proofs
+rewrite with it and read the fields of `armed`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- The test the translation computes for `KeepAliveEligible`. -/
+def eligibleFlag (st : conn.State) : Bool :=
+  match st with
+  | .Established | .CloseWait | .FinWait2 => true
+  | _ => false
+
+theorem eligibleFlag_iff (st : conn.State) : eligibleFlag st = true ↔ KeepAliveEligible st := by
+  cases st <;> simp [eligibleFlag, KeepAliveEligible]
+
+/-- The keep-alive deadline before the owed check. -/
+def keepAliveDue (row : conn.Conn B E) : U64 :=
+  if ((row.settings.keep_alive_ms = seq.FAR) || (¬ eligibleFlag row.incarnation.state)) ||
+      (row.incarnation.send.max != row.incarnation.send.una) then seq.FAR
+  else
+    let byIdle := core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms
+    let byProbe :=
+      if row.incarnation.probes_unanswered > 0#u8 then
+        greater byIdle (core.num.U64.saturating_add row.incarnation.keep_alive_from (rtoMs row))
+      else byIdle
+    if row.incarnation.last_keep_alive = seq.FAR then byProbe
+    else greater byProbe (core.num.U64.saturating_add row.incarnation.last_keep_alive (rtoMs row))
+
+/-- The keep-alive deadline: none while a keep-alive is owed. -/
+def keepAliveAt (row : conn.Conn B E) : U64 :=
+  match row.incarnation.keep_alive_owed with
+  | .No => keepAliveDue row
+  | .Owed => seq.FAR
+
+/-- The idle timer: the earlier of the keep-alive and user timeout deadlines. -/
+def idleAt (row : conn.Conn B E) : U64 := lesser (keepAliveAt row) (userTimeoutAt row)
+
+/-- The row with its idle timer armed. -/
+abbrev armed (row : conn.Conn B E) : conn.Conn B E :=
+  { row with
+    incarnation :=
+      { row.incarnation with
+        timers := { row.incarnation.timers with
+          idle := idleAt row, wake := wakeOf { row.incarnation.timers with idle := idleAt row } },
+        keep_alive_at := keepAliveAt row,
+        user_timeout_at := userTimeoutAt row } }
+
+/-- The effect lemma of `Conn::arm_idle`. -/
+theorem arm_idle_eq (row : conn.Conn B E) : alive.Conn.arm_idle iR iM eR eM row = ok (armed row) := by
+  unfold alive.Conn.arm_idle armed idleAt keepAliveAt keepAliveDue
+  cases row.incarnation.keep_alive_owed <;>
+  · obtain ⟨⟨state⟩⟩ := row
+    cases state <;>
+      simp only [eligibleFlag, bind_ok, uncurry_apply_pair, lift, rto_ms_eq, max64_eq, min64_eq,
+        user_timeout_deadline_eq, settle_eq, Bool.false_eq_true, ↓reduceIte] <;>
+      split_ifs <;> (try simp only [bind_ok]) <;> rfl
+
+end TcpEffect

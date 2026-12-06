@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveNoteUrgentExactSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
@@ -100,9 +101,7 @@ theorem refresh_host {c c' : conn.Conn B E}
 theorem arm_idle_host {c c' : conn.Conn B E}
     (h : alive.Conn.arm_idle iR iM eR eM c = ok c') : HostStep c c' := by
   have hs := (TcpLayerArrive.arm_idle_frame iR iM eR eM c c' h).2.1
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  iterate 6 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h
   exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => (congrArg Synced hs).trans g, rfl⟩
 

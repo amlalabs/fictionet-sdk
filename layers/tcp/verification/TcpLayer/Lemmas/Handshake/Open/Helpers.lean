@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
+import TcpLayer.Effect.Alive.StartIdle
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -345,7 +346,7 @@ theorem open_active_extra_spec {B E : Type}
       rw [hcg0, bind_ok] at hs1
       simp only [lift, bind_ok] at hs1
       rw [settle_idle_spec, bind_ok] at hs1
-      unfold alive.Conn.start_idle at hs1
+      rw [TcpEffect.start_idle_arm] at hs1
       obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
       rw [harm, bind_ok] at hs1
       have hidle_far : idle1 = seq.FAR := (hcl_far (Or.inl hcl)).2.2

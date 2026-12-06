@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,19 +133,10 @@ private theorem arm_idle_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8)
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM c = ok c') : Kept c c' := by
-  unfold alive.Conn.arm_idle at h
-  cases hst : c.incarnation.state <;> rw [hst] at h <;> dsimp only at h <;>
-  · obtain ⟨w, hw, h⟩ := bind_ok_inv h
-    rw [← ok_inj hw] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    exact ⟨rfl, hst.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl⟩
+  rw [TcpEffect.arm_idle_eq] at h
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl⟩
 
 /-- `alive.Conn.heard` keeps the fields of `Kept`. -/
 theorem heard_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -211,18 +203,9 @@ private theorem arm_idle_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
-  unfold alive.Conn.arm_idle at h
-  cases hst : c.incarnation.state <;> rw [hst] at h <;> dsimp only at h <;>
-  · obtain ⟨w, hw, h⟩ := bind_ok_inv h
-    rw [← ok_inj hw] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    exact ⟨rfl, rfl⟩
+  rw [TcpEffect.arm_idle_eq] at h
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl⟩
 
 /-- `alive.Conn.heard` keeps the RTT estimator and its configuration. -/
 theorem heard_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
@@ -439,7 +440,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
     simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>
-      simp only [hidle, ↓reduceIte, bind_ok, alive.Conn.start_idle] <;>
+      simp only [hidle, ↓reduceIte, bind_ok, TcpEffect.start_idle_arm] <;>
       simp only [c_pre_idle, TcpLayerSettleIdle.idleOf, hidle, ↓reduceIte] at harm0' <;>
       rw [harm0', bind_ok, hrcm1]
   have hdef_zero : (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by

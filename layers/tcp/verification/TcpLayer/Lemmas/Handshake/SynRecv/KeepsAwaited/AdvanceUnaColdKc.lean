@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
@@ -248,13 +249,7 @@ theorem handle_ece_kc (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR
 
 theorem arm_idle_kc (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     Kc d = Kc x := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.incarnation.state := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
 
 theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :

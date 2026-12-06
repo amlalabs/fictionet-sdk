@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Alive.ArmIdle
 
 /-! # TcpLayerTopTimersRowUnsent: what sent keeps of the static send state -/
 
@@ -530,22 +531,13 @@ theorem sent_static_frame {B E : Type}
   obtain ⟨self7, hs7, hsent⟩ := bind_ok_inv hsent
   have h7_s : StaticEq self7 := by
     split at hs7
-    · unfold alive.Conn.arm_idle at hs7
-      obtain ⟨⟨s_arm, _⟩, hs_arm, hs7⟩ := bind_ok_inv hs7; simp only [uncurry_apply_pair] at hs7
-      have hs_arm_eq : s_arm = self6.incarnation.state := by
-        cases hst : self6.incarnation.state <;> simp [hst] at hs_arm <;> exact hs_arm.1.symm
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
-      obtain ⟨_, _, hs7⟩ := bind_ok_inv hs7
+    · rw [TcpEffect.arm_idle_eq] at hs7
       obtain rfl := ok_inj hs7
       refine ⟨h6_s.1, h6_s.2.1, h6_s.2.2.1, h6_s.2.2.2.1, h6_s.2.2.2.2.1, h6_s.2.2.2.2.2.1,
         h6_s.2.2.2.2.2.2.1, h6_s.2.2.2.2.2.2.2.1, ?_, ?_, ?_⟩
-      · change HasFourTuple s_arm ↔ _; rw [hs_arm_eq]; exact h6_s.2.2.2.2.2.2.2.2.1
-      · change s_arm = .Closed ↔ _; rw [hs_arm_eq]; exact h6_s.2.2.2.2.2.2.2.2.2.1
-      · change s_arm = .Listen ↔ _; rw [hs_arm_eq]; exact h6_s.2.2.2.2.2.2.2.2.2.2
+      · exact h6_s.2.2.2.2.2.2.2.2.1
+      · exact h6_s.2.2.2.2.2.2.2.2.2.1
+      · exact h6_s.2.2.2.2.2.2.2.2.2.2
     · obtain rfl := ok_inj hs7; exact h6_s
   obtain ⟨self8, hs8, hsent⟩ := bind_ok_inv hsent
   have h8_s : StaticEq self8 := by

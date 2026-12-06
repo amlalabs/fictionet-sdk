@@ -8,6 +8,7 @@ import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
@@ -338,13 +339,7 @@ theorem clear_limited_receive_frame (x d : conn.Conn B E)
 
 theorem arm_idle_frame (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.incarnation.state := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
 theorem init_recovery_budget_frame (x d : conn.Conn B E) (flight una next : U64)
@@ -390,13 +385,7 @@ theorem advance_una_cubic_ack_storage (x d : conn.Conn B E) (ack acked next : U6
 
 theorem arm_idle_ack_storage (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.incarnation.state := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
 
 theorem update_window_scaled_ack_storage (x d : conn.Conn B E) (p a w : U64)
@@ -488,10 +477,7 @@ theorem enter_time_wait_ack_owed (y d : conn.Conn B E) (now : U64)
 
 theorem arm_idle_ack_owed (x d : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM x = ok d) : d.incarnation.ack_owed = x.incarnation.ack_owed := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
 
 theorem cast_u64_usize (x : U64) (h : x.val < 4294967296) :

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
@@ -117,7 +118,7 @@ theorem start_sending_listen_readback {B E : Type}
           if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
     rw [TcpLayerSettleIdle.settle_idle_eq]; rfl
   rw [settle, bind_ok] at hs1
-  unfold alive.Conn.start_idle at hs1
+  rw [TcpEffect.start_idle_arm] at hs1
   obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
   rw [harm, bind_ok] at hs1
   obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)

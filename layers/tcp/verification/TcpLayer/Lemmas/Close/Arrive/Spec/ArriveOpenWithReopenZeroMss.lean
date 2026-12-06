@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
@@ -299,15 +300,7 @@ private theorem reopen_settle_idle_settings (c d : conn.Conn B E)
 private theorem reopen_start_idle_settings (c d : conn.Conn B E)
     (h : alive.Conn.start_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
-  unfold alive.Conn.start_idle alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+  rw [TcpEffect.start_idle_eq] at h
   obtain rfl := TcpLayerArrive.ok_inj h
   exact ⟨rfl, rfl⟩
 

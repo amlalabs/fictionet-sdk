@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 
@@ -218,14 +219,7 @@ theorem crossing_keeps_isn_chosen_at {B E : Type}
   have heardClock : heard.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at := by
     cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp heardRun with
     | on _ heardRun =>
-      unfold alive.Conn.arm_idle at heardRun
-      obtain ⟨⟨state, _⟩, stateRun, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun
-      have sameState : state = c.incarnation.state := by
-        cases stateEq : c.incarnation.state <;> simp only [stateEq] at stateRun <;>
-          exact (Prod.mk.inj (TcpLayerArrive.ok_inj stateRun)).1.symm
-      subst state
-      simp only [uncurry_apply_pair] at heardRun
-      iterate 6 (obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun)
+      rw [TcpEffect.arm_idle_eq] at heardRun
       rw [← TcpLayerArrive.ok_inj heardRun]
     | off => rfl
   let beforeAgree : conn.Conn B E :=

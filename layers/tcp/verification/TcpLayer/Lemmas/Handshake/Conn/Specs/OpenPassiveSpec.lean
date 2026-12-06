@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -361,7 +362,7 @@ theorem start_idle_spec {B E : Type}
               incarnation.last_heard := c.now,
               incarnation.keep_alive_from := c.now,
               incarnation.outstanding_since := c.now } := by
-  unfold alive.Conn.start_idle
+  rw [TcpEffect.start_idle_arm]
   obtain ⟨ka, ut, idle1, w, h, hmin, hw, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM
     { c with
         incarnation.keep_alive_owed := conn.KeepAlive.No,

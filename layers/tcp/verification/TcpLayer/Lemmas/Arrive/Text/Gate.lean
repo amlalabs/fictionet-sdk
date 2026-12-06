@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 
@@ -70,14 +71,7 @@ theorem BitKeep.of_refresh {x d : conn.Conn B E}
 theorem arm_idle_bit (c c' : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     BitKeep c c' := by
   obtain ⟨-, st, -⟩ := TcpLayerArrive.arm_idle_frame iR iM eR eM c c' h
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   refine ⟨?_, fun s => by rw [← st]; exact s⟩
   rw [← ok_inj h]
 

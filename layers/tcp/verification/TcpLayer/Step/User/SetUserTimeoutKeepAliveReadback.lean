@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.ArmIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,15 +111,7 @@ private theorem arm_idle_keep_alive_fields {row final : conn.Conn B E}
     (h : alive.Conn.arm_idle bR bM eR eM row = ok final) :
     final.keep_alive_ms = row.keep_alive_ms ∧ final.probes_unanswered = row.probes_unanswered ∧
       final.keep_alive_owed = row.keep_alive_owed := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← Result.ok_injective h]
   exact ⟨rfl, rfl, rfl⟩
 

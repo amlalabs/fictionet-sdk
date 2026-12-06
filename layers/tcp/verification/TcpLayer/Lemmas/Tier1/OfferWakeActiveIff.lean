@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
@@ -515,19 +516,8 @@ theorem arm_idle_update {B E : Type}
     ∃ timers keepAlive userTimeout,
       after = { row with incarnation := { row.incarnation with
         timers := timers, keep_alive_at := keepAlive, user_timeout_at := userTimeout } } := by
-  unfold alive.Conn.arm_idle at run
-  obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
-  have same : state = row.incarnation.state := by
-    cases hs : row.incarnation.state <;> rw [hs] at test <;>
-      exact (Prod.mk.inj (ok_inj test)).1.symm
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨keepAlive, _, run⟩ := bind_ok_inv run
-  obtain ⟨userTimeout, _, run⟩ := bind_ok_inv run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨timers, _, run⟩ := bind_ok_inv run
-  exact ⟨timers, keepAlive, userTimeout, by rw [← ok_inj run, same]⟩
+  rw [TcpEffect.arm_idle_eq] at run
+  exact ⟨_, _, _, (ok_inj run).symm⟩
 
 theorem r1_r2_thresholds_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep) -/
@@ -53,14 +54,7 @@ private theorem refresh_ts_at {c c' : conn.Conn B E}
 
 private theorem arm_idle_ts_at {c c' : conn.Conn B E} (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
 theorem note_urgent_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}

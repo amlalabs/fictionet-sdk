@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
@@ -162,17 +163,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     cases b with
     | true =>
       simp only [↓reduceIte] at hself1
-      unfold alive.Conn.arm_idle at hself1
-      simp only at hself1
-      obtain ⟨⟨s, _⟩, hs1, hself1⟩ := bind_ok_inv hself1
-      have hs1' : s = conn.State.FinWait1 := (Prod.mk.inj (ok_inj hs1)).1.symm
-      subst hs1'
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      rw [TcpEffect.arm_idle_eq] at hself1
       have hself1' := ok_inj hself1
       subst hself1'
       refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
