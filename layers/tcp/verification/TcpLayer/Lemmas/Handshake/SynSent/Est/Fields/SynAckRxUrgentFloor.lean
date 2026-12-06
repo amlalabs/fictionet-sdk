@@ -34,6 +34,9 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.Opened
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -303,34 +306,14 @@ end
 /-- The window a connection opens with (RFC 5681 section 3.1, RFC 3390):
 IW = min(4*SMSS, max(2*SMSS, 4380)) in segments of SMSS. -/
 theorem opened_cwnd {mss iss : U64} {repair : congestion.Repair} {cg : congestion.Congestion}
-    (hmss : mss.val ≤ 65535) (h : congestion.Congestion.opened mss iss repair = ok cg) :
+    (h : congestion.Congestion.opened mss iss repair = ok cg) :
     cg.mss = mss ∧ cg.cwnd.val = initialWindow mss.val := by
-  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-    unfold congestion.LARGEST_WINDOW; rfl
-  have hiw : ∃ iw : U64, congestion.initial_window mss = ok iw ∧ iw.val = initialWindow mss.val := by
-    unfold congestion.initial_window initialWindow initialWindowSegments
-    by_cases h1 : mss > 2190#u64
-    · have h1v : mss.val > 2190 := h1
-      obtain ⟨iw, hiw, hiwv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss)
-        (by rw [hmax]; change 2 * mss.val ≤ _; omega))
-      exact ⟨iw, by simp [h1, hiw], by simp [h1v, hiwv]⟩
-    · have h1v : ¬ (mss.val > 2190) := h1
-      by_cases h2 : mss > 1095#u64
-      · have h2v : mss.val > 1095 := h2
-        obtain ⟨iw, hiw, hiwv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 3#u64)
-          (y := mss) (by rw [hmax]; change 3 * mss.val ≤ _; omega))
-        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
-      · have h2v : ¬ (mss.val > 1095) := h2
-        obtain ⟨iw, hiw, hiwv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 4#u64)
-          (y := mss) (by rw [hmax]; change 4 * mss.val ≤ _; omega))
-        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
-  obtain ⟨iw, hiw, hiwv⟩ := hiw
-  unfold congestion.Congestion.opened congestion.Congestion.new at h
-  rw [hiw, bind_ok, hlw, bind_ok, bind_ok] at h
-  obtain rfl := TcpLayerArrive.ok_inj h
-  exact ⟨rfl, hiwv⟩
+  obtain ⟨iw, hiw, rfl⟩ := TcpEffect.Congestion.opened_state h
+  refine ⟨rfl, ?_⟩
+  show iw.val = initialWindow mss.val
+  rw [TcpEffect.Congestion.initial_window_val hiw]
+  unfold initialWindow initialWindowSegments
+  split_ifs <;> omega
 
 /-! ## The log readings the remaining fields use -/
 
@@ -690,12 +673,7 @@ variable {Bf Rn : Type}
 theorem opened_fields {mss iss : U64} {repair : congestion.Repair} {cg : congestion.Congestion}
     (h : congestion.Congestion.opened mss iss repair = ok cg) :
     cg.duplicate_acks = 0#u64 ∧ cg.recovery = .None ∧ cg.mss = mss := by
-  unfold congestion.Congestion.opened congestion.Congestion.new at h
-  obtain ⟨out, hout, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, hout⟩ := TcpLayerArrive.bind_ok_inv hout
-  obtain ⟨_, -, hout⟩ := TcpLayerArrive.bind_ok_inv hout
-  obtain rfl := TcpLayerArrive.ok_inj hout
-  obtain rfl := TcpLayerArrive.ok_inj h
+  obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state h
   exact ⟨rfl, rfl, rfl⟩
 
 /-- The post-RTO RecoveryPoint after the `<SYN,ACK>`: a SYN-SENT row's point is

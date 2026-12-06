@@ -550,7 +550,7 @@ theorem arrive_synSent_synAck_past
   rw [← hcongK] at hcgSmss
   let cg := congOf after
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
-    (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
+    (p := inc.proto ++ [Event.received x]) (v := cg) hf
     (fun hl => fx.recovery.syn_resent_timeout state
       (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc hinit hl))
     ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],

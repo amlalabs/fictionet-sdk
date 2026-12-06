@@ -27,6 +27,7 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,7 +145,7 @@ theorem start_sending_listen_readback {B E : Type}
     (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY],
     by simp [conn.RecvCold.EMPTY], rfl, rfl, by
       change congestion.Cubic.INITIAL.epoch_active = false
-      rw [congestion.Cubic.INITIAL], rfl⟩
+      rw [congestion.Cubic.INITIAL_eq], rfl⟩
 
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/

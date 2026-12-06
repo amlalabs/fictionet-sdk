@@ -20,6 +20,10 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.LossThreshold
+import TcpLayer.Effect.Congestion.CubicWMaxUpdate
+import TcpLayer.Effect.Congestion.CubicOnEce
+import TcpLayer.Effect.Congestion.CubicSsthresh
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,33 +354,17 @@ theorem ack_timestamp_elapsed (c : conn.Conn B E) {tv echo : U32} {sent : Nat}
 theorem loss_threshold_total_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
       th.val = max (flight.val / 2) (2 * mss.val) := by
-  unfold congestion.loss_threshold
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have h2 : (2#u64).val = 2 := rfl
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := flight) (y := 2#u64) (by decide)
-  obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2, hmax64]; omega))
-  obtain ⟨th, hth, hthv⟩ := TcpEffect.max64_exists q m2
-  refine ⟨th, ?_, by rw [hthv, hqv, hm2v, h2]⟩
-  simp only [hq, bind_ok, hm2, hth]
+  obtain ⟨m2, _, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2, hmax64]; omega))
+  obtain ⟨th, hth, hthv⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.halfFlight flight) m2
+  exact ⟨th, (TcpEffect.Congestion.loss_threshold_effect _ _ _).mpr ⟨m2, by rw [hm2v, h2], hth⟩,
+    by rw [hthv, TcpEffect.Congestion.halfFlight_val, hm2v, h2]⟩
 
 theorem cubic_w_max_update_total_spec (cwnd w_max : U64) (fast_convergence : Bool) :
-    ∃ w' : U64, congestion.cubic_w_max_update cwnd w_max fast_convergence = ok w' := by
-  unfold congestion.cubic_w_max_update
-  by_cases h : fast_convergence && decide (cwnd < w_max)
-  · simp only [h, ↓reduceIte, lift, bind_ok]
-    have hmax128 : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
-      rw [UScalar.max_def]; simp [UScalarTy.numBits]
-    have hcw : (UScalar.cast .U128 cwnd).val < 2 ^ 64 := by
-      rw [UScalar.cast_val_eq]
-      have hb : cwnd.val < 2 ^ 64 := cwnd.hBounds
-      simp only [UScalarTy.numBits]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hb
-    have h17 : (17#u128).val = 17 := rfl
-    obtain ⟨i1, hi1, _⟩ := ok_of_spec
-      (UScalar.mul_spec (x := UScalar.cast .U128 cwnd) (y := 17#u128) (by rw [h17, hmax128]; omega))
-    obtain ⟨i2, hi2, _⟩ := UScalar.div_spec (x := i1) (y := 20#u128) (by decide)
-    exact ⟨UScalar.cast .U64 i2, by simp only [hi1, bind_ok, hi2]⟩
-  · exact ⟨cwnd, by simp only [h, Bool.false_eq_true, ↓reduceIte]⟩
+    ∃ w' : U64, congestion.cubic_w_max_update cwnd w_max fast_convergence = ok w' :=
+  ⟨_, TcpEffect.Congestion.cubic_w_max_update_eq _ _ _⟩
 
 theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cubic)
     (flight : U64) (hmss : c.mss.val ≤ 65535) :
@@ -384,30 +372,15 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
       c'.mss = c.mss ∧ c'.recover = c.recover ∧ c'.recovery = c.recovery ∧
       c'.repair = c.repair ∧ c'.round_end = c.round_end ∧
       c'.duplicate_acks = c.duplicate_acks := by
-  unfold congestion.cubic_on_ece
   obtain ⟨w', hw'⟩ := cubic_w_max_update_total_spec c.cwnd cb.w_max cb.fast_convergence
-  have hmax128 : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
-    rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hfl : (UScalar.cast .U128 flight).val < 2 ^ 64 := by
-    rw [UScalar.cast_val_eq]
-    have hb : flight.val < 2 ^ 64 := flight.hBounds
-    simp only [UScalarTy.numBits]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hb
-  have h7 : (7#u128).val = 7 := rfl
   have h2 : (2#u64).val = 2 := rfl
-  obtain ⟨i2, hi2, _⟩ := ok_of_spec
-    (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by rw [h7, hmax128]; omega))
-  obtain ⟨i3, hi3, _⟩ := UScalar.div_spec (x := i2) (y := 10#u128) (by decide)
-  set raw := UScalar.cast .U64 i3
-  obtain ⟨i4, hi4, _⟩ := TcpEffect.max64_exists raw c.mss
-  obtain ⟨i5, hi5, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, hmax64]; omega))
-  obtain ⟨i6, hi6, _⟩ := TcpEffect.max64_exists raw i5
-  refine ⟨{ c with cwnd := i4, ssthresh := i6 },
-    { cb with w_max := w', cwnd_prior := c.cwnd, epoch_active := false, cwnd_cnt := 0#u64, est_rem := 0#u64 },
-    ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  dsimp only [raw] at hi4 hi6
-  simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
+  obtain ⟨i4, hi4, _⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.scaledBeta flight) c.mss
+  obtain ⟨i5, _, hi5v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, hmax64]; omega))
+  obtain ⟨i6, hi6, _⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.scaledBeta flight) i5
+  exact ⟨_, _, (TcpEffect.Congestion.cubic_on_ece_effect _ _ _ _).mpr (.run hw' (by rw [hi5v, h2]) hi4 hi6),
+    rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- ECE does not start or end loss recovery and does not change its duplicate
 ACK count or repair mode. Its congestion update only reduces the current window or threshold. -/

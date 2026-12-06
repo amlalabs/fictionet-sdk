@@ -25,6 +25,8 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.LostEdge
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.InitialWindowSegments
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -315,11 +317,8 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
   obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.iss) (y := 1#u64) (by
     change row.incarnation.send.iss.val + 1 ≤ UScalar.max .U64; omega))
   rw [hi]
-  have hseg : ∃ n, congestion.initial_window_segments row.incarnation.congestion.mss = ok n := by
-    unfold congestion.initial_window_segments
-    split
-    · exact ⟨_, rfl⟩
-    · split <;> exact ⟨_, rfl⟩
+  have hseg : ∃ n, congestion.initial_window_segments row.incarnation.congestion.mss = ok n :=
+    ⟨_, TcpEffect.Congestion.initial_window_segments_eq _⟩
   obtain ⟨n, hn⟩ := hseg
   cases phase : row.incarnation.congestion.recovery <;>
     by_cases small : row.incarnation.congestion.cwnd ≤ row.incarnation.congestion.mss <;>

@@ -29,6 +29,10 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.CubicWMaxUpdate
+import TcpLayer.Effect.Congestion.CubicOnEce
+import TcpLayer.Effect.Congestion.CubicSsthresh
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,7 +77,7 @@ strictly through callee `*_spec` lemmas and `TcpLayerNewReno` / `TcpLayerCubic` 
 def SackColdSync {B E : Type} (c : conn.Conn B E) : Prop :=
   (c.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 → c.sacked.len = 0#usize
 
-theorem u128_max_eq : UScalar.max .U128 = 2 ^ 128 - 1 := by
+theorem Library.u128_max_eq : UScalar.max .U128 = 2 ^ 128 - 1 := by
   simp only [UScalar.max, UScalar.size, UScalarTy.numBits]
 
 theorem u128_cast_u64_val (x : U64) : (UScalar.cast .U128 x).val = x.val := by
@@ -85,14 +89,7 @@ theorem u128_cast_u64_val (x : U64) : (UScalar.cast .U128 x).val = x.val := by
 
 theorem largest_window_spec :
     ∃ w : U64, congestion.LARGEST_WINDOW = ok w ∧ w.val = 1073725440 := by
-  unfold congestion.LARGEST_WINDOW
-  obtain ⟨w, hw, hwv, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec (65535#u64) (14#i32) (UScalar.size .U64)
-      (by decide) (by simp only [UScalarTy.numBits]; decide) rfl)
-  refine ⟨w, hw, ?_⟩
-  have hsz : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
-  rw [hwv, hsz]
-  decide
+  exact ⟨_, congestion.LARGEST_WINDOW_eq, rfl⟩
 
 /-- After `conn.Conn.refresh_cold_mask`, bit `COLD_RX` reflects `sacked.len > 0`
 (so `SackColdSync` always holds after `refresh_cold_mask`), while preserving
@@ -139,20 +136,7 @@ theorem sackBoardInv_of_empty {B E : Type}
 
 theorem congestion_cubic_w_max_update_spec (cwnd w_max : U64) (fc : Bool) :
     ∃ out : U64, congestion.cubic_w_max_update cwnd w_max fc = ok out := by
-  unfold congestion.cubic_w_max_update
-  by_cases h : (fc && decide (cwnd < w_max)) = true
-  · simp only [h, ↓reduceIte, lift, bind_ok]
-    have hc_lt : cwnd.val < 2 ^ 64 := cwnd.bv.isLt
-    have hc128 : (UScalar.cast .U128 cwnd).val = cwnd.val := u128_cast_u64_val cwnd
-    have h17 : (17#u128).val = 17 := rfl
-    have h20 : (20#u128).val = 20 := rfl
-    obtain ⟨i1, hi1, -⟩ := ok_of_spec
-      (UScalar.mul_spec (x := UScalar.cast .U128 cwnd) (y := 17#u128) (by rw [hc128, h17, u128_max_eq]; omega))
-    obtain ⟨i2, hi2, -⟩ := UScalar.div_spec (x := i1) (y := 20#u128) (by omega)
-    rw [hi1, bind_ok, hi2, bind_ok]
-    exact ⟨_, rfl⟩
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨cwnd, rfl⟩
+  exact ⟨_, TcpEffect.Congestion.cubic_w_max_update_eq _ _ _⟩
 
 theorem congestion_cubic_on_ece_spec (c : congestion.Congestion) (cb : congestion.Cubic)
     (flight : U64) (hmss : c.mss.val ≤ 65535) :
@@ -165,24 +149,14 @@ theorem congestion_cubic_on_ece_spec (c : congestion.Congestion) (cb : congestio
       c'.round_end = c.round_end ∧
       cb'.epoch_active = false ∧
       (CongestionWf c cb → CongestionWf c' cb') := by
-  unfold congestion.cubic_on_ece
   obtain ⟨w, hw⟩ := congestion_cubic_w_max_update_spec c.cwnd cb.w_max cb.fast_convergence
-  have hf_lt : flight.val < 2 ^ 64 := flight.bv.isLt
-  have hf128 : (UScalar.cast .U128 flight).val = flight.val := u128_cast_u64_val flight
-  have h7 : (7#u128).val = 7 := rfl
-  have h10 : (10#u128).val = 10 := rfl
   have h2 : (2#u64).val = 2 := rfl
-  obtain ⟨i2, hi2, -⟩ := ok_of_spec
-    (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by rw [hf128, h7, u128_max_eq]; omega))
-  obtain ⟨i3, hi3, -⟩ := UScalar.div_spec (x := i2) (y := 10#u128) (by omega)
-  set raw := UScalar.cast .U64 i3
-  obtain ⟨i4, hi4, -⟩ := TcpEffect.max64_exists raw c.mss
-  obtain ⟨i5, hi5, -⟩ := ok_of_spec
+  obtain ⟨i4, hi4, -⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.scaledBeta flight) c.mss
+  obtain ⟨i5, -, hi5v⟩ := ok_of_spec
     (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, u64_scalar_max_val]; omega))
-  obtain ⟨i6, hi6, -⟩ := TcpEffect.max64_exists raw i5
-  dsimp only [raw] at hi4 hi6
-  rw [hw, bind_ok, lift, bind_ok, hi2, bind_ok, hi3, bind_ok, lift, bind_ok, hi4, bind_ok, hi5, bind_ok, hi6, bind_ok]
-  exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩
+  obtain ⟨i6, hi6, -⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.scaledBeta flight) i5
+  exact ⟨_, _, (TcpEffect.Congestion.cubic_on_ece_effect _ _ _ _).mpr (.run hw (by rw [hi5v, h2]) hi4 hi6),
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩
 
 /-! ## `arrive.Conn.handle_ece` -/
 

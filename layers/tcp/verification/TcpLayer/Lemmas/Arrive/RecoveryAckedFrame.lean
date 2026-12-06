@@ -13,6 +13,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Congestion.SackWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -129,10 +130,7 @@ theorem sack_recovery_changes (x d : conn.Conn B E)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨c, hc, h⟩ := bind_ok_inv h
-  unfold congestion.sack_window at hc
-  obtain ⟨_, _, hc⟩ := bind_ok_inv hc
-  obtain ⟨_, _, hc⟩ := bind_ok_inv hc
-  obtain ⟨w, minimum, hc⟩ := bind_ok_inv hc
+  obtain ⟨_, w, _, minimum, ec⟩ := (TcpEffect.Congestion.sack_window_effect _ _ _ _).mp hc
   have bound : w.val ≤ x.incarnation.congestion.cwnd.val := by
     simp only [TcpEffect.min64_eq, TcpEffect.lesser] at minimum
     split at minimum
@@ -140,7 +138,6 @@ theorem sack_recovery_changes (x d : conn.Conn B E)
     · rename_i notSmaller
       rw [← ok_inj minimum]
       exact Nat.le_of_not_gt notSmaller
-  have ec := ok_inj hc
   subst ec
   obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h

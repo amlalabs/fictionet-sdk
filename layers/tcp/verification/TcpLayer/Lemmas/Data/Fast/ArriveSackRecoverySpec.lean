@@ -26,6 +26,7 @@ import TcpLayer.Effect.Assemble.Pipe
 import TcpLayer.Effect.Assemble.RunsPipe
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Congestion.SackWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -259,17 +260,14 @@ theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U
     ∃ c', congestion.sack_window c flight pipe = ok c' ∧
       c' = { c with cwnd := c'.cwnd } ∧
       (0 < c.cwnd.val → 0 < c.ssthresh.val → 0 < c'.cwnd.val) := by
-  unfold congestion.sack_window
   obtain ⟨diff, hdiff, hdiffv⟩ := ok_of_spec (sub0_spec flight pipe)
   set s1 := core.num.U64.saturating_add c.ssthresh diff
   have hs1v : s1.val = min (UScalar.max .U64) (c.ssthresh.val + diff.val) :=
     core.num.U64.saturating_add_val_eq c.ssthresh diff
   have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := u64_scalar_max_val
   obtain ⟨cw, hcw, hcwv⟩ := TcpEffect.min64_exists c.cwnd s1
-  rw [hdiff, bind_ok]
-  simp only [lift, bind_ok]
-  rw [hcw, bind_ok]
-  exact ⟨{ c with cwnd := cw }, rfl, rfl, fun hc hs => by
+  exact ⟨{ c with cwnd := cw }, (TcpEffect.Congestion.sack_window_effect _ _ _ _).mpr ⟨diff, cw, hdiff, hcw, rfl⟩, rfl,
+    fun hc hs => by
     rw [hcwv, hs1v, hmax]; exact Nat.lt_min.mpr ⟨hc, by omega⟩⟩
 
 theorem arrive_sack_recovery_spec {B E : Type}

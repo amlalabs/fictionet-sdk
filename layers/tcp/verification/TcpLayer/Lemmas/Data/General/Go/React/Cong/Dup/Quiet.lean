@@ -16,6 +16,9 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Data.Cong.EpisodeSpanOfSavedFlight
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.DuplicateAck
+import TcpLayer.Effect.Congestion.CubicDuplicateAck
 
 /-! # TcpLayerTopDataGeneralGoReactCong: a duplicate ACK that starts no fast retransmit, from the code -/
 
@@ -57,12 +60,6 @@ private theorem sat_one_val (a : U64) :
   rw [core.num.U64.saturating_add_val_eq, hm]
   rfl
 
-private theorem largest_window_val {lw : U64} (h : congestion.LARGEST_WINDOW = ok lw) :
-    lw.val = 1073725440 := by
-  obtain ⟨w, hw, hwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  rw [hw] at h
-  rw [← ok_inj h]; exact hwv
-
 /-- The fast-recovery raise `min (cwnd + SMSS) LARGEST_WINDOW` (`congestion.rs`) never ends
 below the old cwnd capped at LARGEST_WINDOW. -/
 private theorem dup_raise_floor {cw ms i1 lw i3 : U64}
@@ -70,7 +67,7 @@ private theorem dup_raise_floor {cw ms i1 lw i3 : U64}
     (hlw : congestion.LARGEST_WINDOW = ok lw) (hi3 : seq.min64 i1 lw = ok i3) :
     min cw.val 1073725440 ≤ i3.val := by
   have hlw0 : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-    unfold congestion.LARGEST_WINDOW; rfl
+    exact congestion.LARGEST_WINDOW_eq
   rw [hlw0] at hlw
   have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
   have h1 := sat_add_val' hi1
@@ -85,40 +82,24 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
     {res : conn.Resend}
     (h : congestion.duplicate_ack c flight una next = ok (c', res))
     (hres : res ≠ .First) : DupQuiet c c' ∧ min c.cwnd.val 1073725440 ≤ c'.cwnd.val := by
-  rcases c with ⟨cw, ss, ms, dup, rec, re, rcv, rep⟩
-  unfold congestion.duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i = core.num.U64.saturating_add dup 1#u64 := (ok_inj hi).symm
-  subst hiv
-  cases rec with
-  | Fast =>
-    simp only [bind_ok, ↓reduceIte] at h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨lw, hlw, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-    have := sat_add_val' hi1
-    have := TcpEffect.min64_val hi3
-    have := largest_window_val hlw
-    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
-      by show i3.val ≤ max cw.val 1073725440; omega⟩, dup_raise_floor hi1 hlw hi3⟩
-  | None | Timeout =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact absurd rfl hres
-      · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
-          Nat.min_le_left _ _⟩
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
-        Nat.min_le_left _ _⟩
+  cases (TcpEffect.Congestion.duplicate_ack_effect _ _ _ _ _).mp h with
+  | @inFast i3 inRecovery capped =>
+    have := core.num.U64.saturating_add_val_eq c.cwnd c.mss
+    have := TcpEffect.min64_val capped
+    have hcw : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
+    have hm : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
+      rw [UScalar.max_def]; simp [UScalarTy.numBits]
+    have hlw : (1073725440#u64 : U64).val = 1073725440 := rfl
+    exact ⟨⟨rfl, sat_one_val _, by show i3.val ≤ c.cwnd.val + c.mss.val; omega,
+      fun hn => absurd inRecovery hn, by show i3.val ≤ max c.cwnd.val 1073725440; omega⟩,
+      dup_raise_floor rfl congestion.LARGEST_WINDOW_eq capped⟩
+  | enterFast => exact absurd rfl hres
+  | thirdUncovered _ third _ =>
+    exact ⟨⟨rfl, by rw [← third]; exact sat_one_val _, Nat.le_add_right _ _, fun _ => rfl,
+      Nat.le_max_left _ _⟩, Nat.min_le_left _ _⟩
+  | countOnly _ _ =>
+    exact ⟨⟨rfl, sat_one_val _, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
+      Nat.min_le_left _ _⟩
 
 /-- CUBIC's `cubic_duplicate_ack` when it answers no fast retransmit; the
 CUBIC state is kept. -/
@@ -126,46 +107,24 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
     {flight una next : U64} {res : conn.Resend}
     (h : congestion.cubic_duplicate_ack c cb flight una next = ok (c', cb', res))
     (hres : res ≠ .First) : DupQuiet c c' ∧ cb' = cb ∧ min c.cwnd.val 1073725440 ≤ c'.cwnd.val := by
-  rcases c with ⟨cw, ss, ms, dup, rec, re, rcv, rep⟩
-  unfold congestion.cubic_duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i = core.num.U64.saturating_add dup 1#u64 := (ok_inj hi).symm
-  subst hiv
-  cases rec with
-  | Fast =>
-    simp only [bind_ok, ↓reduceIte] at h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-    have h1v := sat_add_val' hi1
-    have h3v := TcpEffect.min64_val hi3
-    have h2v := largest_window_val hi2
-    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
-      by show i3.val ≤ max cw.val 1073725440; omega⟩, rfl, dup_raise_floor hi1 hi2 hi3⟩
-  | None | Timeout =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨-, h2⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨-, rfl⟩ := Prod.mk.inj h2
-        exact absurd rfl hres
-      · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
-          Nat.min_le_left _ _⟩
-    · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
-        Nat.min_le_left _ _⟩
+  cases (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mp h with
+  | @inFast i3 inRecovery capped =>
+    have := core.num.U64.saturating_add_val_eq c.cwnd c.mss
+    have := TcpEffect.min64_val capped
+    have hcw : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
+    have hm : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
+      rw [UScalar.max_def]; simp [UScalarTy.numBits]
+    have hlw : (1073725440#u64 : U64).val = 1073725440 := rfl
+    exact ⟨⟨rfl, sat_one_val _, by show i3.val ≤ c.cwnd.val + c.mss.val; omega,
+      fun hn => absurd inRecovery hn, by show i3.val ≤ max c.cwnd.val 1073725440; omega⟩, rfl,
+      dup_raise_floor rfl congestion.LARGEST_WINDOW_eq capped⟩
+  | enterFast => exact absurd rfl hres
+  | thirdUncovered _ third _ =>
+    exact ⟨⟨rfl, by rw [← third]; exact sat_one_val _, Nat.le_add_right _ _, fun _ => rfl,
+      Nat.le_max_left _ _⟩, rfl, Nat.min_le_left _ _⟩
+  | countOnly _ _ =>
+    exact ⟨⟨rfl, sat_one_val _, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
+      Nat.min_le_left _ _⟩
 
 end DuplicateQuiet
 

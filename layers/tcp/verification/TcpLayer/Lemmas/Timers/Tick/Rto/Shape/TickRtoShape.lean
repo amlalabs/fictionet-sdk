@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Congestion.CubicTimeout
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -454,14 +455,8 @@ theorem tick_rto_shape_with_estimate
         congestion.cubic_timeout rowI.congestion rowI.cc.cubic fl rowI.send.max r = ok (cut, cb) →
         False := by
       intro fl cut r run
-      unfold congestion.cubic_timeout at run
-      obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
-      have cc := (Prod.mk.inj (ok_inj run)).2
-      rw [← cc] at active
-      cases active
+      cases (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mp run <;>
+        exact absurd active (by simp [TcpEffect.Congestion.timeoutCubic])
     cases probe : zwp
     · have openRun := openWindow (by simpa only [keptIdleFields.send, zwp] using probe)
       cases algorithm : row.settings.algorithm

@@ -16,6 +16,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.LossThreshold
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -260,15 +261,9 @@ theorem rto_ms_congr_rtt
 theorem loss_threshold_val (flight mss th : U64)
     (h : congestion.loss_threshold flight mss = ok th) :
     th.val = TcpProtoSpec.lossThreshold flight.val mss.val := by
-  unfold congestion.loss_threshold at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hdiv := (div_ok flight 2#u64 i hi).2
-  have hmul := mul_ok 2#u64 mss i1 hi1
-  have hmax := TcpEffect.max64_val h
+  obtain ⟨twoMss, htwo, hmax⟩ := (TcpEffect.Congestion.loss_threshold_effect _ _ _).mp h
   unfold TcpProtoSpec.lossThreshold
-  rw [hmax, hdiv, hmul]
-  rfl
+  rw [TcpEffect.max64_val hmax, TcpEffect.Congestion.halfFlight_val, htwo]
 
 /-! ## 3. `fill_sack_rfc` (RFC 2018 §4) -/
 

@@ -29,6 +29,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.CubicIdleRestart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -391,13 +392,9 @@ theorem restart_after_idle_full_frame {B E : Type}
         omega
       · omega
     have stopped : cb2'.epoch_active = false := by
-      unfold congestion.cubic_idle_restart at hc2'
-      split at hc2'
-      · obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
-        obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
-        rw [← (Prod.mk.inj (ok_inj hc2')).2]
-      · have before := (Prod.mk.inj (ok_inj hc2')).1
-        exact ((Nat.ne_of_lt hlt) (congrArg (fun c : congestion.Congestion => c.cwnd.val) before.symm)).elim
+      cases (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mp hc2' with
+      | restarted => rfl
+      | kept _ => exact absurd hlt (Nat.lt_irrefl _)
     exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => by
       rw [stopped] at active
       cases active⟩

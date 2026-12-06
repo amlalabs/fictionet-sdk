@@ -10,6 +10,10 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.Covers
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.InitialWindowSegments
+import TcpLayer.Effect.Congestion.LoweredBeforeData
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,56 +79,34 @@ theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) : c.val = a.val - b.val
 
 theorem covers_val {a r : U64} {b : Bool} (h : congestion.covers a r = ok b) :
     (b = true ↔ r.val < a.val - 1) := by
-  unfold congestion.covers at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := sub0_val hi
-  rw [← ok_inj h, decide_eq_true_iff]
-  show r.val < i.val ↔ r.val < a.val - 1
-  rw [hiv]
-  exact Iff.rfl
+  cases (TcpEffect.Congestion.covers_effect _ _ _).mp h with
+  | yes sub above =>
+    have hiv := sub0_val sub
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    simp only [true_iff]
+    omega
+  | no sub below =>
+    have hiv := sub0_val sub
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    simp only [Bool.false_eq_true, false_iff]
+    omega
 
 /-- RFC 5681 §3.1: `congestion.initial_window` equals `TcpProtoSpec.initialWindow`. -/
 theorem initial_window_rfc (mss iw : U64)
     (h : congestion.initial_window mss = ok iw) :
     iw.val = TcpProtoSpec.initialWindow mss.val := by
-  unfold congestion.initial_window at h
+  rw [TcpEffect.Congestion.initial_window_val h]
   unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-  split at h
-  · rename_i h1
-    have h1' : mss.val > 2190 := h1
-    simp only [h1', ↓reduceIte]
-    exact mul_ok_val h
-  · rename_i h1
-    have h1' : ¬ (mss.val > 2190) := h1
-    simp only [h1', ↓reduceIte]
-    split at h
-    · rename_i h2
-      have h2' : mss.val > 1095 := h2
-      simp only [h2', ↓reduceIte]
-      exact mul_ok_val h
-    · rename_i h2
-      have h2' : ¬ (mss.val > 1095) := h2
-      simp only [h2', ↓reduceIte]
-      exact mul_ok_val h
+  split_ifs <;> omega
 
 /-- `congestion.initial_window_segments` is `TcpProtoSpec.initialWindowSegments`. -/
 theorem initial_window_segments_spec (mss : U64) :
     ∃ k : U64, congestion.initial_window_segments mss = ok k ∧
       k.val = TcpProtoSpec.initialWindowSegments mss.val := by
-  unfold congestion.initial_window_segments TcpProtoSpec.initialWindowSegments
-  by_cases h1 : mss.val > 2190
-  · have h1' : mss > 2190#u64 := h1
-    simp only [h1', h1, ↓reduceIte]
-    exact ⟨_, rfl, rfl⟩
-  · have h1' : ¬ (mss > 2190#u64) := h1
-    simp only [h1', h1, ↓reduceIte]
-    by_cases h2 : mss.val > 1095
-    · have h2' : mss > 1095#u64 := h2
-      simp only [h2', h2, ↓reduceIte]
-      exact ⟨_, rfl, rfl⟩
-    · have h2' : ¬ (mss > 1095#u64) := h2
-      simp only [h2', h2, ↓reduceIte]
-      exact ⟨_, rfl, rfl⟩
+  refine ⟨_, TcpEffect.Congestion.initial_window_segments_eq mss, ?_⟩
+  rw [TcpEffect.Congestion.initialWindowSegments_val]
+  unfold TcpProtoSpec.initialWindowSegments
+  split_ifs <;> omega
 
 /-- **`lowered_before_data`**: SMSS lowered to `mss`; cwnd one SMSS when it was
 at most one SMSS, and otherwise the smaller of cwnd and the initial window of
@@ -135,33 +117,18 @@ theorem lowered_before_data_spec (c : congestion.Congestion) (mss : U64) :
       (c.cwnd.val ≤ c.mss.val → cw.val = min c.cwnd.val mss.val) ∧
       (c.mss.val < c.cwnd.val →
         cw.val = min c.cwnd.val (TcpProtoSpec.initialWindow mss.val)) := by
-  unfold congestion.Congestion.lowered_before_data
   by_cases h : c.cwnd.val ≤ c.mss.val
-  · have h' : c.cwnd <= c.mss := h
-    simp only [h', ↓reduceIte]
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
-    by_cases hlt : c.cwnd.val < mss.val
-    · have hlt' : c.cwnd < mss := hlt
-      simp only [hlt', ↓reduceIte, bind_ok]
-      exact ⟨c.cwnd, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
-    · have hlt' : ¬ (c.cwnd < mss) := hlt
-      simp only [hlt', ↓reduceIte, bind_ok]
-      exact ⟨mss, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
-  · have h' : ¬ (c.cwnd <= c.mss) := h
-    simp only [h', ↓reduceIte]
-    obtain ⟨k, hk, hkv⟩ := initial_window_segments_spec mss
+  · obtain ⟨cw, hcw, hcwv⟩ := TcpEffect.min64_exists c.cwnd mss
+    exact ⟨cw, (TcpEffect.Congestion.lowered_before_data_effect _ _ _).mpr (.atMostOneMss h hcw),
+      fun _ => hcwv, fun h2 => absurd h (by omega)⟩
+  · obtain ⟨k, hk, hkv⟩ := initial_window_segments_spec mss
     have hpos : 0 < k.val := by
       rw [hkv]; unfold TcpProtoSpec.initialWindowSegments; split_ifs <;> omega
-    obtain ⟨q, hq, hqv⟩ := UScalar.div_spec c.cwnd (y := k) (by omega)
-    simp only [hk, hq, bind_ok]
     have hIW : TcpProtoSpec.initialWindow mss.val = k.val * mss.val := by
       unfold TcpProtoSpec.initialWindow; rw [hkv]
-    by_cases hm : mss.val ≤ q.val
-    · have hm' : mss <= q := hm
-      simp only [hm', ↓reduceIte]
-      have hle : k.val * mss.val ≤ c.cwnd.val := by
+    by_cases hm : mss.val ≤ c.cwnd.val / k.val
+    · have hle : k.val * mss.val ≤ c.cwnd.val := by
         have := Nat.div_mul_le_self c.cwnd.val k.val
-        rw [hqv] at hm
         calc k.val * mss.val ≤ k.val * (c.cwnd.val / k.val) := Nat.mul_le_mul_left _ hm
           _ = c.cwnd.val / k.val * k.val := Nat.mul_comm _ _
           _ ≤ c.cwnd.val := this
@@ -170,16 +137,14 @@ theorem lowered_before_data_spec (c : congestion.Congestion) (mss : U64) :
           rw [UScalar.max_def]; simp [UScalarTy.numBits]
         have hb : c.cwnd.val < 2 ^ 64 := c.cwnd.hBounds
         rw [width]; omega
-      obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := k) (y := mss) hfits)
-      simp only [hp, bind_ok]
-      refine ⟨p, rfl, fun h2 => absurd h2 h, fun _ => ?_⟩
+      obtain ⟨p, _, hpv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := k) (y := mss) hfits)
+      refine ⟨p, (TcpEffect.Congestion.lowered_before_data_effect _ _ _).mpr (.clamped (by omega) hk hm hpv),
+        fun h2 => absurd h2 h, fun _ => ?_⟩
       rw [hIW, hpv]; omega
-    · have hm' : ¬ (mss <= q) := hm
-      simp only [hm', ↓reduceIte]
-      refine ⟨c.cwnd, rfl, fun h2 => absurd h2 h, fun _ => ?_⟩
+    · refine ⟨c.cwnd, (TcpEffect.Congestion.lowered_before_data_effect _ _ _).mpr (.kept (by omega) hk (by omega)),
+        fun h2 => absurd h2 h, fun _ => ?_⟩
       rw [hIW]
       have : c.cwnd.val < k.val * mss.val := by
-        rw [hqv] at hm
         have := Nat.lt_mul_of_div_lt (by omega : c.cwnd.val / k.val < mss.val) hpos
         rw [Nat.mul_comm]; exact this
       omega

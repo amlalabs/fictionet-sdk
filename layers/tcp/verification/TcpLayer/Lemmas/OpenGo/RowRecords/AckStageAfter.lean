@@ -68,6 +68,9 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.CubicUpdateEst
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,70 +188,29 @@ theorem retransmissionTimeouts_append_reaction (a : Agreed) (y : UInt32) :
 
 /-! ### Upper bounds of the ACK stage's congestion steps (`RowReads.cwnd_le_largest`) -/
 
-open TcpLayerArrive (ok_inj bind_ok_inv) in
-/-- `congestion.open_ack` grows cwnd only through `min64 .. LARGEST_WINDOW`. -/
 theorem open_ack_le_largest {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') (hcw : c.cwnd.val ≤ 1073725440) :
     c'.cwnd.val ≤ 1073725440 := by
-  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  have grow : ∀ {i1 i2 v : U64} {d : congestion.Congestion},
-      congestion.LARGEST_WINDOW = ok i2 → seq.min64 i1 i2 = ok v → d.cwnd = v →
-      d.cwnd.val ≤ 1073725440 := by
-    intro i1 i2 v d h2 hv hd
-    rw [hlw] at h2
-    obtain rfl := ok_inj h2
-    rw [hd, TcpEffect.min64_val hv, hlwv]
+  have grow : ∀ {i1 v : U64}, seq.min64 i1 1073725440#u64 = ok v → v.val ≤ 1073725440 := by
+    intro i1 v hv
+    rw [TcpEffect.min64_val hv]
     exact Nat.min_le_right _ _
-  unfold congestion.open_ack at h
-  split at h
-  · rw [← ok_inj h]; exact hcw
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    exact grow hi2 hi3 (by rw [← ok_inj h])
-  split at h
-  · rw [← ok_inj h]; exact hcw
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    exact grow hi2 hi3 (by rw [← ok_inj h])
+  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
+  | zero => exact hcw
+  | slowStart _ _ _ capped => exact grow capped
+  | avoidWait => exact hcw
+  | avoidGrow _ _ _ _ capped => exact grow capped
 
-open TcpLayerArrive (ok_inj bind_ok_inv) in
 /-- CUBIC's `W_est` update ends with `min64 .. LARGEST_WINDOW` whenever cwnd is not zero. -/
 theorem cubic_update_est_le_largest {cb cb' : congestion.Cubic} {cwnd mss acked : U64}
     (h : congestion.cubic_update_est cb cwnd mss acked = ok cb') (hpos : cwnd ≠ 0#u64) :
     cb'.w_est.val ≤ 1073725440 := by
-  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  unfold congestion.cubic_update_est at h
-  simp only [hpos, ↓reduceIte] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i8, hi8, h⟩ := bind_ok_inv h
-  obtain ⟨i9, hi9, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  have h8 : i8.val = 1073725440 := by
-    rw [hlw] at hi8
-    rw [← ok_inj hi8]; exact hlwv
-  rw [← ok_inj h]
-  show i9.val ≤ _
-  rw [TcpEffect.min64_val hi9, h8]
-  exact Nat.min_le_right _ _
+  cases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with
+  | zeroCwnd isZero => exact absurd isZero hpos
+  | @updated w_est' _ _ capped =>
+    rw [TcpEffect.min64_val capped]
+    exact Nat.min_le_right _ _
 
-open TcpLayerArrive (ok_inj bind_ok_inv) in
 /-- CUBIC's new ACK outside fast recovery keeps cwnd within the largest window: slow start
 and the CUBIC increase end with `min64 .. LARGEST_WINDOW`, the Reno-friendly branch takes
 `max(cwnd, W_est)` with `W_est` capped (`cubic_update_est_le_largest`; cwnd > ssthresh there,
@@ -258,69 +220,26 @@ theorem cubic_new_ack_bounds {c c' : congestion.Congestion} {cb cb' : congestion
     (h : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb'))
     (hnf : c.recovery ≠ .Fast) (hcw : c.cwnd.val ≤ 1073725440) :
     c.cwnd.val ≤ c'.cwnd.val ∧ c'.cwnd.val ≤ 1073725440 := by
-  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  have grow : ∀ {increase i1 i2 v : U64} {d : congestion.Congestion},
-      lift (core.num.U64.saturating_add c.cwnd increase) = ok i1 →
-      congestion.LARGEST_WINDOW = ok i2 → seq.min64 i1 i2 = ok v → d.cwnd = v →
-      c.cwnd.val ≤ d.cwnd.val ∧ d.cwnd.val ≤ 1073725440 := by
-    intro increase i1 i2 v d added h2 hv hd
-    rw [hlw] at h2
-    obtain rfl := ok_inj h2
-    rw [hd, TcpEffect.min64_val hv, hlwv, ← ok_inj added,
-      core.num.U64.saturating_add_val_eq]
+  have grow : ∀ {increase v : U64},
+      seq.min64 (core.num.U64.saturating_add c.cwnd increase) 1073725440#u64 = ok v →
+      c.cwnd.val ≤ v.val ∧ v.val ≤ 1073725440 := by
+    intro increase v hv
+    have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
+    rw [TcpEffect.min64_val hv, core.num.U64.saturating_add_val_eq, hlwv]
     exact ⟨le_min (le_min (by scalar_tac) (Nat.le_add_right _ _)) hcw, Nat.min_le_right _ _⟩
-  unfold congestion.cubic_new_ack at h
-  cases hr : c.recovery with
-  | Fast => exact absurd hr hnf
-  | None | Timeout =>
-    simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, added, h⟩ := bind_ok_inv h
-      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-      obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-      exact grow added hi2 hi3 (by rw [← (Prod.mk.inj (ok_inj h)).1])
-    · rename_i hss
-      have hpos : c.cwnd ≠ 0#u64 := by
-        intro z
-        apply hss
-        rw [z]
-        exact Nat.zero_le _
-      obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨cbo, hcbo, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      have hest := cubic_update_est_le_largest hcbo hpos
-      split at h
-      · obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
-        rw [← (Prod.mk.inj (ok_inj h)).1]
-        show _ ≤ i7.val ∧ i7.val ≤ _
-        rw [TcpEffect.max64_val hi7]
-        omega
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, added, h⟩ := bind_ok_inv h
-          obtain ⟨i14, hi14, h⟩ := bind_ok_inv h
-          obtain ⟨i15, hi15, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact grow added hi14 hi15 (by rw [← (Prod.mk.inj (ok_inj h)).1])
-        · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
+  | zeroAcked => exact ⟨le_rfl, hcw⟩
+  | appLimited => exact ⟨le_rfl, hcw⟩
+  | slowStart _ _ _ _ _ capped => exact grow capped
+  | @tcpFriendly _ _ _ _ i7 _ _ _ avoid _ _ est _ _ raised =>
+    have hpos : c.cwnd ≠ 0#u64 := by intro z; rw [z] at avoid; exact Nat.not_lt_zero _ avoid
+    have hest := cubic_update_est_le_largest est hpos
+    show c.cwnd.val ≤ i7.val ∧ i7.val ≤ 1073725440
+    rw [TcpEffect.max64_val raised]
+    omega
+  | cubicGrow _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ capped => exact grow capped
+  | cubicHold => exact ⟨le_rfl, hcw⟩
 
 /-- ssthresh after a loss with at most SND.MAX − SND.UNA ≤ 1073741826 octets in flight and
 SMSS ≤ 65535 (`lossThresholdFor`: half or seven tenths of the flight, at least 2 SMSS). -/

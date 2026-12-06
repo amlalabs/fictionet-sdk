@@ -895,7 +895,7 @@ theorem arrive_synSent_synAck_urgPast
   let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
     synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
-    (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
+    (p := inc.proto ++ [Event.received x]) (v := cg) hf
     (fun hl => fx.recovery.syn_resent_timeout state
       (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc hinit hl))
     ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],
@@ -1563,7 +1563,7 @@ theorem arrive_synSent_synAck_urgFinIn
   let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
     synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
-    (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
+    (p := inc.proto ++ [Event.received x]) (v := cg) hf
     (fun hl => fx.recovery.syn_resent_timeout state
       (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc hinit hl))
     ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],

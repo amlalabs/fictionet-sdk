@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Assemble.RunsCapacity
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Congestion.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -359,10 +360,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain rfl := ok_inj incarnationRun
   have hcg_rec : cg.recovery = congestion.Recovery.None := by
-    unfold congestion.Congestion.new at hcg
-    obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
-    obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
-    obtain rfl := ok_inj hcg
+    obtain ⟨iw, -, rfl⟩ := (TcpEffect.Congestion.new_effect _ _).mp hcg
     rfl
   unfold ring.Ring.clear at sendRun receiveRun
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun

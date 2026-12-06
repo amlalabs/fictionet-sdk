@@ -16,6 +16,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.FirstHole
+import TcpLayer.Effect.Congestion.InitialWindowSegments
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,28 +186,10 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
 theorem initial_window_segments_val (mss limit : U64)
     (run : congestion.initial_window_segments mss = ok limit) :
     limit.val = TcpProtoSpec.initialWindowSegments mss.val := by
-  unfold congestion.initial_window_segments at run
+  rw [TcpEffect.Congestion.initial_window_segments_eq] at run
+  rw [← ok_inj run, TcpEffect.Congestion.initialWindowSegments_val]
   unfold TcpProtoSpec.initialWindowSegments
-  split at run
-  · rename_i large
-    obtain rfl := ok_inj run
-    have value : 2190 < mss.val := large
-    rw [ite_eq_left value]
-    rfl
-  · rename_i small
-    have value : ¬ 2190 < mss.val := small
-    rw [ite_eq_right value]
-    split at run
-    · rename_i medium
-      obtain rfl := ok_inj run
-      have value : 1095 < mss.val := medium
-      rw [ite_eq_left value]
-      rfl
-    · rename_i small
-      obtain rfl := ok_inj run
-      have value : ¬ 1095 < mss.val := small
-      rw [ite_eq_right value]
-      rfl
+  split_ifs <;> omega
 
 /-- What a planned segment carries, by kind:
 

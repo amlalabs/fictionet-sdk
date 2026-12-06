@@ -49,6 +49,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Congestion.Opened
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -141,17 +142,10 @@ theorem open_active_records_fields {B E : Type}
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY]⟩
     have hrec1 : cg1.recover = s1.incarnation.send.iss := by
-      unfold congestion.Congestion.opened at hcg1
-      obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
-      obtain rfl := ok_inj hc
+      obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcg1
       rfl
     have hcg1_rec : cg1.recovery = .None := by
-      unfold congestion.Congestion.opened congestion.Congestion.new at hcg1
-      obtain ⟨out, hout, hcg1⟩ := bind_ok_inv hcg1
-      obtain ⟨_, _, hout⟩ := bind_ok_inv hout
-      obtain ⟨_, _, hout⟩ := bind_ok_inv hout
-      obtain rfl := ok_inj hout
-      obtain rfl := ok_inj hcg1
+      obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcg1
       rfl
     -- `Congestion::new` with the default SMSS: the initial window and ssthresh at the
     -- largest window

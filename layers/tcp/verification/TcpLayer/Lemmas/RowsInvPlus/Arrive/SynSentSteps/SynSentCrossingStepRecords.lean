@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Congestion.Opened
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -420,12 +421,8 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
     rw [hmask] at hagree'
     obtain rfl := ok_inj hagree'
     have hcgn_mss : cgn.mss = i3 := by
-      unfold congestion.Congestion.opened at hcgn
-      obtain ⟨out, hout, hcgn⟩ := TcpLayerArrive.bind_ok_inv hcgn
-      unfold congestion.Congestion.new at hout
-      obtain ⟨_, -, hout⟩ := TcpLayerArrive.bind_ok_inv hout
-      obtain ⟨_, -, hout⟩ := TcpLayerArrive.bind_ok_inv hout
-      rw [← ok_inj hcgn, ← ok_inj hout]
+      obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcgn
+      rfl
     refine ⟨rfl, rfl, rfl, ?_⟩
     have hcg1_mss : cg1.mss = i3 := by
       split at hcg1 <;> rw [← ok_inj hcg1] <;> exact hcgn_mss

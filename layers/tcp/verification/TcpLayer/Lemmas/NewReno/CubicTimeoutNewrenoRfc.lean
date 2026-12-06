@@ -14,6 +14,17 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Effect.Congestion.RecoveryAck
+import TcpLayer.Effect.Congestion.SackWindow
+import TcpLayer.Effect.Congestion.DuplicateAck
+import TcpLayer.Effect.Congestion.Timeout
+import TcpLayer.Effect.Congestion.CubicDuplicateAck
+import TcpLayer.Effect.Congestion.CubicTimeout
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.NewAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -89,11 +100,7 @@ says. -/
 theorem opened_rfc (mss iss : U64) (repair : congestion.Repair) (c : congestion.Congestion)
     (h : congestion.Congestion.opened mss iss repair = ok c) :
     TcpProtoSpec.NewReno.InitOk iss.val nr⟦c⟧ ∧ c.repair = repair := by
-  unfold congestion.Congestion.opened congestion.Congestion.new at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-  obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-  rw [← ok_inj h, ← ok_inj ho]
+  obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state h
   exact ⟨⟨rfl, rfl⟩, rfl⟩
 
 /-- RFC 6582 §3.2 step 3, full acknowledgments, with or without SACK: an
@@ -104,13 +111,11 @@ theorem recovery_ack_full_rfc (c c' : congestion.Congestion) (bytes ack : U64) (
     (h : congestion.recovery_ack c bytes ack = ok c') :
     TcpProtoSpec.NewReno.FullAckOk nr⟦c⟧ flight nr⟦c'⟧ ∧ c'.recovery = .None ∧
     c'.mss = c.mss ∧ c'.repair = c.repair ∧ c'.duplicate_acks.val = 0 := by
-  unfold congestion.recovery_ack at h
   unfold TcpProtoSpec.NewReno.FullAckOk
-  split at h
-  · rw [← ok_inj h]
-    exact ⟨⟨Or.inr rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
-  · rename_i hng
-    exact absurd hfull hng
+  cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp h with
+  | full _ => exact ⟨⟨Or.inr rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+  | partialSack notFull => exact absurd hfull (Nat.not_lt.mpr notFull)
+  | partialNewReno notFull => exact absurd hfull (Nat.not_lt.mpr notFull)
 
 /-- RFC 6582 §3.2 step 3, the shared step, without SACK (`Repair::Partial`;
 RFC 6582 §1: "this document applies to TCP connections that are unable to
@@ -125,36 +130,22 @@ theorem recovery_ack_rfc (c c' : congestion.Congestion) (bytes ack : U64) (fligh
     TcpProtoSpec.NewReno.RecoveryAckOk nr⟦c⟧ ack.val bytes.val flight
       (match c'.recovery with | .Fast => true | _ => false) nr⟦c'⟧ ∧
     c'.mss = c.mss ∧ c'.duplicate_acks.val = 0 ∧ c'.repair = c.repair := by
-  unfold congestion.recovery_ack at h
   unfold TcpProtoSpec.NewReno.RecoveryAckOk TcpProtoSpec.NewReno.FullAckOk
     TcpProtoSpec.NewReno.PartialAckOk
-  split at h
-  · rename_i hgt
-    have hgt' : c.recover.val < ack.val := hgt
-    rw [← ok_inj h]
-    simp [hgt']
-  · rename_i hng
-    have hng' : ¬ c.recover.val < ack.val := hng
-    simp only [hrepair, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨back, hback, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    have hiv := sub0_val hi
-    have hadd := sat_add_ok_val hi1
-    have hb : back.val = if c.mss.val ≤ bytes.val then c.mss.val else 0 := by
-      split at hback
-      · rename_i hge
-        have hge' : c.mss.val ≤ bytes.val := hge
-        rw [← ok_inj hback]
-        simp [hge']
-      · rename_i hlt
-        have hlt' : ¬ c.mss.val ≤ bytes.val := hlt
-        rw [← ok_inj hback]
-        simp [hlt']
+  cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp h with
+  | full covered => simp [covered]
+  | partialSack _ sack => rw [hrepair] at sack; cases sack
+  | @partialNewReno deflated notFull _ deflate =>
+    have hng' : ¬ c.recover.val < ack.val := Nat.not_lt.mpr notFull
+    have hiv := sub0_val deflate
+    have hadd := core.num.U64.saturating_add_val_eq deflated (TcpEffect.Congestion.partialBack bytes c.mss)
+    have hb : (TcpEffect.Congestion.partialBack bytes c.mss).val = if c.mss.val ≤ bytes.val then c.mss.val else 0 := by
+      unfold TcpEffect.Congestion.partialBack
+      split_ifs <;> rfl
     have hcwnd_le : c.cwnd.val ≤ U64.max := by scalar_tac
     have hmss_le : c.mss.val ≤ U64.max := by scalar_tac
-    have key : i1.val = c.cwnd.val - bytes.val + (if c.mss.val ≤ bytes.val then c.mss.val else 0) := by
+    have key : (core.num.U64.saturating_add deflated (TcpEffect.Congestion.partialBack bytes c.mss)).val =
+        c.cwnd.val - bytes.val + (if c.mss.val ≤ bytes.val then c.mss.val else 0) := by
       rw [hadd, hiv, hb]
       by_cases hmb : c.mss.val ≤ bytes.val <;> simp [hmb] <;> omega
     simp [hng', hfast, key, hrepair]
@@ -172,22 +163,14 @@ theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
     c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = c.recovery ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end := by
-  unfold congestion.recovery_ack at h
-  split at h
-  · rename_i hgt
-    exact absurd hgt hpartial
-  · simp only [hrepair, bind_ok, ↓reduceIte] at h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨lw, hlw, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    have hlw0 : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-      unfold congestion.LARGEST_WINDOW; rfl
-    rw [hlw0] at hlw
-    have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
-    refine ⟨?_, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
-    show i2.val = _
-    rw [TcpEffect.min64_val hi2, sat_add_ok_val hi, hlwv]
+  cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp h with
+  | full covered => exact absurd covered hpartial
+  | @partialSack cwnd' _ _ capped =>
+    have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
+    refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    show cwnd'.val = _
+    rw [TcpEffect.min64_val capped, core.num.U64.saturating_add_val_eq, hlwv]
+  | partialNewReno _ partialRepair => rw [hrepair] at partialRepair; cases partialRepair
 
 /-- `sack_window c flight pipe` sets cwnd to the smaller of cwnd and
 ssthresh plus the octets of `flight` that are not in `pipe`, and changes
@@ -196,13 +179,9 @@ theorem sack_window_rfc (c c' : congestion.Congestion) (flight pipe : U64)
     (h : congestion.sack_window c flight pipe = ok c') :
     c'.cwnd.val = min c.cwnd.val (c.ssthresh.val + (flight.val - pipe.val)) ∧
     c' = { c with cwnd := c'.cwnd } := by
-  unfold congestion.sack_window at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+  obtain ⟨i, i2, hi, hi2, rfl⟩ := (TcpEffect.Congestion.sack_window_effect _ _ _ _).mp h
   have h1 := sub0_val hi
-  have h2 := sat_add_ok_val hi1
+  have h2 := core.num.U64.saturating_add_val_eq c.ssthresh i
   have h3 := TcpEffect.min64_val hi2
   have hcwnd_le : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
   exact ⟨by show i2.val = _; rw [h3, h2, h1]; omega, rfl⟩
@@ -210,12 +189,8 @@ theorem sack_window_rfc (c c' : congestion.Congestion) (flight pipe : U64)
 /-- In fast recovery `new_ack` is `recovery_ack`. -/
 theorem new_ack_fast (c : congestion.Congestion) (bytes una ack next : U64)
     (hfast : c.recovery = .Fast) :
-    congestion.new_ack c bytes una ack next = congestion.recovery_ack c bytes ack := by
-  unfold congestion.new_ack
-  simp only [hfast, bind_ok, uncurry_apply_pair, ↓reduceIte]
-  have hc : ({ c with recovery := congestion.Recovery.Fast } : congestion.Congestion) = c := by
-    rw [← hfast]
-  rw [hc]
+    congestion.new_ack c bytes una ack next = congestion.recovery_ack c bytes ack :=
+  TcpEffect.Congestion.new_ack_fast_eq c bytes una ack next hfast
 
 /-- RFC 6582 §3.2 step 3 for `new_ack`, full acknowledgments, with or
 without SACK (`recovery_ack_full_rfc`). -/
@@ -262,71 +237,40 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
           c'.cwnd.val =
             min (TcpProtoSpec.NewReno.equation2 c.cwnd.val bytes.val c.mss.val) 1073725440 ∧
           c'.round_end = next))) := by
-  unfold congestion.new_ack at h
-  cases hr : c.recovery with
-  | Fast =>
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
-    refine ⟨fun _ hp flight => ?_, fun hnf => absurd rfl hnf⟩
-    have hc : ({ c with recovery := congestion.Recovery.Fast } : congestion.Congestion) = c := by
-      rw [← hr]
-    rw [hc] at h
-    exact (recovery_ack_rfc c c' bytes ack flight hr hp h).1
-  | None | Timeout =>
-    simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
-    refine ⟨(fun hf => nomatch hf), fun _ => ?_⟩
-    have hcc : ∀ r', c.recovery = r' → ({ c with recovery := r' } : congestion.Congestion) = c := by
-      intro r' hr'; rw [← hr']
-    rw [hcc _ hr] at h
-    unfold congestion.open_ack at h
+  cases (TcpEffect.Congestion.new_ack_effect _ _ _ _ _ _).mp h with
+  | fast hfast hrec =>
+    refine ⟨fun _ hp flight => (recovery_ack_rfc c c' bytes ack flight hfast hp hrec).1,
+      fun hnf => absurd hfast hnf⟩
+  | openAck hnf hopen =>
+    refine ⟨(fun hf => absurd hf hnf), fun _ => ?_⟩
     unfold TcpProtoSpec.NewReno.equation2
-    have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-      unfold congestion.LARGEST_WINDOW; rfl
-    split at h
-    · rename_i h0
-      have h0' : bytes.val = 0 := by rw [h0]; rfl
-      rw [← ok_inj h]
+    have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
+    cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp hopen with
+    | zero isZero =>
+      have h0' : bytes.val = 0 := by rw [isZero]; rfl
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun hp => by omega, fun hp => by omega⟩
-    · rename_i h0
-      have h0' : bytes.val ≠ 0 := fun hz => h0 (UScalar.eq_of_val_eq (by rw [hz]; rfl))
-      split at h
-      · rename_i hss
-        have hss' : c.cwnd.val < c.ssthresh.val := hss
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-        rw [hlw, bind_ok] at h
-        obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
-        have hmin := TcpEffect.min64_val hi
-        have hadd := sat_add_ok_val hi1
-        have hcap := TcpEffect.min64_val hi3
-        have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
-        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
-          fun _ hle => absurd hss' (by omega)⟩
-        show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
-        omega
-      · rename_i hss
-        have hss' : ¬ c.cwnd.val < c.ssthresh.val := hss
-        split at h
-        · rename_i hlt
-          have hlt' : una.val < c.round_end.val := hlt
-          rw [← ok_inj h]
-          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
-            fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, fun hge => absurd hlt' (by omega)⟩⟩
-        · rename_i hlt
-          have hlt' : ¬ una.val < c.round_end.val := hlt
-          obtain ⟨i, hi, h⟩ := bind_ok_inv h
-          obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-          rw [hlw, bind_ok] at h
-          obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]
-          have hmin := TcpEffect.min64_val hi
-          have hadd := sat_add_ok_val hi1
-          have hcap := TcpEffect.min64_val hi3
-          have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
-          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
-            fun _ _ => ⟨fun hl => absurd hl hlt', fun _ => ⟨?_, rfl⟩⟩⟩
-          show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
-          omega
+    | @slowStart i i3 nonZero hss' hi hi3 =>
+      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
+      have hmin := TcpEffect.min64_val hi
+      have hadd := core.num.U64.saturating_add_val_eq c.cwnd i
+      have hcap := TcpEffect.min64_val hi3
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
+        fun _ hle => absurd hss' (by omega)⟩
+      show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
+      omega
+    | avoidWait nonZero hss' hlt' =>
+      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => by omega,
+        fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, fun hge => by omega⟩⟩
+    | @avoidGrow i i3 nonZero hss' hlt' hi hi3 =>
+      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
+      have hmin := TcpEffect.min64_val hi
+      have hadd := core.num.U64.saturating_add_val_eq c.cwnd i
+      have hcap := TcpEffect.min64_val hi3
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => by omega,
+        fun _ _ => ⟨fun hl => by omega, fun _ => ⟨?_, rfl⟩⟩⟩
+      show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
+      omega
 
 section Conn
 
@@ -417,46 +361,37 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
     (¬ TcpProtoSpec.NewReno.covers una.val c.recover.val →
       c'.ssthresh = c.ssthresh ∧ c'.cwnd = c.cwnd) ∧
     (r = .First ∨ r = .No) := by
-  unfold congestion.duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have h4m : (4#u64).val ≤ UScalar.max .U64 := by scalar_tac
   have h4v : (4#u64).val = 4 := rfl
-  have hiv : i.val = c.duplicate_acks.val + 1 := by
-    have hs := sat_add_ok_val hi
+  have hiv : (TcpEffect.Congestion.nextDupCount c).val = c.duplicate_acks.val + 1 := by
+    have hs := core.num.U64.saturating_add_val_eq c.duplicate_acks 1#u64
     have h1v : (1#u64).val = 1 := rfl
+    rw [TcpEffect.Congestion.nextDupCount]
     omega
-  have hi3 : i = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
-  have hfb : (match c.recovery with | .Fast => true | _ => false) = false := by
-    cases hr : c.recovery <;> simp_all
-  cases hr : c.recovery with
-  | Fast => exact absurd hr hnf
-  | None | Timeout =>
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte, hi3] at h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have hcv := covers_val hs1
-    unfold TcpProtoSpec.NewReno.ThirdDupAckOk
-    cases s1
-    · have hcov' : ¬ una.val - 1 > c.recover.val := fun hl => absurd (hcv.mpr hl) (by simp)
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-      subst e1; subst e2
-      have hcovP : ¬ TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
-      refine ⟨?_, fun _ => ⟨rfl, rfl⟩, Or.inr rfl⟩
-      rw [ite_eq_right hcovP]
-      exact ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _⟩
-    · have hcov' : una.val - 1 > c.recover.val := hcv.mp rfl
-      simp only [↓reduceIte] at h
-      obtain ⟨th, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨i3, hi3', h⟩ := bind_ok_inv h
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-      subst e1; subst e2
-      have hi3v := sub0_val hi3'
-      have hcovP : TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
-      refine ⟨?_, fun hn => absurd hcovP hn, Or.inl rfl⟩
-      rw [ite_eq_left hcovP]
-      exact ⟨by show i3.val = next.val - 1; exact hi3v, rfl, rfl⟩
+  have hi3 : TcpEffect.Congestion.nextDupCount c = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
+  unfold TcpProtoSpec.NewReno.ThirdDupAckOk
+  cases (TcpEffect.Congestion.duplicate_ack_effect _ _ _ _ _).mp h with
+  | inFast inRecovery => exact absurd inRecovery hnf
+  | countOnly _ notThird => exact absurd hi3 notThird
+  | thirdUncovered _ _ uncovered =>
+    have hcv := covers_val uncovered
+    have hcov' : ¬ una.val - 1 > c.recover.val := fun hl => absurd (hcv.mpr hl) (by simp)
+    have hcovP : ¬ TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
+    refine ⟨?_, fun _ => ⟨rfl, rfl⟩, Or.inr rfl⟩
+    rw [ite_eq_right hcovP]
+    cases hr : c.recovery with
+    | Fast => exact absurd hr hnf
+    | None | Timeout => exact ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _⟩
+  | @enterFast threshold threeMss rec _ _ covered _ _ recoverCall =>
+    have hcv := covers_val covered
+    have hcov' : una.val - 1 > c.recover.val := hcv.mp rfl
+    have hi3v := sub0_val recoverCall
+    have hcovP : TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
+    refine ⟨?_, fun hn => absurd hcovP hn, Or.inl rfl⟩
+    rw [ite_eq_left hcovP]
+    cases hr : c.recovery with
+    | Fast => exact absurd hr hnf
+    | None | Timeout => exact ⟨by show rec.val = next.val - 1; exact hi3v, rfl, rfl⟩
 
 /-- RFC 6582 §3.2 step 4 for Reno: after `timeout` with SND.NXT at `next`,
 `recover` is `next - 1`, the highest sequence number transmitted, and fast
@@ -464,11 +399,9 @@ recovery has ended. -/
 theorem timeout_newreno_rfc (c c' : congestion.Congestion) (flight next : U64)
     (resent : Bool) (h : congestion.timeout c flight next resent = ok c') :
     TcpProtoSpec.NewReno.TimeoutOk (next.val - 1) nr⟦c'⟧ := by
-  unfold congestion.timeout at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  exact ⟨sub0_val hi, rfl⟩
+  cases (TcpEffect.Congestion.timeout_effect _ _ _ _ _).mp h with
+  | alreadyResent _ recoverCall => exact ⟨sub0_val recoverCall, rfl⟩
+  | fresh _ _ recoverCall => exact ⟨sub0_val recoverCall, rfl⟩
 
 /-- RFC 6582 §3.2 step 2 for CUBIC: the third duplicate ACK enters fast
 retransmit (`Resend::First`) and sets `recover` to `next - 1` only when
@@ -483,48 +416,37 @@ theorem cubic_duplicate_ack_newreno_rfc (c c' : congestion.Congestion)
     (¬ TcpProtoSpec.NewReno.covers una.val c.recover.val →
       c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ cb' = cb) ∧
     (r = .First ∨ r = .No) := by
-  unfold congestion.cubic_duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have h4m : (4#u64).val ≤ UScalar.max .U64 := by scalar_tac
   have h4v : (4#u64).val = 4 := rfl
-  have hiv : i.val = c.duplicate_acks.val + 1 := by
-    have hs := sat_add_ok_val hi
+  have hiv : (TcpEffect.Congestion.cubicNextDupCount c).val = c.duplicate_acks.val + 1 := by
+    have hs := core.num.U64.saturating_add_val_eq c.duplicate_acks 1#u64
     have h1v : (1#u64).val = 1 := rfl
+    rw [TcpEffect.Congestion.cubicNextDupCount]
     omega
-  have hi3 : i = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
-  cases hr : c.recovery with
-  | Fast => exact absurd hr hnf
-  | None | Timeout =>
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte, hi3] at h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have hcv := covers_val hs1
-    unfold TcpProtoSpec.NewReno.ThirdDupAckOk
-    cases s1
-    · have hcov' : ¬ una.val - 1 > c.recover.val := fun hl => absurd (hcv.mpr hl) (by simp)
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨e1, e23⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨e2, e3⟩ := Prod.mk.inj e23
-      subst e1; subst e2; subst e3
-      have hcovP : ¬ TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
-      refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, Or.inr rfl⟩
-      rw [ite_eq_right hcovP]
-      exact ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _⟩
-    · have hcov' : una.val - 1 > c.recover.val := hcv.mp rfl
-      simp only [↓reduceIte] at h
-      obtain ⟨⟨red, cbo⟩, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-      obtain ⟨e1, e23⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨e2, e3⟩ := Prod.mk.inj e23
-      subst e1; subst e2; subst e3
-      have hi5v := sub0_val hi5
-      have hcovP : TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
-      refine ⟨?_, fun hn => absurd hcovP hn, Or.inl rfl⟩
-      rw [ite_eq_left hcovP]
-      exact ⟨by show i5.val = next.val - 1; exact hi5v, rfl, rfl⟩
+  have hi3 : TcpEffect.Congestion.cubicNextDupCount c = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
+  unfold TcpProtoSpec.NewReno.ThirdDupAckOk
+  cases (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mp h with
+  | inFast inRecovery => exact absurd inRecovery hnf
+  | countOnly _ notThird => exact absurd hi3 notThird
+  | thirdUncovered _ _ uncovered =>
+    have hcv := covers_val uncovered
+    have hcov' : ¬ una.val - 1 > c.recover.val := fun hl => absurd (hcv.mpr hl) (by simp)
+    have hcovP : ¬ TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
+    refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, Or.inr rfl⟩
+    rw [ite_eq_right hcovP]
+    cases hr : c.recovery with
+    | Fast => exact absurd hr hnf
+    | None | Timeout => exact ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _⟩
+  | @enterFast reduced cb_out threeMss cwnd' rec _ _ covered _ _ _ recoverCall =>
+    have hcv := covers_val covered
+    have hcov' : una.val - 1 > c.recover.val := hcv.mp rfl
+    have hi5v := sub0_val recoverCall
+    have hcovP : TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
+    refine ⟨?_, fun hn => absurd hcovP hn, Or.inl rfl⟩
+    rw [ite_eq_left hcovP]
+    cases hr : c.recovery with
+    | Fast => exact absurd hr hnf
+    | None | Timeout => exact ⟨by show rec.val = next.val - 1; exact hi5v, rfl, rfl⟩
 
 /-- CUBIC's ACK in fast recovery is `recovery_ack` on the congestion state,
 and ends the CUBIC epoch. -/
@@ -533,15 +455,14 @@ theorem cubic_new_ack_fast (c c' : congestion.Congestion) (cb cb' : congestion.C
     (hfast : c.recovery = .Fast)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb')) :
     congestion.recovery_ack c acked ack = ok c' ∧ cb' = { cb with epoch_active := false } := by
-  unfold congestion.cubic_new_ack at h
-  simp only [hfast, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
-  obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-  subst e1; subst e2
-  have hc : ({ c with recovery := congestion.Recovery.Fast } : congestion.Congestion) = c := by
-    rw [← hfast]
-  rw [hc] at hc2
-  exact ⟨hc2, rfl⟩
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+  | fastRecovery _ call => exact ⟨call, rfl⟩
+  | zeroAcked notFast _ => exact absurd hfast notFast
+  | appLimited notFast _ _ => exact absurd hfast notFast
+  | slowStart notFast _ _ _ _ _ => exact absurd hfast notFast
+  | tcpFriendly notFast _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
+  | cubicGrow notFast _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
+  | cubicHold notFast _ _ _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
 
 /-- RFC 6582 §3.2 step 3 for CUBIC without SACK (`Repair::Partial`):
 `cubic_new_ack` in fast recovery is `TcpProtoSpec.NewReno.RecoveryAckOk`
@@ -578,14 +499,9 @@ theorem cubic_timeout_newreno_rfc (c c' : congestion.Congestion) (cb cb' : conge
     (flight next : U64) (resent : Bool)
     (h : congestion.cubic_timeout c cb flight next resent = ok (c', cb')) :
     TcpProtoSpec.NewReno.TimeoutOk (next.val - 1) nr⟦c'⟧ := by
-  unfold congestion.cubic_timeout at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-  subst e1
-  exact ⟨sub0_val hi, rfl⟩
+  cases (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mp h with
+  | alreadyResent _ recoverCall => exact ⟨sub0_val recoverCall, rfl⟩
+  | fresh _ _ recoverCall => exact ⟨sub0_val recoverCall, rfl⟩
 
 #print axioms opened_rfc
 #print axioms recovery_ack_full_rfc

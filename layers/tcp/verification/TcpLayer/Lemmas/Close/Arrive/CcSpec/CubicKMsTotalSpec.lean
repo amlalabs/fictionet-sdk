@@ -14,6 +14,9 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.CubicKMs
+import TcpLayer.Effect.Congestion.Icbrt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,42 +47,26 @@ theorem cast_u128_u64_val (x : U64) : (UScalar.cast .U128 x).val = x.val := by
   simp only [UScalarTy.numBits]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem u128_max_eq : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
+theorem Library.u128_max_eq : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
   rw [UScalar.max_def]; simp [UScalarTy.numBits]
 
 theorem largest_window_spec : ∃ lw : U64, congestion.LARGEST_WINDOW = ok lw := by
-  unfold congestion.LARGEST_WINDOW
+  rw [congestion.LARGEST_WINDOW_eq]
   exact ⟨1073725440#u64, rfl⟩
 
 theorem largest_window_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-  unfold congestion.LARGEST_WINDOW; rfl
+  exact congestion.LARGEST_WINDOW_eq
 
 /-! ## 2. CUBIC `cubic_k_ms`, `cubic_update_est`, `cubic_w`, `cubic_target`, `cubic_on_loss`, `cubic_new_ack` -/
 
 theorem cubic_k_ms_total_spec (w_max cwnd_epoch mss : U64) :
     ∃ k : U64, congestion.cubic_k_ms w_max cwnd_epoch mss = ok k := by
-  unfold congestion.cubic_k_ms
-  by_cases h1 : w_max <= cwnd_epoch
-  · exact ⟨0#u64, by simp [h1]⟩
-  · by_cases h2 : mss = 0#u64
-    · exact ⟨0#u64, by simp [h2]⟩
-    · have hlt : cwnd_epoch.val < w_max.val := by
-        have : ¬ (w_max.val ≤ cwnd_epoch.val) := h1; omega
-      have hm_pos : 0 < mss.val := by
-        have : mss.val ≠ 0 := fun hv => h2 (UScalar.eq_of_val_eq hv); omega
-      obtain ⟨diff, hdiff, _⟩ := ok_of_spec (UScalar.sub_spec (x := w_max) (y := cwnd_epoch) (by omega))
-      have hd_lt : (UScalar.cast .U128 diff).val < 2 ^ 64 := by rw [cast_u128_u64_val]; exact u64_lt_2p64 diff
-      have h25 : (2500000000#u128).val = 2500000000 := rfl
-      obtain ⟨i1, hi1, _⟩ := ok_of_spec
-        (UScalar.mul_spec (x := 2500000000#u128) (y := UScalar.cast .U128 diff) (by rw [u128_max_eq, h25]; omega))
-      have hm_nz : (UScalar.cast .U128 mss).val ≠ 0 := by rw [cast_u128_u64_val]; omega
-      obtain ⟨arg, harg, _⟩ := UScalar.div_spec (x := i1) (y := UScalar.cast .U128 mss) hm_nz
-      set capped := if arg > UScalar.cast .U128 core.num.U64.MAX then core.num.U64.MAX else UScalar.cast .U64 arg
-      have hcap : (if arg > UScalar.cast .U128 core.num.U64.MAX then ok core.num.U64.MAX else ok (UScalar.cast .U64 arg)) =
-          ok capped := by dsimp only [capped]; split <;> rfl
-      obtain ⟨r, hr, _⟩ := TcpLayerCubic.icbrt_spec capped
-      exact ⟨r, by simp only [h1, h2, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-        hdiff, bind_ok, lift, hi1, harg, hcap, hr]⟩
+  by_cases htriv : w_max.val ≤ cwnd_epoch.val ∨ mss = 0#u64
+  · exact ⟨_, (TcpEffect.Congestion.cubic_k_ms_effect _ _ _ _).mpr (.zero htriv)⟩
+  · have h1 : ¬ w_max.val ≤ cwnd_epoch.val := fun h => htriv (Or.inl h)
+    have h2 : mss ≠ 0#u64 := fun h => htriv (Or.inr h)
+    exact ⟨_, (TcpEffect.Congestion.cubic_k_ms_effect _ _ _ _).mpr
+      (.positive (Nat.lt_of_not_le h1) h2 (TcpEffect.Congestion.icbrt_eq _))⟩
 
 /-! ## 3. `duplicate_ack`, `cubic_duplicate_ack`, `init_recovery_budget` -/
 

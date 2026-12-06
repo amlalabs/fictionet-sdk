@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem handle_ece_rfc
       simp only [Bool.or_eq_true, decide_eq_true_eq]
       exact Or.inl (Or.inl hi)
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
-    unfold congestion.flight at hflight
+    rw [TcpEffect.Congestion.flight_eq] at hflight
     have hfv := sub0_val hflight
     refine ⟨fun hg => absurd hg hnotg, fun _ _ _ => ?_, fun hi => absurd hi hnoiss⟩
     split at h

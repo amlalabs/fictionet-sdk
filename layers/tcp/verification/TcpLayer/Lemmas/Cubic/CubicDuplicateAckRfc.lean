@@ -3,6 +3,13 @@ import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Icbrt
+import TcpLayer.Effect.Congestion.CubicOnLoss
+import TcpLayer.Effect.Congestion.CubicOnEce
+import TcpLayer.Effect.Congestion.CubicTimeout
+import TcpLayer.Effect.Congestion.CubicDuplicateAck
+import TcpLayer.Effect.Congestion.CubicHystartExit
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,15 +43,8 @@ theorem icbrt_spec (n : U64) :
       (r.val * r.val * r.val ≤ n.val ∧ n.val < (r.val + 1) * (r.val + 1) * (r.val + 1)) ∧
       (r.val : ℝ) ≤ TcpProtoSpec.Cubic.cubicKSegs (TcpProtoSpec.Cubic.C * (n.val : ℝ)) 0 ∧
       TcpProtoSpec.Cubic.cubicKSegs (TcpProtoSpec.Cubic.C * (n.val : ℝ)) 0 < (r.val : ℝ) + 1 := by
-  unfold congestion.icbrt
   have hn : n.val < 2 ^ 64 := u64_val_lt n
-  obtain ⟨r, hr, hlo, hhi⟩ := icbrt_loop_spec n 2642246 0#u64 2642246#u64
-    (by decide) (by decide) (by decide)
-    (by change 0 * 0 * 0 ≤ n.val; omega)
-    (by
-      have h2642246 : (2642246#u64 : U64).val = 2642246 := rfl
-      rw [h2642246]
-      omega)
+  obtain ⟨r, hr, hlo, hhi⟩ := TcpEffect.Congestion.icbrt_floor n
   have hk3 : (TcpProtoSpec.Cubic.cubicKSegs (TcpProtoSpec.Cubic.C * (n.val : ℝ)) 0) ^ 3 =
       (n.val : ℝ) := by
     have hk := TcpProtoSpec.Cubic.cubicKSegs_satisfies (TcpProtoSpec.Cubic.C * (n.val : ℝ)) 0
@@ -89,10 +89,8 @@ theorem cubic_on_loss_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       2 * c.mss.val ≤ c'.cwnd.val ∧
       2 * c.mss.val ≤ c'.ssthresh.val ∧
       cb'.epoch_active = false := by
-  unfold congestion.cubic_on_loss at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨th, hth, h⟩ := bind_ok_inv h
-  obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+  obtain ⟨i, th, hi, hth, hout⟩ := (TcpEffect.Congestion.cubic_on_loss_effect _ _ _ _).mp h
+  obtain ⟨hc', hcb'⟩ := Prod.mk.inj hout
   subst hc'; subst hcb'
   obtain ⟨hfc_lo, hfc_hi, -⟩ := cubic_w_max_update_rfc c.cwnd cb.w_max cb.fast_convergence i hi
   obtain ⟨hth_lo, hth_hi, hth_ge⟩ := cubic_ssthresh_rfc flight c.mss th hth
@@ -123,29 +121,12 @@ theorem cubic_on_ece_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cub
       c.mss.val ≤ c'.cwnd.val ∧
       2 * c.mss.val ≤ c'.ssthresh.val ∧
       cb'.epoch_active = false := by
-  unfold congestion.cubic_on_ece at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-  subst hc'; subst hcb'
+  rcases (TcpEffect.Congestion.cubic_on_ece_effect _ _ _ _).mp h with @⟨i, i5, i4, i6, hi, double, hi4, hi6⟩
   obtain ⟨hfc_lo, hfc_hi, -⟩ := cubic_w_max_update_rfc c.cwnd cb.w_max cb.fast_convergence i hi
-  have hi2v : i2.val = flight.val * 7 := by
-    rw [mul_ok_val hi2, cast_u64_to_u128_val]; rfl
-  have hi3v : i3.val = (flight.val * 7) / 10 := by
-    rw [(div_ok_val hi3).2, hi2v]; rfl
-  have hfl_lt : flight.val < 2 ^ 64 := u64_val_lt flight
-  have hraw : (UScalar.cast .U64 i3).val = (flight.val * 7) / 10 := by
-    rw [cast_u128_to_u64_val i3 (by omega), hi3v]
   have hi4v : i4.val = max ((flight.val * 7) / 10) c.mss.val := by
-    rw [TcpEffect.max64_val hi4, hraw]
-  have hi5v : i5.val = 2 * c.mss.val := by rw [mul_ok_val hi5]; rfl
+    rw [TcpEffect.max64_val hi4, TcpEffect.Congestion.scaledBeta_val]
   have hi6v : i6.val = max ((flight.val * 7) / 10) (2 * c.mss.val) := by
-    rw [TcpEffect.max64_val hi6, hraw, hi5v]
+    rw [TcpEffect.max64_val hi6, TcpEffect.Congestion.scaledBeta_val, double]
   have hmul : (flight.val : ℝ) * ((7 : ℝ) / 10) = ((flight.val * 7 : Nat) : ℝ) / 10 := by
     push_cast; ring
   have h2m : (2 : ℝ) * (c.mss.val : ℝ) = ((2 * c.mss.val : Nat) : ℝ) := by push_cast; ring
@@ -192,44 +173,28 @@ theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       (cb'.cwnd_prior.val : ℝ) = s_rfc.cwndPrior ∧
       s_rfc.ssthresh - 1 < (c'.ssthresh.val : ℝ) ∧ (c'.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
       c'.recovery = congestion.Recovery.Timeout := by
-  let inTimeout := match c.recovery with | .Timeout => true | _ => false
-  let prior := if inTimeout then cb.cwnd_prior else c.cwnd
+  let prior := TcpEffect.Congestion.timeoutPrior c cb
   let threshold : ℝ := if resentByTimer then c.ssthresh.val
     else TcpProtoSpec.Cubic.cubicSsthresh flight.val c.mss.val
-  have selectPrior :
-      (if inTimeout then ok cb else ok { cb with cwnd_prior := c.cwnd }) =
-        ok { cb with cwnd_prior := prior } := by
-    unfold prior
-    split <;> rfl
-  unfold congestion.cubic_timeout at h
-  obtain ⟨bit, bitRun, h⟩ := bind_ok_inv h
-  have bitEq : bit = inTimeout := by
-    unfold inTimeout
-    cases recovery : c.recovery <;> rw [recovery] at bitRun <;> exact (ok_inj bitRun).symm
-  subst bit
-  obtain ⟨chosen, priorRun, h⟩ := bind_ok_inv h
-  rw [selectPrior] at priorRun
-  obtain rfl := ok_inj priorRun
-  obtain ⟨out, outRun, h⟩ := bind_ok_inv h
-  have thresholdBounds : threshold - 1 < (out.ssthresh.val : ℝ) ∧
-      (out.ssthresh.val : ℝ) ≤ threshold := by
-    cases resentByTimer
-    · simp only [Bool.false_eq_true, ↓reduceIte] at outRun
-      obtain ⟨value, run, hout⟩ := bind_ok_inv outRun
-      rw [← ok_inj hout]
-      obtain ⟨low, high, _⟩ := cubic_ssthresh_rfc flight c.mss value run
-      exact ⟨low, high⟩
-    · simp only [↓reduceIte] at outRun
-      rw [← ok_inj outRun]
-      exact ⟨by change (c.ssthresh.val : ℝ) - 1 < c.ssthresh.val; linarith, le_refl _⟩
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-  subst hc'; subst hcb'
-  refine ⟨{ cb⟦c, cb⟧ with
-    cwnd := c.mss.val, ssthresh := threshold, cwndPrior := prior.val,
-    k := 0, wMax := 0, epochActive := false, inTimeout := true },
-    ?_, rfl, by norm_num, by norm_num, rfl, rfl, thresholdBounds.1, thresholdBounds.2, rfl⟩
-  cases recovery : c.recovery <;> simp [TcpProtoSpec.Cubic.TimeoutOk, prior, inTimeout, threshold, recovery]
+  cases (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mp h with
+  | alreadyResent resent _ =>
+    subst resent
+    refine ⟨{ cb⟦c, cb⟧ with
+      cwnd := c.mss.val, ssthresh := threshold, cwndPrior := prior.val,
+      k := 0, wMax := 0, epochActive := false, inTimeout := true },
+      ?_, rfl, by simp [TcpEffect.Congestion.timeoutCubic], by simp [TcpEffect.Congestion.timeoutCubic], rfl, rfl,
+      by change (c.ssthresh.val : ℝ) - 1 < c.ssthresh.val; linarith, le_refl _, rfl⟩
+    cases recovery : c.recovery <;>
+      simp [TcpProtoSpec.Cubic.TimeoutOk, prior, TcpEffect.Congestion.timeoutPrior, threshold, recovery]
+  | @fresh th _ notResent thresholdCall _ =>
+    subst notResent
+    obtain ⟨low, high, _⟩ := cubic_ssthresh_rfc flight c.mss th thresholdCall
+    refine ⟨{ cb⟦c, cb⟧ with
+      cwnd := c.mss.val, ssthresh := threshold, cwndPrior := prior.val,
+      k := 0, wMax := 0, epochActive := false, inTimeout := true },
+      ?_, rfl, by simp [TcpEffect.Congestion.timeoutCubic], by simp [TcpEffect.Congestion.timeoutCubic], rfl, rfl, low, high, rfl⟩
+    cases recovery : c.recovery <;>
+      simp [TcpProtoSpec.Cubic.TimeoutOk, prior, TcpEffect.Congestion.timeoutPrior, threshold, recovery]
 
 /-! ## 10. `cubic_hystart_exit` (RFC 9438 §4.10) -/
 
@@ -239,7 +204,7 @@ theorem cubic_hystart_exit_rfc (c c' : congestion.Congestion) (cb cb' : congesti
     (now : U64)
     (h : congestion.cubic_hystart_exit c cb now = ok (c', cb')) :
     TcpProtoSpec.Cubic.HyStartExitOk cb⟦c, cb⟧ ((now.val : ℝ) / 1000) cb⟦c', cb'⟧ := by
-  unfold congestion.cubic_hystart_exit at h
+  rw [TcpEffect.Congestion.cubic_hystart_exit_eq] at h
   obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
   subst hc'; subst hcb'
   exact ⟨rfl, rfl, rfl, rfl, rfl, by norm_num, rfl, rfl⟩
@@ -252,62 +217,29 @@ theorem cubic_new_ack_ca_window_mono
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now appLimited = ok (c', cb'))
     (nonFast : c.recovery ≠ .Fast) (avoidance : c.ssthresh < c.cwnd) :
     c.cwnd.val ≤ c'.cwnd.val := by
-  unfold congestion.cubic_new_ack at run
-  obtain ⟨⟨mode, fast⟩, hmode, run⟩ := bind_ok_inv run
-  have notFast : fast = false := by
-    cases he : c.recovery with
-    | None => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
-    | Fast => exact absurd he nonFast
-    | Timeout => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
-  subst fast
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-  by_cases empty : acked = 0#u64
-  · simp only [empty, ↓reduceIte] at run
-    rw [← (Prod.mk.inj (ok_inj run)).1]
-  simp only [empty, ↓reduceIte] at run
-  cases appLimited
-  · simp only [Bool.false_eq_true, ↓reduceIte, not_le_of_gt avoidance] at run
-    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, -, run⟩ := bind_ok_inv run
-    obtain ⟨elapsed, -, run⟩ := bind_ok_inv run
-    obtain ⟨updated, -, run⟩ := bind_ok_inv run
-    obtain ⟨wNow, -, run⟩ := bind_ok_inv run
-    by_cases reno : wNow < updated.w_est
-    · simp only [reno, ↓reduceIte] at run
-      obtain ⟨w, hw, run⟩ := bind_ok_inv run
-      rw [← (Prod.mk.inj (ok_inj run)).1]
-      change c.cwnd.val ≤ w.val
-      rw [TcpEffect.max64_val hw]
-      exact Nat.le_max_left _ _
-    · simp only [reno, ↓reduceIte] at run
-      obtain ⟨target, targetRun, run⟩ := bind_ok_inv run
-      obtain ⟨delta, deltaRun, run⟩ := bind_ok_inv run
-      have positive : c.cwnd > 0#u64 := by
-        have h : c.ssthresh.val < c.cwnd.val := avoidance
-        change 0 < c.cwnd.val
-        omega
-      by_cases grow : delta > 0#u64
-      · simp only [grow, positive, decide_true, Bool.and_self, ↓reduceIte, lift, bind_ok] at run
-        have increases : c.cwnd.val < target.val := by
-          have h : 0 < delta.val := grow
-          rw [sub0_val deltaRun] at h
-          omega
-        have bounded := cubic_target_increase_le_largest_window c.cwnd updated.w_max
-          updated.k_ms c.mss elapsed rtt_ms target targetRun increases
-        iterate 3 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
-        obtain ⟨inc, -, run⟩ := bind_ok_inv run
-        obtain ⟨cap, capRun, run⟩ := bind_ok_inv run
-        obtain ⟨window, windowRun, run⟩ := bind_ok_inv run
-        obtain ⟨_, -, run⟩ := bind_ok_inv run
-        rw [← (Prod.mk.inj (ok_inj run)).1]
-        change c.cwnd.val ≤ window.val
-        rw [TcpEffect.min64_val windowRun, largest_window_val capRun, sat_add_u64_val]
-        have capFits : (65535 * 2 ^ 14 : Nat) ≤ 2 ^ 64 - 1 := by decide
-        change c.cwnd.val ≤ min (min (2 ^ 64 - 1) (c.cwnd.val + inc.val)) (65535 * 2 ^ 14)
-        omega
-      · simp only [grow, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
-        rw [← (Prod.mk.inj (ok_inj run)).1]
-  · simp only [↓reduceIte] at run
-    rw [← (Prod.mk.inj (ok_inj run)).1]
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
+  | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
+  | zeroAcked => exact le_refl _
+  | appLimited => exact le_refl _
+  | slowStart _ _ _ slow _ _ =>
+    exfalso
+    have hlt : c.ssthresh.val < c.cwnd.val := avoidance
+    omega
+  | @tcpFriendly _ _ _ _ _ _ _ _ _ _ _ _ _ _ raised =>
+    rw [TcpEffect.max64_val raised]
+    exact Nat.le_max_left _ _
+  | @cubicGrow _ cb2 t_ms _ target delta inc window _ _ _ _ _ _ est _ _ targetRun deltaRun posDelta _ _ _ windowRun =>
+    have increases : c.cwnd.val < target.val := by
+      rw [sub0_val deltaRun] at posDelta
+      omega
+    have bounded := cubic_target_increase_le_largest_window c.cwnd cb2.w_max
+      cb2.k_ms c.mss t_ms rtt_ms target targetRun increases
+    change c.cwnd.val ≤ window.val
+    rw [TcpEffect.min64_val windowRun, sat_add_u64_val]
+    have hlw : (1073725440#u64).val = 65535 * 2 ^ 14 := rfl
+    rw [hlw]
+    omega
+  | cubicHold => exact le_refl _
 
 /-- **The other arms of `congestion::cubic_new_ack` outside fast recovery**: no octets
 ACKed keeps cwnd and CUBIC's state; an application-limited ACK keeps cwnd and ends
@@ -322,68 +254,35 @@ theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : conges
     (0 < acked.val → c.cwnd.val ≤ c.ssthresh.val →
       c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧ cb'.epoch_active = false) ∧
     c'.mss = c.mss ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = .None := by
-  unfold congestion.cubic_new_ack at run
-  obtain ⟨⟨mode, fast⟩, hmode, run⟩ := bind_ok_inv run
-  have notFast : fast = false := by
-    cases he : c.recovery with
-    | None => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
-    | Fast => exact absurd he nonFast
-    | Timeout => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
-  subst fast
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-  by_cases empty : acked = 0#u64
-  · have h0 : acked.val = 0 := by rw [empty]; rfl
-    simp only [empty, ↓reduceIte] at run
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
-    subst hc'; subst hcb'
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
+  | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
+  | zeroAcked _ isZero =>
+    have h0 : acked.val = 0 := by rw [isZero]; rfl
     exact ⟨fun _ => ⟨rfl, rfl⟩, fun hp => absurd h0 (by omega),
       fun hp => absurd h0 (by omega), rfl, rfl, rfl⟩
-  have hnz : ¬ acked.val = 0 := fun h0 => empty (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-  simp only [empty, ↓reduceIte] at run
-  cases app with
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
-    subst hc'; subst hcb'
+  | appLimited _ nonZero limited =>
+    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
     exact ⟨fun h0 => absurd h0 hnz, fun _ _ => ⟨rfl, rfl⟩,
       fun _ _ => ⟨Nat.le_add_right _ _, rfl⟩, rfl, rfl, rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    by_cases hss : c.cwnd ≤ c.ssthresh
-    · simp only [hss, ↓reduceIte] at run
-      obtain ⟨i, hi, run⟩ := bind_ok_inv run
-      simp only [lift, bind_ok] at run
-      obtain ⟨i2, -, run⟩ := bind_ok_inv run
-      obtain ⟨i3, hi3, run⟩ := bind_ok_inv run
-      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
-      subst hc'; subst hcb'
-      have hi3v : i3.val ≤ c.cwnd.val + c.mss.val := by
-        rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi]
-        omega
-      exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
-        fun _ _ => ⟨hi3v, rfl⟩, rfl, rfl, rfl⟩
-    · simp only [hss, ↓reduceIte] at run
-      have hnss : ¬ c.cwnd.val ≤ c.ssthresh.val := hss
-      obtain ⟨⟨_, _, _, _, _, _, _, _⟩, -, run⟩ := bind_ok_inv run
-      obtain ⟨_, -, run⟩ := bind_ok_inv run
-      obtain ⟨_, -, run⟩ := bind_ok_inv run
-      obtain ⟨_, -, run⟩ := bind_ok_inv run
-      split at run
-      · obtain ⟨_, -, run⟩ := bind_ok_inv run
-        rw [← (Prod.mk.inj (ok_inj run)).1]
-        exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
-          fun _ h => absurd h hnss, rfl, rfl, rfl⟩
-      · obtain ⟨_, -, run⟩ := bind_ok_inv run
-        obtain ⟨_, -, run⟩ := bind_ok_inv run
-        split at run
-        · simp only [lift, bind_ok] at run
-          iterate 7 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
-          rw [← (Prod.mk.inj (ok_inj run)).1]
-          exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
-            fun _ h => absurd h hnss, rfl, rfl, rfl⟩
-        · rw [← (Prod.mk.inj (ok_inj run)).1]
-          exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
-            fun _ h => absurd h hnss, rfl, rfl, rfl⟩
+  | @slowStart inc i3 _ nonZero notLimited _ step capped =>
+    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+    have hi3v : i3.val ≤ c.cwnd.val + c.mss.val := by
+      rw [TcpEffect.min64_val capped, sat_add_u64_val, TcpEffect.min64_val step]
+      omega
+    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
+      fun _ _ => ⟨hi3v, rfl⟩, rfl, rfl, rfl⟩
+  | tcpFriendly _ nonZero notLimited avoid _ _ _ _ _ _ =>
+    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
+      fun _ h => by omega, rfl, rfl, rfl⟩
+  | cubicGrow _ nonZero notLimited avoid _ _ _ _ _ _ _ _ _ _ _ _ =>
+    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
+      fun _ h => by omega, rfl, rfl, rfl⟩
+  | cubicHold _ nonZero notLimited avoid _ _ _ _ _ _ _ _ =>
+    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
+      fun _ h => by omega, rfl, rfl, rfl⟩
 
 /-- A new ACK that leaves an active CUBIC epoch does not lower the congestion window. -/
 theorem cubic_new_ack_active_window_mono
@@ -411,45 +310,21 @@ theorem cubic_new_ack_slow_start_le (c c' : congestion.Congestion) (cb cb' : con
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
     (hnf : c.recovery ≠ congestion.Recovery.Fast) (hle : c.cwnd.val ≤ c.ssthresh.val) :
     c'.cwnd.val ≤ c.cwnd.val + c.mss.val := by
-  unfold congestion.cubic_new_ack at h
-  obtain ⟨⟨r_rec, b_rec⟩, hb_rec, h⟩ := bind_ok_inv h
-  have hb_false : b_rec = false := by
-    cases hr : c.recovery with
-    | None => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
-    | Fast => exact absurd hr hnf
-    | Timeout => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
-  subst hb_false
-  simp only [uncurry_apply_pair] at h
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
-  by_cases hack0 : acked = 0#u64
-  · simp only [hack0, ↓reduceIte] at h
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
-    exact Nat.le_add_right _ _
-  · simp only [hack0, ↓reduceIte] at h
-    by_cases happ : app_limited = true
-    · simp only [happ, ↓reduceIte] at h
-      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-      subst hc'; subst hcb'
-      exact Nat.le_add_right _ _
-    · have happf : app_limited = false := by cases app_limited <;> simp_all
-      simp only [happf, Bool.false_eq_true, ↓reduceIte] at h
-      have hss : c.cwnd ≤ c.ssthresh := hle
-      simp only [hss, ↓reduceIte] at h
-      obtain ⟨i, hi, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-      obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-      subst hc'; subst hcb'
-      have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
-      have hi3_val : i3.val =
-          min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
-        rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, largest_window_val hi2, hmw_def]
-        omega
-      show i3.val ≤ c.cwnd.val + c.mss.val
-      rw [hi3_val]
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
+  | zeroAcked => exact Nat.le_add_right _ _
+  | appLimited => exact Nat.le_add_right _ _
+  | @slowStart i i3 _ _ _ _ hi hi3 =>
+    have hi3_val : i3.val = min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
+      have hlw : (1073725440#u64).val = 65535 * 2 ^ 14 := rfl
+      rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, hlw]
       omega
+    show i3.val ≤ c.cwnd.val + c.mss.val
+    rw [hi3_val]
+    omega
+  | tcpFriendly _ _ _ avoid _ _ _ _ _ _ => omega
+  | cubicGrow _ _ _ avoid _ _ _ _ _ _ _ _ _ _ _ _ => omega
+  | cubicHold _ _ _ avoid _ _ _ _ _ _ _ _ => omega
 
 /-! ## 14. `cubic_duplicate_ack` (RFC 9438 §§4.2, 4.6) -/
 
@@ -492,81 +367,50 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
       r = conn.Resend.No ∧
       c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = c.recovery ∧
       c'.recover = c.recover ∧ cb' = cb) := by
-  unfold congestion.cubic_duplicate_ack at h
-  simp only [lift, bind_ok] at h
-  set i := core.num.U64.saturating_add c.duplicate_acks 1#u64
-  have hiv : i.val = min (c.duplicate_acks.val + 1) 18446744073709551615 := by
+  have hiv : (TcpEffect.Congestion.cubicNextDupCount c).val = min (c.duplicate_acks.val + 1) 18446744073709551615 := by
     have hsat := sat_add_u64_val c.duplicate_acks 1#u64
-    simpa [i, Nat.min_comm] using hsat
+    simpa [TcpEffect.Congestion.cubicNextDupCount, Nat.min_comm] using hsat
   have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
   have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
-  cases hr : c.recovery with
-  | Fast =>
-    simp only [hr, bind_ok, ↓reduceIte] at h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
-    subst hc'; subst hcb'; subst hr'
-    have hi3v : i3.val = min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14) := by
-      rw [TcpEffect.min64_val hi3, sat_add_u64_val, largest_window_val hi2, hmw_def]; omega
-    refine ⟨fun hnf => absurd rfl hnf,
-      fun _ => ⟨rfl, rfl, hi3v, rfl⟩,
-      fun hnf => absurd rfl hnf, fun hnf => absurd rfl hnf⟩
-  | None | Timeout =>
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    by_cases hi3 : i = 3#u64
-    · simp only [hi3, ↓reduceIte] at h
-      have h3 : c.duplicate_acks.val + 1 = 3 := by
-        have hv : i.val = 3 := by rw [hi3]; rfl
-        omega
-      obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-      have hcv := covers_val hs1
-      cases s1
-      · have hcov' : ¬ c.recover.val < una.val - 1 := fun hl => absurd (hcv.mpr hl) (by simp)
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
-        subst hc'; subst hcb'; subst hr'
-        refine ⟨fun _ _ hc => absurd hc hcov', (fun hf => nomatch hf),
-          fun _ hne => absurd h3 hne, fun _ _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
-      · have hcov' : c.recover.val < una.val - 1 := hcv.mp rfl
-        simp only [↓reduceIte] at h
-        obtain ⟨⟨reduced, cb_out⟩, hloss, h⟩ := bind_ok_inv h
-        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-        obtain ⟨i3', hi3', h⟩ := bind_ok_inv h
-        obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-        obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-        obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
-        subst hc'; subst hcb'; subst hr'
-        obtain ⟨s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, -, -, -, -, hss_ge, hepoch⟩ :=
-          cubic_on_loss_rfc _ reduced cb cb_out flight hloss
-        have hred_dups : reduced.duplicate_acks = 3#u64 := by
-          unfold congestion.cubic_on_loss at hloss
-          obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
-          obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
-          obtain ⟨h1, _⟩ := Prod.mk.inj (ok_inj hloss)
-          rw [← h1]
-        have hi1v : i1.val = 3 * c.mss.val := by rw [mul_ok_val hi1]; rfl
-        have hi4v : i4.val =
-            min (reduced.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) := by
-          rw [TcpEffect.min64_val hi4, sat_add_u64_val, hi1v, largest_window_val hi3', hmw_def]; omega
-        refine ⟨fun _ _ _ => ⟨rfl, rfl, by rw [hred_dups]; rfl, sub0_val hi5, hi4v,
-          s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, hss_ge, hepoch⟩,
-          (fun hf => nomatch hf), fun _ hne => absurd h3 hne,
-          fun _ _ hn => absurd hcov' hn⟩
-    · simp only [hi3, ↓reduceIte] at h
-      obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
-      subst hc'; subst hcb'; subst hr'
-      have hne3 : c.duplicate_acks.val + 1 ≠ 3 := by
-        intro h3
-        apply hi3
-        exact UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
-      refine ⟨fun _ h3 => absurd h3 hne3,
-        (fun hf => nomatch hf),
-        fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ h3 => absurd h3 hne3⟩
+  have hlw : (1073725440#u64 : U64).val = 65535 * 2 ^ 14 := rfl
+  have third3 : TcpEffect.Congestion.cubicNextDupCount c = 3#u64 → c.duplicate_acks.val + 1 = 3 := by
+    intro third
+    have hv : (TcpEffect.Congestion.cubicNextDupCount c).val = 3 := by rw [third]; rfl
+    omega
+  cases (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mp h with
+  | @inFast cwnd' inRecovery capped =>
+    have hi3v : cwnd'.val = min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14) := by
+      rw [TcpEffect.min64_val capped, sat_add_u64_val, hlw]; omega
+    exact ⟨fun hnf => absurd inRecovery hnf, fun _ => ⟨rfl, inRecovery, hi3v, rfl⟩,
+      fun hnf => absurd inRecovery hnf, fun hnf => absurd inRecovery hnf⟩
+  | thirdUncovered notFast third uncovered =>
+    have h3 := third3 third
+    have hcv := covers_val uncovered
+    have hcov' : ¬ c.recover.val < una.val - 1 := fun hl => absurd (hcv.mpr hl) (by simp)
+    exact ⟨fun _ _ hc => absurd hc hcov', (fun hf => absurd hf notFast),
+      fun _ hne => absurd h3 hne, fun _ _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  | @enterFast reduced cb_out threeMss cwnd' rec notFast third covered hloss threeVal capped recoverCall =>
+    have h3 := third3 third
+    have hcv := covers_val covered
+    have hcov' : c.recover.val < una.val - 1 := hcv.mp rfl
+    obtain ⟨s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, -, -, -, -, hss_ge, hepoch⟩ :=
+      cubic_on_loss_rfc _ reduced cb cb' flight hloss
+    have hred_dups : reduced.duplicate_acks = 3#u64 := by
+      obtain ⟨_, _, _, _, hout⟩ := (TcpEffect.Congestion.cubic_on_loss_effect _ _ _ _).mp hloss
+      rw [(Prod.mk.inj hout).1]
+    have hi4v : cwnd'.val = min (reduced.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) := by
+      rw [TcpEffect.min64_val capped, sat_add_u64_val, threeVal, hlw]; omega
+    exact ⟨fun _ _ _ => ⟨rfl, rfl, by rw [hred_dups]; rfl, sub0_val recoverCall, hi4v,
+      s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, hss_ge, hepoch⟩,
+      (fun hf => absurd hf notFast), fun _ hne => absurd h3 hne,
+      fun _ _ hn => absurd hcov' hn⟩
+  | countOnly notFast notThird =>
+    have hne3 : c.duplicate_acks.val + 1 ≠ 3 := by
+      intro h3
+      apply notThird
+      exact UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
+    exact ⟨fun _ h3 => absurd h3 hne3, (fun hf => absurd hf notFast),
+      fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ h3 => absurd h3 hne3⟩
 
 #print axioms icbrt_spec
 #print axioms cubic_on_loss_rfc

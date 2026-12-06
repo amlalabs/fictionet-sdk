@@ -21,6 +21,10 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Congestion.Opened
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,44 +144,18 @@ theorem initial_window_spec (mss : U64) (hle : mss.val ≤ 65535) :
     ∃ iw : U64, congestion.initial_window mss = ok iw ∧
       (0 < mss.val → 0 < iw.val) ∧ iw.val ≤ 4 * mss.val ∧
       iw.val = TcpProtoSpec.initialWindow mss.val := by
-  unfold congestion.initial_window
-  by_cases h1 : mss > 2190#u64
-  · have h1v : mss.val > 2190 := h1
-    simp only [h1, ↓reduceIte]
-    obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-    refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
+  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
+  have hv := TcpEffect.Congestion.initial_window_val hiw
+  refine ⟨iw, hiw, fun hp => ?_, ?_, ?_⟩
+  · rw [hv]; split_ifs <;> omega
+  · rw [hv]; split_ifs <;> omega
+  · rw [hv]
     unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-    rw [ite_eq_left h1v]
-    scalar_tac
-  · have h1v : ¬ (mss.val > 2190) := h1
-    simp only [h1, ↓reduceIte]
-    by_cases h2 : mss > 1095#u64
-    · have h2v : mss.val > 1095 := h2
-      simp only [h2, ↓reduceIte]
-      obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) (by scalar_tac))
-      refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
-      unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-      rw [ite_eq_right h1v, ite_eq_left h2v]
-      scalar_tac
-    · have h2v : ¬ (mss.val > 1095) := h2
-      simp only [h2, ↓reduceIte]
-      obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) (by scalar_tac))
-      refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
-      unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-      rw [ite_eq_right h1v, ite_eq_right h2v]
-      scalar_tac
+    split_ifs <;> omega
 
 theorem largest_window_spec :
-    ∃ lw : U64, congestion.LARGEST_WINDOW = ok lw ∧ lw.val = 65535 * 2 ^ 14 := by
-  unfold congestion.LARGEST_WINDOW
-  obtain ⟨lw, hlw, hlwv, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec 65535#u64 14#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-  refine ⟨lw, hlw, ?_⟩
-  rw [hlwv]
-  have hmod : (65535#u64 : U64).val * 2 ^ (14#i32 : I32).toNat < UScalar.size .U64 := by
-    have : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-    rw [this]; decide
-  simpa [Nat.shiftLeft_eq] using Nat.mod_eq_of_lt hmod
+    ∃ lw : U64, congestion.LARGEST_WINDOW = ok lw ∧ lw.val = 65535 * 2 ^ 14 :=
+  ⟨_, congestion.LARGEST_WINDOW_eq, by decide⟩
 
 theorem congestion_new_spec (mss : U64) (hle : mss.val ≤ 65535) :
     ∃ c : congestion.Congestion, congestion.Congestion.new mss = ok c ∧
@@ -185,11 +163,8 @@ theorem congestion_new_spec (mss : U64) (hle : mss.val ≤ 65535) :
       c.ssthresh.val = 65535 * 2 ^ 14 ∧ c.recover = 0#u64 ∧
       c.recovery = .None ∧ c.repair = .Partial ∧ c.duplicate_acks = 0#u64 ∧
       c.cwnd.val = TcpProtoSpec.initialWindow mss.val := by
-  unfold congestion.Congestion.new
   obtain ⟨iw, hiw, hpos, -, hiwr⟩ := initial_window_spec mss hle
-  obtain ⟨lw, hlw, hlwv⟩ := largest_window_spec
-  rw [hiw, bind_ok, hlw, bind_ok]
-  exact ⟨_, rfl, rfl, hpos, hlwv, rfl, rfl, rfl, rfl, hiwr⟩
+  exact ⟨_, TcpEffect.Congestion.new_of_iw hiw, rfl, hpos, rfl, rfl, rfl, rfl, rfl, hiwr⟩
 
 theorem congestion_opened_spec (mss iss : U64) (repair : congestion.Repair) (hle : mss.val ≤ 65535) :
     ∃ c : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok c ∧
@@ -197,10 +172,8 @@ theorem congestion_opened_spec (mss iss : U64) (repair : congestion.Repair) (hle
       c.ssthresh.val = 65535 * 2 ^ 14 ∧ c.recover = iss ∧
       c.recovery = .None ∧ c.repair = repair ∧ c.duplicate_acks = 0#u64 ∧
       c.cwnd.val = TcpProtoSpec.initialWindow mss.val := by
-  unfold congestion.Congestion.opened
   obtain ⟨c0, hc0, hm, hp, hs, _, hr, _, hd, hcw⟩ := congestion_new_spec mss hle
-  rw [hc0, bind_ok]
-  exact ⟨_, rfl, hm, hp, hs, rfl, hr, rfl, hd, hcw⟩
+  exact ⟨_, TcpEffect.Congestion.opened_of_new hc0, hm, hp, hs, rfl, hr, rfl, hd, hcw⟩
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
 

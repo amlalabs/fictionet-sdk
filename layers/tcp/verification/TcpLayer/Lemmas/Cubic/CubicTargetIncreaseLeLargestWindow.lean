@@ -2,6 +2,14 @@ import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.Covers
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.CubicTarget
+import TcpLayer.Effect.Congestion.CubicWMaxUpdate
+import TcpLayer.Effect.Congestion.CubicSsthresh
+import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Congestion.CubicUpdateEst
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -189,13 +197,17 @@ theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
 
 theorem covers_val {a r : U64} {b : Bool} (h : congestion.covers a r = ok b) :
     (b = true ↔ r.val < a.val - 1) := by
-  unfold congestion.covers at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := sub0_val hi
-  rw [← ok_inj h, decide_eq_true_iff]
-  show r.val < i.val ↔ r.val < a.val - 1
-  rw [hiv]
-  exact Iff.rfl
+  cases (TcpEffect.Congestion.covers_effect _ _ _).mp h with
+  | yes sub above =>
+    have hiv := sub0_val sub
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    simp only [true_iff]
+    omega
+  | no sub below =>
+    have hiv := sub0_val sub
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    simp only [Bool.false_eq_true, false_iff]
+    omega
 
 private theorem u64_max_val : UScalar.max .U64 = 18446744073709551615 := by
   rw [UScalar.max_def]
@@ -207,48 +219,34 @@ theorem sat_add_u64_val (a b : U64) :
 
 theorem largest_window_val {w : U64} (h : congestion.LARGEST_WINDOW = ok w) :
     w.val = maxWindow := by
-  unfold congestion.LARGEST_WINDOW at h
-  obtain ⟨z, hz, hzv, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec (65535#u64) 14#i32 (UScalar.size .U64)
-      (by decide) (by decide) rfl)
-  rw [hz] at h
-  rw [← ok_inj h, hzv]
-  have hsz : UScalar.size .U64 = 18446744073709551616 := by
-    rw [UScalar.size_def]; simp [UScalarTy.numBits]
-  rw [hsz]
+  rw [congestion.LARGEST_WINDOW_eq] at h
+  rw [← ok_inj h]
   unfold maxWindow
   decide
 
 private theorem initial_window_real {mss iw : U64}
     (h : congestion.initial_window mss = ok iw) :
     (iw.val : ℝ) = TcpProtoSpec.Cubic.initialWindowBytes (mss.val : ℝ) := by
-  unfold congestion.initial_window at h
+  have hv := TcpEffect.Congestion.initial_window_val h
   unfold TcpProtoSpec.Cubic.initialWindowBytes TcpProtoSpec.Cubic.initialWindowSegs
-  split at h
-  · rename_i h1
-    have h1' : mss.val > 2190 := h1
-    have h1R : (mss.val : ℝ) > 2190 := by exact_mod_cast h1'
-    have hmul : iw.val = 2 * mss.val := by rw [mul_ok_val h]; rfl
-    rw [ite_eq_left h1R, hmul]
+  by_cases h1 : 2190 < mss.val
+  · have h1R : (mss.val : ℝ) > 2190 := by exact_mod_cast h1
+    rw [ite_eq_left h1] at hv
+    rw [ite_eq_left h1R, hv]
     push_cast
     ring
-  · rename_i h1
-    have h1' : ¬ (mss.val > 2190) := h1
-    have h1R : ¬ ((mss.val : ℝ) > 2190) := fun hr => h1' (by exact_mod_cast hr)
+  · have h1R : ¬ ((mss.val : ℝ) > 2190) := fun hr => h1 (by exact_mod_cast hr)
+    rw [ite_eq_right h1] at hv
     rw [ite_eq_right h1R]
-    split at h
-    · rename_i h2
-      have h2' : mss.val > 1095 := h2
-      have h2R : (mss.val : ℝ) > 1095 := by exact_mod_cast h2'
-      have hmul : iw.val = 3 * mss.val := by rw [mul_ok_val h]; rfl
-      rw [ite_eq_left h2R, hmul]
+    by_cases h2 : 1095 < mss.val
+    · have h2R : (mss.val : ℝ) > 1095 := by exact_mod_cast h2
+      rw [ite_eq_left h2] at hv
+      rw [ite_eq_left h2R, hv]
       push_cast
       ring
-    · rename_i h2
-      have h2' : ¬ (mss.val > 1095) := h2
-      have h2R : ¬ ((mss.val : ℝ) > 1095) := fun hr => h2' (by exact_mod_cast hr)
-      have hmul : iw.val = 4 * mss.val := by rw [mul_ok_val h]; rfl
-      rw [ite_eq_right h2R, hmul]
+    · have h2R : ¬ ((mss.val : ℝ) > 1095) := fun hr => h2 (by exact_mod_cast hr)
+      rw [ite_eq_right h2] at hv
+      rw [ite_eq_right h2R, hv]
       push_cast
       ring
 
@@ -322,71 +320,6 @@ theorem floor_max_nat_bounds {x : ℝ} {q m : Nat}
 
 /-! ## 1. `icbrt` (exact integer floor cube root) -/
 
-theorem icbrt_loop_spec (n : U64) :
-    ∀ (k : Nat) (lo hi : U64),
-      hi.val - lo.val ≤ k →
-      lo.val < hi.val →
-      hi.val ≤ 2642246 →
-      lo.val * lo.val * lo.val ≤ n.val →
-      n.val < hi.val * hi.val * hi.val →
-      ∃ r, congestion.icbrt_loop n lo hi = ok r ∧ IsCbrtFloor n.val r.val := by
-  intro k
-  induction k with
-  | zero =>
-    intro lo hi hk hlt
-    omega
-  | succ k ih =>
-    intro lo hi hk hlt hhi hlo hnhi
-    rw [congestion.icbrt_loop]
-    have h1v : (1#u64 : U64).val = 1 := rfl
-    obtain ⟨i, hi_eq, hiv⟩ := ok_of_add_u64 lo 1#u64 (by rw [h1v]; omega)
-    rw [hi_eq, bind_ok]
-    have hi_val : i.val = lo.val + 1 := by rw [hiv, h1v]
-    by_cases hcond : i < hi
-    · simp only [hcond, ↓reduceIte]
-      have hlt2 : lo.val + 1 < hi.val := by
-        have : i.val < hi.val := hcond
-        omega
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_sub_u64 hi lo (by omega)
-      rw [hi1, bind_ok]
-      obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec i1 (y := 2#u64) (by decide)
-      rw [hi2, bind_ok]
-      have hi2_val : i2.val = (hi.val - lo.val) / 2 := by
-        rw [hi2v, hi1v]; rfl
-      obtain ⟨mid, hmid, hmidv⟩ := ok_of_add_u64 lo i2 (by omega)
-      rw [hmid, bind_ok]
-      have hmid_lo : lo.val < mid.val := by omega
-      have hmid_hi : mid.val < hi.val := by omega
-      have hmid_cap : mid.val ≤ 2642245 := by omega
-      have hmid2_le : mid.val * mid.val ≤ 2642245 * 2642245 :=
-        Nat.mul_le_mul hmid_cap hmid_cap
-      obtain ⟨i3, hi3, hi3v⟩ := ok_of_mul_u64 mid mid (by omega)
-      rw [hi3, bind_ok]
-      have hmid3_le : mid.val * mid.val * mid.val ≤ 2642245 * 2642245 * 2642245 :=
-        cube_le_mono hmid_cap
-      obtain ⟨i4, hi4, hi4v⟩ := ok_of_mul_u64 i3 mid (by rw [hi3v]; omega)
-      rw [hi4, bind_ok]
-      have hi4_val : i4.val = mid.val * mid.val * mid.val := by rw [hi4v, hi3v]
-      by_cases hle : i4 ≤ n
-      · simp only [hle, ↓reduceIte]
-        have hmid_le : mid.val * mid.val * mid.val ≤ n.val := by
-          have : i4.val ≤ n.val := hle
-          omega
-        exact ih mid hi (by omega) hmid_hi hhi hmid_le hnhi
-      · simp only [hle, ↓reduceIte]
-        have hmid_gt : n.val < mid.val * mid.val * mid.val := by
-          have : ¬ (i4.val ≤ n.val) := hle
-          omega
-        exact ih lo mid (by omega) hmid_lo (by omega) hlo hmid_gt
-    · simp only [hcond, ↓reduceIte]
-      have hge : hi.val ≤ lo.val + 1 := by
-        have : ¬ (i.val < hi.val) := hcond
-        omega
-      have heq : hi.val = lo.val + 1 := by omega
-      refine ⟨lo, rfl, hlo, ?_⟩
-      rw [← heq]
-      exact hnhi
-
 /-! ## 5. `cubic_w_max_update` (RFC 9438 §4.7) -/
 
 /-- A target above the current window is bounded by the largest window,
@@ -394,25 +327,13 @@ even when the current window itself exceeds that bound. -/
 theorem cubic_target_increase_le_largest_window (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
     (h : congestion.cubic_target cwnd w_max k_ms mss t_ms rtt_ms = ok target)
     (hgrow : cwnd.val < target.val) : target.val ≤ 65535 * 2 ^ 14 := by
-  unfold congestion.cubic_target at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨w_next, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
-  obtain ⟨upper, hupper, h⟩ := bind_ok_inv h
-  have hup : upper.val ≤ 65535 * 2 ^ 14 := by
-    rw [TcpEffect.min64_val hupper, largest_window_val hcap]
-    exact Nat.min_le_right _ _
-  split at h
-  · rw [← ok_inj h] at hgrow
-    exact False.elim (Nat.lt_irrefl _ hgrow)
-  · split at h
-    · rw [← ok_inj h]
-      exact hup
-    · rename_i hle
-      rw [← ok_inj h]
-      have hn : ¬ upper.val < w_next.val := hle
-      exact (Nat.le_of_not_gt hn).trans hup
+  cases (TcpEffect.Congestion.cubic_target_effect _ _ _ _ _ _ _).mp h with
+  | floor _ _ _ => exact absurd hgrow (Nat.lt_irrefl _)
+  | ceiling _ cap _ _ =>
+    rw [TcpEffect.min64_val cap]
+    exact (Nat.min_le_right _ _).trans (by decide)
+  | within _ cap _ belowCap =>
+    exact belowCap.trans ((TcpEffect.min64_val cap).trans_le ((Nat.min_le_right _ _).trans (by decide)))
 
 /-- RFC 9438 §4.7: `congestion.cubic_w_max_update` refines exact real
 `TcpProtoSpec.Cubic.fastConvergenceWMax` within `1` byte (`fastConvergenceWMax - 1 < out ≤ fastConvergenceWMax`),
@@ -424,42 +345,28 @@ theorem cubic_w_max_update_rfc (cwnd w_max : U64) (fc : Bool) (out : U64)
     (out.val : ℝ) ≤ TcpProtoSpec.Cubic.fastConvergenceWMax cwnd.val w_max.val fc ∧
     (¬ (fc = true ∧ cwnd.val < w_max.val) →
       TcpProtoSpec.Cubic.FastConvergenceOk cwnd.val w_max.val fc out.val) := by
-  unfold congestion.cubic_w_max_update at h
+  rw [TcpEffect.Congestion.cubic_w_max_update_eq] at h
+  have hv : out.val = if fc = true ∧ cwnd.val < w_max.val then cwnd.val * 17 / 20 else cwnd.val := by
+    rw [← ok_inj h, TcpEffect.Congestion.wMaxUpdated_val]
   unfold TcpProtoSpec.Cubic.FastConvergenceOk TcpProtoSpec.Cubic.fastConvergenceWMax
   rw [TcpProtoSpec.Cubic.fastConvFactor_eq]
   by_cases hcond : fc = true ∧ cwnd.val < w_max.val
-  · have hlt : cwnd < w_max := hcond.2
-    simp only [hcond.1, hlt, decide_true, Bool.and_self, ↓reduceIte] at h
-    have hcondR : fc = true ∧ (cwnd.val : ℝ) < (w_max.val : ℝ) :=
+  · have hcondR : fc = true ∧ (cwnd.val : ℝ) < (w_max.val : ℝ) :=
       ⟨hcond.1, Nat.cast_lt.mpr hcond.2⟩
     rw [ite_eq_left hcondR]
-    simp only [lift, bind_ok] at h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    have hi1v : i1.val = cwnd.val * 17 := by
-      rw [mul_ok_val hi1, cast_u64_to_u128_val]; rfl
-    have hi2v : i2.val = (cwnd.val * 17) / 20 := by
-      rw [(div_ok_val hi2).2, hi1v]; rfl
-    have hcwnd_lt : cwnd.val < 2 ^ 64 := u64_val_lt cwnd
-    rw [cast_u128_to_u64_val i2 (by omega), hi2v]
+    rw [ite_eq_left hcond] at hv
+    rw [hv]
     have hmul : (cwnd.val : ℝ) * ((17 : ℝ) / 20) = ((cwnd.val * 17 : Nat) : ℝ) / 20 := by
       push_cast; ring
     rw [hmul]
     exact ⟨by linarith [nat_div_real_lt (cwnd.val * 17) 20 (by decide)],
       nat_div_real_le (cwnd.val * 17) 20 (by decide),
       fun hnot => absurd hcond hnot⟩
-  · have hb : (fc && decide (cwnd < w_max)) = false := by
-      cases fc
-      · rfl
-      · simp only [Bool.true_and, decide_eq_false_iff_not]
-        intro hlt
-        exact hcond ⟨rfl, hlt⟩
-    simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
-    have hcondR : ¬ (fc = true ∧ (cwnd.val : ℝ) < (w_max.val : ℝ)) := by
+  · have hcondR : ¬ (fc = true ∧ (cwnd.val : ℝ) < (w_max.val : ℝ)) := by
       rintro ⟨hfc, hltR⟩
       exact hcond ⟨hfc, Nat.cast_lt.mp hltR⟩
-    rw [ite_eq_right hcondR, ← ok_inj h]
+    rw [ite_eq_right hcond] at hv
+    rw [ite_eq_right hcondR, hv]
     exact ⟨by linarith, le_refl _, fun _ => rfl⟩
 
 /-! ## 6. `cubic_ssthresh` (RFC 9438 §4.6 Fig. 5) -/
@@ -471,23 +378,10 @@ theorem cubic_ssthresh_rfc (flight mss out : U64)
     TcpProtoSpec.Cubic.cubicSsthresh flight.val mss.val - 1 < (out.val : ℝ) ∧
     (out.val : ℝ) ≤ TcpProtoSpec.Cubic.cubicSsthresh flight.val mss.val ∧
     2 * mss.val ≤ out.val := by
-  unfold congestion.cubic_ssthresh at h
+  obtain ⟨twoMss, htwo, hmax⟩ := (TcpEffect.Congestion.cubic_ssthresh_effect _ _ _).mp h
   unfold TcpProtoSpec.Cubic.cubicSsthresh TcpProtoSpec.Cubic.betaCubic
-  simp only [lift, bind_ok] at h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  have hi1v : i1.val = flight.val * 7 := by
-    rw [mul_ok_val hi1, cast_u64_to_u128_val]; rfl
-  have hi2v : i2.val = (flight.val * 7) / 10 := by
-    rw [(div_ok_val hi2).2, hi1v]; rfl
-  have hfl_lt : flight.val < 2 ^ 64 := u64_val_lt flight
-  have hscaled : (UScalar.cast .U64 i2).val = (flight.val * 7) / 10 := by
-    rw [cast_u128_to_u64_val i2 (by omega), hi2v]
-  have hi3v : i3.val = 2 * mss.val := by
-    rw [mul_ok_val hi3]; rfl
   have hout : out.val = max ((flight.val * 7) / 10) (2 * mss.val) := by
-    rw [TcpEffect.max64_val h, hscaled, hi3v]
+    rw [TcpEffect.max64_val hmax, TcpEffect.Congestion.scaledBeta_val, htwo]
   have hmul : (flight.val : ℝ) * ((7 : ℝ) / 10) = ((flight.val * 7 : Nat) : ℝ) / 10 := by
     push_cast; ring
   have h2m : (2 : ℝ) * (mss.val : ℝ) = ((2 * mss.val : Nat) : ℝ) := by push_cast; ring
@@ -512,18 +406,13 @@ theorem cubic_idle_restart_rfc (c c' : congestion.Congestion) (cb cb' : congesti
       c'.cwnd.val ((cb'.t_epoch.val : ℝ) / 1000) cb'.epoch_active ∧
     (idle.val > rto.val → cb'.epoch_active = false ∧ cb'.cwnd_cnt.val = 0 ∧ cb'.est_rem.val = 0) ∧
     (idle.val ≤ rto.val → c' = c ∧ cb' = cb) := by
-  unfold congestion.cubic_idle_restart at h
   unfold TcpProtoSpec.Cubic.IdleRestartOk
-  split at h
-  · rename_i hgt
+  cases (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mp h with
+  | @restarted i i1 hgt hi hi1 =>
     have hgt' : idle.val > rto.val := hgt
     have hgtR : (idle.val : ℝ) / 1000 > (rto.val : ℝ) / 1000 := by
       have : (rto.val : ℝ) < (idle.val : ℝ) := Nat.cast_lt.mpr hgt'
       linarith
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
     have hiwR := initial_window_real hi
     have hminR : (i1.val : ℝ) =
         min (c.cwnd.val : ℝ) (TcpProtoSpec.Cubic.initialWindowBytes c.mss.val) := by
@@ -531,15 +420,11 @@ theorem cubic_idle_restart_rfc (c c' : congestion.Congestion) (cb cb' : congesti
     refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, fun hle => by omega⟩
     rw [ite_eq_left hgtR]
     exact ⟨hminR, fun _ => Or.inl rfl, fun _ => ⟨rfl, rfl⟩⟩
-  · rename_i hng
-    have hle' : idle.val ≤ rto.val := by
-      have : ¬ (idle.val > rto.val) := hng
-      omega
+  | kept active =>
+    have hle' : idle.val ≤ rto.val := active
     have hnotgtR : ¬ ((idle.val : ℝ) / 1000 > (rto.val : ℝ) / 1000) := by
       have : (idle.val : ℝ) ≤ (rto.val : ℝ) := Nat.cast_le.mpr hle'
       linarith
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
     refine ⟨?_, fun hgt => by omega, fun _ => ⟨rfl, rfl⟩⟩
     rw [ite_eq_right hnotgtR]
     exact ⟨rfl, rfl, rfl⟩
@@ -551,20 +436,9 @@ theorem cubic_update_est_fields (cb cb_out : congestion.Cubic) (cwnd mss acked :
     cb_out.w_max = cb.w_max ∧ cb_out.cwnd_epoch = cb.cwnd_epoch ∧ cb_out.k_ms = cb.k_ms ∧
     cb_out.t_epoch = cb.t_epoch ∧ cb_out.epoch_active = cb.epoch_active ∧
     cb_out.cwnd_cnt = cb.cwnd_cnt := by
-  unfold congestion.cubic_update_est at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  cases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with
+  | zeroCwnd _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | updated _ _ _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Congestion-avoidance bounds without a window premise (`TcpLayerTopCubicSync`) -/
 
@@ -616,82 +490,42 @@ theorem cubic_update_est_le (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
     (hrem : cb.est_rem.val < 17 * cwnd.val) :
     cb'.w_est.val ≤ cb.w_est.val + (acked.val * mss.val + cwnd.val - 1) / cwnd.val ∧
     cb'.est_rem.val < 17 * cwnd.val := by
-  unfold congestion.cubic_update_est at h
   have hcz : ¬ cwnd.val = 0 := by omega
-  have hcnz' : cwnd ≠ 0#u64 := fun hz => hcz (by rw [hz]; rfl)
-  simp only [hcnz', ↓reduceIte] at h
-  obtain ⟨alpha_num, halpha, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨den, hden, h⟩ := bind_ok_inv h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨num, hnum, h⟩ := bind_ok_inv h
-  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  obtain ⟨i8, -, h⟩ := bind_ok_inv h
-  obtain ⟨i9, hi9, h⟩ := bind_ok_inv h
-  obtain ⟨i10, hi10, h⟩ := bind_ok_inv h
-  have hcb_eq : cb' = { cb with w_est := i9, est_rem := UScalar.cast .U64 i10 } :=
-    (ok_inj h).symm
-  subst hcb_eq
-  have halpha_le : alpha_num.val ≤ 17 := by
-    split at halpha
-    · rw [← ok_inj halpha]
-      have e : (9#u128).val = 9 := rfl
+  cases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with
+  | zeroCwnd isZero => exact absurd (by rw [isZero]; rfl) hcz
+  | @updated w_est' _ _ capped =>
+    have halpha_le : TcpEffect.Congestion.estAlphaNum cb ≤ 17 := by unfold TcpEffect.Congestion.estAlphaNum; split_ifs <;> omega
+    have hden_def : TcpEffect.Congestion.estDen cwnd = 17 * cwnd.val := rfl
+    have hden_pos : 0 < TcpEffect.Congestion.estDen cwnd := by omega
+    have hinc_le : (TcpEffect.Congestion.estInc cb cwnd mss acked).val ≤ TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd := by
+      rw [TcpEffect.Congestion.estInc_val]; exact Nat.mod_le _ _
+    have hrem_le : (TcpEffect.Congestion.estRem cb cwnd mss acked).val ≤ TcpEffect.Congestion.estNum cb mss acked % TcpEffect.Congestion.estDen cwnd := by
+      rw [TcpEffect.Congestion.estRem_val]; exact Nat.mod_le _ _
+    have hi9_le : w_est'.val ≤ cb.w_est.val + (TcpEffect.Congestion.estInc cb cwnd mss acked).val := by
+      rw [TcpEffect.min64_val capped, sat_add_u64_val]; omega
+    have hdiv : TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd ≤
+        (acked.val * mss.val + cwnd.val - 1) / cwnd.val :=
+      est_inc_le_ceil hpos hrem halpha_le
+    have hmod := Nat.mod_lt (TcpEffect.Congestion.estNum cb mss acked) hden_pos
+    refine ⟨?_, ?_⟩
+    · show w_est'.val ≤ _
       omega
-    · rw [← ok_inj halpha]
-      have e : (17#u128).val = 17 := rfl
+    · show (TcpEffect.Congestion.estRem cb cwnd mss acked).val < 17 * cwnd.val
       omega
-  have hden_val : den.val = 17 * cwnd.val := by
-    rw [mul_ok_val hden, cast_u64_to_u128_val]; rfl
-  have hi3_val : i3.val = alpha_num.val * acked.val := by
-    rw [mul_ok_val hi3, cast_u64_to_u128_val]
-  have hi5_val : i5.val = alpha_num.val * acked.val * mss.val := by
-    rw [mul_ok_val hi5, hi3_val, cast_u64_to_u128_val]
-  have hnum_val : num.val = alpha_num.val * acked.val * mss.val + cb.est_rem.val := by
-    rw [add_ok_val hnum, cast_u64_to_u128_val, hi5_val, Nat.add_comm]
-  have hi6_val : i6.val = num.val / den.val := (div_ok_val hi6).2
-  have hi10_val : i10.val = num.val % den.val := (rem_ok_val hi10).2
-  have hden_pos : 0 < den.val := by omega
-  have hinc_le : (UScalar.cast .U64 i6).val ≤ num.val / den.val := by
-    rw [UScalar.cast_val_eq, ← hi6_val]; exact Nat.mod_le _ _
-  have hrem_le : (UScalar.cast .U64 i10).val ≤ num.val % den.val := by
-    rw [UScalar.cast_val_eq, ← hi10_val]; exact Nat.mod_le _ _
-  have hi9_le : i9.val ≤ cb.w_est.val + (UScalar.cast .U64 i6).val := by
-    rw [TcpEffect.min64_val hi9, sat_add_u64_val]; omega
-  have hdiv : num.val / den.val ≤ (acked.val * mss.val + cwnd.val - 1) / cwnd.val := by
-    rw [hnum_val, hden_val, Nat.add_comm (alpha_num.val * acked.val * mss.val)]
-    exact est_inc_le_ceil hpos hrem halpha_le
-  have hmod := Nat.mod_lt num.val hden_pos
-  refine ⟨?_, ?_⟩
-  · show i9.val ≤ _
-    omega
-  · show (UScalar.cast .U64 i10).val < 17 * cwnd.val
-    omega
 
 /-- A target above the current window is at most `cwnd + cwnd / 2`. -/
 theorem cubic_target_increase_le_half (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
     (h : congestion.cubic_target cwnd w_max k_ms mss t_ms rtt_ms = ok target)
     (hgrow : cwnd.val < target.val) : target.val ≤ cwnd.val + cwnd.val / 2 := by
-  unfold congestion.cubic_target at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨w_next, -, h⟩ := bind_ok_inv h
-  obtain ⟨half, hhalf, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨upper, hupper, h⟩ := bind_ok_inv h
-  have hhv : half.val = cwnd.val / 2 := by
-    rw [(div_ok_val hhalf).2]; rfl
-  have hup : upper.val ≤ cwnd.val + cwnd.val / 2 := by
-    rw [TcpEffect.min64_val hupper, sat_add_u64_val, hhv]; omega
-  split at h
-  · rw [← ok_inj h] at hgrow
-    exact False.elim (Nat.lt_irrefl _ hgrow)
-  · split at h
-    · rw [← ok_inj h]
-      exact hup
-    · rename_i hle
-      rw [← ok_inj h]
-      have hn : ¬ upper.val < w_next.val := hle
-      omega
+  cases (TcpEffect.Congestion.cubic_target_effect _ _ _ _ _ _ _).mp h with
+  | floor _ _ _ => exact absurd hgrow (Nat.lt_irrefl _)
+  | ceiling _ cap _ _ =>
+    rw [TcpEffect.min64_val cap, TcpEffect.Congestion.targetCeilingRaw_val]
+    omega
+  | within _ cap _ belowCap =>
+    have hup := TcpEffect.min64_val cap
+    rw [TcpEffect.Congestion.targetCeilingRaw_val] at hup
+    omega
 
 #print axioms cubic_w_max_update_rfc
 #print axioms cubic_ssthresh_rfc

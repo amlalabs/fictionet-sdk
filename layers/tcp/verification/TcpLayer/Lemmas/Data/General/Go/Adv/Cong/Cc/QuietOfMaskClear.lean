@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Congestion.NewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -190,16 +191,8 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
       have hopen : congestion.open_ack x.congestion acked una x.send.max = ok cg := by
         change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
         rw [cong, send] at hcg
-        unfold congestion.new_ack at hcg
-        revert hcg
-        cases hk : x.congestion.recovery
-        · intro hcg
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hcg
-          rw [← hk] at hcg; exact hcg
-        · exact absurd hk hnf
-        · intro hcg
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hcg
-          rw [← hk] at hcg; exact hcg
+        rw [TcpEffect.Congestion.new_ack_open_eq _ _ _ _ _ hnf] at hcg
+        exact hcg
       refine ⟨cg, Or.inl hopen, rfl, rfl, rfl, rfl, fun hz => ?_, fun hcub => ?_,
         fun _ => congrArg (·.cubic) cc1⟩
       · subst hz

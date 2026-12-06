@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,28 +112,14 @@ theorem cubic_new_ack_recovery {c : congestion.Congestion} {cb : congestion.Cubi
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb')) :
     c'.recovery = .None := by
-  unfold congestion.cubic_new_ack at h
-  have done {c0 : congestion.Congestion} {cb0 : congestion.Cubic}
-      (e : ok (c0, cb0) = ok (c', cb')) (hv : c0.recovery = .None) : c'.recovery = .None := by
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj e); exact hv
-  cases hrec : c.recovery with
-  | Fast => exact absurd hrec hnf
-  | None | Timeout =>
-    simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · exact done h rfl
-    split at h
-    · exact done h rfl
-    split at h
-    · repeat (first | exact done h rfl | obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
-    iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    split at h
-    · repeat (first | exact done h rfl | obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    split at h
-    · repeat (first | exact done h rfl | obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    · exact done h rfl
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
+  | zeroAcked => rfl
+  | appLimited => rfl
+  | slowStart => rfl
+  | tcpFriendly => rfl
+  | cubicGrow => rfl
+  | cubicHold => rfl
 
 #print axioms cubic_new_ack_recovery
 
@@ -139,9 +127,11 @@ theorem cubic_new_ack_recovery {c : congestion.Congestion} {cb : congestion.Cubi
 `congestion.open_ack` with `bytes = 0` keeps cwnd. -/
 theorem open_ack_zero_cwnd {c c' : congestion.Congestion} {una next : U64}
     (h : congestion.open_ack c 0#u64 una next = ok c') : c'.cwnd = c.cwnd := by
-  unfold congestion.open_ack at h
-  simp only [↓reduceIte] at h
-  rw [← ok_inj h]
+  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
+  | zero => rfl
+  | slowStart nonZero => exact absurd rfl nonZero
+  | avoidWait nonZero => exact absurd rfl nonZero
+  | avoidGrow nonZero => exact absurd rfl nonZero
 
 /-- An ACK of no data outside fast recovery preserves the CUBIC epoch and cwnd. -/
 theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cubic}
@@ -149,28 +139,21 @@ theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cu
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb 0#u64 ack rtt now app = ok (c', cb')) :
     c'.cwnd = c.cwnd ∧ cb' = cb := by
-  unfold congestion.cubic_new_ack at h
-  cases hrec : c.recovery with
-  | Fast => exact absurd hrec hnf
-  | None | Timeout =>
-    simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      eq_self_iff_true] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, rfl⟩
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
+  | zeroAcked => exact ⟨rfl, rfl⟩
+  | appLimited _ nonZero => exact absurd rfl nonZero
+  | slowStart _ nonZero => exact absurd rfl nonZero
+  | tcpFriendly _ nonZero => exact absurd rfl nonZero
+  | cubicGrow _ nonZero => exact absurd rfl nonZero
+  | cubicHold _ nonZero => exact absurd rfl nonZero
 
 theorem cubic_new_ack_zero_cwnd {c : congestion.Congestion} {cb : congestion.Cubic}
     {ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb 0#u64 ack rtt now app = ok (c', cb')) :
-    c'.cwnd = c.cwnd := by
-  unfold congestion.cubic_new_ack at h
-  cases hrec : c.recovery with
-  | Fast => exact absurd hrec hnf
-  | None | Timeout =>
-    simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      eq_self_iff_true] at h
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-    rfl
+    c'.cwnd = c.cwnd :=
+  (cubic_new_ack_zero_state hnf h).1
 
 section Inner
 

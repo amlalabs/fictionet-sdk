@@ -30,6 +30,9 @@ import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.IdleRestart
+import TcpLayer.Effect.Congestion.CubicIdleRestart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -545,22 +548,15 @@ theorem idle_plan_frame
     cases algorithm : row.settings.algorithm <;> rw [algorithm] at update
     · obtain ⟨result, run, write⟩ := bind_ok_inv update
       have eq := (Prod.mk.inj (ok_inj write)).1
-      unfold congestion.idle_restart at run
-      split at run
-      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
-        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
-        exact ⟨cwnd, ((ok_inj run).trans eq).symm, clamp hlimit minimum⟩
-      · exact ⟨_, ((ok_inj run).trans eq).symm, Nat.le_refl _, fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
+      cases (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mp run with
+      | @restarted _ cwnd _ hlimit minimum => exact ⟨cwnd, eq.symm, clamp hlimit minimum⟩
+      | kept _ => exact ⟨_, eq.symm, Nat.le_refl _, fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
     · obtain ⟨⟨result, _⟩, run, write⟩ := bind_ok_inv update
       simp only [uncurry_apply_pair] at write
       have eq := (Prod.mk.inj (ok_inj write)).1
-      unfold congestion.cubic_idle_restart at run
-      split at run
-      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
-        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
-        exact ⟨cwnd, (((Prod.mk.inj (ok_inj run)).1).trans eq).symm, clamp hlimit minimum⟩
-      · exact ⟨_, (((Prod.mk.inj (ok_inj run)).1).trans eq).symm, Nat.le_refl _,
-          fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
+      cases (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mp run with
+      | @restarted _ cwnd _ hlimit minimum => exact ⟨cwnd, eq.symm, clamp hlimit minimum⟩
+      | kept _ => exact ⟨_, eq.symm, Nat.le_refl _, fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
   obtain ⟨cwnd, congEq, bounded, clamp⟩ := changed
   rw [congEq] at afterEq loweredEq
   refine ⟨cwnd, cc, afterEq.symm, bounded, loweredEq.symm, ?_⟩

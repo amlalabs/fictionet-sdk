@@ -559,7 +559,7 @@ theorem arrive_synSent_synAck_bare_records_of
       nativeAt.symm htsHead htv rfl htsOk entryTimes offset hports
   let cg := congOf after
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
-    (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
+    (p := inc.proto ++ [Event.received x]) (v := cg) hf
     (fun hl => fx.recovery.syn_resent_timeout state
       (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc hinit hl)) ⟨rfl, rfl⟩
   have hurgNone : rxUrgentOffset a' inc.proto x = none := by

@@ -25,6 +25,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +85,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
         fl.val = c.incarnation.send.max.val - c.incarnation.send.una.val := by
-      unfold congestion.flight; exact seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
+      rw [TcpEffect.Congestion.flight_eq]; exact seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
     simp only [hfl, bind_ok]
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]

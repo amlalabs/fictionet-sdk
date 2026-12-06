@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -440,7 +441,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
     case cubic_sync =>
       exact fun _ _ active => by
-          simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
+          simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL_eq] at active
     case ecn_sync =>
       exact fun _ =>
           ⟨(fun h => by rw [hinc_proto] at h; simp [ectEver, txs] at h),

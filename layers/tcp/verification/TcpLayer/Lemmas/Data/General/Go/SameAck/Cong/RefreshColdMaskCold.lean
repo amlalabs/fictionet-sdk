@@ -30,6 +30,9 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Congestion.DuplicateAck
+import TcpLayer.Effect.Congestion.CubicDuplicateAck
+import TcpLayer.Effect.Congestion.CubicOnLoss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -590,41 +593,19 @@ variable {B E : Type}
 
 theorem duplicate_ack_round {c c' : congestion.Congestion} {fl una nx : U64} {r : conn.Resend}
     (h : congestion.duplicate_ack c fl una nx = ok (c', r)) : c'.round_end = c.round_end := by
-  unfold congestion.duplicate_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    rw [← (Prod.mk.inj (ok_inj h)).1]
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-        rw [← (Prod.mk.inj (ok_inj h)).1]
-      · rw [← (Prod.mk.inj (ok_inj h)).1]
-    · rw [← (Prod.mk.inj (ok_inj h)).1]
+  cases (TcpEffect.Congestion.duplicate_ack_effect _ _ _ _ _).mp h <;> rfl
 
 theorem cubic_duplicate_ack_round {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
     {fl una nx : U64} {r : conn.Resend}
     (h : congestion.cubic_duplicate_ack c cb fl una nx = ok (c', cb', r)) :
     c'.round_end = c.round_end := by
-  unfold congestion.cubic_duplicate_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    rw [← (Prod.mk.inj (ok_inj h)).1]
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨⟨red, cbo⟩, hred, h⟩ := bind_ok_inv h
-        iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-        rw [← (Prod.mk.inj (ok_inj h)).1]
-        unfold congestion.cubic_on_loss at hred
-        iterate 2 (obtain ⟨_, _, hred⟩ := bind_ok_inv hred)
-        rw [← (Prod.mk.inj (ok_inj hred)).1]
-      · rw [← (Prod.mk.inj (ok_inj h)).1]
-    · rw [← (Prod.mk.inj (ok_inj h)).1]
+  cases (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mp h with
+  | inFast => rfl
+  | thirdUncovered => rfl
+  | countOnly => rfl
+  | enterFast _ _ _ hloss =>
+    obtain ⟨_, _, _, _, hout⟩ := (TcpEffect.Congestion.cubic_on_loss_effect _ _ _ _).mp hloss
+    rw [(Prod.mk.inj hout).1]
 
 theorem refresh_cold_mask_cold {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :

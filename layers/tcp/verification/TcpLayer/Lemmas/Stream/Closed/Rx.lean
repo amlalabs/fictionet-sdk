@@ -37,6 +37,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 /-! # TcpLayerTopStreamClosedRx: an arrival's own closures on an established row
 
@@ -327,7 +330,7 @@ theorem sc_rx_lossSuffix (hm : RowMatchesInc lwB lwE l nm row inc)
 /-! ## Native: an ACK outside fast recovery does not lower cwnd below the cap -/
 
 private theorem lw_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-  unfold congestion.LARGEST_WINDOW; rfl
+  exact congestion.LARGEST_WINDOW_eq
 
 private theorem sat_add_val' (a b : U64) :
     (core.num.U64.saturating_add a b).val = min 18446744073709551615 (a.val + b.val) := by
@@ -338,31 +341,17 @@ private theorem sat_add_val' (a b : U64) :
 theorem open_ack_cwnd_ge {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') (hlw : c.cwnd.val ≤ 1073725440) :
     c.cwnd.val ≤ c'.cwnd.val := by
-  unfold congestion.open_ack at h
-  split at h
-  · rw [← TcpLayerArrive.ok_inj h]
-  split at h
-  · obtain ⟨i, hi, h⟩ := TcpLayerArrive.bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := TcpLayerArrive.bind_ok_inv h
-    rw [← TcpLayerArrive.ok_inj h]
-    rw [lw_eq] at hi2
-    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
+  have h2 : (1073725440#u64 : U64).val = 1073725440 := rfl
+  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
+  | zero => exact le_rfl
+  | @slowStart _ i3 _ _ _ capped =>
     show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
+    rw [TcpEffect.min64_val capped, sat_add_val', h2]
     omega
-  split at h
-  · rw [← TcpLayerArrive.ok_inj h]
-  · obtain ⟨i, hi, h⟩ := TcpLayerArrive.bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := TcpLayerArrive.bind_ok_inv h
-    rw [← TcpLayerArrive.ok_inj h]
-    rw [lw_eq] at hi2
-    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
+  | avoidWait => exact le_rfl
+  | @avoidGrow _ i3 _ _ _ _ capped =>
     show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
+    rw [TcpEffect.min64_val capped, sat_add_val', h2]
     omega
 
 /-- `cubic_new_ack` outside fast recovery (RFC 9438 sections 4.2-4.5) never lowers a cwnd at
@@ -379,30 +368,18 @@ theorem cubic_new_ack_cwnd_ge {c c' : congestion.Congestion} {cb cb' : congestio
   by_cases happ : app = true
   · rw [(appl (Nat.pos_of_ne_zero zero) happ).1]
   by_cases slow : c.cwnd.val ≤ c.ssthresh.val
-  · have happ' : app = false := by cases app <;> simp_all
-    subst happ'
-    unfold congestion.cubic_new_ack at run
-    obtain ⟨⟨mode, fast⟩, hmode, run⟩ := TcpLayerArrive.bind_ok_inv run
-    have notFast : fast = false := by
-      cases he : c.recovery with
-      | None => rw [he] at hmode; exact (Prod.mk.inj (TcpLayerArrive.ok_inj hmode)).2.symm
-      | Fast => exact absurd he nonFast
-      | Timeout => rw [he] at hmode; exact (Prod.mk.inj (TcpLayerArrive.ok_inj hmode)).2.symm
-    subst fast
-    have hne : ¬ acked = 0#u64 := fun h0 => zero (by rw [h0]; rfl)
-    have hss : c.cwnd ≤ c.ssthresh := slow
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hne, hss] at run
-    obtain ⟨i, hi, run⟩ := TcpLayerArrive.bind_ok_inv run
-    simp only [lift, bind_ok] at run
-    obtain ⟨i2, hi2, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨i3, hi3, run⟩ := TcpLayerArrive.bind_ok_inv run
-    obtain ⟨hc', -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-    subst hc'
-    rw [lw_eq] at hi2
-    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
-    show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
-    omega
+  · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
+    | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
+    | zeroAcked => exact le_rfl
+    | appLimited => exact le_rfl
+    | @slowStart _ i3 _ _ _ _ _ capped =>
+      have h2 : (1073725440#u64 : U64).val = 1073725440 := rfl
+      show c.cwnd.val ≤ i3.val
+      rw [TcpEffect.min64_val capped, sat_add_val', h2]
+      omega
+    | tcpFriendly _ _ _ avoid _ _ _ _ _ _ => omega
+    | cubicGrow _ _ _ avoid _ _ _ _ _ _ _ _ _ _ _ _ => omega
+    | cubicHold _ _ _ avoid _ _ _ _ _ _ _ _ => omega
   · exact TcpLayerCubic.cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt now app run nonFast
       (Nat.lt_of_not_ge slow)
 

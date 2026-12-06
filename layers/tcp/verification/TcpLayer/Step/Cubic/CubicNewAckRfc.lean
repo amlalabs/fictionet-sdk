@@ -2,6 +2,8 @@ import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicNewAckNonfast
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
+import TcpLayer.Effect.Congestion.RecoveryAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,41 +126,32 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
             c.cwnd.val ≤ c'.cwnd.val ∧
             c'.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14))) := by
   by_cases hfast : c.recovery = congestion.Recovery.Fast
-  · unfold congestion.cubic_new_ack at h
-    simp only [hfast, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
-    obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
-    unfold congestion.recovery_ack at hc2
-    split at hc2
-    · rename_i hgt
-      rw [← ok_inj hc2]
-      exact ⟨fun _ => rfl, rfl, fun _ => ⟨fun _ => rfl, rfl⟩,
-        fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
-    · rename_i hng
-      have hng' : ¬ c.recover.val < ack.val := hng
-      obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · -- with SACK (RFC 6675)
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        rw [← ok_inj hc2]
+  · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
+    | fastRecovery _ hc2 =>
+      cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp hc2 with
+      | full _ =>
+        exact ⟨fun _ => rfl, rfl, fun _ => ⟨fun _ => rfl, rfl⟩,
+          fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+      | partialSack notFull =>
+        have hng' : ¬ c.recover.val < ack.val := Nat.not_lt.mpr notFull
         refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
           fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
         rcases hor with hnf | hl
         · exact absurd hfast hnf
         · exact absurd hl hng'
-      · -- without SACK (RFC 6582)
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        rw [← ok_inj hc2]
+      | partialNewReno notFull =>
+        have hng' : ¬ c.recover.val < ack.val := Nat.not_lt.mpr notFull
         refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
           fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
         rcases hor with hnf | hl
         · exact absurd hfast hnf
         · exact absurd hl hng'
+    | zeroAcked notFast => exact absurd hfast notFast
+    | appLimited notFast => exact absurd hfast notFast
+    | slowStart notFast => exact absurd hfast notFast
+    | tcpFriendly notFast => exact absurd hfast notFast
+    | cubicGrow notFast => exact absurd hfast notFast
+    | cubicHold notFast => exact absurd hfast notFast
   · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
       h hfast hcwnd hmss hacked ht
     exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩

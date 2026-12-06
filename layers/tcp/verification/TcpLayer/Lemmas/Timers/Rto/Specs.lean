@@ -24,6 +24,11 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Congestion.LossThreshold
+import TcpLayer.Effect.Congestion.CubicSsthresh
+import TcpLayer.Effect.Congestion.Timeout
+import TcpLayer.Effect.Congestion.CubicTimeout
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -273,57 +278,31 @@ theorem restore_time_wait_at_spec {B E : Type}
 
 theorem congestion_flight_spec (una next : U64) :
     ∃ f : U64, congestion.flight una next = ok f ∧ f.val = next.val - una.val := by
-  unfold congestion.flight
+  rw [TcpEffect.Congestion.flight_eq]
   exact seq_sub0_spec next una
 
 theorem congestion_loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
       th.val = max (flight.val / 2) (2 * mss.val) := by
-  unfold congestion.loss_threshold
-  obtain ⟨i, hi, hiv⟩ := UScalar.div_spec flight (y := 2#u64) (by decide)
   have h2 : (2#u64).val = 2 := rfl
   have hlt : (2#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by
     rw [h2]; simp only [UScalar.max, UScalarTy.numBits]; omega
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt)
-  rw [hi, bind_ok, hi1, bind_ok]
-  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists i i1
-  rw [h2] at hiv hi1v
-  exact ⟨m, hm, by omega⟩
+  obtain ⟨i1, -, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt)
+  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.halfFlight flight) i1
+  refine ⟨m, (TcpEffect.Congestion.loss_threshold_effect _ _ _).mpr ⟨i1, by rw [hi1v, h2], hm⟩, ?_⟩
+  rw [hmv, TcpEffect.Congestion.halfFlight_val, hi1v, h2]
 
 theorem congestion_cubic_ssthresh_spec (flight mss : U64)
     (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.cubic_ssthresh flight mss = ok th ∧
       th.val = max (flight.val * 7 / 10) (2 * mss.val) := by
-  unfold congestion.cubic_ssthresh
-  have hflight : flight.val < 2 ^ 64 := flight.bv.isLt
-  simp only [lift, bind_ok]
-  have hcast1 : (UScalar.cast .U128 flight).val = flight.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : flight.val < 2 ^ UScalarTy.U128.numBits := by
-      simp only [UScalarTy.numBits]; omega
-    exact Nat.mod_eq_of_lt hlt
-  have h7 : (7#u128).val = 7 := rfl
-  have h10 : (10#u128).val = 10 := rfl
   have h2 : (2#u64).val = 2 := rfl
-  have hle : (UScalar.cast .U128 flight).val * (7#u128).val ≤ UScalar.max UScalarTy.U128 := by
-    rw [hcast1, h7]; simp only [UScalar.max, UScalarTy.numBits]; omega
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) hle)
-  rw [hi1, bind_ok]
-  obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec i1 (y := 10#u128) (by decide)
-  rw [hi2, bind_ok]
-  have hi2v' : i2.val = flight.val * 7 / 10 := by rw [hi2v, hi1v, hcast1, h7, h10]
-  have hcast2 : (UScalar.cast .U64 i2).val = flight.val * 7 / 10 := by
-    rw [UScalar.cast_val_eq]
-    have hlt : i2.val < 2 ^ UScalarTy.U64.numBits := by
-      simp only [UScalarTy.numBits]; omega
-    rw [Nat.mod_eq_of_lt hlt, hi2v']
   have hlt2 : (2#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by
     rw [h2]; simp only [UScalar.max, UScalarTy.numBits]; omega
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt2)
-  rw [hi3, bind_ok]
-  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists (UScalar.cast .U64 i2) i3
-  rw [h2] at hi3v
-  exact ⟨m, hm, by omega⟩
+  obtain ⟨i3, -, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hlt2)
+  obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists (TcpEffect.Congestion.scaledBeta flight) i3
+  refine ⟨m, (TcpEffect.Congestion.cubic_ssthresh_effect _ _ _).mpr ⟨i3, by rw [hi3v, h2], hm⟩, ?_⟩
+  rw [hmv, TcpEffect.Congestion.scaledBeta_val, hi3v, h2]
 
 theorem congestion_timeout_spec (c : congestion.Congestion) (flight next : U64)
     (resent : Bool) (hmss : c.mss.val ≤ 65535) :
@@ -337,7 +316,6 @@ theorem congestion_timeout_spec (c : congestion.Congestion) (flight next : U64)
       c'.ssthresh.val =
         (if resent then c.ssthresh.val else max (flight.val / 2) (2 * c.mss.val)) ∧
       (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
-  unfold congestion.timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
@@ -347,14 +325,14 @@ theorem congestion_timeout_spec (c : congestion.Congestion) (flight next : U64)
         cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
       ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
-    simp only [bind_ok, ↓reduceIte, hrec, uncurry_apply_pair]
+    exact (TcpEffect.Congestion.timeout_effect _ _ _ _ _).mpr (.alreadyResent rfl hrec)
   | false =>
     obtain ⟨th, hth, hthv⟩ := congestion_loss_threshold_spec flight c.mss hmss
     refine ⟨{ c with
         ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
       ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair]
+    exact (TcpEffect.Congestion.timeout_effect _ _ _ _ _).mpr (.fresh rfl hth hrec)
 
 theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
     (flight next : U64) (resent : Bool)
@@ -369,33 +347,17 @@ theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congesti
       c'.ssthresh.val =
         (if resent then c.ssthresh.val else max (flight.val * 7 / 10) (2 * c.mss.val)) ∧
       (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
-  unfold congestion.cubic_timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
-  let cbPrior := match c.recovery with
-    | .Timeout => cb
-    | _ => { cb with cwnd_prior := c.cwnd }
   cases resent with
   | true =>
-    refine ⟨{ c with
-        cwnd := c.mss, duplicate_acks := 0#u64,
-        recovery := congestion.Recovery.Timeout, recover := rec },
-      { cbPrior with
-        w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
-        cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
-    cases hr : c.recovery <;> simp [cbPrior, hr, hrec, uncurry_apply_pair]
+    exact ⟨_, _, (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mpr (.alreadyResent rfl hrec),
+      rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
   | false =>
     obtain ⟨th, hth, hthv⟩ := congestion_cubic_ssthresh_spec flight c.mss hmss
-    refine ⟨{ c with
-        ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
-        recovery := congestion.Recovery.Timeout, recover := rec },
-      { cbPrior with
-        w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
-        cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
-    cases hr : c.recovery <;> simp [cbPrior, hr, hth, hrec, uncurry_apply_pair]
+    exact ⟨_, _, (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mpr (.fresh rfl hth hrec),
+      rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
 
 /-! ## 3. `fictionet_core.rtt.Tcp.expire` and `rtoAfter` step -/
 

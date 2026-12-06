@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -219,7 +220,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       revert hskip
       cases c.incarnation.has_rx_ack_window <;> by_cases hw : c.incarnation.last_rx_ack_window = window <;> simp [hw]
     obtain ⟨fl, hfl, hflv⟩ := seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
-    have hflight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl := by unfold congestion.flight; exact hfl
+    have hflight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl := by rw [TcpEffect.Congestion.flight_eq]; exact hfl
     set was_fast : Bool := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
     obtain ⟨limitedFlight, limitedRun, limitedValue⟩ :=
       seq_sub0_spec fl c.incarnation.send_cold.limited_sent

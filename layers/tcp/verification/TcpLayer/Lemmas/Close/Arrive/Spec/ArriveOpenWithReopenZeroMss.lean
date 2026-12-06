@@ -33,6 +33,10 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Congestion.Opened
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -529,32 +533,12 @@ theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
       cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
       cg.ssthresh.val = 1073725440 ∧
       cg.cwnd.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
-  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-    unfold congestion.LARGEST_WINDOW; rfl
-  have hiw : ∃ iw : U64, congestion.initial_window mss = ok iw ∧
-      iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
-    unfold congestion.initial_window
-    by_cases h1 : mss > 2190#u64
-    · have h1v : mss.val > 2190 := h1
-      obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [hmax]; change 2 * mss.val ≤ _; omega))
-      exact ⟨iw, by simp [h1, hiw], by simp [h1v, hiwv]⟩
-    · have h1v : ¬ (mss.val > 2190) := h1
-      by_cases h2 : mss > 1095#u64
-      · have h2v : mss.val > 1095 := h2
-        obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) (by rw [hmax]; change 3 * mss.val ≤ _; omega))
-        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
-      · have h2v : ¬ (mss.val > 1095) := h2
-        obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) (by rw [hmax]; change 4 * mss.val ≤ _; omega))
-        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
-  obtain ⟨iw, hiw, hiwv⟩ := hiw
-  unfold congestion.Congestion.opened congestion.Congestion.new
-  rw [hiw, bind_ok, hlw, bind_ok, bind_ok]
-  exact ⟨{
-      cwnd := iw, ssthresh := 1073725440#u64, mss := mss, duplicate_acks := 0#u64,
-      recovery := congestion.Recovery.None, round_end := 0#u64, recover := iss, repair := repair },
-    rfl, ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl, rfl, hiwv⟩
+  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
+  have hiwv : iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val
+      else 4 * mss.val) := by
+    rw [TcpEffect.Congestion.initial_window_val hiw]; split_ifs <;> omega
+  exact ⟨_, TcpEffect.Congestion.opened_of_new (TcpEffect.Congestion.new_of_iw hiw), ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl,
+    rfl, hiwv⟩
 
 theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hlen0 : c.recv_buffer.len = 0#usize)
@@ -606,16 +590,9 @@ theorem empty_reopen_incarnation :
       fresh.tw_at_far = false ∧ fresh.retrans.probe_at = seq.FAR := by
   unfold conn.Incarnation.EMPTY
   have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    (unfold congestion.initial_window; rewrite [conn.DEFAULT_MSS_V4_eq])
-    have hLarge : ¬ (536#u64 > 2190#u64) := by decide
-    have hMedium : ¬ (536#u64 > 1095#u64) := by decide
-    simp only [hLarge, hMedium, ↓reduceIte]
-    rfl
-  have hMax : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-    unfold congestion.LARGEST_WINDOW
-    rfl
-  unfold congestion.Congestion.new
-  rw [hIw, bind_ok, hMax, bind_ok, bind_ok]
+    rw [conn.DEFAULT_MSS_V4_eq]
+    exact (TcpEffect.Congestion.initial_window_effect _ _).mpr (.small (by decide) (by decide))
+  rw [TcpEffect.Congestion.new_of_iw hIw, bind_ok]
   have hRtt : ∃ rtt, fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT = ok rtt := by
     unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
     simp only [lift, bind_ok]

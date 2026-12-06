@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -439,7 +440,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   simp only [skips, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
   have hflv : flight.val = c.send.max.val - c.send.una.val := by
-    unfold congestion.flight at hflight
+    rw [TcpEffect.Congestion.flight_eq] at hflight
     obtain ⟨r0, hr0, hr0v⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.max c.send.una
     rw [← ok_inj (hr0.symm.trans hflight)]
     exact hr0v

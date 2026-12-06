@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -745,7 +746,7 @@ private theorem rmi_reopen_new
     exact fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
   case cubic_sync =>
     exact fun _ _ active => by
-        simp [hrf.cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
+        simp [hrf.cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL_eq] at active
   case ecn_sync =>
     exact fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,

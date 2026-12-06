@@ -31,6 +31,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -594,7 +595,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       obtain ⟨sc1, sc2, hsc_eq⟩ := hsc_ex
       obtain ⟨fl, hfl_eq, -⟩ := sub0_spec c.incarnation.send.max c.incarnation.send.una
       have hflight : congestion.flight c.incarnation.send.iss c.incarnation.send.max = ok fl := by
-        rw [← huna']; unfold congestion.flight; exact hfl_eq
+        rw [← huna']; rw [TcpEffect.Congestion.flight_eq]; exact hfl_eq
       have hcg_ex : ∃ (cg1 : congestion.Congestion) (cb1 : congestion.Cubic),
           (match c.settings.algorithm with
             | .Reno => do

@@ -65,6 +65,34 @@ import TcpLayer.Top.Assembly.TcpMeetsRfcOfPhases
 import TcpLayer.Step.Start.TcpStartsNetDefault
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.Timeout
+import TcpLayer.Effect.Congestion.Covers
+import TcpLayer.Effect.Congestion.DuplicateAck
+import TcpLayer.Effect.Congestion.SackWindow
+import TcpLayer.Effect.Congestion.RecoveryAck
+import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Congestion.CubicDuplicateAck
+import TcpLayer.Effect.Congestion.CubicUpdateEst
+import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Congestion.CubicTimeout
+import TcpLayer.Effect.Congestion.CubicOnEce
+import TcpLayer.Effect.Congestion.CubicOnLoss
+import TcpLayer.Effect.Congestion.CubicSsthresh
+import TcpLayer.Effect.Congestion.CubicWMaxUpdate
+import TcpLayer.Effect.Congestion.CubicTarget
+import TcpLayer.Effect.Congestion.CubicW
+import TcpLayer.Effect.Congestion.CubicKMs
+import TcpLayer.Effect.Congestion.LossThreshold
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.InitialWindowSegments
+import TcpLayer.Effect.Congestion.LoweredBeforeData
+import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Congestion.IdleRestart
+import TcpLayer.Effect.Congestion.NewAck
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpLayer.Effect.Congestion.CubicHystartExit
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.Plan
@@ -1344,26 +1372,22 @@ def testCong : congestion.Congestion where
   recover := 0#u64
   repair := .Partial
 
-theorem iw_1460 : congestion.initial_window 1460#u64 = ok 4380#u64 := by
-  unfold congestion.initial_window
-  simp only [show ¬ (1460#u64 > 2190#u64) from by decide, ↓reduceIte,
-    show (1460#u64 > 1095#u64) from by decide]
-  obtain ⟨z, hz, hzv⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.mul_spec (x := 3#u64) (y := 1460#u64) (by scalar_tac))
-  rw [hz]
-  exact congrArg ok (UScalar.eq_of_val_eq (by rw [hzv]; decide))
+/-- `seq.min64` on numbers. -/
+theorem min64_lit {a b c : U64} (h : min a.val b.val = c.val) : seq.min64 a b = ok c := by
+  rw [TcpEffect.min64_eq]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [TcpEffect.lesser_val]; exact h))
 
-theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 := by
-  unfold congestion.loss_threshold
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 10000#u64 (y := 2#u64) (by decide)
-  obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
-  rw [hq, bind_ok, hm, bind_ok]
-  simp only [TcpEffect.max64_eq, TcpEffect.greater]
-  have hq5 : q = 5000#u64 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
-  have hm2 : m = 2920#u64 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
-  rw [hq5, hm2]
-  simp only [show ¬ (5000#u64 < 2920#u64) from by decide, ↓reduceIte]
+/-- `seq.max64` on numbers. -/
+theorem max64_lit {a b c : U64} (h : max a.val b.val = c.val) : seq.max64 a b = ok c := by
+  rw [TcpEffect.max64_eq]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [TcpEffect.greater_val]; exact h))
+
+theorem iw_1460 : congestion.initial_window 1460#u64 = ok 4380#u64 :=
+  (TcpEffect.Congestion.initial_window_effect _ _).mpr (.medium (by decide) (by decide) (by decide))
+
+theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
+  (TcpEffect.Congestion.loss_threshold_effect _ _ _).mpr
+    ⟨2920#u64, by decide, max64_lit (by rw [TcpEffect.Congestion.halfFlight_val]; decide)⟩
 
 #rfc_acceptance TcpLayerCongestion.initial_window_rfc
   (witness := ⟨1460#u64, 4380#u64, iw_1460, trivial⟩)
@@ -1490,6 +1514,11 @@ theorem sat_sub_u64_eq (a b c : U64) (h : a.val - b.val = c.val) :
   apply UScalar.eq_of_val_eq
   rw [sat_sub_val]; exact h
 
+/-- `seq.sub0` on numbers. -/
+theorem sub0_lit {a b prev : U64} (h : a.val - b.val = prev.val) : seq.sub0 a b = ok prev := by
+  unfold seq.sub0
+  rw [sat_sub_u64_eq a b prev h]
+
 def testCubicCong : congestion.Congestion where
   cwnd := 146000#u64
   ssthresh := 102200#u64
@@ -1513,98 +1542,45 @@ def testCubic : congestion.Cubic where
   est_rem := 0#u64
 
 theorem cubic_k_ms_zero_wit :
-    congestion.cubic_k_ms 1000#u64 1000#u64 1460#u64 = ok 0#u64 := by
-  unfold congestion.cubic_k_ms
-  simp
+    congestion.cubic_k_ms 1000#u64 1000#u64 1460#u64 = ok 0#u64 :=
+  (TcpEffect.Congestion.cubic_k_ms_effect _ _ _ _).mpr (.zero (.inl (by decide)))
 
 theorem cubic_w_at_zero_wit :
-    congestion.cubic_w 14600#u64 0#u64 1460#u64 0#u64 = ok 14600#u64 := by
-  (unfold congestion.cubic_w congestion.LARGEST_WINDOW; simp only [TcpEffect.min64_eq, TcpEffect.lesser]; rewrite [congestion.CUBIC_DELTA_MAX_MS_eq])
-  simp only [show (0#u64 ≥ 0#u64) from by decide, show ¬ (0#u64 < 0#u64) from by decide,
-    ↓reduceIte, lift, bind_ok]
-  obtain ⟨d, hd, hdv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.sub_spec (x := 0#u64) (y := 0#u64) (by decide))
-  have hd0 : d = 0#u64 := UScalar.eq_of_val_eq (by simpa using hdv)
-  rw [hd, hd0, bind_ok]
-  simp only [show (0#u64 < 2000000#u64) from by decide, ↓reduceIte]
-  have hc0 : (UScalar.cast UScalarTy.U128 (0#u64 : U64)) = 0#u128 := UScalar.eq_of_val_eq (by simp)
-  rw [hc0]
-  obtain ⟨m1, hm1, hm1v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 0#u128) (y := 0#u128) (by scalar_tac))
-  have hm10 : m1 = 0#u128 := UScalar.eq_of_val_eq (by simpa using hm1v)
-  rw [hm1, hm10, bind_ok]
-  obtain ⟨m2, hm2, hm2v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 0#u128) (y := 0#u128) (by scalar_tac))
-  have hm20 : m2 = 0#u128 := UScalar.eq_of_val_eq (by simpa using hm2v)
-  rw [hm2, hm20, bind_ok]
-  obtain ⟨m3, hm3, hm3v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 4#u128) (y := 0#u128) (by scalar_tac))
-  have hm30 : m3 = 0#u128 := UScalar.eq_of_val_eq (by simpa using hm3v)
-  rw [hm3, hm30, bind_ok]
-  obtain ⟨m4, hm4, hm4v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 0#u128) (y := UScalar.cast .U128 1460#u64) (by scalar_tac))
-  have hm40 : m4 = 0#u128 := UScalar.eq_of_val_eq (by simpa using hm4v)
-  rw [hm4, hm40, bind_ok]
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 0#u128 (y := 10000000000#u128) (by decide)
-  have hq0 : q = 0#u128 := UScalar.eq_of_val_eq (by simpa using hqv)
-  rw [hq, hq0, bind_ok]
-  obtain ⟨lw, hlw, hlwv, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec 65535#u64 14#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-  have hlw_eq : lw = 1073725440#u64 := UScalar.eq_of_val_eq (by rw [hlwv]; simp [UScalar.size_def, UScalarTy.numBits])
-  rw [hlw, hlw_eq, bind_ok]
-  have h1 : ¬ (0#u128 > UScalar.cast UScalarTy.U128 1073725440#u64) := by
-    have : (UScalar.cast UScalarTy.U128 1073725440#u64).val = 1073725440 := by
-      simp [UScalar.cast_val_eq, UScalarTy.numBits]
-    intro h; have : 0 > (UScalar.cast UScalarTy.U128 1073725440#u64).val := h; omega
-  have hc0' : (UScalar.cast UScalarTy.U64 (0#u128 : U128)) = 0#u64 := UScalar.eq_of_val_eq (by simp)
-  rw [ite_eq_right h1, bind_ok, hc0', sat_add_u64_eq 14600#u64 0#u64 14600#u64 (by decide)]
-  simp [show (14600#u64 < 1073725440#u64) from by decide]
+    congestion.cubic_w 14600#u64 0#u64 1460#u64 0#u64 = ok 14600#u64 :=
+  (TcpEffect.Congestion.cubic_w_effect _ _ _ _ _).mpr
+    (.atOrAfterK (d := 0#u64) (by decide) (min64_lit (by rw [TcpEffect.Congestion.timeDiff_val]; decide))
+      (by decide) (by decide)
+      (by
+        rw [sat_add_u64_eq 14600#u64 _ 14600#u64 (by rw [TcpEffect.Congestion.cubicOffsetBytes_val]; decide)]
+        exact min64_lit (by decide)))
 
 theorem cubic_target_zero_wit :
-    congestion.cubic_target 14600#u64 14600#u64 0#u64 1460#u64 0#u64 0#u64 = ok 14600#u64 := by
-  unfold congestion.cubic_target congestion.LARGEST_WINDOW; simp only [TcpEffect.min64_eq, TcpEffect.lesser]
-  simp only [lift, bind_ok]
-  rw [sat_add_u64_eq 0#u64 0#u64 0#u64 (by decide), cubic_w_at_zero_wit, bind_ok]
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 14600#u64 (y := 2#u64) (by decide)
-  have hq_eq : q = 7300#u64 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
-  rw [hq, hq_eq, bind_ok]
-  obtain ⟨lw, hlw, hlwv, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec 65535#u64 14#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-  have hlw_eq : lw = 1073725440#u64 := UScalar.eq_of_val_eq (by rw [hlwv]; simp [UScalar.size_def, UScalarTy.numBits])
-  rw [hlw, hlw_eq, bind_ok]
-  rw [sat_add_u64_eq 14600#u64 7300#u64 21900#u64 (by decide)]
-  simp [show (21900#u64 < 1073725440#u64) from by decide]
+    congestion.cubic_target 14600#u64 14600#u64 0#u64 1460#u64 0#u64 0#u64 = ok 14600#u64 :=
+  (TcpEffect.Congestion.cubic_target_effect _ _ _ _ _ _ _).mpr
+    (.within (upper := 21900#u64)
+      (by rw [sat_add_u64_eq 0#u64 0#u64 0#u64 (by decide)]; exact cubic_w_at_zero_wit)
+      (min64_lit (by rw [TcpEffect.Congestion.targetCeilingRaw_val, U64.max_eq]; decide)) (by decide) (by decide))
 
 theorem cubic_w_max_update_wit :
     congestion.cubic_w_max_update 146000#u64 146000#u64 false = ok 146000#u64 := by
-  unfold congestion.cubic_w_max_update; simp
+  rw [TcpEffect.Congestion.cubic_w_max_update_eq]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [TcpEffect.Congestion.wMaxUpdated_val]; decide))
+
+/-- `W_max` with fast convergence when `cwnd` is at `W_max`: unchanged. -/
+theorem cubic_w_max_update_fast_wit :
+    congestion.cubic_w_max_update 146000#u64 146000#u64 true = ok 146000#u64 := by
+  rw [TcpEffect.Congestion.cubic_w_max_update_eq]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [TcpEffect.Congestion.wMaxUpdated_val]; decide))
 
 theorem cubic_ssthresh_wit :
-    congestion.cubic_ssthresh 146000#u64 1460#u64 = ok 102200#u64 := by
-  unfold congestion.cubic_ssthresh; simp only [TcpEffect.max64_eq, TcpEffect.greater]
-  simp only [lift, bind_ok]
-  have hc : (UScalar.cast UScalarTy.U128 (146000#u64 : U64)) = 146000#u128 :=
-    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
-  rw [hc]
-  obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 146000#u128) (y := 7#u128) (by scalar_tac))
-  have hm_eq : m = 1022000#u128 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
-  rw [hm, hm_eq, bind_ok]
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 1022000#u128 (y := 10#u128) (by decide)
-  have hq_eq : q = 102200#u128 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
-  rw [hq, hq_eq, bind_ok]
-  obtain ⟨m2, hm2, hm2v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
-  have hm2_eq : m2 = 2920#u64 := UScalar.eq_of_val_eq (by rw [hm2v]; decide)
-  rw [hm2, hm2_eq, bind_ok]
-  have hq64 : (UScalar.cast UScalarTy.U64 (102200#u128 : U128)) = 102200#u64 :=
-    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
-  rw [hq64]
-  simp [show ¬ (102200#u64 < 2920#u64) from by decide]
+    congestion.cubic_ssthresh 146000#u64 1460#u64 = ok 102200#u64 :=
+  (TcpEffect.Congestion.cubic_ssthresh_effect _ _ _).mpr
+    ⟨2920#u64, by decide, max64_lit (by rw [TcpEffect.Congestion.scaledBeta_val]; decide)⟩
 
 theorem loss_threshold_146000 :
-    congestion.loss_threshold 146000#u64 1460#u64 = ok 73000#u64 := by
-  unfold congestion.loss_threshold; simp only [TcpEffect.max64_eq, TcpEffect.greater]
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 146000#u64 (y := 2#u64) (by decide)
-  obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
-  rw [hq, bind_ok, hm, bind_ok]
-  have hq_eq : q = 73000#u64 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
-  have hm_eq : m = 2920#u64 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
-  rw [hq_eq, hm_eq]
-  simp [show ¬ (73000#u64 < 2920#u64) from by decide]
+    congestion.loss_threshold 146000#u64 1460#u64 = ok 73000#u64 :=
+  (TcpEffect.Congestion.loss_threshold_effect _ _ _).mpr
+    ⟨2920#u64, by decide, max64_lit (by rw [TcpEffect.Congestion.halfFlight_val]; decide)⟩
 
 def cubicLossAfter : congestion.Cubic :=
   { testCubic with
@@ -1624,70 +1600,47 @@ def cubicHystartAfter : congestion.Cubic :=
 
 theorem cubic_on_loss_wit :
     congestion.cubic_on_loss testCubicCong testCubic 146000#u64 =
-      ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) := by
-  unfold congestion.cubic_on_loss
-  simp only [testCubicCong, testCubic, cubicLossAfter]
-  have hw : congestion.cubic_w_max_update 146000#u64 146000#u64 true = ok 146000#u64 := by
-    unfold congestion.cubic_w_max_update; simp
-  rw [hw, bind_ok, cubic_ssthresh_wit, bind_ok]
+      ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) :=
+  (TcpEffect.Congestion.cubic_on_loss_effect _ _ _ _).mpr
+    ⟨146000#u64, 102200#u64, cubic_w_max_update_fast_wit, cubic_ssthresh_wit, rfl⟩
 
 theorem cubic_on_ece_wit :
     congestion.cubic_on_ece testCubicCong testCubic 146000#u64 =
-      ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) := by
-  unfold congestion.cubic_on_ece; simp only [TcpEffect.max64_eq, TcpEffect.greater]
-  simp only [testCubicCong, testCubic, cubicLossAfter, lift, bind_ok]
-  have hw : congestion.cubic_w_max_update 146000#u64 146000#u64 true = ok 146000#u64 := by
-    unfold congestion.cubic_w_max_update; simp
-  rw [hw, bind_ok]
-  have hc : (UScalar.cast UScalarTy.U128 (146000#u64 : U64)) = 146000#u128 :=
-    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
-  rw [hc]
-  obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 146000#u128) (y := 7#u128) (by scalar_tac))
-  have hm_eq : m = 1022000#u128 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
-  rw [hm, hm_eq, bind_ok]
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 1022000#u128 (y := 10#u128) (by decide)
-  have hq_eq : q = 102200#u128 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
-  rw [hq, hq_eq, bind_ok]
-  have hq64 : (UScalar.cast UScalarTy.U64 (102200#u128 : U128)) = 102200#u64 :=
-    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
-  rw [hq64]
-  simp only [show ¬ (102200#u64 < 1460#u64) from by decide, ↓reduceIte]
-  obtain ⟨m2, hm2, hm2v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
-  have hm2_eq : m2 = 2920#u64 := UScalar.eq_of_val_eq (by rw [hm2v]; decide)
-  rw [hm2, hm2_eq, bind_ok]
-  simp [show ¬ (102200#u64 < 2920#u64) from by decide]
+      ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) :=
+  (TcpEffect.Congestion.cubic_on_ece_effect _ _ _ _).mpr
+    (.run (twoMss := 2920#u64) cubic_w_max_update_fast_wit (by decide)
+      (max64_lit (by rw [TcpEffect.Congestion.scaledBeta_val]; decide))
+      (max64_lit (by rw [TcpEffect.Congestion.scaledBeta_val]; decide)))
 
 theorem cubic_timeout_wit :
     congestion.cubic_timeout { testCubicCong with recovery := .Timeout } testCubic 146000#u64 1#u64 true =
       ok ({ testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout },
-          cubicTimeoutAfter) := by
-  unfold congestion.cubic_timeout seq.sub0
-  rw [sat_sub_u64_eq 1#u64 1#u64 0#u64 (by decide)]
-  simp [testCubicCong, testCubic, cubicTimeoutAfter]
+          cubicTimeoutAfter) :=
+  (TcpEffect.Congestion.cubic_timeout_effect _ _ _ _ _ _).mpr (.alreadyResent rfl (sub0_lit (by decide)))
 
 theorem cubic_idle_restart_wit :
     congestion.cubic_idle_restart testCubicCong testCubic 500#u64 1000#u64 =
-      ok (testCubicCong, testCubic) := by
-  unfold congestion.cubic_idle_restart
-  simp [show ¬ (500#u64 > 1000#u64) from by decide]
+      ok (testCubicCong, testCubic) :=
+  (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mpr (.kept (by decide))
 
 theorem cubic_update_est_wit :
-    congestion.cubic_update_est testCubic 0#u64 1460#u64 1460#u64 = ok testCubic := by
-  unfold congestion.cubic_update_est; simp
+    congestion.cubic_update_est testCubic 0#u64 1460#u64 1460#u64 = ok testCubic :=
+  (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mpr (.zeroCwnd rfl)
 
 theorem cubic_new_ack_wit :
     congestion.cubic_new_ack testCubicCong testCubic 0#u64 0#u64 50#u64 2000#u64 false =
-      ok ({ testCubicCong with duplicate_acks := 0#u64, recovery := .None }, testCubic) := by
-  unfold congestion.cubic_new_ack
-  simp [testCubicCong]
+      ok ({ testCubicCong with duplicate_acks := 0#u64, recovery := .None }, testCubic) :=
+  (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr (.zeroAcked nofun rfl)
 
 theorem cubic_duplicate_ack_wit :
     congestion.cubic_duplicate_ack testCubicCong testCubic 146000#u64 0#u64 0#u64 =
       ok ({ testCubicCong with duplicate_acks := 1#u64 }, testCubic, .No) := by
-  unfold congestion.cubic_duplicate_ack
-  simp only [testCubicCong]
-  rw [sat_add_u64_eq 0#u64 1#u64 1#u64 (by decide)]
-  simp [lift]
+  have one : TcpEffect.Congestion.cubicNextDupCount testCubicCong = 1#u64 :=
+    sat_add_u64_eq 0#u64 1#u64 1#u64 (by decide)
+  have run := TcpEffect.Congestion.CubicDuplicateAckRun.countOnly (cb := testCubic) (flight := 146000#u64)
+    (una := 0#u64) (next := 0#u64) (c := testCubicCong) nofun (by rw [one]; decide)
+  rw [one] at run
+  exact (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mpr run
 
 #rfc_acceptance TcpLayerCubic.icbrt_spec
   (witness := ⟨27#u64, trivial⟩)
@@ -1965,24 +1918,17 @@ def nrFast : congestion.Congestion := { testCong with recovery := .Fast, recover
 /-- The third duplicate ACK is next, with `recover` at 100. -/
 def nrDup : congestion.Congestion := { testCong with duplicate_acks := 2#u64, recover := 100#u64 }
 
-theorem opened_wit : ∃ c, congestion.Congestion.opened 1460#u64 7#u64 .Partial = ok c := by
-  obtain ⟨w, hw⟩ : ∃ w, congestion.LARGEST_WINDOW = ok w := by
-    unfold congestion.LARGEST_WINDOW
-    exact ⟨_, rfl⟩
-  unfold congestion.Congestion.opened congestion.Congestion.new
-  rw [iw_1460, hw]
-  simp only [bind_ok]
-  exact ⟨_, rfl⟩
+theorem opened_wit : ∃ c, congestion.Congestion.opened 1460#u64 7#u64 .Partial = ok c :=
+  ⟨_, (TcpEffect.Congestion.opened_effect _ _ _ _).mpr ⟨_, TcpEffect.Congestion.new_of_iw iw_1460, rfl⟩⟩
 
 theorem recovery_ack_full_wit :
     congestion.recovery_ack nrFast 0#u64 200#u64 =
-      ok { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None } := by
-  unfold congestion.recovery_ack
-  simp [nrFast, testCong]
+      ok { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None } :=
+  (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mpr (.full (by decide))
 
-theorem new_ack_wit : congestion.new_ack testCong 0#u64 0#u64 0#u64 0#u64 = ok testCong := by
-  unfold congestion.new_ack congestion.open_ack
-  simp [testCong]
+theorem new_ack_wit : congestion.new_ack testCong 0#u64 0#u64 0#u64 0#u64 = ok testCong :=
+  (TcpEffect.Congestion.new_ack_effect _ _ _ _ _ _).mpr
+    (.openAck nofun ((TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr (.zero rfl)))
 
 def nrRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with incarnation := { row.incarnation with congestion := nrFast } }
@@ -2014,38 +1960,35 @@ theorem new_ack_full_wit :
   rw [TcpLayerNewReno.new_ack_fast nrFast 0#u64 0#u64 200#u64 0#u64 rfl]
   exact recovery_ack_full_wit
 
-theorem sack_window_wit : congestion.sack_window testCong 1000#u64 0#u64 = ok testCong := by
-  unfold congestion.sack_window seq.sub0; simp only [TcpEffect.min64_eq, TcpEffect.lesser]
-  rw [sat_sub_u64_eq 1000#u64 0#u64 1000#u64 (by decide)]
-  simp only [testCong, bind_ok]
-  rw [sat_add_u64_eq 65535#u64 1000#u64 66535#u64 (by decide)]
-  simp [lift]
+theorem sack_window_wit : congestion.sack_window testCong 1000#u64 0#u64 = ok testCong :=
+  (TcpEffect.Congestion.sack_window_effect _ _ _ _).mpr
+    ⟨1000#u64, testCong.cwnd, sub0_lit (by decide),
+      by
+        rw [sat_add_u64_eq testCong.ssthresh 1000#u64 66535#u64 (by decide)]
+        exact min64_lit (by decide),
+      rfl⟩
 
 theorem duplicate_ack_held_wit :
     congestion.duplicate_ack nrDup 10000#u64 50#u64 60#u64 =
-      ok ({ nrDup with duplicate_acks := 3#u64 }, .No) := by
-  unfold congestion.duplicate_ack congestion.covers seq.sub0
-  simp only [nrDup, testCong]
-  rw [sat_add_u64_eq 2#u64 1#u64 3#u64 (by decide), sat_sub_u64_eq 50#u64 1#u64 49#u64 (by decide)]
-  simp [lift]
+      ok ({ nrDup with duplicate_acks := 3#u64 }, .No) :=
+  (TcpEffect.Congestion.duplicate_ack_effect _ _ _ _ _).mpr
+    (.thirdUncovered nofun (sat_add_u64_eq 2#u64 1#u64 3#u64 (by decide))
+      ((TcpEffect.Congestion.covers_effect _ _ _).mpr (.no (sub0_lit (prev := 49#u64) (by decide)) (by decide))))
 
 theorem timeout_newreno_wit :
     congestion.timeout { testCong with recovery := .Timeout } 0#u64 1#u64 true =
-      ok { testCong with cwnd := 1460#u64, recovery := .Timeout } := by
-  unfold congestion.timeout seq.sub0
-  rw [sat_sub_u64_eq 1#u64 1#u64 0#u64 (by decide)]
-  simp [testCong]
+      ok { testCong with cwnd := 1460#u64, recovery := .Timeout } :=
+  (TcpEffect.Congestion.timeout_effect _ _ _ _ _).mpr (.alreadyResent rfl (sub0_lit (by decide)))
 
 def nrCubicDup : congestion.Congestion :=
   { testCubicCong with duplicate_acks := 2#u64, recover := 100#u64 }
 
 theorem cubic_duplicate_ack_held_wit :
     congestion.cubic_duplicate_ack nrCubicDup testCubic 146000#u64 50#u64 60#u64 =
-      ok ({ nrCubicDup with duplicate_acks := 3#u64 }, testCubic, .No) := by
-  unfold congestion.cubic_duplicate_ack congestion.covers seq.sub0
-  simp only [nrCubicDup, testCubicCong]
-  rw [sat_add_u64_eq 2#u64 1#u64 3#u64 (by decide), sat_sub_u64_eq 50#u64 1#u64 49#u64 (by decide)]
-  simp [lift]
+      ok ({ nrCubicDup with duplicate_acks := 3#u64 }, testCubic, .No) :=
+  (TcpEffect.Congestion.cubic_duplicate_ack_effect _ _ _ _ _ _).mpr
+    (.thirdUncovered nofun (sat_add_u64_eq 2#u64 1#u64 3#u64 (by decide))
+      ((TcpEffect.Congestion.covers_effect _ _ _).mpr (.no (sub0_lit (prev := 49#u64) (by decide)) (by decide))))
 
 def nrCubicFast : congestion.Congestion :=
   { testCubicCong with recovery := .Fast, recover := 100#u64 }
@@ -2053,9 +1996,9 @@ def nrCubicFast : congestion.Congestion :=
 theorem cubic_new_ack_full_wit :
     congestion.cubic_new_ack nrCubicFast testCubic 0#u64 200#u64 50#u64 2000#u64 false =
       ok ({ nrCubicFast with cwnd := 102200#u64, duplicate_acks := 0#u64, recovery := .None },
-          { testCubic with epoch_active := false }) := by
-  unfold congestion.cubic_new_ack congestion.recovery_ack
-  simp [nrCubicFast, testCubicCong]
+          { testCubic with epoch_active := false }) :=
+  (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
+    (.fastRecovery rfl ((TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mpr (.full (by decide))))
 
 #rfc_acceptance TcpLayerNewReno.opened_rfc
   (witness := by

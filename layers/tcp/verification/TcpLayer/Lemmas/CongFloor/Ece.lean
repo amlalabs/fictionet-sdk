@@ -24,6 +24,9 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Congestion.CubicOnEce
+import TcpLayer.Effect.Congestion.CubicSsthresh
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,29 +50,12 @@ open TcpLayerArrive (ok_inj bind_ok_inv) in
 /-- CUBIC's ECN-Echo cut leaves cwnd and ssthresh at least SMSS (RFC 9438 section 4.6:
 `cwnd >= 1 * SMSS`, `ssthresh >= 2 * SMSS`). -/
 theorem cubic_on_ece_floor {c d : congestion.Congestion} {cb db : congestion.Cubic} {flight : U64}
-    (h : congestion.cubic_on_ece c cb flight = ok (d, db)) (hmss : c.mss.val ≤ 65535) :
+    (h : congestion.cubic_on_ece c cb flight = ok (d, db)) :
     c.mss.val ≤ d.cwnd.val ∧ c.mss.val ≤ d.ssthresh.val ∧ d.mss = c.mss := by
-  unfold congestion.cubic_on_ece at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
+  rcases (TcpEffect.Congestion.cubic_on_ece_effect _ _ _ _).mp h with @⟨_, i5, i4, i6, _, double, hi4, hi6⟩
   have e4 := TcpEffect.max64_val hi4
   have e6 := TcpEffect.max64_val hi6
-  have h5 : c.mss.val ≤ i5.val := by
-    have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-      rw [UScalar.max_def]; simp [UScalarTy.numBits]
-    have h2 : (2#u64).val = 2 := rfl
-    obtain ⟨z, hz, hzv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, hmax64]; omega))
-    rw [hz] at hi5
-    obtain rfl := ok_inj hi5
-    rw [hzv, h2]; omega
+  have h5 : c.mss.val ≤ i5.val := by omega
   exact ⟨by show c.mss.val ≤ i4.val; omega, by show c.mss.val ≤ i6.val; omega, rfl⟩
 
 section
@@ -121,7 +107,7 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
         fl.val = c.incarnation.send.max.val - c.incarnation.send.una.val := by
-      unfold congestion.flight; exact seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
+      rw [TcpEffect.Congestion.flight_eq]; exact seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
     simp only [hfl, bind_ok]
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
@@ -204,7 +190,7 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           omega
         · rw [halg] at halg_w
           obtain ⟨c1, cb1, hce, hi2⟩ := halg_w
-          have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce hmss
+          have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce
           have e2 := TcpEffect.min64_val hi2
           omega
       swap
@@ -302,7 +288,7 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           omega
         · rw [halg] at halg_w
           obtain ⟨c1, hce, hi6, hi7, -⟩ := halg_w
-          have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce hmss
+          have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce
           have e6 := TcpEffect.min64_val hi6
           have e7 := TcpEffect.min64_val hi7
           omega

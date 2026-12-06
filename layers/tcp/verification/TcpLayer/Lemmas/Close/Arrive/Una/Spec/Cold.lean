@@ -27,6 +27,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Congestion.Flight
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -72,7 +73,7 @@ theorem advance_una_cubic_total_spec (c : conn.Conn B E) (ack acked next : U64)
         cg.mss = c.congestion.mss := by
     intro rtt_ms
     obtain ⟨fl, hfl, _⟩ := seq_sub0_spec next ack
-    have hflight : congestion.flight ack next = ok fl := by unfold congestion.flight; exact hfl
+    have hflight : congestion.flight ack next = ok fl := by rw [TcpEffect.Congestion.flight_eq]; exact hfl
     obtain ⟨uns, huns, _⟩ := conn_unsent_spec iR iM eR eM c
     obtain ⟨cg, cb, hcub, hm, hrec, repair, _⟩ :=
       cubic_new_ack_total_spec c.incarnation.congestion c.incarnation.cc.cubic acked ack rtt_ms c.now

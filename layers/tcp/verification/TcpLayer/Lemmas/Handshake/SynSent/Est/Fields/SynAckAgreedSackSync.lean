@@ -445,11 +445,10 @@ theorem synAck_cong_inputs {B E : Type}
     {p : List Event} {v : CongestionVars}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg rtt kact row)
-    (hmss : smss.val ≤ 65535)
     (hrec : synLost p = true → c.incarnation.congestion.recovery = .Timeout)
     (hv : v.cwnd = row.incarnation.congestion.cwnd.val ∧ v.smss = row.incarnation.congestion.mss.val) :
     v.cwnd ≤ initialWindow v.smss ∧ (synLost p = true → v.cwnd ≤ v.smss) := by
-  obtain ⟨hm, hcw⟩ := opened_cwnd hmss h.opened
+  obtain ⟨hm, hcw⟩ := opened_cwnd h.opened
   rw [hv.1, hv.2, h.congestion]
   have hiw : smss.val ≤ initialWindow smss.val := by
     unfold initialWindow initialWindowSegments

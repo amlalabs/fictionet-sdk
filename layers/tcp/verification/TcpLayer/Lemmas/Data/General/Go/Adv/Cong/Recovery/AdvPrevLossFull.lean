@@ -36,6 +36,9 @@ import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.RecoveryAck
+import TcpLayer.Effect.Congestion.NewAck
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -189,10 +192,10 @@ step 3): cwnd at ssthresh, the duplicate count cleared, fast recovery over. -/
 theorem recovery_ack_full {c c' : congestion.Congestion} {bytes ack : U64}
     (h : congestion.recovery_ack c bytes ack = ok c') (hgt : c.recover.val < ack.val) :
     c' = { c with cwnd := c.ssthresh, duplicate_acks := 0#u64, recovery := .None } := by
-  unfold congestion.recovery_ack at h
-  have hgt' : ack > c.recover := hgt
-  simp only [hgt', ↓reduceIte] at h
-  exact (ok_inj h).symm
+  cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp h with
+  | full _ => rfl
+  | partialSack notFull => exact absurd hgt (Nat.not_lt.mpr notFull)
+  | partialNewReno notFull => exact absurd hgt (Nat.not_lt.mpr notFull)
 
 /-- `congestion.recovery_ack` on a partial acknowledgment: SMSS, `recover`,
 ssthresh, `round_end` and the recovery flag kept, the duplicate count
@@ -282,15 +285,9 @@ theorem fast_controller_step {x d : conn.Conn B E} {ack acked una : U64}
     obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     refine ⟨?_, rfl, rfl, fun active => active⟩
-    unfold congestion.new_ack at hcg
-    revert hcg
-    cases hk : x.incarnation.congestion.recovery
-    · exact absurd hk (by rw [show x.incarnation.congestion.recovery = .Fast from hf]; intro h; cases h)
-    · intro hcg
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hcg
-      rw [← hk] at hcg
-      exact hcg
-    · exact absurd hk (by rw [show x.incarnation.congestion.recovery = .Fast from hf]; intro h; cases h)
+    rw [TcpEffect.Congestion.new_ack_fast_eq _ _ _ _ _
+      (show x.incarnation.congestion.recovery = .Fast from hf)] at hcg
+    exact hcg
   · rw [halg] at h
     simp only at h
     unfold arrive.Conn.advance_una_cubic at h
@@ -302,17 +299,14 @@ theorem fast_controller_step {x d : conn.Conn B E} {ack acked una : U64}
     rw [← ok_inj h]
     have stopped := TcpLayerTopCubicSync.cubic_new_ack_fast_epoch _ _ _ _ _ _ _ _ _ hcg hf
     refine ⟨?_, rfl, rfl, fun active => ?_⟩
-    · unfold congestion.cubic_new_ack at hcg
-      revert hcg
-      cases hk : x.incarnation.congestion.recovery
-      · exact absurd hk (by rw [show x.incarnation.congestion.recovery = .Fast from hf]; intro h; cases h)
-      · intro hcg
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hcg
-        rw [← hk] at hcg
-        obtain ⟨c1, hc1, hcg⟩ := bind_ok_inv hcg
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hcg)
-        exact hc1
-      · exact absurd hk (by rw [show x.incarnation.congestion.recovery = .Fast from hf]; intro h; cases h)
+    · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp hcg with
+      | fastRecovery _ call => exact call
+      | zeroAcked notFast _ => exact absurd hf notFast
+      | appLimited notFast _ _ => exact absurd hf notFast
+      | slowStart notFast _ _ _ _ _ => exact absurd hf notFast
+      | tcpFriendly notFast _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
+      | cubicGrow notFast _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
+      | cubicHold notFast _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
     · change cb.epoch_active = true at active
       rw [stopped] at active
       cases active

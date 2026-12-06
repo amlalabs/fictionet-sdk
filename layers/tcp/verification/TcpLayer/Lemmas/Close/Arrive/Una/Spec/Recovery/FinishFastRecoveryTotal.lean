@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Congestion.SackWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,10 +48,9 @@ variable {B E : Type}
 private theorem sack_window_total_spec (c : congestion.Congestion) (flight pipe : U64) :
     ∃ cw' : U64, congestion.sack_window c flight pipe = ok { c with cwnd := cw' } ∧
       cw'.val ≤ c.cwnd.val ∧ min c.cwnd.val c.ssthresh.val ≤ cw'.val := by
-  unfold congestion.sack_window
   obtain ⟨i, hi, _⟩ := seq_sub0_spec flight pipe
   obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists c.cwnd (core.num.U64.saturating_add c.ssthresh i)
-  refine ⟨i2, by simp only [hi, bind_ok, lift, hi2], by rw [hi2v]; exact Nat.min_le_left _ _, ?_⟩
+  refine ⟨i2, (TcpEffect.Congestion.sack_window_effect _ _ _ _).mpr ⟨i, i2, hi, hi2, rfl⟩, by rw [hi2v]; exact Nat.min_le_left _ _, ?_⟩
   rw [hi2v, core.num.U64.saturating_add_val_eq]
   have bound : c.ssthresh.val ≤ UScalar.max .U64 := by scalar_tac
   omega
@@ -74,7 +75,7 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
     c.incarnation.send_cold.rxt (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _)) huna_max hmax_lim
   obtain ⟨fl, hfl, _⟩ := seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
   have hflight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl := by
-    unfold congestion.flight; exact hfl
+    rw [TcpEffect.Congestion.flight_eq]; exact hfl
   obtain ⟨cw', hcw', hcwle, floor⟩ := sack_window_total_spec c.incarnation.congestion fl pipe
   simp only [hedge, bind_ok, hpipe, hflight, hcw']
   cases hrs : c.incarnation.resend with

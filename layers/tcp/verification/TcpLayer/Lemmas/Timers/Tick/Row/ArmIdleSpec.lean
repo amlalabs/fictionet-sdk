@@ -23,6 +23,8 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

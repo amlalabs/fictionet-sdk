@@ -7,6 +7,8 @@ public import TcpLayer.Lemmas.Scoreboard
 public import TcpLayer.Effect.Seq.Min64
 public import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.FirstHole
+public import TcpLayer.Effect.Congestion.Flight
+public import TcpLayer.Effect.Congestion.SackWindow
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
@@ -620,15 +622,11 @@ theorem sack_recovery_kept (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
   have hP := pipe_kept _ _ c.congestion.mss c.sacked.dropped _ _ _ _ _ hpipe hap hin hE
   have hpe : pv.val = p := hP.unique hp
   have hfl : flight.val = c.send.max.val - c.send.una.val := by
-    unfold congestion.flight at hflight
+    rw [TcpEffect.Congestion.flight_eq] at hflight
     exact sub0_val hflight
-  unfold congestion.sack_window at hcg
-  obtain ⟨j, hj, hcg⟩ := bind_ok_inv hcg
+  obtain ⟨j, j2, hj, hj2, hcgv⟩ := (TcpEffect.Congestion.sack_window_effect _ _ _ _).mp hcg
   have hjv := sub0_val hj
-  simp only [lift, bind_ok] at hcg
-  obtain ⟨j2, hj2, hcg⟩ := bind_ok_inv hcg
   have hj2v := TcpEffect.min64_val hj2
-  have hcgv := ok_inj hcg
   subst hcgv
   have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
   have hcwnd_le : c.congestion.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
@@ -1284,7 +1282,10 @@ theorem witness_sack_recovery :
   simp [arrive.Conn.sack_recovery, runs_lost_edge_eq runsRef runsMut runsLawful,
     runs_pipe_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
     runsLawful, exConn, witness_lost_edge, witness_pipe,
-    witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, TcpEffect.min64_eq, TcpEffect.lesser,
+    witness_first_hole, TcpEffect.Congestion.flight_eq,
+    TcpEffect.Congestion.sack_window_of_sub0 (flight := 14#u64) (pipe := 4#u64) (diff := 10#u64)
+      (by simp [seq.sub0, sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp)]),
+    seq.sub0, TcpEffect.min64_eq, TcpEffect.lesser,
     TcpEffect.max64_eq, TcpEffect.greater, lift,
     sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
     sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),

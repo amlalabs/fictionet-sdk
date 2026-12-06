@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -551,7 +552,7 @@ theorem apply_setting_spec {B E : Type}
       cases on <;> cases old : c.settings.algorithm <;> intro active <;>
         first
         | exact ⟨rfl, rfl⟩
-        | simp [conn.Conn.cc, congestion.Cubic.INITIAL] at active
+        | simp [conn.Conn.cc, congestion.Cubic.INITIAL_eq] at active
   | ChallengeAckLimit limit =>
     refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)

@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.OpenAck
+import TcpLayer.Effect.Congestion.NewAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -97,43 +99,25 @@ theorem OpenAck.toShape {od nw : congestion.Congestion} {una next : Nat}
 
 theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') : OpenAck c c' una.val next.val := by
-  unfold congestion.open_ack at h
-  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
   have hsat : ∀ y : U64, y.val ≤ c.mss.val → ∀ v : U64,
-      seq.min64 (core.num.U64.saturating_add c.cwnd y) lw = ok v →
+      seq.min64 (core.num.U64.saturating_add c.cwnd y) 1073725440#u64 = ok v →
       min c.cwnd.val 1073725440 ≤ v.val ∧ v.val ≤ c.cwnd.val + c.mss.val := by
     intro y hy v hv
     have hvv := TcpEffect.min64_val hv
-    rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataTick.u64_scalar_max_val, hlwv] at hvv
+    rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataTick.u64_scalar_max_val] at hvv
     have hx : c.cwnd.val < 2 ^ 64 := c.cwnd.bv.isLt
+    have hlw : (1073725440#u64).val = 1073725440 := rfl
+    rw [hlw] at hvv
     omega
-  by_cases h0 : bytes = 0#u64
-  · simp only [h0, ↓reduceIte] at h
-    rw [← ok_inj h]
-    exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
-  simp only [h0, ↓reduceIte] at h
-  by_cases hss : c.cwnd < c.ssthresh
-  · simp only [hss, ↓reduceIte] at h
-    obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists bytes c.mss
-    obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
-    simp only [hi, lift, bind_ok, hlw, hv] at h
-    rw [← ok_inj h]
-    obtain ⟨h1, h2⟩ := hsat i (by omega) v hv
-    have hss' : c.cwnd.val < c.ssthresh.val := hss
-    exact ⟨rfl, h1, h2, Or.inl ⟨rfl, fun h => absurd h (by omega)⟩⟩
-  simp only [hss, ↓reduceIte] at h
-  by_cases hrd : una < c.round_end
-  · simp only [hrd, ↓reduceIte] at h
-    rw [← ok_inj h]
-    exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
-  simp only [hrd, ↓reduceIte] at h
-  obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists bytes c.mss
-  obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
-  simp only [hi, lift, bind_ok, hlw, hv] at h
-  rw [← ok_inj h]
-  obtain ⟨h1, h2⟩ := hsat i (by omega) v hv
-  have hrd' : ¬ una.val < c.round_end.val := hrd
-  exact ⟨rfl, h1, h2, Or.inr ⟨rfl, by omega⟩⟩
+  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
+  | zero => exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
+  | slowStart _ slow step capped =>
+    obtain ⟨h1, h2⟩ := hsat _ (by rw [TcpEffect.min64_val step]; exact Nat.min_le_right _ _) _ capped
+    exact ⟨rfl, h1, h2, Or.inl ⟨rfl, fun h => absurd slow (by omega)⟩⟩
+  | avoidWait => exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
+  | avoidGrow _ _ ready step capped =>
+    obtain ⟨h1, h2⟩ := hsat _ (by rw [TcpEffect.min64_val step]; exact Nat.min_le_right _ _) _ capped
+    exact ⟨rfl, h1, h2, Or.inr ⟨rfl, ready⟩⟩
 
 #print axioms open_ack_step
 
@@ -259,16 +243,8 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   refine ⟨cg, ?_, ?_, ?_, hd.2.2.1.trans ecn⟩
   · change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
     rw [cong, send] at hcg
-    unfold congestion.new_ack at hcg
-    revert hcg
-    cases hk : x.congestion.recovery
-    · intro hcg
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hcg
-      rw [← hk] at hcg; exact hcg
-    · exact absurd hk hnf
-    · intro hcg
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hcg
-      rw [← hk] at hcg; exact hcg
+    rw [TcpEffect.Congestion.new_ack_open_eq _ _ _ _ _ hnf] at hcg
+    exact hcg
   · rw [hd.1]
   · unfold ColdKeep
     rw [hd.2.1]

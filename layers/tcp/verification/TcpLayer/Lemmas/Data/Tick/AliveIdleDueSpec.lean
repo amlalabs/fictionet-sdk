@@ -26,6 +26,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Congestion.Flight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,7 @@ theorem usize_max_ge : 2 ^ 32 - 1 ≤ Usize.max := by
 
 theorem congestion_flight_spec (una next : U64) :
     ∃ f : U64, congestion.flight una next = ok f ∧ f.val = next.val - una.val := by
-  unfold congestion.flight
+  rw [TcpEffect.Congestion.flight_eq]
   exact ok_of_spec (sub0_spec next una)
 
 theorem congestion_loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :

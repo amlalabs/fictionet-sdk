@@ -24,6 +24,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Icmp.PathMtu
 import TcpLayer.Effect.Congestion.LoweredAfterSyn
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

@@ -46,6 +46,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.IdleRestart
+import TcpLayer.Effect.Congestion.CubicIdleRestart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -676,23 +678,17 @@ private theorem plan_row_ready_or_retry {B E : Type}
             cases algorithm : row1.settings.algorithm <;> rw [algorithm] at update
             · obtain ⟨result, run, write⟩ := bind_ok_inv update
               rw [← (Prod.mk.inj (ok_inj write)).1]
-              unfold congestion.idle_restart at run
-              split at run
-              · obtain ⟨_, -, run⟩ := bind_ok_inv run
-                obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
-                exact ⟨cwnd, (ok_inj run).symm,
-                  (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
-              · exact ⟨_, (ok_inj run).symm, Nat.le_refl _⟩
+              cases (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mp run with
+              | @restarted _ cwnd _ _ minRun =>
+                exact ⟨cwnd, rfl, (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+              | kept _ => exact ⟨_, rfl, Nat.le_refl _⟩
             · obtain ⟨⟨result, cubic⟩, run, write⟩ := bind_ok_inv update
               simp only [uncurry_apply_pair] at write
               rw [← (Prod.mk.inj (ok_inj write)).1]
-              unfold congestion.cubic_idle_restart at run
-              split at run
-              · obtain ⟨_, -, run⟩ := bind_ok_inv run
-                obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
-                exact ⟨cwnd, (Prod.mk.inj (ok_inj run)).1.symm,
-                  (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
-              · exact ⟨_, (Prod.mk.inj (ok_inj run)).1.symm, Nat.le_refl _⟩
+              cases (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mp run with
+              | @restarted _ cwnd _ _ minRun =>
+                exact ⟨cwnd, rfl, (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+              | kept _ => exact ⟨_, rfl, Nat.le_refl _⟩
           obtain ⟨cwnd, congFrame, nonincrease⟩ := changed
           exact ⟨cwnd, cc, by rw [stateEq, congFrame], nonincrease⟩
         by_cases retry : again = true

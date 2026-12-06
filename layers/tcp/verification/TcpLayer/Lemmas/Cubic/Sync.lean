@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
 import TcpLayer.Lemmas.Cubic.CubicNewAckCaBounds
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Congestion.CubicNewAck
 
 /-! # CUBIC's avoidance state against the log (`TcpLayerTopCubicSync`)
 
@@ -64,15 +65,14 @@ theorem cubic_new_ack_fast_epoch (c c' : congestion.Congestion) (cb cb' : conges
     (acked ack rtt_ms now : U64) (app : Bool)
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
     (fast : c.recovery = .Fast) : cb'.epoch_active = false := by
-  unfold congestion.cubic_new_ack at run
-  obtain ⟨⟨mode, isFast⟩, hmode, run⟩ := bind_ok_inv run
-  have hb : isFast = true := by
-    rw [fast] at hmode
-    exact (Prod.mk.inj (ok_inj hmode)).2.symm
-  subst hb
-  simp only [uncurry_apply_pair, ↓reduceIte] at run
-  obtain ⟨c1, -, run⟩ := bind_ok_inv run
-  rw [← (Prod.mk.inj (ok_inj run)).2]
+  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
+  | fastRecovery => rfl
+  | zeroAcked notFast => exact absurd fast notFast
+  | appLimited notFast => exact absurd fast notFast
+  | slowStart notFast => exact absurd fast notFast
+  | tcpFriendly notFast => exact absurd fast notFast
+  | cubicGrow notFast => exact absurd fast notFast
+  | cubicHold notFast => exact absurd fast notFast
 
 /-! ## The log -/
 

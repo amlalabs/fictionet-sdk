@@ -3,6 +3,8 @@ import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.CubicW
+import TcpLayer.Effect.Congestion.CubicUpdateEst
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,74 +160,32 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
       (k_ms.val ≤ t_ms.val →
         min wReal (65535 * 2 ^ 14 : ℝ) - 1 < (out.val : ℝ) ∧
         (out.val : ℝ) ≤ min wReal (65535 * 2 ^ 14 : ℝ))) := by
-  unfold congestion.cubic_w at h
-  obtain ⟨delta, hdelta, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨d3, hd3, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨bytes_u128, hbu, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨bytes, hbytes, h⟩ := bind_ok_inv h
+  have hlw : (1073725440#u64 : U64).val = 1073725440 := rfl
+  have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
+  have hmw_val : maxWindow = 1073725440 := by unfold maxWindow; decide
+  have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
+  obtain ⟨i, hi, hout_val⟩ : ∃ i : U64, seq.min64 (TcpEffect.Congestion.timeDiff t_ms k_ms) 2000000#u64 = ok i ∧
+      out.val = if t_ms.val < k_ms.val then w_max.val - (TcpEffect.Congestion.cubicOffsetBytes i.val mss.val).val
+        else min (w_max.val + (TcpEffect.Congestion.cubicOffsetBytes i.val mss.val).val) maxWindow := by
+    rcases (TcpEffect.Congestion.cubic_w_effect _ _ _ _ _).mp h with
+      @⟨d, _, before, clamped, _, _, sub⟩ | @⟨d, _, after, clamped, _, _, capped⟩
+    · exact ⟨d, clamped, by rw [ite_eq_left before, sub0_val sub]⟩
+    · refine ⟨d, clamped, ?_⟩
+      rw [ite_eq_right (Nat.not_lt.mpr after), TcpEffect.min64_val capped, sat_add_u64_val, hlw, hmw_val]
+      omega
+  set delta := TcpEffect.Congestion.timeDiff t_ms k_ms with hdelta_def
   have hdelta_val : delta.val =
       if t_ms.val ≥ k_ms.val then t_ms.val - k_ms.val else k_ms.val - t_ms.val := by
-    split at hdelta
-    · rename_i hge
-      have hge' : t_ms.val ≥ k_ms.val := hge
-      rw [ite_eq_left hge']
-      exact (sub_ok_val hdelta).2
-    · rename_i hlt
-      have hlt' : ¬ (t_ms.val ≥ k_ms.val) := hlt
-      rw [ite_eq_right hlt']
-      exact (sub_ok_val hdelta).2
+    rw [hdelta_def, TcpEffect.Congestion.timeDiff_val]
   have hi_val : i.val = min delta.val deltaMaxMs := by
-    rw [TcpEffect.min64_val hi, cubic_delta_max_val]
-  have hd_val : (UScalar.cast .U128 i).val = i.val := cast_u64_to_u128_val i
-  have hi1_val : i1.val = i.val * i.val := by rw [mul_ok_val hi1, hd_val]
-  have hd3_val : d3.val = i.val * i.val * i.val := by rw [mul_ok_val hd3, hi1_val, hd_val]
-  have hi2_val : i2.val = 4 * (i.val * i.val * i.val) := by
-    rw [mul_ok_val hi2, hd3_val]; rfl
-  have hi4_val : i4.val = 4 * (i.val * i.val * i.val) * mss.val := by
-    rw [mul_ok_val hi4, hi2_val, cast_u64_to_u128_val]
-  have hbu_val : bytes_u128.val = (4 * i.val * i.val * i.val * mss.val) / 10000000000 := by
-    rw [(div_ok_val hbu).2, hi4_val]
+    rw [TcpEffect.min64_val hi]; rfl
+  obtain ⟨bu, hbu_val⟩ : ∃ bu : Nat, bu = (4 * i.val * i.val * i.val * mss.val) / 10000000000 := ⟨_, rfl⟩
+  set bytes := TcpEffect.Congestion.cubicOffsetBytes i.val mss.val with hbytes_def
+  have hbytes_val : bytes.val = min bu maxWindow := by
+    rw [hbytes_def, TcpEffect.Congestion.cubicOffsetBytes_val, hbu_val, hmw_val]
     have hmul : 4 * (i.val * i.val * i.val) = 4 * i.val * i.val * i.val := by
       simp only [Nat.mul_assoc]
     rw [hmul]
-    rfl
-  have hi5_val : i5.val = maxWindow := largest_window_val hi5
-  have hbytes_val : bytes.val = min bytes_u128.val maxWindow := by
-    split at hbytes
-    · rename_i hgt
-      rw [← ok_inj hbytes, hi5_val]
-      have : bytes_u128.val > i5.val := by
-        have hgt' : bytes_u128.val > (UScalar.cast .U128 i5).val := hgt
-        rwa [cast_u64_to_u128_val] at hgt'
-      omega
-    · rename_i hle
-      rw [← ok_inj hbytes]
-      have hle' : bytes_u128.val ≤ maxWindow := by
-        have : ¬ (bytes_u128.val > (UScalar.cast .U128 i5).val) := hle
-        rw [cast_u64_to_u128_val, hi5_val] at this
-        omega
-      have hmw_lt : maxWindow < 2 ^ 64 := by unfold maxWindow; decide
-      rw [cast_u128_to_u64_val bytes_u128 (by omega)]
-      omega
-  have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
-  have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
-  have hout_val : out.val =
-      if t_ms.val < k_ms.val then w_max.val - bytes.val
-      else min (w_max.val + bytes.val) maxWindow := by
-    split at h
-    · rename_i hlt
-      have hlt' : t_ms.val < k_ms.val := hlt
-      rw [ite_eq_left hlt', sub0_val h]
-    · rename_i hge
-      have hge' : ¬ (t_ms.val < k_ms.val) := hge
-      rw [ite_eq_right hge', TcpEffect.min64_val h, sat_add_u64_val, hi5_val]
-      omega
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hlt
     rw [hout_val, ite_eq_left hlt]
@@ -237,7 +197,7 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
     have hnotlt : ¬ (t_ms.val < k_ms.val) := by omega
     have hd0 : delta.val = 0 := by rw [hdelta_val]; split <;> omega
     have hi0 : i.val = 0 := by rw [hi_val, hd0]; simp
-    have hbu0 : bytes_u128.val = 0 := by rw [hbu_val, hi0]; simp
+    have hbu0 : bu = 0 := by rw [hbu_val, hi0]; simp
     have hb0 : bytes.val = 0 := by rw [hbytes_val, hbu0]; simp
     rw [hout_val, ite_eq_right hnotlt, hb0, Nat.add_zero, hmw_def]
   · intro hwmax ht1 ht2
@@ -251,10 +211,10 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
     have hi_eq : i.val = delta.val := by rw [hi_val]; omega
     have hD_pos : (0 : Nat) < 10000000000 := by decide
     set D : ℝ := ((4 * delta.val * delta.val * delta.val * mss.val : Nat) : ℝ) / 10000000000
-    have hbu_le : (bytes_u128.val : ℝ) ≤ D := by
+    have hbu_le : (bu : ℝ) ≤ D := by
       rw [hbu_val, hi_eq]
       exact nat_div_real_le _ _ hD_pos
-    have hbu_lt : D < (bytes_u128.val : ℝ) + 1 := by
+    have hbu_lt : D < (bu : ℝ) + 1 := by
       rw [hbu_val, hi_eq]
       exact nat_div_real_lt _ _ hD_pos
     have hL_cast : ((maxWindow : Nat) : ℝ) = (65535 * 2 ^ 14 : ℝ) := by
@@ -275,14 +235,14 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
         push_cast
         ring
       rw [hout_val, ite_eq_left hlt, hwReal_eq]
-      by_cases hsat : bytes_u128.val ≤ maxWindow
-      · have hb_eq : bytes.val = bytes_u128.val := by rw [hbytes_val]; omega
+      by_cases hsat : bu ≤ maxWindow
+      · have hb_eq : bytes.val = bu := by rw [hbytes_val]; omega
         rw [hb_eq]
         exact sub0_floor_bounds (by linarith) hbu_le
       · have hb_eq : bytes.val = maxWindow := by rw [hbytes_val]; omega
         have hsub0 : w_max.val - bytes.val = 0 := by rw [hb_eq, hmw_def]; omega
-        have hgt : maxWindow < bytes_u128.val := Nat.lt_of_not_le hsat
-        have hgtR : ((maxWindow : Nat) : ℝ) < (bytes_u128.val : ℝ) := Nat.cast_lt.mpr hgt
+        have hgt : maxWindow < bu := Nat.lt_of_not_le hsat
+        have hgtR : ((maxWindow : Nat) : ℝ) < (bu : ℝ) := Nat.cast_lt.mpr hgt
         have hwR : (w_max.val : ℝ) ≤ ((maxWindow : Nat) : ℝ) := by
           rw [hmw_def] at *; exact_mod_cast hwmax
         have hneg : (w_max.val : ℝ) - D ≤ 0 := by linarith
@@ -302,20 +262,20 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
         push_cast
         ring
       rw [hout_val, ite_eq_right hnotlt, hwReal_eq]
-      by_cases hsat : bytes_u128.val ≤ maxWindow
-      · have hb_eq : bytes.val = bytes_u128.val := by rw [hbytes_val]; omega
+      by_cases hsat : bu ≤ maxWindow
+      · have hb_eq : bytes.val = bu := by rw [hbytes_val]; omega
         rw [hb_eq]
-        have hsum_lo : (w_max.val : ℝ) + D - 1 < ((w_max.val + bytes_u128.val : Nat) : ℝ) := by
+        have hsum_lo : (w_max.val : ℝ) + D - 1 < ((w_max.val + bu : Nat) : ℝ) := by
           push_cast; linarith
-        have hsum_hi : ((w_max.val + bytes_u128.val : Nat) : ℝ) ≤ (w_max.val : ℝ) + D := by
+        have hsum_hi : ((w_max.val + bu : Nat) : ℝ) ≤ (w_max.val : ℝ) + D := by
           push_cast; linarith
         have hbounds := floor_min_nat_bounds (m := maxWindow) hsum_lo hsum_hi
         rwa [hL_cast] at hbounds
       · have hb_eq : bytes.val = maxWindow := by rw [hbytes_val]; omega
         have hmin_eq : min (w_max.val + bytes.val) maxWindow = maxWindow := by
           rw [hb_eq]; exact Nat.min_eq_right (Nat.le_add_left maxWindow w_max.val)
-        have hgt : maxWindow < bytes_u128.val := Nat.lt_of_not_le hsat
-        have hgtR : ((maxWindow : Nat) : ℝ) < (bytes_u128.val : ℝ) := Nat.cast_lt.mpr hgt
+        have hgt : maxWindow < bu := Nat.lt_of_not_le hsat
+        have hgtR : ((maxWindow : Nat) : ℝ) < (bu : ℝ) := Nat.cast_lt.mpr hgt
         have hwR_nn : 0 ≤ (w_max.val : ℝ) := Nat.cast_nonneg _
         have hW_gt : (65535 * 2 ^ 14 : ℝ) ≤ (w_max.val : ℝ) + D := by linarith
         rw [hmin_eq, hL_cast, min_eq_right hW_gt]
@@ -351,84 +311,59 @@ theorem cubic_update_est_rfc (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
           (65535 * 2 ^ 14 : ℝ) →
         TcpProtoSpec.Cubic.WEstStepOk cb.w_est.val cb.cwnd_prior.val cwnd.val mss.val acked.val
           ((cb'.w_est.val : ℝ) + (cb'.est_rem.val : ℝ) / (17 * (cwnd.val : ℝ))))) := by
-  unfold congestion.cubic_update_est at h
   by_cases hcz : cwnd.val = 0
   · have hcz' : cwnd = 0#u64 := UScalar.eq_of_val_eq (by simpa using hcz)
-    simp only [hcz', ↓reduceIte] at h
-    exact ⟨fun _ => (ok_inj h).symm, fun hpos => by omega⟩
+    rcases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with _ | ⟨pos, _, _⟩
+    · exact ⟨fun _ => rfl, fun hpos => by omega⟩
+    · exact absurd hcz' pos
   · have hcnz' : cwnd ≠ 0#u64 := fun hz => hcz (by rw [hz]; rfl)
-    simp only [hcnz', ↓reduceIte] at h
-    obtain ⟨alpha_num, halpha, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨den, hden, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    obtain ⟨num, hnum, h⟩ := bind_ok_inv h
-    obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-    obtain ⟨i8, hi8, h⟩ := bind_ok_inv h
-    obtain ⟨i9, hi9, h⟩ := bind_ok_inv h
-    obtain ⟨i10, hi10, h⟩ := bind_ok_inv h
-    have hcb_eq : cb' = { cb with w_est := i9, est_rem := UScalar.cast .U64 i10 } :=
-      (ok_inj h).symm
-    subst hcb_eq
-    have halpha_val : alpha_num.val =
+    rcases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with isZero | @⟨w_est', _, _, hi9⟩
+    · exact absurd isZero hcnz'
+    have halpha_val : TcpEffect.Congestion.estAlphaNum cb =
         if cb.w_est.val ≥ cb.cwnd_prior.val then 17 else 9 := by
-      split at halpha
-      · rename_i hlt
-        rw [← ok_inj halpha]
-        have : ¬ (cb.w_est.val ≥ cb.cwnd_prior.val) := by
-          have : cb.w_est.val < cb.cwnd_prior.val := hlt; omega
-        rw [ite_eq_right this]; rfl
-      · rename_i hge
-        rw [← ok_inj halpha]
-        have : cb.w_est.val ≥ cb.cwnd_prior.val := by
-          have : ¬ (cb.w_est.val < cb.cwnd_prior.val) := hge; omega
-        rw [ite_eq_left this]; rfl
-    have hden_val : den.val = 17 * cwnd.val := by
-      rw [mul_ok_val hden, cast_u64_to_u128_val]; rfl
-    have hi3_val : i3.val = alpha_num.val * acked.val := by
-      rw [mul_ok_val hi3, cast_u64_to_u128_val]
-    have hi5_val : i5.val = alpha_num.val * acked.val * mss.val := by
-      rw [mul_ok_val hi5, hi3_val, cast_u64_to_u128_val]
-    have hnum_val : num.val = alpha_num.val * acked.val * mss.val + cb.est_rem.val := by
-      rw [add_ok_val hnum, cast_u64_to_u128_val, hi5_val, Nat.add_comm]
-    have hi6_val : i6.val = num.val / den.val := (div_ok_val hi6).2
-    have hi10_val : i10.val = num.val % den.val := (rem_ok_val hi10).2
+      unfold TcpEffect.Congestion.estAlphaNum
+      split_ifs <;> omega
+    have hden_val : TcpEffect.Congestion.estDen cwnd = 17 * cwnd.val := rfl
+    have hnum_val : TcpEffect.Congestion.estNum cb mss acked =
+        TcpEffect.Congestion.estAlphaNum cb * acked.val * mss.val + cb.est_rem.val := by
+      unfold TcpEffect.Congestion.estNum
+      omega
     have hmw_val : maxWindow = 1073725440 := by unfold maxWindow; decide
-    have halpha_le : alpha_num.val ≤ 17 := by rw [halpha_val]; split <;> omega
+    have halpha_le : TcpEffect.Congestion.estAlphaNum cb ≤ 17 := by rw [halpha_val]; split <;> omega
     have hprod_le : acked.val * mss.val ≤ 1073725440 * 1073725440 :=
       Nat.mul_le_mul (by omega) (by omega)
-    have hnum_le : num.val ≤ 17 * (1073725440 * 1073725440) + 18446744073709551615 := by
+    have hnum_le : TcpEffect.Congestion.estNum cb mss acked ≤ 17 * (1073725440 * 1073725440) + 18446744073709551615 := by
       have hrem_le : cb.est_rem.val < 2 ^ 64 := u64_val_lt cb.est_rem
-      have h1 : alpha_num.val * acked.val * mss.val = alpha_num.val * (acked.val * mss.val) :=
+      have h1 : TcpEffect.Congestion.estAlphaNum cb * acked.val * mss.val = TcpEffect.Congestion.estAlphaNum cb * (acked.val * mss.val) :=
         Nat.mul_assoc _ _ _
-      have h2 : alpha_num.val * (acked.val * mss.val) ≤ 17 * (1073725440 * 1073725440) :=
+      have h2 : TcpEffect.Congestion.estAlphaNum cb * (acked.val * mss.val) ≤ 17 * (1073725440 * 1073725440) :=
         Nat.mul_le_mul halpha_le hprod_le
       omega
-    have hden_ge : 17 ≤ den.val := by omega
-    have hi6_lt : i6.val < 2 ^ 64 := by
-      have h1 : num.val / den.val ≤ num.val / 17 := Nat.div_le_div_left hden_ge (by decide)
-      have h2 : num.val / 17 ≤ (17 * (1073725440 * 1073725440) + 18446744073709551615) / 17 :=
+    have hden_ge : 17 ≤ TcpEffect.Congestion.estDen cwnd := by omega
+    have hi6_lt : TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd < 2 ^ 64 := by
+      have h1 : TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd ≤ TcpEffect.Congestion.estNum cb mss acked / 17 :=
+        Nat.div_le_div_left hden_ge (by decide)
+      have h2 : TcpEffect.Congestion.estNum cb mss acked / 17 ≤ (17 * (1073725440 * 1073725440) + 18446744073709551615) / 17 :=
         Nat.div_le_div_right hnum_le
       omega
-    have hi10_lt : i10.val < 2 ^ 64 := by
-      have h1 : num.val % den.val < den.val := Nat.mod_lt _ (by omega)
+    have hi10_lt : TcpEffect.Congestion.estNum cb mss acked % TcpEffect.Congestion.estDen cwnd < 2 ^ 64 := by
+      have h1 : TcpEffect.Congestion.estNum cb mss acked % TcpEffect.Congestion.estDen cwnd < TcpEffect.Congestion.estDen cwnd := Nat.mod_lt _ (by omega)
       omega
-    have hinc_val : (UScalar.cast .U64 i6).val = num.val / den.val := by
-      rw [cast_u128_to_u64_val i6 hi6_lt, hi6_val]
-    have hrem_val : (UScalar.cast .U64 i10).val = num.val % den.val := by
-      rw [cast_u128_to_u64_val i10 hi10_lt, hi10_val]
-    have hi8_val : i8.val = maxWindow := largest_window_val hi8
+    have hinc_val : (TcpEffect.Congestion.estInc cb cwnd mss acked).val = TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd := by
+      rw [TcpEffect.Congestion.estInc_val]; exact Nat.mod_eq_of_lt hi6_lt
+    have hrem_val : (TcpEffect.Congestion.estRem cb cwnd mss acked).val = TcpEffect.Congestion.estNum cb mss acked % TcpEffect.Congestion.estDen cwnd := by
+      rw [TcpEffect.Congestion.estRem_val]; exact Nat.mod_eq_of_lt hi10_lt
     have hmw_le : maxWindow ≤ 18446744073709551615 := by rw [hmw_val]; decide
-    have hi9_val : i9.val = min (cb.w_est.val + num.val / den.val) maxWindow := by
-      rw [TcpEffect.min64_val hi9, sat_add_u64_val, hinc_val, hi8_val]
+    have hlw : (1073725440#u64 : U64).val = maxWindow := by rw [hmw_val]; rfl
+    have hi9_val : w_est'.val = min (cb.w_est.val + TcpEffect.Congestion.estNum cb mss acked / TcpEffect.Congestion.estDen cwnd) maxWindow := by
+      rw [TcpEffect.min64_val hi9, sat_add_u64_val, hinc_val, hlw]
       omega
     refine ⟨fun hz => absurd hz hcz, fun hpos => ?_⟩
     dsimp only
-    have hden_pos : 0 < den.val := by omega
+    have hden_pos : 0 < (TcpEffect.Congestion.estDen cwnd) := by omega
     have hcwndR_pos : (0 : ℝ) < (cwnd.val : ℝ) := Nat.cast_pos.mpr hpos
     have hcwndR_ne : (cwnd.val : ℝ) ≠ 0 := ne_of_gt hcwndR_pos
-    have halphaR : ((alpha_num.val : ℝ) / 17) =
+    have halphaR : ((TcpEffect.Congestion.estAlphaNum cb : ℝ) / 17) =
         TcpProtoSpec.Cubic.effectiveAlpha cb.w_est.val cb.cwnd_prior.val := by
       unfold TcpProtoSpec.Cubic.effectiveAlpha
       rw [TcpProtoSpec.Cubic.alphaCubic_eq, halpha_val]
@@ -443,7 +378,7 @@ theorem cubic_update_est_rfc (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
     have hexact_eq :
         TcpProtoSpec.Cubic.wEstStep cb.w_est.val cb.cwnd_prior.val cwnd.val mss.val acked.val +
           (cb.est_rem.val : ℝ) / (17 * (cwnd.val : ℝ)) =
-        (cb.w_est.val : ℝ) + (num.val : ℝ) / (den.val : ℝ) := by
+        (cb.w_est.val : ℝ) + ((TcpEffect.Congestion.estNum cb mss acked) : ℝ) / ((TcpEffect.Congestion.estDen cwnd) : ℝ) := by
       unfold TcpProtoSpec.Cubic.wEstStep
       rw [← halphaR, hnum_val, hden_val]
       push_cast
@@ -452,37 +387,37 @@ theorem cubic_update_est_rfc (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
     have hL_cast : ((maxWindow : Nat) : ℝ) = (65535 * 2 ^ 14 : ℝ) := by
       unfold maxWindow; norm_num
     have hsum_lo :
-        (cb.w_est.val : ℝ) + (num.val : ℝ) / (den.val : ℝ) - 1 <
-          ((cb.w_est.val + num.val / den.val : Nat) : ℝ) := by
+        (cb.w_est.val : ℝ) + ((TcpEffect.Congestion.estNum cb mss acked) : ℝ) / ((TcpEffect.Congestion.estDen cwnd) : ℝ) - 1 <
+          ((cb.w_est.val + (TcpEffect.Congestion.estNum cb mss acked) / (TcpEffect.Congestion.estDen cwnd) : Nat) : ℝ) := by
       push_cast
-      linarith [nat_div_real_lt num.val den.val hden_pos]
+      linarith [nat_div_real_lt (TcpEffect.Congestion.estNum cb mss acked) (TcpEffect.Congestion.estDen cwnd) hden_pos]
     have hsum_hi :
-        ((cb.w_est.val + num.val / den.val : Nat) : ℝ) ≤
-          (cb.w_est.val : ℝ) + (num.val : ℝ) / (den.val : ℝ) := by
+        ((cb.w_est.val + (TcpEffect.Congestion.estNum cb mss acked) / (TcpEffect.Congestion.estDen cwnd) : Nat) : ℝ) ≤
+          (cb.w_est.val : ℝ) + ((TcpEffect.Congestion.estNum cb mss acked) : ℝ) / ((TcpEffect.Congestion.estDen cwnd) : ℝ) := by
       push_cast
-      linarith [nat_div_real_le num.val den.val hden_pos]
+      linarith [nat_div_real_le (TcpEffect.Congestion.estNum cb mss acked) (TcpEffect.Congestion.estDen cwnd) hden_pos]
     have hmin_bounds := floor_min_nat_bounds (m := maxWindow) hsum_lo hsum_hi
     rw [hL_cast] at hmin_bounds
-    have hrem_lt : (UScalar.cast .U64 i10).val < 17 * cwnd.val := by
+    have hrem_lt : (TcpEffect.Congestion.estRem cb cwnd mss acked).val < 17 * cwnd.val := by
       rw [hrem_val, ← hden_val]
       exact Nat.mod_lt _ hden_pos
     have hcons :
         TcpProtoSpec.Cubic.wEstStep cb.w_est.val cb.cwnd_prior.val cwnd.val mss.val acked.val +
             (cb.est_rem.val : ℝ) / (17 * (cwnd.val : ℝ)) ≤ (65535 * 2 ^ 14 : ℝ) →
-        (i9.val : ℝ) + ((UScalar.cast .U64 i10).val : ℝ) / (17 * (cwnd.val : ℝ)) =
+        (w_est'.val : ℝ) + ((TcpEffect.Congestion.estRem cb cwnd mss acked).val : ℝ) / (17 * (cwnd.val : ℝ)) =
           TcpProtoSpec.Cubic.wEstStep cb.w_est.val cb.cwnd_prior.val cwnd.val mss.val acked.val +
             (cb.est_rem.val : ℝ) / (17 * (cwnd.val : ℝ)) := by
       intro hnosat
       rw [hexact_eq] at hnosat ⊢
-      have hle_mwR : ((cb.w_est.val + num.val / den.val : Nat) : ℝ) ≤ ((maxWindow : Nat) : ℝ) := by
+      have hle_mwR : ((cb.w_est.val + (TcpEffect.Congestion.estNum cb mss acked) / (TcpEffect.Congestion.estDen cwnd) : Nat) : ℝ) ≤ ((maxWindow : Nat) : ℝ) := by
         rw [hL_cast]; exact le_trans hsum_hi hnosat
-      have hle_mw : cb.w_est.val + num.val / den.val ≤ maxWindow := Nat.cast_le.mp hle_mwR
-      have hi9_eq : i9.val = cb.w_est.val + num.val / den.val := by rw [hi9_val]; omega
+      have hle_mw : cb.w_est.val + (TcpEffect.Congestion.estNum cb mss acked) / (TcpEffect.Congestion.estDen cwnd) ≤ maxWindow := Nat.cast_le.mp hle_mwR
+      have hi9_eq : w_est'.val = cb.w_est.val + (TcpEffect.Congestion.estNum cb mss acked) / (TcpEffect.Congestion.estDen cwnd) := by rw [hi9_val]; omega
       rw [hi9_eq, hrem_val]
-      have h17c : (17 : ℝ) * (cwnd.val : ℝ) = (den.val : ℝ) := by rw [hden_val]; push_cast; ring
+      have h17c : (17 : ℝ) * (cwnd.val : ℝ) = ((TcpEffect.Congestion.estDen cwnd) : ℝ) := by rw [hden_val]; push_cast; ring
       rw [h17c]
       push_cast
-      linarith [nat_div_add_mod_real num.val den.val hden_pos]
+      linarith [nat_div_add_mod_real (TcpEffect.Congestion.estNum cb mss acked) (TcpEffect.Congestion.estDen cwnd) hden_pos]
     refine ⟨hrem_lt, ?_, ?_, hcons, ?_⟩
     · rw [hi9_val, hexact_eq]; exact hmin_bounds.1
     · rw [hi9_val, hexact_eq]; exact hmin_bounds.2

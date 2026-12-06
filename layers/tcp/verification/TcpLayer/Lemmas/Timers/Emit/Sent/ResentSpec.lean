@@ -18,6 +18,9 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import CoreProofs.Effect.Rtt.Rto
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.IdleRestart
+import TcpLayer.Effect.Congestion.CubicIdleRestart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -535,27 +538,11 @@ structure SentColdTailKept {B E : Type} (row row' : conn.Conn B E)
 theorem initial_window_spec (mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ iw : U64, congestion.initial_window mss = ok iw ∧
       iw.val = initialWindow mss.val := by
-  unfold congestion.initial_window initialWindow initialWindowSegments
-  have hu64max : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    simp only [UScalar.max, UScalarTy.numBits]; omega
-  by_cases h1 : 2190 < mss.val
-  · have hgt : mss > 2190#u64 := by simpa [uscalar_gt_iff] using h1
-    have h2v : (2#u64).val = 2 := rfl
-    have hle : (2#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h2v]; omega
-    obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hle)
-    exact ⟨v, by simp [hgt, hv], by simp [h1, hvv]⟩
-  · have hngt : ¬ (mss > 2190#u64) := by simpa [uscalar_gt_iff] using h1
-    by_cases h2 : 1095 < mss.val
-    · have hgt2 : mss > 1095#u64 := by simpa [uscalar_gt_iff] using h2
-      have h3v : (3#u64).val = 3 := rfl
-      have hle : (3#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h3v]; omega
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) hle)
-      exact ⟨v, by simp [hngt, hgt2, hv], by simp [h1, h2, hvv]⟩
-    · have hngt2 : ¬ (mss > 1095#u64) := by simpa [uscalar_gt_iff] using h2
-      have h4v : (4#u64).val = 4 := rfl
-      have hle : (4#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h4v]; omega
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) hle)
-      exact ⟨v, by simp [hngt, hngt2, hv], by simp [h1, h2, hvv]⟩
+  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
+  refine ⟨iw, hiw, ?_⟩
+  rw [TcpEffect.Congestion.initial_window_val hiw]
+  unfold initialWindow initialWindowSegments
+  split_ifs <;> omega
 
 theorem idle_restart_spec (c : congestion.Congestion) (idle_ms rto_ms : U64)
     (hmss : c.mss.val ≤ 65535) :
@@ -566,16 +553,16 @@ theorem idle_restart_spec (c : congestion.Congestion) (idle_ms rto_ms : U64)
       c'.recovery = c.recovery ∧ c'.recover = c.recover ∧
       c'.duplicate_acks = c.duplicate_acks ∧ c'.repair = c.repair ∧
       c'.round_end = c.round_end := by
-  unfold congestion.idle_restart
   by_cases hgt : rto_ms.val < idle_ms.val
-  · have hb : idle_ms > rto_ms := by simpa [uscalar_gt_iff] using hgt
-    obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
+  · obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
     obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists iw c.cwnd
-    simp only [hb, hgt, ↓reduceIte, hiw, hm, bind_ok]
-    exact ⟨_, rfl, by rw [hmv, hiwv], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have hb : ¬ (idle_ms > rto_ms) := by simpa [uscalar_gt_iff] using hgt
-    simp only [hb, hgt, ↓reduceIte]
-    exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨_, (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mpr (.restarted hgt hiw hm), ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [hgt, ↓reduceIte]
+    rw [hmv, hiwv]
+  · refine ⟨c, (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mpr (.kept (Nat.le_of_not_lt hgt)), ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [hgt, ↓reduceIte]
 
 theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cubic)
     (idle_ms rto_ms : U64) (hmss : c.mss.val ≤ 65535) :
@@ -586,16 +573,16 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
       c'.recovery = c.recovery ∧ c'.recover = c.recover ∧
       c'.duplicate_acks = c.duplicate_acks ∧ c'.repair = c.repair ∧
       c'.round_end = c.round_end := by
-  unfold congestion.cubic_idle_restart
   by_cases hgt : rto_ms.val < idle_ms.val
-  · have hb : idle_ms > rto_ms := by simpa [uscalar_gt_iff] using hgt
-    obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
+  · obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
     obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists iw c.cwnd
-    simp only [hb, hgt, ↓reduceIte, hiw, hm, bind_ok]
-    exact ⟨_, _, rfl, by rw [hmv, hiwv], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have hb : ¬ (idle_ms > rto_ms) := by simpa [uscalar_gt_iff] using hgt
-    simp only [hb, hgt, ↓reduceIte]
-    exact ⟨c, cb, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨_, _, (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mpr (.restarted hgt hiw hm), ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [hgt, ↓reduceIte]
+    rw [hmv, hiwv]
+  · refine ⟨c, cb, (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mpr (.kept (Nat.le_of_not_lt hgt)), ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [hgt, ↓reduceIte]
 
 /-! ## 5. `arrive.Conn.offered` -/
 

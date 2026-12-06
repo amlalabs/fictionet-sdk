@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Congestion.OpenAck
 
 /-! # Lower bounds of cwnd and ssthresh (`TcpLayerTopCongFloor`)
 
@@ -49,29 +50,19 @@ theorem open_ack_floor {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') (hle : c.cwnd.val ≤ 1073725440) :
     c.cwnd.val ≤ c'.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss ∧
       c'.recovery = congestion.Recovery.None := by
-  obtain ⟨d, hd, hm, -, -, hs, -, hr⟩ := TcpLayerTopCloseArriveCcSpec.open_ack_total_spec c bytes una next
-  rw [hd] at h
-  obtain rfl := TcpLayerArrive.ok_inj h
-  refine ⟨?_, hs, hm, hr⟩
-  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  unfold congestion.open_ack at hd
-  split_ifs at hd
-  all_goals first
-    | (rw [← TcpLayerArrive.ok_inj hd])
-    | (obtain ⟨i, hi, hd⟩ := TcpLayerArrive.bind_ok_inv hd
-       obtain ⟨i1, hi1, hd⟩ := TcpLayerArrive.bind_ok_inv hd
-       obtain ⟨i2, hi2, hd⟩ := TcpLayerArrive.bind_ok_inv hd
-       obtain ⟨i3, hi3, hd⟩ := TcpLayerArrive.bind_ok_inv hd
-       rw [← TcpLayerArrive.ok_inj hd]
-       rw [hlw] at hi2
-       obtain rfl := TcpLayerArrive.ok_inj hi2
-       simp only [lift] at hi1
-       obtain rfl := TcpLayerArrive.ok_inj hi1
-       have e3 := TcpEffect.min64_val hi3
-       rw [core.num.U64.saturating_add_val_eq, hlwv] at e3
-       show c.cwnd.val ≤ i3.val
-       have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
-       omega)
+  have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hlw : (1073725440#u64).val = 1073725440 := rfl
+  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
+  | zero => exact ⟨Nat.le_refl _, rfl, rfl, rfl⟩
+  | avoidWait => exact ⟨Nat.le_refl _, rfl, rfl, rfl⟩
+  | @slowStart inc cwnd' _ _ _ capped =>
+    have e3 := TcpEffect.min64_val capped
+    rw [core.num.U64.saturating_add_val_eq, hmax, hlw] at e3
+    exact ⟨by show c.cwnd.val ≤ cwnd'.val; omega, rfl, rfl, rfl⟩
+  | @avoidGrow inc cwnd' _ _ _ _ capped =>
+    have e3 := TcpEffect.min64_val capped
+    rw [core.num.U64.saturating_add_val_eq, hmax, hlw] at e3
+    exact ⟨by show c.cwnd.val ≤ cwnd'.val; omega, rfl, rfl, rfl⟩
 
 /-- A timeout keeps ssthresh at least SMSS and leaves cwnd at least SMSS: one SMSS, or, for a
 zero-window probe timeout, the cwnd it had, which is at least SMSS outside fast recovery and,
