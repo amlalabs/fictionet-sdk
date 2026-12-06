@@ -262,11 +262,10 @@ private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slic
   | undecoded _ => exact hr
   | refused _ _ _ _ => exact hr
   | unaddressed _ _ _ _ _ => exact hr
-  | badSender _ _ => exact hr
-  | groupSender _ _ _ _ _ => exact hr
-  | groupTarget _ _ _ _ _ _ => exact hr
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_preserves_resCapInv hr merge
-  | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ _ merge _ add answer =>
+  | groupSender _ _ _ _ => exact hr
+  | groupTarget _ _ _ _ _ => exact hr
+  | elsewhere _ _ _ _ _ merge _ => exact learn_preserves_resCapInv hr merge
+  | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ merge _ add answer =>
     have hr1 := learn_preserves_resCapInv hr merge
     have hr2 : ResCapInv s2 := by
       cases add with
