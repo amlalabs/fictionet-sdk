@@ -1,4 +1,5 @@
 import Library
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import FictionetLayerTcp
 
 /-! # `Conn::idle_due`, the one place proofs read it
