@@ -15,7 +15,8 @@ is the encoded length, or none when `encode_message` refuses.
 of at least 548 octets, `encode` answers exactly as an `EncodeRun` says.
 
 Form: one outcome for a `DraftOk` draft. `EncodeRun` states it and
-`encode_effect` is the iff; `encode_of` builds a run. -/
+`encode_effect` is the iff; `encode_of` builds a run, from the slices it
+reads (`RunSlices`, given by `run_slices`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -145,10 +146,18 @@ private theorem encode_head (c : server.config.Config) (r : server.request.Reque
 
 /-- The slices a run of `encode` reads: the draft's first `count` entries,
 its first `used` value octets, and the first 548 octets of `out`. -/
+structure RunSlices (d : server.select.Draft) (out : Slice U8) where
+  entries : Slice dhcp.OptionEntry
+  values : Slice U8
+  window : Slice U8
+  entries_val : entries.val = d.entries.val.take d.count.val
+  values_val : values.val = d.values.val.take d.used.val
+  window_val : window.val = out.val.take 548
+
+/-- The slices a run of `encode` reads exist for a `DraftOk` draft and a
+buffer of at least 548 octets. -/
 theorem run_slices (d : server.select.Draft) (out : Slice U8) (hd : DraftOk d)
-    (hout : 548 ≤ out.val.length) :
-    ∃ (s1 : Slice dhcp.OptionEntry) (v w : Slice U8), s1.val = d.entries.val.take d.count.val ∧
-      v.val = d.values.val.take d.used.val ∧ w.val = out.val.take 548 := by
+    (hout : 548 ≤ out.val.length) : Nonempty (RunSlices d out) := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hcnt := hd.count
   have hroom := hd.room
@@ -164,8 +173,11 @@ theorem run_slices (d : server.select.Draft) (out : Slice U8) (hd : DraftOk d)
     (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
       { «end» := server.budget.REPLY_BYTES_MAX } out
       (by change server.budget.REPLY_BYTES_MAX.val ≤ out.val.length; omega))
-  exact ⟨s1, v, w, by rw [hs1v.1]; simp [List.slice], by rw [hvv.1]; simp [Array.to_slice, List.slice],
-    by rw [hwv.1]; simp [List.slice, hR]⟩
+  exact ⟨{
+    entries := s1, values := v, window := w
+    entries_val := by rw [hs1v.1]; simp [List.slice]
+    values_val := by rw [hvv.1]; simp [Array.to_slice, List.slice]
+    window_val := by rw [hwv.1]; simp [List.slice, hR] }⟩
 
 /-- Builds a run of `encode` from its parts: the answer, and `out` with
 `encode_message`'s window written back. -/

@@ -19,7 +19,7 @@ values, which nothing does.
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerTimes DhcpServerChoose DhcpServerComputed DhcpServerTimerPick
+open DhcpServerView DhcpServerTimes DhcpServerChoose DhcpServerComputed DhcpServerTimerPick DhcpServerRecv
   DhcpServerGrantParams DhcpServerChoice
 
 namespace DhcpServerTimersR

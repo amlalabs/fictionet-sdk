@@ -201,7 +201,13 @@ theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : S
     (hok : ItemsOk fx (itemsOf d)) :
     ∃ n d' out', server.reply.encode c r j answer fx d out = ok (some n, d', out') := by
   obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
-  obtain ⟨s1, v', w, hs1t, hv't, hwt⟩ := run_slices d out hd hout
+  obtain ⟨rs⟩ := run_slices d out hd hout
+  have hs1t := rs.entries_val
+  have hv't := rs.values_val
+  have hwt := rs.window_val
+  generalize rs.entries = s1 at hs1t
+  generalize rs.values = v' at hv't
+  generalize rs.window = w at hwt
   have hnd1 : (s1.val.map (·.code)).Nodup := by
     rw [hs1t]
     have : (itemsOf d).map Prod.fst = (d.entries.val.take d.count.val).map (·.code) := by

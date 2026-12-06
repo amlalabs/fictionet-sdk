@@ -72,25 +72,25 @@ theorem grant_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
   obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address hd
-  rw [bind_pair _ b1 d1 _ hc1]
+  rw [DhcpServerEffect.bind_pair _ b1 d1 _ hc1]
   cases b1
   · exact ⟨false, d1, rfl, ⟨hd1, fun h => by cases h⟩⟩
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
   simp only [↓reduceIte]
   obtain ⟨b2, d2, hc2, ⟨hd2, hi2⟩⟩ := lease_options_spec h d1 hd1 gr.lease _ hl hp1 hp2
-  rw [bind_pair _ b2 d2 _ hc2]
+  rw [DhcpServerEffect.bind_pair _ b2 d2 _ hc2]
   cases b2
   · exact ⟨false, d2, rfl, ⟨hd2, fun h => by cases h⟩⟩
   obtain ⟨tm, a1, bb1, ⟨hok, hi2⟩⟩ := hi2 rfl
   simp only [↓reduceIte]
   obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 ctx.request ctx.joined answer hd2 h.req.clientIdIn
-  rw [bind_pair _ b3 d3 _ hc3]
+  rw [DhcpServerEffect.bind_pair _ b3 d3 _ hc3]
   cases b3
   · exact ⟨false, d3, rfl, ⟨hd3, fun h => by cases h⟩⟩
   simp only [↓reduceIte]
   have hi3 := hi3 rfl
   obtain ⟨b4, d4, hc4, ⟨hd4, hi4, -⟩⟩ := parameters_spec h d3 hd3
-  rw [bind_pair _ b4 d4 _ hc4]
+  rw [DhcpServerEffect.bind_pair _ b4 d4 _ hc4]
   cases b4
   · exact ⟨false, d4, rfl, ⟨hd4, fun h => by cases h⟩⟩
   simp only [↓reduceIte]

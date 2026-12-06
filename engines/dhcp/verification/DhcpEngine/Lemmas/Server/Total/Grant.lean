@@ -151,7 +151,13 @@ theorem encode_total (c : server.config.Config) (r : server.request.Request) (j 
     (hov : fx.overload = .None) :
     ∃ x, server.reply.encode c r j answer fx d out = ok x := by
   obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
-  obtain ⟨s1, v', w, hs1t, hv't, hwt⟩ := run_slices d out hd hout
+  obtain ⟨rs⟩ := run_slices d out hd hout
+  have hs1t := rs.entries_val
+  have hv't := rs.values_val
+  have hwt := rs.window_val
+  generalize rs.entries = s1 at hs1t
+  generalize rs.values = v' at hv't
+  generalize rs.window = w at hwt
   obtain ⟨s2, hs2, -⟩ := DhcpEncodeTotal.order_reply_options_total ps s1
   have hvl := values_length d
   have hv'l : v'.val.length ≤ 548 := by rw [hv't, List.length_take]; omega
@@ -273,7 +279,7 @@ theorem grant_total {ctx m out}
   subst hG
   obtain ⟨bg, d4, hgo, ⟨hd4, -⟩⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
     gr (by rw [hgl]; exact hl0) hp1 hp2
-  rw [bind_pair _ bg d4 _ hgo]
+  rw [DhcpServerEffect.bind_pair _ bg d4 _ hgo]
   cases bg
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
@@ -327,12 +333,12 @@ theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok]
   obtain ⟨b, d1, hc, ⟨hd1, -⟩⟩ := controls_spec d0 .Inform _ hok0
-  rw [bind_pair _ b d1 _ hc]
+  rw [DhcpServerEffect.bind_pair _ b d1 _ hc]
   cases b
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
   obtain ⟨b2, d2, hcl, ⟨hd2, -⟩⟩ := closing_spec d1 r j .Inform hd1 h.req.clientIdIn
-  rw [bind_pair _ b2 d2 _ hcl]
+  rw [DhcpServerEffect.bind_pair _ b2 d2 _ hcl]
   cases b2
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
@@ -343,7 +349,7 @@ theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
     ⟨_, hP, CtxIs.self _⟩
   subst hP
   obtain ⟨b3, d3, hpa, ⟨hd3, -⟩⟩ := DhcpServerParams.parameters_spec (hcx.sel hsel) d2 hd2
-  rw [bind_pair _ b3 d3 _ hpa]
+  rw [DhcpServerEffect.bind_pair _ b3 d3 _ hpa]
   cases b3
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]

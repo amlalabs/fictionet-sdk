@@ -126,7 +126,7 @@ theorem grant_len {ctx m out}
   subst hG
   obtain ⟨bg, d4, hgo, ⟨hd4, -⟩⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
     gr (by rw [hgl]; exact hl0) hp1 hp2
-  rw [bind_pair _ bg d4 _ hgo] at hx
+  rw [DhcpServerEffect.bind_pair _ bg d4 _ hgo] at hx
   cases bg
   · simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx
     subst hx

@@ -6,6 +6,9 @@ import DhcpEngine.Effect.Server.Select.Timer
 import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.DurationOf
+import DhcpEngine.Effect.Server.Receive.KeyWord
+import DhcpEngine.Effect.Server.Receive.ServerTimers
+import DhcpEngine.Effect.Server.Receive.LeaseOptions
 
 section
 
@@ -18,7 +21,7 @@ are: a computed timer is a fraction of the lease, below it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerTimes
+open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerRecv
 
 namespace DhcpServerComputed
 
@@ -32,67 +35,10 @@ theorem bind_some {α β : Type} (x : Result α) (a : α) (f : α → Result β)
 
 theorem wireOpt_none : WireOpt none := fun _ h => by cases h
 
-theorem key_word_loop_ok (k : server.Key) (hk : k.length.val ≤ 255) :
-    ∀ n (h : U64) (i : Usize), k.length.val - i.val = n → h.val < 4294967291 →
-      ∃ r, server.receive.key_word_loop k h i = ok r := by
-  intro n
-  induction n with
-  | zero =>
-    intro h i hn _
-    rw [server.receive.key_word_loop]
-    have : ¬ (i < k.length) := by change ¬ (i.val < k.length.val); omega
-    simp only [this, ↓reduceIte]
-    exact ⟨h, rfl⟩
-  | succ n ih =>
-    intro h i hn hh
-    rw [server.receive.key_word_loop]
-    have hlt : i < k.length := by change i.val < k.length.val; omega
-    simp only [hlt, ↓reduceIte]
-    obtain ⟨m, hm, hmv⟩ := Library.ok_of_spec (U64.mul_spec (x := h) (y := 31#u64) (by scalar_tac))
-    rw [hm, bind_ok, DhcpEncode.array_idx k.octets i (by simp; omega), bind_ok]
-    simp only [lift, bind_ok]
-    have hil : i.val < k.octets.val.length := by simp; omega
-    have hc : (UScalar.cast .U64 (k.octets.val[i.val]'hil) : U64).val < 256 := by
-      rw [UScalar.cast_val_eq]
-      have := (k.octets.val[i.val]'hil).hBounds
-      simp only [UScalarTy.numBits] at this ⊢
-      omega
-    obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
-      (U64.add_spec (x := m) (y := UScalar.cast .U64 (k.octets.val[i.val]'hil)) (by scalar_tac))
-    rw [hs, bind_ok]
-    obtain ⟨q, hq, hqv⟩ := Library.ok_of_spec
-      (U64.rem_spec (x := s) (y := 4294967291#u64) (by simp))
-    rw [hq, bind_ok]
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by
-      have := DhcpEncode.usize_max_ge_2_32; scalar_tac))
-    rw [hi1, bind_ok]
-    exact ih q i1 (by simp only [hi1v]; scalar_tac) (by rw [hqv]; exact Nat.mod_lt _ (by simp))
-
 /-- `key_word` returns. -/
 theorem key_word_ok (k : server.Key) (hk : k.length.val ≤ 255) :
-    ∃ w, server.receive.key_word k = ok w := by
-  unfold server.receive.key_word
-  obtain ⟨r, hr⟩ := key_word_loop_ok k hk _ 0#u64 0#usize rfl (by simp)
-  rw [hr, bind_ok]
-  exact ⟨_, rfl⟩
-
-theorem seven_eighths_spec (n : U32) :
-    ∃ r, server.receive.seven_eighths n = ok r ∧ r.val = 7 * n.val / 8 := by
-  unfold server.receive.seven_eighths
-  have hn := DhcpEngineValues.u32_lt n
-  simp only [lift, bind_ok]
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-    (U64.mul_spec (x := 7#u64) (y := UScalar.cast .U64 n)
-      (by rw [DhcpEngineValues.cast_u32_u64]; scalar_tac))
-  rw [hi1, bind_ok]
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (U64.div_spec i1 (y := 8#u64) (by simp))
-  rw [hi2, bind_ok]
-  refine ⟨_, rfl, ?_⟩
-  rw [UScalar.cast_val_eq, hi2v, hi1v, DhcpEngineValues.cast_u32_u64]
-  simp only [UScalarTy.numBits]
-  have : 7 * n.val / 8 < 2 ^ 32 := by omega
-  change 7 * n.val / 8 % 2 ^ 32 = 7 * n.val / 8
-  exact Nat.mod_eq_of_lt this
+    ∃ w, server.receive.key_word k = ok w :=
+  ⟨_, key_word_eq k hk⟩
 
 theorem relative_ok (lease : Duration) (t : Option Duration) (num den : U64)
     (hden : 0 < den.val) (hnum : num.val ≤ 8) :
@@ -103,15 +49,14 @@ theorem relative_ok (lease : Duration) (t : Option Duration) (num den : U64)
 
 theorem timers_ordered_ok (d first second : Duration) :
     ∃ b, server.receive.timers_ordered d first second = ok b := by
-  unfold server.receive.timers_ordered
   obtain ⟨a, ha⟩ := relative_ok d (some first) 1#u64 2#u64 (by simp) (by simp)
   obtain ⟨b, hb⟩ := relative_ok d (some second) 7#u64 8#u64 (by simp) (by simp)
-  rw [ha, bind_ok, hb, bind_ok, DhcpEngineValues.lt_t_spec, bind_ok]
-  split
-  · obtain ⟨o, ho, -⟩ := DhcpEngineValues.deadline_spec 0#u64 d (by scalar_tac)
-    rw [ho, bind_ok, DhcpEngineValues.lt_t_spec]
-    exact ⟨_, rfl⟩
-  · exact ⟨false, rfl⟩
+  cases ho : Dhcp.ltT (a.map UScalar.val) (b.map UScalar.val)
+  · exact ⟨false, (timers_ordered_effect d first second false).2
+      (.unordered ha hb (by rw [DhcpEngineValues.lt_t_spec, ho]))⟩
+  · obtain ⟨o, hod, -⟩ := DhcpEngineValues.deadline_spec 0#u64 d (by scalar_tac)
+    exact ⟨_, (timers_ordered_effect d first second _).2
+      (.ordered ha hb (by rw [DhcpEngineValues.lt_t_spec, ho]) hod (DhcpEngineValues.lt_t_spec b o))⟩
 
 /-- Result of `server_timers`: returns two wire-representable `some` timers. -/
 structure ServerTimersOk (d : Duration) (t1 t2 : Option Duration) (word : U32) where
@@ -131,90 +76,59 @@ theorem server_timers_ok (d : Duration) (t1 t2 : Option Duration) (word : U32)
   cases d with
   | Infinity =>
     have hinf : WireOpt (some Duration.Infinity) := fun e he => by cases he; trivial
-    obtain ⟨bb, hbb, hbt⟩ : ∃ bb, server.receive.finite_in_order t1 t2 = ok bb ∧
-        (bb = true → t1.isSome = true ∧ t2.isSome = true) := by
-      unfold server.receive.finite_in_order
-      rcases t1 with _ | (x | _) <;> rcases t2 with _ | (y | _) <;> simp
-    cases bb with
+    have hbt : finiteInOrder t1 t2 = true → t1.isSome = true ∧ t2.isSome = true := by
+      rcases t1 with _ | (x | _) <;> rcases t2 with _ | (y | _) <;> simp [finiteInOrder]
+    have hrun : server.receive.server_timers .Infinity t1 t2 word = ok (infiniteTimersOf t1 t2) :=
+      (server_timers_effect .Infinity t1 t2 word _).2 (.infinite (infinite_timers_eq t1 t2))
+    cases hb : finiteInOrder t1 t2 with
     | false =>
       exact ⟨{
         t1' := some Duration.Infinity, t2' := some Duration.Infinity
-        result := by unfold server.receive.server_timers server.receive.infinite_timers; rw [hbb, bind_ok]; simp
+        result := by rw [hrun]; simp [infiniteTimersOf, hb]
         t1_wire := hinf, t2_wire := hinf, t1_some := rfl, t2_some := rfl
       }⟩
     | true =>
-      obtain ⟨h1s, h2s⟩ := hbt rfl
+      obtain ⟨h1s, h2s⟩ := hbt hb
       exact ⟨{
         t1' := t1, t2' := t2
-        result := by unfold server.receive.server_timers server.receive.infinite_timers; rw [hbb, bind_ok]; simp
+        result := by rw [hrun]; simp [infiniteTimersOf, hb]
         t1_wire := h1, t2_wire := h2, t1_some := h1s, t2_some := h2s
       }⟩
   | Seconds n =>
     have hn := DhcpEngineValues.u32_lt n
-    -- the fuzz, below a sixteenth of the lease
-    obtain ⟨fz, hfz, hfzb⟩ : ∃ fz : U32,
-        (if n < 16#u32 then ok 0#u32 else do
-          let i ← n / 16#u32
-          word % i) = ok fz ∧ fz.val ≤ n.val / 16 := by
-      by_cases h16 : n < 16#u32
-      · simp only [h16, ↓reduceIte]
-        exact ⟨0#u32, rfl, by simp⟩
-      · simp only [h16, ↓reduceIte]
-        have h16' : 16 ≤ n.val := DhcpServerSound.val_le_of_not_lt h16
-        obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (U32.div_spec n (y := 16#u32) (by simp))
-        have hiv' : i.val = n.val / 16 := by rw [hiv]; rfl
-        rw [hi, bind_ok]
-        obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (U32.rem_spec (x := word) (y := i) (by
-          intro h0; rw [hiv'] at h0; omega))
-        refine ⟨r, hr, ?_⟩
-        have := Nat.mod_lt word.val (show 0 < i.val by rw [hiv']; omega)
-        rw [hrv]
-        omega
-    obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (U32.div_spec n (y := 2#u32) (by simp))
-    have hiv' : i.val = n.val / 2 := by rw [hiv]; rfl
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U32.add_spec (x := i) (y := fz) (by
-      rw [hiv']; scalar_tac))
-    obtain ⟨i2, hi2, hi2v⟩ := seven_eighths_spec n
-    obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (U32.add_spec (x := i2) (y := fz) (by
-      rw [hi2v]; scalar_tac))
-    have hw1 : Wire (.Seconds i1) := by
-      show i1.val < 4294967295
-      rw [hi1v, hiv']; omega
-    have hw3 : Wire (.Seconds i3) := by
-      show i3.val < 4294967295
-      rw [hi3v, hi2v]; omega
-    have hfw : Wire (t1.getD (.Seconds i1)) := by
+    have hfl := fuzzWord_le n word
+    have hrv := renewWord_val n word
+    have hbv := rebindWord_val n word
+    have hw1 : Wire (.Seconds (renewWord n word)) := by
+      show (renewWord n word).val < 4294967295
+      omega
+    have hw3 : Wire (.Seconds (rebindWord n word)) := by
+      show (rebindWord n word).val < 4294967295
+      omega
+    have hfw : Wire (t1.getD (.Seconds (renewWord n word))) := by
       cases t1 with
       | none => exact hw1
       | some d => exact h1 d rfl
-    have hsw : Wire (t2.getD (.Seconds i3)) := by
+    have hsw : Wire (t2.getD (.Seconds (rebindWord n word))) := by
       cases t2 with
       | none => exact hw3
       | some d => exact h2 d rfl
-    obtain ⟨b, hb⟩ := timers_ordered_ok (.Seconds n) (t1.getD (.Seconds i1)) (t2.getD (.Seconds i3))
-    have hrun : server.receive.server_timers (.Seconds n) t1 t2 word =
-        ok (if b = true then (some (t1.getD (.Seconds i1)), some (t2.getD (.Seconds i3)))
-            else (some (.Seconds i1), some (.Seconds i3))) := by
-      unfold server.receive.server_timers
-      dsimp only
-      rw [hfz, bind_ok, hi, bind_ok, hi1, bind_ok, hi2, bind_ok, hi3, bind_ok]
-      rw [bind_some _ (t1.getD (.Seconds i1)) _ (by cases t1 <;> rfl)]
-      rw [bind_some _ (t2.getD (.Seconds i3)) _ (by cases t2 <;> rfl)]
-      rw [hb, bind_ok]
-      cases b <;> rfl
+    obtain ⟨b, hb⟩ := timers_ordered_ok (.Seconds n) (t1.getD (.Seconds (renewWord n word)))
+      (t2.getD (.Seconds (rebindWord n word)))
     cases b with
     | false =>
       exact ⟨{
-        t1' := some (.Seconds i1), t2' := some (.Seconds i3)
-        result := by simpa using hrun
+        t1' := some (.Seconds (renewWord n word)), t2' := some (.Seconds (rebindWord n word))
+        result := (server_timers_effect _ t1 t2 word _).2 (.defaults hb)
         t1_wire := fun e he => by cases he; exact hw1
         t2_wire := fun e he => by cases he; exact hw3
         t1_some := rfl, t2_some := rfl
       }⟩
     | true =>
       exact ⟨{
-        t1' := some (t1.getD (.Seconds i1)), t2' := some (t2.getD (.Seconds i3))
-        result := by simpa using hrun
+        t1' := some (t1.getD (.Seconds (renewWord n word)))
+        t2' := some (t2.getD (.Seconds (rebindWord n word)))
+        result := (server_timers_effect _ t1 t2 word _).2 (.ordered hb)
         t1_wire := fun e he => by cases he; exact hfw
         t2_wire := fun e he => by cases he; exact hsw
         t1_some := rfl, t2_some := rfl
@@ -237,7 +151,7 @@ requested the option. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice
+open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice DhcpServerRecv
   DhcpServerPicks DhcpServerReplyCfg
 
 namespace DhcpServerTimerPick
@@ -400,7 +314,7 @@ from the candidates `select::timer` made (`TimerOk`): a choice that meets
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice
+open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice DhcpServerRecv
   DhcpServerTimerPick DhcpServerChoose
 
 namespace DhcpServerLease
@@ -428,14 +342,12 @@ def tItem (code : U8) : Option Duration → List (U8 × List U8)
 
 /-- Pushing a duration. -/
 theorem push_dur (dd : server.select.Draft) (hdd : DraftOk dd) (code : U8) (v : Duration) :
-    ∃ b d', (do
-        let a ← server.reply.duration_octets v
-        server.select.Draft.push dd code (Array.to_slice a)) = ok (b, d') ∧ DraftOk d' ∧
+    ∃ a b d', server.reply.duration_octets v = ok a ∧
+      server.select.Draft.push dd code (Array.to_slice a) = ok (b, d') ∧ DraftOk d' ∧
       (b = true → itemsOf d' = itemsOf dd ++ [(code, durL v)]) := by
   obtain ⟨a, ha, hav, -⟩ := durL_spec v
-  rw [ha, bind_ok]
   obtain ⟨d', hp, hd', ⟨hi, -⟩⟩ := push_spec dd code (Array.to_slice a) hdd
-  refine ⟨_, d', hp, ⟨hd', fun hb => ?_⟩⟩
+  refine ⟨a, _, d', ha, hp, hd', fun hb => ?_⟩
   rw [hi, ite_eq_left (of_decide_eq_true hb)]
   simp [Array.to_slice, hav]
 
@@ -459,32 +371,24 @@ theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
       (b = true → ∃ tm a1 b1, LeaseOk ctx.config binding net m lease tm a1 b1 ∧
         itemsOf d' = itemsOf d ++ [(51#u8, durL lease)] ++ tItem 58#u8 tm.t1 ++
           tItem 59#u8 tm.t2) := by
-  unfold server.receive.lease_options
+  have eff := DhcpServerRecv.lease_options_effect d ctx lease pool
   obtain ⟨a0, ha0, ha0v, -⟩ := durL_spec lease
-  rw [ha0, bind_ok]
-  simp only [lift, bind_ok]
   obtain ⟨d1, hp, hd1, ⟨hi1, -⟩⟩ := push_spec d 51#u8 (Array.to_slice a0) hd
-  rw [bind_pair _ _ d1 _ hp]
   by_cases hb1 : d.count.val < 160 ∧ (Array.to_slice a0).val.length + d.used.val ≤ 548
   swap
-  · rw [decide_eq_false hb1]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨false, d1, rfl, ⟨hd1, fun h => by cases h⟩⟩
-  rw [decide_eq_true hb1]
-  simp only [↓reduceIte]
+  · rw [decide_eq_false hb1] at hp
+    exact ⟨false, d1, (eff _).2 (.no_room ha0 hp), ⟨hd1, fun h => by cases h⟩⟩
+  rw [decide_eq_true hb1] at hp
   have hi1' : itemsOf d1 = itemsOf d ++ [(51#u8, durL lease)] := by
     rw [hi1, ite_eq_left hb1]
     simp [Array.to_slice, ha0v]
   obtain ⟨w, hw⟩ := key_word_ok ctx.key h.keyLen
-  rw [hw, bind_ok]
   obtain ⟨rst⟩ := server_timers_ok lease pool.renewal_time pool.rebinding_time w hp1 hp2
-  rw [bind_pair _ rst.t1' rst.t2' _ rst.result]
   obtain ⟨a1, ha1, hta1⟩ := timer_spec h 58#u8 rst.t1' rst.t1_wire
-  rw [ha1, bind_ok]
   obtain ⟨b1, hb1', htb1⟩ := timer_spec h 59#u8 rst.t2' rst.t2_wire
-  rw [hb1', bind_ok]
   obtain ⟨tm, hch, hco⟩ := choose_spec lease a1 b1 hl hta1.wire htb1.wire
-  rw [hch, bind_ok]
+  have ch : DhcpServerRecv.LeaseChosen d ctx lease pool d1 tm :=
+    .mk ha0 hp hw rst.result ha1 hb1' hch
   have hok : LeaseOk ctx.config binding net m lease tm a1 b1 :=
     ⟨⟨rst.t1', rst.t1_some, hta1⟩, ⟨rst.t2', rst.t2_some, htb1⟩, hco⟩
   rcases htm : tm with ⟨u1, u2⟩
@@ -493,36 +397,33 @@ theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
   | none =>
     cases u2 with
     | none =>
-      exact ⟨true, d1, rfl, ⟨hd1, fun _ => ⟨_, a1, b1, ⟨hok, by rw [hi1']; simp [tItem]⟩⟩⟩⟩
+      exact ⟨true, d1, (eff _).2 (.bare ch (by rw [htm]) (by rw [htm])),
+        ⟨hd1, fun _ => ⟨_, a1, b1, ⟨hok, by rw [hi1']; simp [tItem]⟩⟩⟩⟩
     | some y =>
-      simp only
-      obtain ⟨b, d', he, ⟨hd', hi⟩⟩ := push_dur d1 hd1 59#u8 y
-      refine ⟨b, d', he, ⟨hd', fun hb => ⟨_, a1, b1, ⟨hok, ?_⟩⟩⟩⟩
+      obtain ⟨a2, b, d', ha2, hp2, hd', hi⟩ := push_dur d1 hd1 59#u8 y
+      refine ⟨b, d', (eff _).2 (.t2_only ch (by rw [htm]) (by rw [htm]) ha2 hp2),
+        ⟨hd', fun hb => ⟨_, a1, b1, ⟨hok, ?_⟩⟩⟩⟩
       rw [hi hb, hi1']
       simp [tItem]
   | some x =>
-    simp only
     obtain ⟨a2, ha2, ha2v, -⟩ := durL_spec x
-    rw [ha2, bind_ok]
     obtain ⟨d2, hp2, hd2, ⟨hi2, -⟩⟩ := push_spec d1 58#u8 (Array.to_slice a2) hd1
-    rw [bind_pair _ _ d2 _ hp2]
     by_cases hb2 : d1.count.val < 160 ∧ (Array.to_slice a2).val.length + d1.used.val ≤ 548
     swap
-    · rw [decide_eq_false hb2]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨false, d2, rfl, ⟨hd2, fun h => by cases h⟩⟩
-    rw [decide_eq_true hb2]
-    simp only [↓reduceIte]
+    · rw [decide_eq_false hb2] at hp2
+      exact ⟨false, d2, (eff _).2 (.t1_full ch (by rw [htm]) ha2 hp2), ⟨hd2, fun h => by cases h⟩⟩
+    rw [decide_eq_true hb2] at hp2
     have hi2' : itemsOf d2 = itemsOf d1 ++ [(58#u8, durL x)] := by
       rw [hi2, ite_eq_left hb2]
       simp [Array.to_slice, ha2v]
     cases u2 with
     | none =>
-      exact ⟨true, d2, rfl, ⟨hd2, fun _ => ⟨_, a1, b1, ⟨hok, by rw [hi2', hi1']; simp [tItem]⟩⟩⟩⟩
+      exact ⟨true, d2, (eff _).2 (.t1_only ch (by rw [htm]) ha2 hp2 (by rw [htm])),
+        ⟨hd2, fun _ => ⟨_, a1, b1, ⟨hok, by rw [hi2', hi1']; simp [tItem]⟩⟩⟩⟩
     | some y =>
-      simp only
-      obtain ⟨b, d', he, ⟨hd', hi⟩⟩ := push_dur d2 hd2 59#u8 y
-      refine ⟨b, d', he, ⟨hd', fun hb => ⟨_, a1, b1, ⟨hok, ?_⟩⟩⟩⟩
+      obtain ⟨a3, b, d', ha3, hp3, hd', hi⟩ := push_dur d2 hd2 59#u8 y
+      refine ⟨b, d', (eff _).2 (.both ch (by rw [htm]) ha2 hp2 (by rw [htm]) ha3 hp3),
+        ⟨hd', fun hb => ⟨_, a1, b1, ⟨hok, ?_⟩⟩⟩⟩
       rw [hi hb, hi2', hi1']
       simp [tItem]
 

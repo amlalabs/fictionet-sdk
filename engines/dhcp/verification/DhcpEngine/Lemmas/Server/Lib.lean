@@ -3,7 +3,8 @@ import FictionetEngineDhcp
 /-! # What the server's effect files share
 
 The server's effect lemmas (`Effect/Server/<module>/<Function>.lean`) read a
-translated body with these: a bind that answered (`bind_ok_iff`), a check
+translated body with these: a bind that answered (`bind_ok_iff`), a pair a
+bind answered (`bind_pair`, `bind_pair_ok_iff`), a check
 that answered `true` through a guard (`guard_true`, `guard_false`,
 `ite_false_true`, `ite_true_false`), a slice read in bounds (`index_ok`),
 the next index (`next`), and the three shapes of the server's scans: every
@@ -42,6 +43,22 @@ theorem bind_ok_iff {α β : Type _} {x : Result α} {f : α → Result β} {v :
       rw [← h] at h1; simp at h1
   · rintro ⟨a, rfl, h⟩
     rw [bind_ok, h]
+
+/-- A pair a computation returns, taken apart. -/
+theorem bind_pair {α β γ : Type} (x : Result (α × β)) (a : α) (b : β) (f : α → β → Result γ)
+    (hx : x = ok (a, b)) : (do let (u, v) ← x; f u v) = f a b := by
+  rw [hx, bind_ok]
+  rfl
+
+/-- A pair a computation answers, taken apart, for an `ok` answer. -/
+theorem bind_pair_ok_iff {α β γ : Type} {x : Result (α × β)} {f : α → β → Result γ} {r : γ} :
+    (do let (u, v) ← x; f u v) = ok r ↔ ∃ a b, x = ok (a, b) ∧ f a b = ok r := by
+  rw [bind_ok_iff]
+  constructor
+  · rintro ⟨⟨a, b⟩, hx, h⟩
+    exact ⟨a, b, hx, h⟩
+  · rintro ⟨a, b, hx, h⟩
+    exact ⟨(a, b), hx, h⟩
 
 /-- A check that passes only when `m` answers `true` and then `r` does. -/
 theorem guard_true {m r : Result Bool} :

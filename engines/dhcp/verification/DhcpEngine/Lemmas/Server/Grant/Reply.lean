@@ -268,7 +268,7 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
   subst hG
   obtain ⟨bg, d4, hgo, ⟨hd4, hgi⟩⟩ := grant_options_spec hsel d0 hok0 answer gr
     (by rw [hgl]; exact hl0) hp1 hp2
-  rw [bind_pair _ bg d4 _ hgo] at h
+  rw [DhcpServerEffect.bind_pair _ bg d4 _ hgo] at h
   cases bg
   · simp at h
   simp only [↓reduceIte] at h

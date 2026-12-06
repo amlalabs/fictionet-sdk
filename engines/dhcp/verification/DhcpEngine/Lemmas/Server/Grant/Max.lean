@@ -17,7 +17,7 @@ more chosen values in all, since carrying a timer is ranked so
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose
+open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose DhcpServerRecv
   DhcpServerLease
 
 namespace DhcpServerGrantParams
@@ -226,7 +226,7 @@ choose (`want`), and carries the timers `choose_timers` picked from
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose
+open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose DhcpServerRecv
   DhcpServerLease DhcpServerGrantParams
 
 namespace DhcpServerGrantMax
@@ -351,7 +351,7 @@ theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
     have hd59 := dur_alt m' 59 b v2 rfl htb.wire hv2 p59
     have ht := (times_iff m' lease _ _ hd51 hd58 hd59).1 htimes
     have hrank := hbest v1 v2 hv1 hv2 ht
-    rw [rank_eq, rank_eq] at hrank
+    rw [DhcpServerGrantParams.rank_eq, DhcpServerGrantParams.rank_eq] at hrank
     obtain ⟨hR, hU⟩ := rank_order _ _ _ _ _ _ _ _ _ _ _ _
       (share_le u1.isSome a.selected a.requested) (share_le u2.isSome b.selected b.requested)
       (kk_le _) (kk_le _) (kk_le _) (kk_le _) hrank

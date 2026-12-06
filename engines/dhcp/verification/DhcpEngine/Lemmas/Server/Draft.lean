@@ -13,6 +13,7 @@ import DhcpEngine.Effect.Server.Request.OctetsValue
 import DhcpEngine.Effect.Server.Reply.WordOctets
 import DhcpEngine.Effect.Server.Reply.Controls
 import DhcpEngine.Effect.Server.Reply.Closing
+import DhcpEngine.Effect.Server.Select.AddressOctets
 
 /-! # A reply's draft (`engines/dhcp/src/server/select.rs`, `reply.rs`)
 
@@ -35,9 +36,8 @@ namespace DhcpServerDraft
 
 /-- `address_octets` is `word_octets`. -/
 theorem address_octets_spec (a : U32) :
-    ∃ w, server.select.address_octets a = ok w ∧ octs w.val = DhcpHostDefaults.wordBytes (ip a) := by
-  have h : server.select.address_octets a = server.reply.word_octets a := rfl
-  rw [h]; exact word_octets_spec a
+    ∃ w, server.select.address_octets a = ok w ∧ octs w.val = DhcpHostDefaults.wordBytes (ip a) :=
+  ⟨_, address_octets_eq a, wordOctets_octs a⟩
 
 /-- `Octets::value`: the value's octets in the joined-value arena. -/
 theorem value_spec (o : server.request.Octets) (j : Slice U8)
@@ -70,7 +70,9 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
   · rw [decide_eq_true c1] at hp1
     rw [ite_eq_left c1] at hi1
     obtain ⟨hc1, hu1⟩ := hn1 c1
-    obtain ⟨w, hw, hwv⟩ := word_octets_spec own
+    have hw := word_octets_eq own
+    have hwv := wordOctets_octs own
+    generalize wordOctets own = w at hw hwv
     rw [controls_room d d1 answer own w hp1 hw]
     obtain ⟨d2, hp2, hd2, ⟨hi2, hn2⟩⟩ := push_spec d1 54#u8 (Array.to_slice w) hd1
     have hw4 : (Array.to_slice w).val = w.val := by simp [Array.to_slice]
