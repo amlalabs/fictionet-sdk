@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Sender
+import Library
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -348,7 +349,7 @@ theorem emit_ns_spec
                        deadline_eq := ?_
                        spaced_le := fun t ht => by simp [n'] at ht; rw [← ht] }
               intro _
-              simp only [cacheDeadline, n', hdlv, u64_saturating_add_val]
+              simp only [cacheDeadline, n', hdlv, Library.u64_saturating_add_val]
               rcases hreach_ip with hr | hr <;> simp only [hr] <;> exact activeAt_min_u64_max _
             · have hmem_old : x ∈ s.nd.cache.val := by rw [hcsplit]; simp [h2]
               have hne_addr : x.address ≠ n.address := by

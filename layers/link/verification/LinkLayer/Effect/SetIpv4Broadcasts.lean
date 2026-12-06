@@ -1,4 +1,5 @@
 import FictionetLayerLink
+import Library
 
 /-! # `Link::set_ipv4_broadcasts`, the one place proofs read it
 
@@ -13,17 +14,6 @@ open fictionet_layer_link
 set_option autoImplicit false
 
 namespace LinkEffect
-
-private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases m with
-  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
 
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
@@ -118,7 +108,7 @@ private theorem loop_to_run_aux
   | zero =>
     intro nb nbFinal at_ hfuel h
     conv_lhs at h => rw [Link.set_ipv4_broadcasts_loop]
-    obtain ⟨len, hlen, h⟩ := bind_ok_elim h
+    obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
     have hlen' : Link.neighbours_len mem { self with ipv4_broadcasts := broadcasts, neighbours := nb } = ok len := by
       cases self; exact hlen
     have hnot : ¬ (at_ < len) := by
@@ -132,14 +122,14 @@ private theorem loop_to_run_aux
   | succ k ih =>
     intro nb nbFinal at_ hfuel h
     conv_lhs at h => rw [Link.set_ipv4_broadcasts_loop]
-    obtain ⟨len, hlen, h⟩ := bind_ok_elim h
+    obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
     have hlen' : Link.neighbours_len mem { self with ipv4_broadcasts := broadcasts, neighbours := nb } = ok len := by
       cases self; exact hlen
     by_cases hlt : at_ < len
     · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨s, href, h⟩ := bind_ok_elim h
-      obtain ⟨entry, hidx, h⟩ := bind_ok_elim h
-      obtain ⟨b, hbcast, h⟩ := bind_ok_elim h
+      obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
+      obtain ⟨entry, hidx, h⟩ := Library.bind_ok_inv h
+      obtain ⟨b, hbcast, h⟩ := Library.bind_ok_inv h
       have hbcast' : Link.broadcast4 mem { self with ipv4_broadcasts := broadcasts, neighbours := nb } entry.address = ok b := by
         cases self; exact hbcast
       have hfit : at_.val + 1 ≤ Usize.max := by
@@ -149,10 +139,10 @@ private theorem loop_to_run_aux
       cases b with
       | true =>
         simp only [↓reduceIte] at h
-        obtain ⟨⟨sMut, back⟩, hmut, h⟩ := bind_ok_elim h
-        obtain ⟨sUpd, hupd, h⟩ := bind_ok_elim h
-        obtain ⟨atNext, hadd, h⟩ := bind_ok_elim h
-        obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+        obtain ⟨⟨sMut, back⟩, hmut, h⟩ := Library.bind_ok_inv h
+        obtain ⟨sUpd, hupd, h⟩ := Library.bind_ok_inv h
+        obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
+        obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
         rw [hv, ok.injEq] at hadd
         subst hadd
         have h1 : (1#usize : Usize).val = 1 := rfl
@@ -160,8 +150,8 @@ private theorem loop_to_run_aux
           (ih (back sUpd) nbFinal v (by omega) h)
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨atNext, hadd, h⟩ := bind_ok_elim h
-        obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+        obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
+        obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
         rw [hv, ok.injEq] at hadd
         subst hadd
         have h1 : (1#usize : Usize).val = 1 := rfl
@@ -179,8 +169,8 @@ theorem set_ipv4_broadcasts_to_run
     (h : Link.set_ipv4_broadcasts mem self broadcasts = ok out) :
     ∃ w, SetIpv4BroadcastsRun mem self broadcasts out w := by
   unfold Link.set_ipv4_broadcasts at h
-  obtain ⟨nb, hloop, h⟩ := bind_ok_elim h
-  obtain ⟨arpDue, harp, h⟩ := bind_ok_elim h
+  obtain ⟨nb, hloop, h⟩ := Library.bind_ok_inv h
+  obtain ⟨arpDue, harp, h⟩ := Library.bind_ok_inv h
   obtain rfl := Result.ok_injective h
   exact ⟨{ neighbours := nb, arpDue := arpDue }, {
     loopRun := loop_to_run_aux mem self broadcasts Usize.max self.neighbours nb 0#usize (by omega) hloop

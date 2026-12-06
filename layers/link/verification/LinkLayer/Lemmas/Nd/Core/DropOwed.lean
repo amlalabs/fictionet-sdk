@@ -13,6 +13,8 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -405,7 +407,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   refine ⟨_, dl, { run := hrun, deadline_val := ?_, deadline_lt := hdl_lt, frame := ?_, cache_val := ht_val,
                    due := ?_, len_eq := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
                    owed_ring := ?_ }⟩
-  · rw [hdlv, u64_saturating_add_val]
+  · rw [hdlv, Library.u64_saturating_add_val]
   · rw [hs2_eq, hs1_eq]
   · simp only [hs2_f.2.2.2.2]
   · simp only [hs2_f.2.2.1, hs1_len]
@@ -1280,7 +1282,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hdelay_val : delay.val = 1 + i2.val := by simpa using hdelayv
       obtain ⟨sol_at, hsol_at, hsol_atv, _⟩ := active_at_val (core.num.U64.saturating_add s.now delay)
       have hsol_act : sol_at.val = activeAt (s.now.val + delay.val) := by
-        rw [hsol_atv, u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
+        rw [hsol_atv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
       let nd2 : ArrayNd := { s1.nd with
         enabled := .Yes, enabled_at := s.now, random := random',
         solicitations := 0#u8, solicit_at := sol_at, rs_delay := delay, last_rs := When.Never }

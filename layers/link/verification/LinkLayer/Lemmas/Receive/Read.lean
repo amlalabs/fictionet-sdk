@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Effect.Spaced
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Receive.Feed
 import LinkLayer.Lemmas.Receive.Octets
@@ -9,6 +10,8 @@ import LinkLayer.Lemmas.StationSend
 import CodecMeaning.DriverWork
 import LinkNdControl
 import LinkLayer.Record.Clause.Calls
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -720,12 +723,8 @@ private theorem arpFailure_elapsed {row : Neighbour} {now when : U64}
     (due : ArpFailureDue row now) (last : row.asked = .At when) : when.val + 1000 ≤ now.val := by
   have spacedAt := due.2.2
   rw [last] at spacedAt
-  unfold spaced at spacedAt
-  rw [when_elapsed_spec] at spacedAt
-  have waited : when.val + RETRY_MS.val ≤ now.val :=
-    of_decide_eq_true (Result.ok_injective spacedAt)
-  have duration : RETRY_MS.val = 1000 := by unfold RETRY_MS; rfl
-  simpa only [duration] using waited
+  rw [LinkLayerArp.spaced_spec] at spacedAt
+  simpa using Result.ok_injective spacedAt
 
 private theorem arpFailure_unicast {a : U32}
     (ordinary : a ≠ core.num.U32.MAX ∧ a.val / 2 ^ 28 ≠ 14) :
@@ -826,7 +825,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have cooldownValue : cooled.until.val = cooldown := by
     change (core.num.U64.saturating_add now UNREACHABLE_MS).val = cooldown
     have duration : UNREACHABLE_MS.val = 3000 := by unfold UNREACHABLE_MS; rfl
-    simp only [u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
+    simp only [Library.u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
   have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
       (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by
     let sought := bytes4 n.address

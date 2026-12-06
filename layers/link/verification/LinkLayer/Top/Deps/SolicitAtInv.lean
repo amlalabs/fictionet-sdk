@@ -5,6 +5,8 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.Takes
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -845,7 +847,7 @@ theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
               have hsc := schedule_now_rs hs3
               have hi3_val : i3.val = min U64.max (now.val + delay.val) := by
                 simp only [lift, ok.injEq] at hi3; subst hi3
-                exact u64_saturating_add_val now delay
+                exact Library.u64_saturating_add_val now delay
               have hi4_val : i4.val = activeAt (now.val + delay.val) := by
                 unfold discovery.active_at at hi4
                 have hmax := u64_max_val; have hnat := u64_max_nat

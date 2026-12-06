@@ -255,26 +255,6 @@ theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
 abbrev ExhaustedArpRow (s : ArrayLink) : Prop :=
   ∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes ∧ 3 ≤ n.sent.val
 
-def requestHeaderAfterScan (s : ArrayLink) :
-    Result (Option (fictionet_core.layer.Header fictionet_interface_frames.Device) × ArrayLink) := do
-  let index ← fictionet_layer_link.Link.wanted Mem s s.now
-  let count ← fictionet_layer_link.Link.neighbours_len Mem s
-  if index = count then
-    let due ← fictionet_layer_link.Link.next_arp Mem s
-    let live ← fictionet_layer_link.Link.unheld_live Mem s s.now
-    let next ← if (s.addresses_len = 0#usize) && live then
-      let unheld ← when_ready_at s.unheld_since s.keep_ms
-      let ready ← if unheld = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unheld
-      if ready < due then ok ready else ok due
-    else ok due
-    let last ← core.num.U64.MAX - 1#u64
-    let place ← fictionet_layer_link.Link.free_place Mem s s.now
-    let capacity ← fictionet_layer_link.Link.neighbours_len Mem s
-    if ((next = core.num.U64.MAX) && (s.now >= last)) && (place = capacity)
-    then ok (none, { s with arp_due := last })
-    else ok (none, { s with arp_due := next })
-  else ok (some ⟨MIN_FRAME, (), 0#usize⟩, s)
-
 abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
     (es : List _root_.Link.Calls.Ev) : Prop :=
   ∀ e ∈ es, LinkSilentAt c now.val e

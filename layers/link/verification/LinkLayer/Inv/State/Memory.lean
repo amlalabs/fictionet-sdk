@@ -1,3 +1,7 @@
+import LinkLayer.Lemmas.U64
+import LinkLayer.Effect.Spaced
+import LinkLayer.Effect.Resolve4
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Advance
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
@@ -362,29 +366,6 @@ theorem ip6Of_from_be_bytes (a : Std.Array U8 16#usize) :
 
 /-! ## Basic scalar/timer helper specs -/
 
-theorem u64_max_val : core.num.U64.MAX.val = U64.max := by
-  simp [core.num.U64.MAX, U64.max, U64.rMax, U64.numBits, UScalarTy.numBits]
-
-theorem u64_max_nat : U64.max = 2 ^ 64 - 1 := by
-  simp [U64.max, U64.numBits, UScalarTy.numBits]
-
-theorem u64_saturating_sub_val (x y : U64) :
-    (core.num.U64.saturating_sub x y).val = x.val - y.val := by
-  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-  have hlt : max 0 (x.bv.toNat - y.bv.toNat) < 2 ^ UScalarTy.U64.numBits := by
-    have := x.hBounds
-    simp only [UScalarTy.numBits, UScalar.val] at this ⊢
-    omega
-  rw [Nat.mod_eq_of_lt hlt, Nat.zero_max]
-
-theorem u64_saturating_add_val (x y : U64) :
-    (core.num.U64.saturating_add x y).val = min U64.max (x.val + y.val) := by
-  have h := UScalar.saturating_add_val_eq x y
-  change (core.num.U64.saturating_add x y).val = min (UScalar.max .U64) (x.val + y.val) at h
-  have hmax : (UScalar.max .U64 : Nat) = U64.max := by
-    simp [U64.max, U64.numBits, UScalarTy.numBits]
-  omega
-
 theorem active_at_val (at' : U64) :
     ∃ r, discovery.active_at at' = ok r ∧
       r.val = min at'.val (U64.max - 1) ∧ r.val < U64.max := by
@@ -407,37 +388,6 @@ theorem active_at_val (at' : U64) :
     have hne : at'.val ≠ U64.max := fun e => h (UScalar.eq_of_val_eq (by rw [e, u64_max_val]))
     exact ⟨at', rfl, by scalar_tac, by scalar_tac⟩
 
-theorem elapsed_spec (now since duration : U64) :
-    elapsed now since duration = ok (decide (since.val + duration.val ≤ now.val)) := by
-  unfold elapsed
-  simp only [lift, bind_ok]
-  have hsub := u64_saturating_sub_val now since
-  by_cases h1 : now ≥ since
-  · have h1' : since.val ≤ now.val := by scalar_tac
-    by_cases h2 : core.num.U64.saturating_sub now since ≥ duration
-    · have h2' : duration.val ≤ now.val - since.val := by
-        have : duration.val ≤ (core.num.U64.saturating_sub now since).val := by scalar_tac
-        omega
-      simp [h1, h2, show since.val + duration.val ≤ now.val by omega]
-    · have h2' : ¬ duration.val ≤ now.val - since.val := by
-        intro hc; apply h2; scalar_tac
-      simp [h1, h2, show ¬ since.val + duration.val ≤ now.val by omega]
-  · have h1' : ¬ since.val ≤ now.val := by intro hc; apply h1; scalar_tac
-    simp [h1, show ¬ since.val + duration.val ≤ now.val by omega]
-
-theorem when_elapsed_spec (w : When) (now duration : U64) :
-    when_elapsed w now duration =
-      ok (match w with | .Never => true | .At t => decide (t.val + duration.val ≤ now.val)) := by
-  cases w with
-  | Never => rfl
-  | At t => unfold when_elapsed; exact elapsed_spec now t duration
-
-/-- The `When` ready time in `Nat`. -/
-def whenReady (w : When) (d : Nat) : Nat :=
-  match w with
-  | .Never => 0
-  | .At t => min U64.max (t.val + d)
-
 theorem when_latest_spec (a b : When) :
     when_latest a b = ok (match a, b with
       | .Never, y => y
@@ -450,15 +400,6 @@ theorem when_latest_spec (a b : When) :
     simp [this]
   · have : ¬ x.val ≥ y.val := by intro hc; apply h; scalar_tac
     simp [this]
-
-theorem when_ready_at_spec (w : When) (duration : U64) :
-    ∃ r, when_ready_at w duration = ok r ∧
-      r.val = match w with | .Never => 0 | .At t => min U64.max (t.val + duration.val) := by
-  cases w with
-  | Never => exact ⟨0#u64, rfl, rfl⟩
-  | At t =>
-    unfold when_ready_at
-    exact ⟨core.num.U64.saturating_add t duration, rfl, u64_saturating_add_val t duration⟩
 
 theorem after_spec (at' size : Usize) (h : at'.val < size.val) (hsize : size.val ≤ Usize.max) :
     ∃ r, after at' size = ok r ∧ r.val = (at'.val + 1) % size.val := by
@@ -537,8 +478,8 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
           (match row.asked with
             | .Never => true
             | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) := by
-        unfold spaced
-        exact when_elapsed_spec _ _ _
+        rw [LinkLayerArp.spaced_spec]
+        cases row.asked <;> simp [RETRY_MS]
       cases due : (match row.asked with
           | .Never => true
           | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) with
@@ -619,8 +560,8 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
     | .Never => true
     | .At asked => decide (asked.val + RETRY_MS.val ≤ now.val)
   have elapsed : spaced row.asked now = ok isSpaced := by
-    unfold spaced
-    exact when_elapsed_spec _ _ _
+    rw [LinkLayerArp.spaced_spec]
+    cases asked : row.asked <;> simp [isSpaced, asked, RETRY_MS]
   have held : fictionet_layer_link.Link.held Mem s index now =
       ok (match row.kept with
         | .Resolved => decide (now.val < row.until.val)
@@ -889,9 +830,11 @@ theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
     fictionet_layer_link.Link.resolve4 Mem s now target = ok s := by
   obtain ⟨group, groupRead, _⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s target)
   obtain ⟨failed, read, reflects⟩ := failed4_read_at s now target
-  unfold fictionet_layer_link.Link.resolve4
-  rw [groupRead, Std.bind_ok]
-  cases group <;> simp [read, reflects.mpr cooling, Std.bind_ok]
+  have failedTrue : failed = true := reflects.mpr cooling
+  subst failedTrue
+  cases group with
+  | true => exact (LinkEffect.resolve4_effect Mem s now target s).mpr (.group groupRead)
+  | false => exact (LinkEffect.resolve4_effect Mem s now target s).mpr (.failed groupRead read)
 
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
@@ -911,9 +854,10 @@ theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_pa
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       Mem s request = ok (.Never .LocalNetwork) := by
   obtain ⟨result, read, reflects⟩ := resolution_failed4_read s address
-  rw [LinkStationSend.header_eth Mem s request address ethernet nextHop, ite_eq_right fits,
-    unresolved, Std.bind_ok, read, reflects.mpr failure]
-  simp [core.option.Option.is_some, Std.bind_ok]
+  have within : ¬ request.bytes > LinkEffect.sendMtu s request.next_hop := by
+    rw [nextHop]; exact fits
+  rw [reflects.mpr failure] at read
+  exact (LinkEffect.header_effect Mem s request _).mpr (.v4 within ethernet nextHop (.failed unresolved read))
 
 theorem advance_now_val (s : ArrayLink) (now : U64) :
     (if callNow now > s.now then callNow now else s.now).val =

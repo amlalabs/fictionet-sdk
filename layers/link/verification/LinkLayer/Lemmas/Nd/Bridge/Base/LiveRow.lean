@@ -11,6 +11,8 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -709,7 +711,7 @@ theorem timers_loop1_quiescent_pure :
           by_cases has0 : asrc = 0#u128
           · obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
             have hdl_ns_val : dl_ns.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by
-              rw [hdl_nsv, u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
+              rw [hdl_nsv, Library.u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
             obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
               (Slice.index_mut_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
             have hentry_n : entry = n := by

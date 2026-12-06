@@ -17,6 +17,8 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -1001,11 +1003,11 @@ private theorem apply6_dl_comp (s : ArrayLink) (en : nd.Entry) :
   | Reachable =>
     obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.reachable_ms)
     refine ⟨dl, by simp [lift, hdl], ?_⟩
-    rw [hdlv, u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
+    rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
   | Delay =>
     obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS)
     refine ⟨dl, by simp [lift, hdl], ?_⟩
-    rw [hdlv, u64_saturating_add_val]; unfold activeAt
+    rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt
     have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
     simp only [u64_max_nat]; omega
 
@@ -2043,7 +2045,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           cases h : place.want_ns <;> simp [h, readSolicit] at hwn_nz ⊢
         obtain ⟨dl1, hdl1, hdl1v, _⟩ := active_at_val (core.num.U64.saturating_add s.now s3.nd.retrans_ms)
         have hdl1_val : dl1.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by
-          rw [hdl1v, u64_saturating_add_val, hs3_nd_f.nd_retrans_ms]; unfold activeAt; simp only [u64_max_nat]; omega
+          rw [hdl1v, Library.u64_saturating_add_val, hs3_nd_f.nd_retrans_ms]; unfold activeAt; simp only [u64_max_nat]; omega
         let sent1 : U8 := core.num.U8.saturating_add place.sent 1#u8
         have hsent1_val : sent1.val = place.sent.val + 1 := by
           have h := UScalar.saturating_add_val_eq place.sent 1#u8

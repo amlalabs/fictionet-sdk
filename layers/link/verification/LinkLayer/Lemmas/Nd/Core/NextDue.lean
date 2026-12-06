@@ -7,6 +7,8 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -618,7 +620,7 @@ theorem dad_deadline_spec (o : nd.Own) (retrans_ms : U64) :
     simp only [lift, Std.bind_ok]
     obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add t retrans_ms)
     refine ⟨dl, hdl, ?_⟩
-    rw [hdlv, u64_saturating_add_val]; unfold activeAt; omega
+    rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; omega
   | Never =>
     by_cases h0 : o.dad.sent = 0#u32
     · have h0v : o.dad.sent.val = 0 := by rw [h0]; rfl
@@ -628,7 +630,7 @@ theorem dad_deadline_spec (o : nd.Own) (retrans_ms : U64) :
       simp only [h0, ↓reduceIte, h0v, lift, Std.bind_ok]
       obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add o.last retrans_ms)
       refine ⟨dl, hdl, ?_⟩
-      rw [hdlv, u64_saturating_add_val]; unfold activeAt; omega
+      rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; omega
 
 theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen : own_len.val ≤ 4) :
     ∀ (k : Nat) (arr : Std.Array nd.Own 4#usize) (at' : Usize),
@@ -784,11 +786,11 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
         | Reachable =>
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add n.since reachable_ms)
           refine ⟨dl, by simp [lift, hdl], ?_⟩
-          dsimp only; rw [hdlv, u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
+          dsimp only; rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
         | Delay =>
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add n.since nd.DELAY_FIRST_PROBE_TIME_MS)
           refine ⟨dl, by simp [lift, hdl], ?_⟩
-          dsimp only; rw [hdlv, u64_saturating_add_val]; unfold activeAt
+          dsimp only; rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt
           have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
           have := u64_max_nat; omega
         | Incomplete | Probe =>
@@ -796,7 +798,7 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
           | Nothing =>
             obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add n.since retrans_ms)
             refine ⟨dl, by simp [lift, hdl], ?_⟩
-            dsimp only; rw [hdlv, u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
+            dsimp only; rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
           | Multicast | Unicast =>
             exact ⟨core.num.U64.MAX, by simp, u64_max_val⟩
       obtain ⟨dl, hdl_eq, hdl_val⟩ := hdl

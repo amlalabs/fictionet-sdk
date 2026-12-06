@@ -1,3 +1,5 @@
+import LinkLayer.Effect.Learn
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Arp
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -7,6 +9,8 @@ import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -263,7 +267,7 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             simp only [lift, ok.injEq] at hi2; subst hi2
             have h4000 : nd.RTR_SOLICITATION_INTERVAL_MS.val = 4000 := by
               simp [nd.RTR_SOLICITATION_INTERVAL_MS]
-            simpa [h4000] using u64_saturating_add_val now nd.RTR_SOLICITATION_INTERVAL_MS
+            simpa [h4000] using Library.u64_saturating_add_val now nd.RTR_SOLICITATION_INTERVAL_MS
           have hi3_val : i3.val = activeAt (now.val + 4000) := by
             unfold discovery.active_at at hi3
             have hmax := u64_max_val; have hnat := u64_max_nat
@@ -297,51 +301,11 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     (h : linkTakes.arrive s now below = ok (a, s'))
     (hmed : s.medium = .Ethernet) (hsol : SolicitAtInv s) :
     SolicitAtInv s' := by
-  have hunheld_rs : ∀ (st st' : ArrayLink) (t : U64),
-      Link.unheld Mem st t = ok st' → rsFields st'.nd = rsFields st.nd := by
-    intro st st' t hu
-    unfold Link.unheld at hu
-    obtain ⟨_, -, hu⟩ := bind_ok_elim hu
-    split at hu <;> (rw [ok.injEq] at hu; rw [← hu])
   have hlearn_rs : ∀ (st st' : ArrayLink) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
       (ins : Insert) (b : Bool),
       Link.learn Mem st addr lk t ins = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
     intro st st' addr lk t ins b hl
-    unfold Link.learn at hl
-    obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-    split at hl
-    · rw [ok.injEq, Prod.mk.injEq] at hl
-      rw [← hl.2]
-    · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-      obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-      obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-      obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-      split at hl
-      · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
-        obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
-        obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-        split at hl
-        · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
-          rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-          simpa [rsFields] using hunheld_rs _ _ _ hun
-        · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-      · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-        split at hl
-        · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-        · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-          obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-          split at hl
-          · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
-            rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-            simpa [rsFields] using hunheld_rs _ _ _ hun
-          · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
-            obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-            obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-            split at hl
-            · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
-              rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-              simpa [rsFields] using hunheld_rs _ _ _ hun
-            · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
+    rw [((LinkEffect.learn_effect Mem st addr lk t ins b st').mp hl).frame]
   have harp_rs : ∀ (st st' : ArrayLink) (t : U64) (p : Slice U8),
       Link.arp Mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha
@@ -891,22 +855,10 @@ private theorem arp_failure_scan_now_eq {s after : ArrayLink} {now : U64}
 theorem request_header_now_eq {s s' : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : Link.request_header Mem s = ok (o, s')) : s'.now = s.now := by
-  unfold Link.request_header at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-  · obtain ⟨scanned, run, h⟩ := bind_ok_elim h
-    have time := arp_failure_scan_now_eq run
-    suffices s'.now = scanned.now from this.trans time
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2])
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+  rcases (LinkEffect.request_header_effect Mem s o s').mp h with ⟨before⟩ | ⟨due, fail, scan⟩
+  · rfl
+  · have time := arp_failure_scan_now_eq fail
+    rw [scan.frame]
+    exact time
 
 end LinkLayerTop

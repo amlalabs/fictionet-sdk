@@ -1,3 +1,4 @@
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -17,6 +18,7 @@ This file: `free_spec`, `address4_spec`, `request_header_upward_length_le`, `req
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
+open LinkEffect
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
@@ -60,24 +62,15 @@ theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
     (inv : StateInv c s q)
     (run : fictionet_layer_link.Link.request_header Mem s = ok (output, final)) :
     s.owed_up_len.val ≤ final.owed_up_len.val := by
-  unfold fictionet_layer_link.Link.request_header at run
-  by_cases early : s.now < s.arp_due
-  · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at run
-    rw [← run.2]
-  · rw [ite_eq_right early] at run
+  cases (request_header_effect Mem s output final).mp run with
+  | early before => exact le_refl _
+  | @scanned s1 s2 o due fail scan =>
     obtain ⟨scanned, _, scanRun, trace⟩ :=
       fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-    obtain ⟨_, _, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
-    have scannedInv := arp_failure_scan_runs_post.inv
-    have frame := arp_failure_scan_runs_post.frame
-    have now : scanned.now = s.now := congrArg (·.now) frame
-    rw [scanRun, Std.bind_ok, ← now] at run
-    change requestHeaderAfterScan scanned = ok (output, final) at run
-    obtain ⟨_, _, request_header_after_scan_post⟩ := request_header_after_scan_spec scannedInv
-    have finish := request_header_after_scan_post.run
-    have fields := request_header_after_scan_post.frame
-    rw [run, ok.injEq, Prod.mk.injEq] at finish
-    rw [finish.2, fields]
+    rw [scanRun] at fail
+    have sameScan := Result.ok_injective fail
+    subst s1
+    rw [scan.frame]
     exact (arp_failure_scan_finished trace).1
 
 /-- Rechecking an offered ARP frame at the same clock cannot queue a second
@@ -89,46 +82,34 @@ theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : Array
     (run : fictionet_layer_link.Link.request_header Mem s = ok (some header, final)) :
     fictionet_layer_link.Link.request_header Mem final = ok (some header, final) ∧
     ∃ failed, ArpFailureScan s.now 0 s final failed := by
-  unfold fictionet_layer_link.Link.request_header at run
-  by_cases early : s.now < s.arp_due
-  · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at run
-    cases run.1
-  · rw [ite_eq_right early] at run
-    obtain ⟨scanned, failed, scannedRead, trace⟩ :=
-      fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-    obtain ⟨_, q1, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
-    have scannedInv := arp_failure_scan_runs_post.inv
-    have frame := arp_failure_scan_runs_post.frame
-    have now : scanned.now = s.now := congrArg (·.now) frame
-    have due : scanned.arp_due = s.arp_due := congrArg (·.arp_due) frame
-    rw [scannedRead, Std.bind_ok, ← now] at run
-    change requestHeaderAfterScan scanned = ok (some header, final) at run
-    obtain ⟨output, finish, request_header_after_scan_post⟩ := request_header_after_scan_spec scannedInv
-    have native := request_header_after_scan_post.run
-    have some' := request_header_after_scan_post.header_some
-    rw [run, ok.injEq, Prod.mk.injEq] at native
-    obtain ⟨outputEq, finalEq⟩ := native
-    obtain ⟨exactHeader, finalSame, index, found, inside⟩ := some' header outputEq.symm
-    have finalScan : final = scanned := finalEq.trans finalSame
-    rw [finalScan]
-    have exhausted := arp_failure_scan_finished trace
-    have stopped : scanned.owed_up_len.val = 32 ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
-      by_cases full : scanned.owed_up_len.val = 32
-      · exact Or.inl full
-      · right
-        have cap := scannedInv.owed_up_len_le
-        intro row member
-        obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
-        rw [now]
-        exact exhausted.2.2 (by omega) j (Nat.zero_le _) row (List.getElem?_eq_some_iff.mpr ⟨inside, found⟩)
-    have noMore := fail_due_arp_stalled scanned scanned.now stopped
-    have dueNow : ¬ scanned.now < scanned.arp_due := by rwa [now, due]
-    have available : index ≠ 8#usize := by intro eq; rw [eq] at inside; simp at inside
-    refine ⟨?_, failed, trace⟩
-    unfold fictionet_layer_link.Link.request_header
-    rw [ite_eq_right dueNow, noMore, Std.bind_ok, found, Std.bind_ok, neighbours_len_eq, Std.bind_ok,
-      ite_eq_right available]
-    rw [exactHeader]
+  cases (request_header_effect Mem s (some header) final).mp run with
+  | @scanned s1 s2 o due fail scan =>
+  obtain ⟨scanned, failed, scannedRead, trace⟩ :=
+    fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
+  obtain ⟨_, q1, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
+  have scannedInv := arp_failure_scan_runs_post.inv
+  have frame := arp_failure_scan_runs_post.frame
+  have now : scanned.now = s.now := congrArg (·.now) frame
+  have due' : scanned.arp_due = s.arp_due := congrArg (·.arp_due) frame
+  rw [scannedRead] at fail
+  have sameScan := Result.ok_injective fail
+  subst s1
+  obtain ⟨finalEq, headerEq, index, count, wanted, len, found⟩ := scan.ready_of_some
+  rw [finalEq, headerEq]
+  obtain ⟨-, -, exhausted⟩ := arp_failure_scan_finished trace
+  have stopped : scanned.owed_up_len.val = 32 ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
+    by_cases full : scanned.owed_up_len.val = 32
+    · exact Or.inl full
+    · right
+      have cap := scannedInv.owed_up_len_le
+      intro row member
+      obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
+      rw [now]
+      exact exhausted (by omega) j (Nat.zero_le _) row (List.getElem?_eq_some_iff.mpr ⟨inside, found⟩)
+  have noMore := fail_due_arp_stalled scanned scanned.now stopped
+  have dueNow : ¬ scanned.now < scanned.arp_due := by rwa [now, due']
+  refine ⟨(request_header_effect Mem scanned _ scanned).mpr
+    (.scanned dueNow noMore (.ready (by rw [now]; exact wanted) len found)), failed, trace⟩
 
 /-- What `write_request_spec` gives about `s'`, `out'`, `es`, `q'`. -/
 structure WriteRequestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

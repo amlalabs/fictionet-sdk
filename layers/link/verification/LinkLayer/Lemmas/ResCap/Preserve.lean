@@ -1,3 +1,5 @@
+import LinkLayer.Effect.Resolve4
+import LinkLayer.Effect.Learn
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -191,69 +193,45 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {b : Bool}
     (hr : ResCapInv s) (h : Link.learn Mem s addr link now ins = ok (b, s')) :
     ResCapInv s' := by
-  unfold Link.learn at h
-  obtain ⟨b0, -, h⟩ := result_bind_eq_ok h
-  cases b0 with
-  | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨u_til, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨cnt, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
-    cases b1 with
-    | true =>
-      simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-      obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
-      obtain ⟨i, -, h⟩ := result_bind_eq_ok h
-      have hcap1 : ∀ (nb' : Neighbour), nb'.kept = n.kept →
-          ResCapInv { s with neighbours := arrayMutBack s.neighbours (back nb') } := by
-        intro nb' hkp
-        refine ⟨hr.1.replace_arp hread (hback nb') rfl ?_, hr.2⟩
-        have hpeq : isPendingArp nb' = isPendingArp n := by unfold isPendingArp; rw [hkp]
-        rw [hpeq]
-      by_cases hgt : now > i
-      · rw [ite_eq_left hgt] at h
-        obtain ⟨s1, hu, h⟩ := result_bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        have huf := unheld_fields hu
-        exact resCapInv_frame (hcap1 { n with link := link, «until» := u_til } rfl)
-          huf.1 (congrArg nd.Nd.cache huf.2.1) (by rw [huf.2.2])
-      · rw [ite_eq_right hgt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        exact hcap1 { n with link := link, «until» := u_til } rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨b2, -, h⟩ := result_bind_eq_ok h
-      cases b2 with
-      | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨at1, -, h⟩ := result_bind_eq_ok h
-        by_cases hfull : at1 = cnt
-        · rw [ite_eq_left hfull] at h
-          obtain ⟨s1, hu, h⟩ := result_bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          have huf := unheld_fields hu
-          exact resCapInv_frame hr huf.1 (congrArg nd.Nd.cache huf.2.1) (by rw [huf.2.2])
-        · rw [ite_eq_right hfull] at h
-          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-          obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at1 n back him
-          obtain ⟨i, -, h⟩ := result_bind_eq_ok h
-          have hcap1 : ∀ (nb' : Neighbour), nb'.kept = .Resolved →
-              ResCapInv { s with neighbours := arrayMutBack s.neighbours (back nb') } :=
-            fun nb' hkp => ⟨hr.1.replace_arp hread (hback nb') rfl (by simp [isPendingArp, hkp]), hr.2⟩
-          by_cases hgt : now > i
-          · rw [ite_eq_left hgt] at h
-            obtain ⟨s1, hu, h⟩ := result_bind_eq_ok h
-            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-            have huf := unheld_fields hu
-            exact resCapInv_frame (hcap1 _ rfl) (by simpa using huf.1) (by simpa using congrArg nd.Nd.cache huf.2.1) (by rw [huf.2.2])
-          · rw [ite_eq_right hgt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hcap1 _ rfl
+  cases (LinkEffect.learn_effect Mem s addr link now ins b s').mp h with
+  | group _ => exact hr
+  | @merged count at_ rows back n put s2 group len place held asMut write late =>
+    rw [mem_nb_mut, array_as_mut_eq] at asMut
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
+    have hcap1 : ∀ (nb' : Neighbour), nb'.kept = n.kept →
+        ResCapInv { s with neighbours := arrayMutBack s.neighbours (put nb') } := by
+      intro nb' hkp
+      obtain ⟨cap, nodup⟩ := hr
+      refine ⟨cap.replace_arp hread (hback nb') rfl ?_, nodup⟩
+      have hpeq : isPendingArp nb' = isPendingArp n := by unfold isPendingArp; rw [hkp]
+      rw [hpeq]
+    cases late with
+    | late _ _ unheld =>
+      obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
+      exact resCapInv_frame (hcap1 { n with link, «until» := LinkEffect.learnUntil now s.keep_ms } rfl)
+        keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+    | early _ _ => exact hcap1 { n with link, «until» := LinkEffect.learnUntil now s.keep_ms } rfl
+  | refused _ _ _ _ _ => exact hr
+  | full _ _ _ _ _ _ _ unheld =>
+    obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
+    exact resCapInv_frame hr keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+  | @added count at_ at1 asked rows back old put s2 group len place held add spacing taken room asMut
+      write late =>
+    rw [mem_nb_mut, array_as_mut_eq] at asMut
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at1 old put write
+    have hcap1 : ∀ (nb' : Neighbour), nb'.kept = .Resolved →
+        ResCapInv { s with neighbours := arrayMutBack s.neighbours (put nb') } :=
+      fun nb' hkp => by
+        obtain ⟨cap, nodup⟩ := hr
+        exact ⟨cap.replace_arp hread (hback nb') rfl (by simp [isPendingArp, hkp]), nodup⟩
+    cases late with
+    | late _ _ unheld =>
+      obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
+      exact resCapInv_frame (hcap1 (LinkEffect.learnedRow addr link (LinkEffect.learnUntil now s.keep_ms) asked) rfl)
+        keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+    | early _ _ => exact hcap1 (LinkEffect.learnedRow addr link (LinkEffect.learnUntil now s.keep_ms) asked) rfl
 
 private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp Mem s now p = ok s') :
@@ -311,145 +289,52 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
     (cap : ResolutionCapacity s) (h : Link.resolve4 Mem s now addr = ok s') :
     ResolutionCapacity s' := by
   have hwidth : s.owed_up_len.val ≤ 32 := by unfold ResolutionCapacity at cap; omega
-  have hslot : ∀ (idx : Usize) (isMiss : Bool) (hstep : (do
-      let sl ← Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
-      let before ← Slice.index_usize sl idx
-      let unresolved ←
-        if isMiss = true then ok false
-        else match before.kept with | .Empty => ok false | .Unresolved => ok true | .Resolved => ok false
-      if unresolved = true then
-        let (s1, as_mut_back) ← Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
-        let (n, index_mut_back) ← Slice.index_mut_usize s1 idx
-        let n1 ← if isMiss = true then ok { NO_NEIGHBOUR with address := addr }
-                 else if unresolved = true then ok n else ok { n with sent := 0#u8 }
-        let s2 := index_mut_back { n1 with kept := .Unresolved, want := .Yes }
-        let t := as_mut_back s2
-        let ready ← Link.ready_at Mem { s with neighbours := t } idx
-        Link.ask_at Mem { s with neighbours := t } ready
-      else
-        let b2 ← Link.has_resolution_credit Mem s false
-        if b2 = true then
-          let (s1, as_mut_back) ← Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
-          let (n, index_mut_back) ← Slice.index_mut_usize s1 idx
-          let n1 ← if isMiss = true then ok { NO_NEIGHBOUR with address := addr }
-                   else if unresolved = true then ok n else ok { n with sent := 0#u8 }
-          let s2 := index_mut_back { n1 with kept := .Unresolved, want := .Yes }
-          let t := as_mut_back s2
-          let ready ← Link.ready_at Mem { s with neighbours := t } idx
-          Link.ask_at Mem { s with neighbours := t } ready
-        else ok s) = ok s'), ResolutionCapacity s' := by
-    intro idx isMiss h1
-    simp only [array_as_ref_eq, Std.bind_ok] at h1
-    obtain ⟨before, hbef, h1⟩ := result_bind_eq_ok h1
-    obtain ⟨hidx8, hread_b⟩ := slice_index_ok_bounds s.neighbours idx before hbef
-    obtain ⟨unres, hunres, h1⟩ := result_bind_eq_ok h1
-    cases unres with
-    | true =>
-      have hbk : before.kept = .Unresolved := by
-        cases isMiss with
-        | true => simp at hunres
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hunres
-          cases hkp : before.kept <;> simp [hkp] at hunres; rfl
-      simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
-      obtain ⟨⟨n, back⟩, him, h1⟩ := result_bind_eq_ok h1
-      obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours idx n back him
-      obtain ⟨n1, -, h1⟩ := result_bind_eq_ok h1
-      obtain ⟨_, -, h1⟩ := result_bind_eq_ok h1
-      have ha := ask_at_fields h1
-      have hcap1 : ResolutionCapacity { s with neighbours := arrayMutBack s.neighbours (back { n1 with kept := .Unresolved, want := .Yes }) } :=
-        cap.replace_arp hread_b (hback _) rfl (by simp [isPendingArp, hbk])
-      exact hcap1.frame ha.1 (congrArg nd.Nd.cache ha.2.1) (by rw [ha.2.2])
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h1
-      obtain ⟨bcr, hbcr, h1⟩ := result_bind_eq_ok h1
-      cases bcr with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h1; subst h1; exact cap
-      | true =>
-        simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h1
-        obtain ⟨⟨n, back⟩, him, h1⟩ := result_bind_eq_ok h1
-        obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours idx n back him
-        obtain ⟨n1, -, h1⟩ := result_bind_eq_ok h1
-        obtain ⟨_, -, h1⟩ := result_bind_eq_ok h1
-        have ha := ask_at_fields h1
-        apply ResolutionCapacity.admitted hwidth hbcr ha.2.2
+  cases (LinkEffect.resolve4_effect Mem s now addr s').mp h with
+  | group _ => exact cap
+  | failed _ _ => exact cap
+  | heldBack _ _ _ _ ask =>
+    obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
+    exact cap.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+  | unaddressed _ _ _ _ => exact cap
+  | held _ _ _ _ _ _ _ => exact cap
+  | full _ _ _ _ _ _ _ _ _ ask =>
+    obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
+    exact cap.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+  | @taken count at_ p s2 _ _ _ _ _ _ tail =>
+    cases tail with
+    | noCredit _ _ _ _ => exact cap
+    | @write rows rowsMut before n back put ready s3 asRef read credit asMut write readyAt ask =>
+      rw [mem_nb_ref] at asRef
+      cases Result.ok_injective asRef
+      rw [mem_nb_mut, array_as_mut_eq] at asMut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+      obtain ⟨hidx8, hread_b⟩ := slice_index_ok_bounds s.neighbours p before read
+      obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours p n put write
+      obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
+      generalize hp : LinkEffect.pendingAt at_ count before = pend at credit keptNeighbours
+      cases credit with
+      | pending =>
+        have hbk : before.kept = .Unresolved := by
+          unfold LinkEffect.pendingAt at hp
+          by_cases e : at_ = count
+          · rw [ite_eq_left e] at hp; cases hp
+          · rw [ite_eq_right e] at hp
+            cases hk : before.kept <;> simp_all
+        have hcap1 : ResolutionCapacity { s with neighbours := (arrayMutBack s.neighbours
+            (put (LinkEffect.lookupRow at_ count true addr n))) } :=
+          cap.replace_arp hread_b (hback _) rfl (by simp [isPendingArp, hbk, LinkEffect.lookupRow])
+        exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+      | credit granted =>
+        apply ResolutionCapacity.admitted hwidth granted keptOwed
         unfold pendingArpCount pendingNdCount
-        rw [ha.1, congrArg nd.Nd.cache ha.2.1]
-        change (arrayMutBack s.neighbours (back { n1 with kept := .Unresolved, want := .Yes })).val.countP isPendingArp +
-          s.nd.cache.val.countP isPendingNd ≤ s.neighbours.val.countP isPendingArp + s.nd.cache.val.countP isPendingNd + 1
+        rw [keptNeighbours, congrArg nd.Nd.cache keptNd]
+        change (arrayMutBack s.neighbours (put (LinkEffect.lookupRow at_ count false addr n))).val.countP
+            isPendingArp + s.nd.cache.val.countP isPendingNd ≤
+          s.neighbours.val.countP isPendingArp + s.nd.cache.val.countP isPendingNd + 1
         rw [hback]
-        have := countP_set_le_add_one isPendingArp s.neighbours.val idx.val { n1 with kept := .Unresolved, want := .Yes } hidx8
+        have := countP_set_le_add_one isPendingArp s.neighbours.val p.val
+          (LinkEffect.lookupRow at_ count false addr n) hidx8
         omega
-  unfold Link.resolve4 at h
-  obtain ⟨b0, -, h⟩ := result_bind_eq_ok h
-  cases b0 with
-  | true => simp only [↓reduceIte, ok.injEq] at h; subst h; exact cap
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
-    cases b1 with
-    | true => simp only [↓reduceIte, ok.injEq] at h; subst h; exact cap
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      split_ifs at h
-      · obtain ⟨b2, -, h⟩ := result_bind_eq_ok h
-        cases b2 with
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          have ha := ask_at_fields h; exact cap.frame ha.1 (congrArg nd.Nd.cache ha.2.1) (by rw [ha.2.2])
-        | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact cap
-      · obtain ⟨cnt, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
-        by_cases hmiss : pl = cnt
-        · rw [ite_eq_left hmiss] at h
-          obtain ⟨at1, -, h⟩ := result_bind_eq_ok h
-          split_ifs at h
-          · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            have ha := ask_at_fields h; exact cap.frame ha.1 (congrArg nd.Nd.cache ha.2.1) (by rw [ha.2.2])
-          · exact hslot at1 true (by simpa [hmiss] using h)
-        · rw [ite_eq_right hmiss] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          split_ifs at h
-          · rw [ok.injEq] at h; subst h; exact cap
-          · simp only [array_as_ref_eq, Std.bind_ok] at h
-            obtain ⟨before, hbef, h⟩ := result_bind_eq_ok h
-            obtain ⟨hpl8, hread_b⟩ := slice_index_ok_bounds s.neighbours pl before hbef
-            obtain ⟨unres, hunres, h⟩ := result_bind_eq_ok h
-            cases unres with
-            | true =>
-              have hbk : before.kept = .Unresolved := by
-                cases hkp : before.kept <;> simp [hkp] at hunres; rfl
-              simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-              obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
-              simp only [uncurry_apply_pair] at h
-              obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
-              obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-              have ha := ask_at_fields h
-              have hcap1 : ResolutionCapacity { s with neighbours := arrayMutBack s.neighbours (back { n with kept := .Unresolved, want := .Yes }) } :=
-                cap.replace_arp hread_b (hback _) rfl (by simp [isPendingArp, hbk])
-              exact hcap1.frame ha.1 (congrArg nd.Nd.cache ha.2.1) (by rw [ha.2.2])
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨bcr, hbcr, h⟩ := result_bind_eq_ok h
-              cases bcr with
-              | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact cap
-              | true =>
-                simp only [↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-                obtain ⟨⟨n, back⟩, him, h⟩ := result_bind_eq_ok h
-                simp only [uncurry_apply_pair] at h
-                obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours pl n back him
-                obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-                have ha := ask_at_fields h
-                apply ResolutionCapacity.admitted hwidth hbcr ha.2.2
-                unfold pendingArpCount pendingNdCount
-                rw [ha.1, congrArg nd.Nd.cache ha.2.1]
-                change (arrayMutBack s.neighbours (back { n with kept := .Unresolved, sent := 0#u8, want := .Yes })).val.countP isPendingArp +
-                  s.nd.cache.val.countP isPendingNd ≤ s.neighbours.val.countP isPendingArp + s.nd.cache.val.countP isPendingNd + 1
-                rw [hback]
-                have := countP_set_le_add_one isPendingArp s.neighbours.val pl.val { n with kept := .Unresolved, sent := 0#u8, want := .Yes } hpl8
-                omega
 
 /-- IPv6 `resolve6` preserves `ResolutionCapacity`. -/
 theorem resolve6_preserves_resolution_capacity {c : _root_.Link.Calls.Config}

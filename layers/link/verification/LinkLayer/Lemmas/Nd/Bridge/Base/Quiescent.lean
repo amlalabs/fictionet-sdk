@@ -13,6 +13,8 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -655,12 +657,12 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         | Reachable =>
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.reachable_ms)
           refine ⟨dl, by simp [lift, hdl], (fun h => by cases h), (fun h => by cases h), (fun h => by cases h),
-            fun _ => by rw [hdlv, u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega, (fun h => by cases h)⟩
+            fun _ => by rw [hdlv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega, (fun h => by cases h)⟩
         | Delay =>
           obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS)
           have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
           refine ⟨dl, by simp [lift, hdl], (fun h => by cases h), (fun h => by cases h), (fun h => by cases h),
-            (fun h => by cases h), fun _ => by rw [hdlv, u64_saturating_add_val, h5000]; unfold activeAt; have := u64_max_nat; omega⟩
+            (fun h => by cases h), fun _ => by rw [hdlv, Library.u64_saturating_add_val, h5000]; unfold activeAt; have := u64_max_nat; omega⟩
       obtain ⟨dl_new, hdl_exec, hdl_inc, hdl_st, hdl_prb, hdl_rch, hdl_dly⟩ := hdl_comp
       let p0 : nd.Neighbour6 :=
         if moved || re_solicit then
@@ -673,7 +675,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       obtain ⟨asrc', hasrc'⟩ := assigned_source_pure s.nd hown_le
       obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
       have hdl_ns_val : dl_ns.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by
-        rw [hdl_nsv, u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
+        rw [hdl_nsv, Library.u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
       let p1 : nd.Neighbour6 :=
         if (match p0.want_ns with | .Nothing => false | _ => true) && decide (asrc' = 0#u128) then
           { p0 with

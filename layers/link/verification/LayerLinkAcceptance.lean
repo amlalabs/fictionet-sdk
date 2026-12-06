@@ -4,6 +4,7 @@ import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Top.Nd.Bridge
 import RfcFormLinkClassWitnesses
 import LinkLayer.Effect.Nd.Source
+import LinkLayer.Effect.StaleWouldFillActive
 
 /-! # RFC acceptance: the link layer
 
@@ -97,10 +98,9 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
-    ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
-  rw [LinkStationSend.header_eth _ _ _ allOnes rfl rfl]
-  rw [LinkStationSend.destination_broadcast _ _ _ rfl]
-  simp [toAll, MTU, core.option.Option.is_some]
+    ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
+  (LinkEffect.header_effect Mem x toAll _).mpr (.v4 (by simp [toAll, LinkEffect.sendMtu, MTU]) rfl rfl
+    (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl) (LinkEffect.stale_v4 Mem x allOnes)))
 
 theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -826,28 +827,25 @@ theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
     Link.arp_group4 Mem s (core.num.U32.from_be_bytes a) = ok false ∧
       Link.failed4 Mem s s.now (core.num.U32.from_be_bytes a) = ok false := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at later
-  rw [LinkStationSend.header_eth Mem s rq a inv.medium hop] at later
-  by_cases big : rq.bytes > MTU
-  · rw [ite_eq_left big, ok.injEq] at later
-    cases later
-  · rw [ite_eq_right big] at later
-    obtain ⟨dest, read, _⟩ := LinkStationSend.ok_of_spec
-      (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
-    rw [read, Std.bind_ok] at later
-    cases dest with
-    | some mac =>
-      simp [core.option.Option.is_some] at later
-    | none =>
-      simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at later
-      obtain ⟨failure, failureRead, _⟩ := resolution_failed4_read s a
-      rw [failureRead, Std.bind_ok] at later
-      cases failure with
-      | true =>
-        simp only [↓reduceIte, ok.injEq] at later
-        cases later
-      | false =>
-        have group := (destination_v4_none_group_spec s a inv.nb_nodup read).2.2.1
-        unfold Link.resolution_failed at failureRead
-        exact ⟨group, by simpa only [lift, Std.bind_ok] using failureRead⟩
+  obtain ⟨dest, read, _⟩ := LinkStationSend.ok_of_spec
+    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
+  obtain ⟨failure, failureRead, _⟩ := resolution_failed4_read s a
+  obtain ⟨noDestination, notFailed⟩ : Link.destination Mem s (.V4 a) = ok none ∧
+      Link.resolution_failed Mem s (.V4 a) = ok false := by
+    cases (LinkEffect.header_effect Mem s rq _).mp later with
+    | v4 _ _ hop' send =>
+      rw [hop] at hop'
+      cases hop'
+      cases send with
+      | waiting dest failed _ _ => exact ⟨dest, failed⟩
+    | v6 _ _ hop' _ => rw [hop] at hop'; cases hop'
+  rw [noDestination] at read
+  cases Result.ok_injective read
+  rw [notFailed] at failureRead
+  cases Result.ok_injective failureRead
+  obtain ⟨-, -, group, -⟩ := destination_v4_none_group_spec s a inv.nb_nodup noDestination
+  have failedRead := notFailed
+  unfold Link.resolution_failed at failedRead
+  exact ⟨group, by simpa only [lift, Std.bind_ok] using failedRead⟩
 
 end LinkLayerTop

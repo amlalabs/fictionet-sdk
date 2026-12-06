@@ -1,3 +1,4 @@
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -539,15 +540,17 @@ theorem header_v4_now_le_mtu {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (hhdr : linkLayer.header s rq = ok (.Now hd)) :
     rq.bytes.val ≤ 1500 := by
-  have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _ at hhdr
-  rw [heth] at hhdr
-  by_contra hgt
-  have hgt_u32 : rq.bytes > MTU := by
+  cases (LinkEffect.header_effect Mem s rq _).mp hhdr with
+  | bare _ ip => rw [inv.medium] at ip; cases ip
+  | v4 fits _ _ _ =>
+    rw [hhop] at fits
+    by_contra hgt
+    apply fits
     have hmtu : MTU.val = 1500 := by simp [MTU]
+    show rq.bytes > MTU
     scalar_tac
-  simp only [hgt_u32, ↓reduceIte, ok.injEq] at hhdr
-  cases hhdr
+  | v6 _ _ hop' _ => rw [hhop] at hop'; cases hop'
 
 /-- `pad` commutes with `List.map Link.ofWire`. -/
 theorem pad_map_ofWire (n : Nat) (l : List U8) :
@@ -573,83 +576,57 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
   left
   have empty : s'.owed_up_len.val = 0 := by omega
   have noDue := (LinkLayerProgress.request_header_none_exact inv hreq).noFailure
-  unfold fictionet_layer_link.Link.request_header at hreq
-  by_cases hlt : s.now < s.arp_due
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hreq
-    rw [ok.injEq, Prod.mk.injEq] at hreq
-    obtain ⟨-, rfl⟩ := hreq
-    exact harp_lt
-  · have active : s.arp_due.val ≤ s.now.val := Nat.le_of_not_gt hlt
-    have blocked := fail_due_arp_stalled s s.now (Or.inr (noDue active empty))
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hlt), blocked, Std.bind_ok] at hreq
-    obtain ⟨idx, wanted_post⟩ := wanted_spec s s.now
-    have hidx := wanted_post.run
-    rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hreq
-    by_cases h8 : idx = 8#usize
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true h8)] at hreq
-      obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
-      rw [hdue, Std.bind_ok, unheld_live_spec, Std.bind_ok] at hreq
-      have hmax := u64_max_val; have hnat := u64_max_nat
-      obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
-        (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
-      have hm1_nat : m1.val = U64.max - 1 := by
-        have : (1#u64).val = 1 := rfl; omega
-      rcases hcond with ⟨h0, u, hu, hlive⟩ | ⟨hpos, ⟨n, hn, hku, hwy⟩ | ⟨hge_m1, hfp8⟩⟩
-      · have h0u : s.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
-        simp only [h0u, hu, hlive, decide_true, Bool.true_and, ↓reduceIte] at hreq
-        obtain ⟨unh, hunh, -⟩ := when_ready_at_spec (.At u) s.keep_ms
-        rw [hunh, Std.bind_ok] at hreq
-        obtain ⟨unh1, hunh1, hunh1_lt⟩ : ∃ unh1 : U64,
-            (if unh = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unh) = ok unh1 ∧
-            unh1.val < U64.max := by
-          by_cases hm : unh = core.num.U64.MAX
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true hm)]
-            exact ⟨m1, hm1, by omega⟩
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false hm)]
-            have hne : unh.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
-            have hb : unh.val ≤ U64.max := by have := unh.hBounds; simp [UScalarTy.numBits] at *; omega
-            exact ⟨unh, rfl, by omega⟩
-        rw [hunh1, Std.bind_ok] at hreq
-        have hdue_max : due.val = U64.max := hdue0 h0
-        have hunh1_lt_due : unh1 < due := by scalar_tac
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hunh1_lt_due), Std.bind_ok, hm1, Std.bind_ok] at hreq
-        obtain ⟨fp, hfp, -, -, -⟩ := free_place_spec s s.now
-        rw [hfp, Std.bind_ok] at hreq
-        have hne_max : unh1 ≠ core.num.U64.MAX := fun e => by rw [e, hmax] at hunh1_lt; omega
-        simp only [hne_max, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          Std.bind_ok, ok.injEq, Prod.mk.injEq] at hreq
-        obtain ⟨-, rfl⟩ := hreq
-        exact hunh1_lt
-      · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
-        simp only [hne0, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          Std.bind_ok, hm1] at hreq
-        obtain ⟨fp, hfp, -, -, -⟩ := free_place_spec s s.now
-        rw [hfp, Std.bind_ok] at hreq
-        have hdue_lt : due.val < U64.max := by
-          have hb := (hduepos hpos).1 n hn hku hwy
-          unfold activeAt at hb; omega
-        have hdue_ne : due ≠ core.num.U64.MAX := fun e => by rw [e, hmax] at hdue_lt; omega
-        simp only [hdue_ne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          ok.injEq, Prod.mk.injEq] at hreq
-        obtain ⟨-, rfl⟩ := hreq
-        exact hdue_lt
-      · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
-        simp only [hne0, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          Std.bind_ok, hm1, hfp8] at hreq
-        split at hreq
-        · rw [ok.injEq, Prod.mk.injEq] at hreq; obtain ⟨-, rfl⟩ := hreq; rw [hm1_nat]; omega
-        · rename_i hnc
-          rw [ok.injEq, Prod.mk.injEq] at hreq; obtain ⟨-, rfl⟩ := hreq
-          have hne_max : due ≠ core.num.U64.MAX := by
-            intro hm; apply hnc
-            simp only [hm, decide_true, Bool.true_and]
-            have : s.now ≥ m1 := by scalar_tac
-            simp [this]
-          have hne_val : due.val ≠ U64.max := fun e => hne_max (UScalar.eq_of_val_eq (by rw [e, hmax]))
-          have hb : due.val ≤ U64.max := by have := due.hBounds; simp [UScalarTy.numBits] at *; omega
-          exact Nat.lt_of_le_of_ne hb hne_val
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false h8), ok.injEq, Prod.mk.injEq] at hreq
-      cases hreq.1
+  cases (LinkEffect.request_header_effect Mem s none s').mp hreq with
+  | early before => exact harp_lt
+  | @scanned s1 s2 o hlt fail scan =>
+  have active : s.arp_due.val ≤ s.now.val := Nat.le_of_not_gt hlt
+  have blocked := fail_due_arp_stalled s s.now (Or.inr (noDue active empty))
+  rw [blocked] at fail
+  have sameScan := Result.ok_injective fail
+  subst s1
+  cases scan with
+  | @idle index count count' next live place wanted len missing nextArp unheld free len' =>
+  obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
+  rw [hdue] at nextArp
+  have sameNext := Result.ok_injective nextArp
+  subst next
+  rw [LinkEffect.unheld_live_eq] at unheld
+  have sameLive := Result.ok_injective unheld
+  subst live
+  rw [neighbours_len_eq] at len'
+  have sameCount := Result.ok_injective len'
+  subst count'
+  have hmax := u64_max_val; have hnat := u64_max_nat
+  have below := LinkEffect.beforeNever_val
+  change (LinkEffect.idleDue _ s.now place 8#usize).val < U64.max
+  unfold LinkEffect.idleDue
+  split
+  · rw [below]; omega
+  rename_i hnc
+  rcases hcond with ⟨h0, u, hu, hlive⟩ | ⟨hpos, ⟨n, hn, hku, hwy⟩ | ⟨hge_m1, hfp8⟩⟩
+  · have h0u : s.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
+    have live : LinkEffect.unheldLive s.unheld_since s.keep_ms s.now = true := by
+      simp [LinkEffect.unheldLive, hu, hlive]
+    rw [live]
+    exact LinkEffect.idleWake_held_lt s due h0u
+  · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
+    rw [LinkEffect.idleWake_addressed s due _ hne0]
+    have hb := (hduepos hpos).below n hn hku hwy
+    unfold activeAt at hb; omega
+  · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
+    rw [LinkEffect.idleWake_addressed s due _ hne0] at hnc ⊢
+    rw [hfp8] at free
+    have samePlace := Result.ok_injective free
+    subst place
+    have hne_max : due ≠ core.num.U64.MAX := by
+      intro hm; apply hnc
+      have : s.now ≥ LinkEffect.beforeNever := by
+        show LinkEffect.beforeNever ≤ s.now
+        rw [UScalar.le_equiv, below]; omega
+      simp [hm, this]
+    have hne_val : due.val ≠ U64.max := fun e => hne_max (UScalar.eq_of_val_eq (by rw [e, hmax]))
+    have hb : due.val ≤ U64.max := by have := due.hBounds; simp [UScalarTy.numBits] at *; omega
+    exact Nat.lt_of_le_of_ne hb hne_val
 
 /-! ### Unconditional `now`, `rsFields`, and `SolicitAtInv` preservation across all `Link` operations -/
 

@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import Library
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -439,7 +440,7 @@ theorem emit_dad_spec
                        sent_once := fun _ => ?_ }
               refine ⟨?_, le_refl _, ?_⟩
               · simp [o', hdad0.1]
-              · simp only [o', hdlv, u64_saturating_add_val]
+              · simp only [o', hdlv, Library.u64_saturating_add_val]
                 exact activeAt_min_u64_max _
             · simp only [heq, ↓reduceIte] at hx
               have hne_addr : x.address ≠ o.address := by

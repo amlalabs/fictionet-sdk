@@ -1,4 +1,5 @@
 import FictionetLayerLink
+import Library
 
 /-! # `Link::new`, the one place proofs read it
 
@@ -12,13 +13,6 @@ open fictionet_layer_link
 set_option autoImplicit false
 
 namespace LinkEffect
-
-private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases m with
-  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
 
 /-- Pure Ethernet-address validity check performed by `Link.new`. -/
 def isInvalidEthAddress (medium : Medium) (address : Std.Array U8 6#usize) : Bool :=
@@ -143,8 +137,8 @@ theorem link_new_to_run
     (h : Link.new mem config arenas medium address source = ok res) :
     LinkNewRun mem config arenas medium address source res := by
   unfold Link.new at h
-  obtain ⟨layout, hlay, h⟩ := bind_ok_elim h
-  obtain ⟨fit, hfit, h⟩ := bind_ok_elim h
+  obtain ⟨layout, hlay, h⟩ := Library.bind_ok_inv h
+  obtain ⟨fit, hfit, h⟩ := Library.bind_ok_inv h
   cases fit with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
@@ -183,9 +177,9 @@ theorem link_new_to_run
           simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
           simp only [hbad', Bool.false_eq_true, ↓reduceIte] at h <;>
           exact h
-      obtain ⟨ndState, hnd, h'⟩ := bind_ok_elim h'
-      obtain ⟨⟨nbSlice, nbBack⟩, hnbMut, h'⟩ := bind_ok_elim h'
-      obtain ⟨nbFilled, hnbFill, h'⟩ := bind_ok_elim h'
+      obtain ⟨ndState, hnd, h'⟩ := Library.bind_ok_inv h'
+      obtain ⟨⟨nbSlice, nbBack⟩, hnbMut, h'⟩ := Library.bind_ok_inv h'
+      obtain ⟨nbFilled, hnbFill, h'⟩ := Library.bind_ok_inv h'
       obtain rfl := Result.ok_injective h'
       exact .created hlay hfit hbad hnd hnbMut hnbFill {
         mediumEq := rfl

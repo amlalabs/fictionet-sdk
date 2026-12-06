@@ -1,3 +1,4 @@
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Lemmas.BareIp.Def
@@ -628,26 +629,29 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     · rw [asked]
       trivial
   have hunh_f : Link.unheld_live Mem s s.now = ok false := by
-    rw [LinkLayerArp.unheld_live_spec, inv.unheld_never]
-  obtain ⟨m1, hm1, -⟩ := LinkStationSend.ok_of_spec
-    (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [u64_max_val, u64_max_nat]; decide))
-  unfold Link.request_header
+    rw [LinkEffect.unheld_live_eq, inv.unheld_never]
+    rfl
   by_cases hlt : s.now < s.arp_due
-  · rw [ite_eq_left hlt]
-  · rw [ite_eq_right hlt, fail_due_arp_empty s s.now (fun n member => (inv.nb_empty n member).1),
-      Std.bind_ok, hw, Std.bind_ok, LinkLayerArp.neighbours_len_eq, Std.bind_ok,
-      ite_eq_left rfl, bare_next_arp_max inv, Std.bind_ok, hunh_f, Std.bind_ok]
-    simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hm1, hfp]
-    have endClock : s.now = core.num.U64.MAX := by
+  · exact (LinkEffect.request_header_effect Mem s none s).mpr (.early hlt)
+  · have endClock : s.now = core.num.U64.MAX := by
       apply UScalar.eq_of_val_eq
       rw [inv.arp_due_max] at hlt
       have le : core.num.U64.MAX.val ≤ s.now.val := Nat.le_of_not_gt hlt
       rw [u64_max_val] at le ⊢
       scalar_tac
-    simp only [decide_eq_false (hfp_ne8 endClock), Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    have wake : LinkEffect.idleWake s core.num.U64.MAX false = core.num.U64.MAX := by
+      unfold LinkEffect.idleWake
+      simp
+    have due : LinkEffect.idleDue core.num.U64.MAX s.now fp 8#usize = core.num.U64.MAX := by
+      unfold LinkEffect.idleDue
+      simp [hfp_ne8 endClock]
     have hs_eq : { s with arp_due := core.num.U64.MAX } = s := by
       have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl
-    rw [hs_eq]
+    have run := (LinkEffect.request_header_effect Mem s none _).mpr
+      (.scanned hlt (fail_due_arp_empty s s.now (fun n member => by obtain ⟨empty, -⟩ := inv.nb_empty n member; exact empty))
+        (.idle hw (LinkLayerArp.neighbours_len_eq s) rfl (bare_next_arp_max inv) hunh_f hfp
+          (LinkLayerArp.neighbours_len_eq s)))
+    rwa [wake, due, hs_eq] at run
 
 theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (now : U64) :

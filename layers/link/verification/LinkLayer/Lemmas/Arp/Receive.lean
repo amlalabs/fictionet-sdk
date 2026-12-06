@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Arp.SenderFilter
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
+import Library
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -20,6 +21,7 @@ This file: `arp_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
+open LinkEffect
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
@@ -425,7 +427,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0), ht0_mem, ?_⟩
                   dsimp only [n_upd]
                   simp only [hnaddr, hsha_eq, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-                · rw [u64_saturating_add_val]
+                · rw [Library.u64_saturating_add_val]
               · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
                 have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
                 have haddr_ne : s.neighbours.val[j].address ≠ sender := by
@@ -461,7 +463,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     have hmem' : (s.neighbours.val.set idx { n with link := sender_link, «until» := core.num.U64.saturating_add s.now s.keep_ms })[idx]'(by rw [List.length_set, nb_len_8]; exact hidx8) ∈ _ := List.getElem_mem _
                     rwa [List.getElem_set_self] at hmem'
                   · cases e0 : ea0.1; simp only [e0] at hpro0 hspa0 ⊢; rw [hpro0, hspa0, hnaddr, hsha_eq]
-                  · rw [u64_saturating_add_val]; omega
+                  · rw [Library.u64_saturating_add_val]; omega
               · simp only [hm0, Bool.false_eq_true, ↓reduceIte] at hlt ⊢
                 rcases inv1.table_in_nb ea0 hea0_mem hlt with ⟨m, hm_mem, hmr, hmea, hle_m, hmu⟩ | ⟨u, hu⟩
                 · left
@@ -940,7 +942,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             by_cases hji : j = idx
                             · subst hji; rw [List.getElem_set_self] at hmr hmu ⊢
                               refine ⟨s.now.val, by simpa [hsha_eq] using hsender_in_tbl2, ?_⟩
-                              rw [u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
+                              rw [Library.u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
                             · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
                               have hj0 : j < s2.neighbours.val.length := by rw [List.length_set] at hj; exact hj
                               obtain ⟨t0, ht0_mem, ht0_u⟩ := hinv_s2.nb_resolved_in_table _ (List.getElem_mem hj0) hmr (by rw [hs2_now]; exact hmu)
@@ -971,7 +973,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                                 · rw [hs3_nb_val]
                                   have hmem' : (s2.neighbours.val.set idx n_ins)[idx]'(by rw [List.length_set, nb_len_8]; exact hidx8) ∈ _ := List.getElem_mem _
                                   rwa [List.getElem_set_self] at hmem'
-                                · simp only [n_ins, u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
+                                · simp only [n_ins, Library.u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
                                   rw [hs2_now, hs2_keep] at hgt; omega
                             · -- `ea` is not the sender entry, so it came from `table1`
                               have hea1 : ea ∈ table1 := by

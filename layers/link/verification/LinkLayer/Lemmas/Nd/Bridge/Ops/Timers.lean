@@ -1,3 +1,4 @@
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -16,6 +17,8 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -315,22 +318,11 @@ private theorem fail_due_arp_loop_preserves_nd_now_due :
 private theorem request_header_none_nd_now_due {x y : ArrayLink}
     (h : Link.request_header Mem x = ok (none, y)) :
     y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
-  unfold Link.request_header at h
-  split_ifs at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨x1, hx1, h⟩ := result_bind_eq_ok h
-    have hf := fail_due_arp_loop_preserves_nd_now_due 8 x x1 x.now 0#usize (by decide) rfl hx1
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    split_ifs at h
-    · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      split_ifs at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hf)
-    · rw [ok.injEq, Prod.mk.injEq] at h; cases h.1
+  rcases (LinkEffect.request_header_effect Mem x none y).mp h with ⟨before⟩ | ⟨due, fail, scan⟩
+  · exact ⟨rfl, rfl, rfl⟩
+  · have hf := fail_due_arp_loop_preserves_nd_now_due 8 x _ x.now 0#usize (by decide) rfl fail
+    rw [scan.frame]
+    exact hf
 
 /-- `prepare s₀ s.now = ok (none, s)` with `s.due ≤ s.now` and `0 < s.nd.retrans_ms` cannot leave
 a cache full of non-empty non-`.Incomplete` entries containing an expired `.Probe` with `sent ≥ 3`. -/
@@ -654,7 +646,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
         by_cases ha0 : asrc = 0#u128
         · obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add x.now x.nd.retrans_ms)
           have hdl_ns_val : dl_ns.val = activeAt (x.now.val + x.nd.retrans_ms.val) := by
-            rw [hdl_nsv, u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
+            rw [hdl_nsv, Library.u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
           obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
           have hentry_n : entry = n := by

@@ -1,3 +1,7 @@
+import LinkLayer.Effect.Header
+import LinkLayer.Effect.RequestHeader
+import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Wanted
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -7,13 +11,15 @@ import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.StaleWouldFillActive
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
-This file: `held_eq_spec`, `spaced_spec`, `unheld_live_spec`, `unheld_spec`, `wanted_loop_spec`, `wanted_spec`, and more. -/
+This file: `held_eq_spec`, `wanted_spec`, `request_header_after_scan_spec`, `learn_yes_spec`, `header_v4_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
+open LinkEffect
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
@@ -58,138 +64,50 @@ theorem held_eq_spec (s : ArrayLink) (at' : Usize) (now : U64) :
       · intro h; scalar_tac
       · intro h; scalar_tac
 
-theorem spaced_spec (w : When) (now : U64) :
-    spaced w now = ok (match w with | .Never => true | .At t => decide (t.val + 1000 ≤ now.val)) := by
-  unfold spaced
-  rw [when_elapsed_spec]
-  have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
-  cases w <;> simp [h1000]
+private theorem spacedNow_iff (w : When) (now : U64) :
+    spacedNow w now = true ↔ (match w with | .Never => True | .At t => t.val + 1000 ≤ now.val) := by
+  cases w <;> simp [spacedNow]
 
-theorem unheld_live_spec (s : ArrayLink) (now : U64) :
-    fictionet_layer_link.Link.unheld_live Mem s now =
-      ok (match s.unheld_since with | .Never => false | .At u => decide (now.val < u.val + s.keep_ms.val)) := by
-  unfold fictionet_layer_link.Link.unheld_live
-  rw [when_elapsed_spec, Std.bind_ok]
-  cases s.unheld_since with
-  | Never => rfl
-  | At u =>
-    simp only [ok.injEq]
-    by_cases h : u.val + s.keep_ms.val ≤ now.val
-    · simp [h, show ¬ (now.val < u.val + s.keep_ms.val) by omega]
-    · simp [h, show now.val < u.val + s.keep_ms.val by omega]
+/-- The row at `at'` of `s` (below 8). -/
+private theorem row_read (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) :
+    ∃ n, Slice.index_usize s.neighbours.to_slice at' = ok n ∧ s.neighbours.val[at'.val]? = some n := by
+  have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
+  obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hlt))
+  refine ⟨n, hn, ?_⟩
+  rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
 
-theorem unheld_spec (s : ArrayLink) (now : U64) :
-    fictionet_layer_link.Link.unheld Mem s now =
-      ok { s with unheld_since := unheldFrom s.unheld_since s.keep_ms now } := by
-  unfold fictionet_layer_link.Link.unheld
-  rw [unheld_live_spec, Std.bind_ok]
-  cases hu : s.unheld_since with
-  | Never => simp [unheldFrom]
-  | At u =>
-    by_cases h : now.val < u.val + s.keep_ms.val
-    · simp [unheldFrom, h]; cases s; simp_all
-    · simp [unheldFrom, h]
-
-/-- What `wanted_loop_spec` gives about `idx`. -/
-structure WantedLoopSpecPost (s : ArrayLink) (now : U64) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
-  run : fictionet_layer_link.Link.wanted_loop Mem s.neighbours now 8#usize at' = ok idx
-  ge : at'.val ≤ idx.val
-  idx_le : idx.val ≤ 8
-  found : (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧
-      n.kept = .Unresolved ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
-      (match n.asked with | .Never => True | .At t => t.val + 1000 ≤ now.val))
-  none_between : (∀ j, at'.val ≤ j → j < idx.val → ∀ n, s.neighbours.val[j]? = some n →
-      n.kept = .Unresolved → n.want = .Yes → n.sent.val < 3 →
-      ∃ t : U64, n.asked = .At t ∧ now.val < t.val + 1000)
-
-theorem wanted_loop_spec (s : ArrayLink) (now : U64) :
+/-- `wanted`'s scan from `at'` answers. -/
+private theorem wanted_first (s : ArrayLink) (now : U64) :
     ∀ (k : Nat) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
-      ∃ idx, WantedLoopSpecPost s now at' idx := by
+      ∃ idx, Loop.LoopFirst 8#usize (WantedSkip Mem s now) (WantedHit Mem s now) 8#usize at' idx := by
   intro k
   induction k with
   | zero =>
     intro at' hk hle
-    have hnot : ¬ (at' < 8#usize) := by scalar_tac
-    refine ⟨8#usize, { run := ?_, ge := by scalar_tac, idx_le := by scalar_tac,
-                       found := fun h => by scalar_tac, none_between := fun j h1 h2 => by scalar_tac }⟩
-    rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
+    exact ⟨8#usize, .none (fun j h1 h2 => by simp at h2; omega)⟩
   | succ k ih =>
     intro at' hk hle
-    have hlt : at' < 8#usize := by scalar_tac
-    have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; omega
-    obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
-    have hget : s.neighbours.val[at'.val]? = some n := by
-      rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-    have hfalse_cont :
-        (n.kept = .Unresolved → n.want = .Yes → n.sent.val < 3 →
-          ∃ t : U64, n.asked = .At t ∧ now.val < t.val + 1000) →
-        fictionet_layer_link.Link.wanted_loop Mem s.neighbours now 8#usize at' =
-          (do let at1 ← at' + 1#usize
-              fictionet_layer_link.Link.wanted_loop Mem s.neighbours now 8#usize at1) →
-        ∃ idx, WantedLoopSpecPost s now at' idx := by
-      intro hno_here hloop
-      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      obtain ⟨idx, post⟩ := ih at1 (by scalar_tac) (by scalar_tac)
-      have h1 := post.ge
-      have h4 := post.none_between
-      refine ⟨idx, { run := ?_, ge := by omega, idx_le := post.idx_le, found := post.found,
-                     none_between := fun j hj1 hj2 n' hn' hku hwy tries => ?_ }⟩
-      · rw [hloop, hat1, Std.bind_ok]
-        exact post.run
-      by_cases hj : j = at'.val
-      · subst hj; rw [hget] at hn'; cases hn'; exact hno_here hku hwy tries
-      · exact h4 j (by scalar_tac) hj2 n' hn' hku hwy tries
-    cases hk' : n.kept with
-    | Empty | Resolved =>
-      apply hfalse_cont (fun h => by rw [hk'] at h; cases h)
-      rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      simp only [array_as_ref_eq, Std.bind_ok]
-      rw [hn, Std.bind_ok, spaced_spec]
-      cases n.want <;> simp only [hk', Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    | Unresolved =>
-      cases hw' : n.want with
-      | No =>
-        apply hfalse_cont (fun _ h => by rw [hw'] at h; cases h)
-        rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-        simp only [array_as_ref_eq, Std.bind_ok]
-        rw [hn, Std.bind_ok, spaced_spec]
-        simp only [hk', hw', Std.bind_ok, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      | Yes =>
-        have attempts : ARP_ATTEMPTS.val = 3 := by simp [ARP_ATTEMPTS]
-        by_cases available : n.sent < ARP_ATTEMPTS
-        · have tries : n.sent.val < 3 := by scalar_tac
-          cases asked : n.asked with
-          | Never =>
-            refine ⟨at', { run := ?_, ge := le_refl _, idx_le := hle,
-                           found := fun _ => ⟨n, hget, hk', hw', tries, by simp [asked]⟩,
-                           none_between := by omega }⟩
-            rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-            simp only [array_as_ref_eq, Std.bind_ok]
-            rw [hn, Std.bind_ok, spaced_spec]
-            simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, decide_true, ↓reduceIte]
-          | At t =>
-            by_cases spaced : t.val + 1000 ≤ now.val
-            · refine ⟨at', { run := ?_, ge := le_refl _, idx_le := hle,
-                             found := fun _ => ⟨n, hget, hk', hw', tries, by simp [asked, spaced]⟩,
-                             none_between := by omega }⟩
-              rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-              simp only [array_as_ref_eq, Std.bind_ok]
-              rw [hn, Std.bind_ok, spaced_spec]
-              simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, spaced, decide_true, ↓reduceIte]
-            · apply hfalse_cont (fun _ _ _ => ⟨t, asked, by omega⟩)
-              rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-              simp only [array_as_ref_eq, Std.bind_ok]
-              rw [hn, Std.bind_ok, spaced_spec]
-              simp only [hk', hw', asked, Std.bind_ok, Bool.true_and, available, decide_true, spaced, decide_false,
-                Bool.false_eq_true, ↓reduceIte]
-        · apply hfalse_cont (fun _ _ tries => False.elim (available (by scalar_tac)))
-          rw [fictionet_layer_link.Link.wanted_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-          simp only [array_as_ref_eq, Std.bind_ok]
-          rw [hn, Std.bind_ok, spaced_spec]
-          simp only [hk', hw', Std.bind_ok, Bool.true_and, available, decide_false, Bool.false_and,
-            Bool.false_eq_true, ↓reduceIte]
+    have hlt : at'.val < 8 := by omega
+    obtain ⟨n, read, -⟩ := row_read s at' hlt
+    by_cases asks : asksNow n now = true
+    · exact ⟨at', .hit (le_refl _) (by simpa using hlt) (fun j h1 h2 => by omega)
+        (.hit (mem_nb_ref s.neighbours) read asks)⟩
+    · have skip : WantedSkip Mem s now at' := .skip (mem_nb_ref s.neighbours) read (by simpa using asks)
+      obtain ⟨at1, inc, at1v⟩ := Loop.loopIndex_next at' 8#usize (by simpa using hlt)
+      obtain ⟨idx, rest⟩ := ih at1 (by omega) (by omega)
+      refine ⟨idx, ?_⟩
+      cases rest with
+      | hit h1 h2 hb hh =>
+        refine .hit (by omega) h2 (fun j hj1 hj2 => ?_) hh
+        by_cases hj : j.val = at'.val
+        · rw [UScalar.eq_of_val_eq hj]; exact skip
+        · exact hb j (by omega) hj2
+      | none hall =>
+        refine .none (fun j hj1 hj2 => ?_)
+        by_cases hj : j.val = at'.val
+        · rw [UScalar.eq_of_val_eq hj]; exact skip
+        · exact hall j (by omega) hj2
 
 /-- What `wanted_spec` gives about `idx`. -/
 structure WantedSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) : Prop where
@@ -208,52 +126,85 @@ structure WantedSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) : 
 
 theorem wanted_spec (s : ArrayLink) (now : U64) :
     ∃ idx, WantedSpecPost s now idx := by
+  have unheld := unheld_live_eq Mem s now
   by_cases h0 : s.addresses_len = 0#usize
-  · refine ⟨8#usize, { run := ?_, idx_le := by scalar_tac, found := fun h => by scalar_tac,
+  · refine ⟨8#usize, { run := (wanted_effect Mem s now _).mpr (.unaddressed (neighbours_len_eq s) unheld h0),
+                       idx_le := by scalar_tac, found := fun h => by scalar_tac,
                        none_ready := fun _ => Or.inl (by rw [h0]; rfl) }⟩
-    unfold fictionet_layer_link.Link.wanted
-    rw [neighbours_len_eq, Std.bind_ok, unheld_live_spec, Std.bind_ok]
-    simp only [h0, decide_true, Bool.true_or, ↓reduceIte]
-  · have hpos : s.addresses_len.val > 0 := by
-      have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
-      omega
-    cases hu : s.unheld_since with
-    | Never =>
-      obtain ⟨idx, loop_post⟩ := wanted_loop_spec s now 8 0#usize (by decide) (by decide)
-      have hok := loop_post.found
-      have hno := loop_post.none_between
-      refine ⟨idx, { run := ?_, idx_le := loop_post.idx_le, found := fun hlt => ⟨hpos, by simp [hu], hok hlt⟩,
-                     none_ready := fun h8 => Or.inr (Or.inr fun n hn hku hwy tries => ?_) }⟩
-      · unfold fictionet_layer_link.Link.wanted
-        rw [neighbours_len_eq, Std.bind_ok, unheld_live_spec, Std.bind_ok]
-        simp only [h0, hu, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-        exact loop_post.run
+  have hpos : s.addresses_len.val > 0 := by
+    have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
+    omega
+  by_cases live : unheldLive s.unheld_since s.keep_ms now = true
+  · rw [live] at unheld
+    obtain ⟨u, hu, hlive⟩ : ∃ u : U64, s.unheld_since = .At u ∧ now.val < u.val + s.keep_ms.val := by
+      revert live
+      cases s.unheld_since with
+      | Never => intro live; simp [unheldLive] at live
+      | At u => intro live; exact ⟨u, rfl, by simpa [unheldLive] using live⟩
+    exact ⟨8#usize, { run := (wanted_effect Mem s now _).mpr (.heldBack (neighbours_len_eq s) unheld h0),
+                      idx_le := by scalar_tac, found := fun h => by scalar_tac,
+                      none_ready := fun _ => Or.inr (Or.inl ⟨u, hu, hlive⟩) }⟩
+  · replace live : unheldLive s.unheld_since s.keep_ms now = false := by simpa using live
+    rw [live] at unheld
+    have over : (match s.unheld_since with | .Never => True | .At u => u.val + s.keep_ms.val ≤ now.val) := by
+      revert live
+      cases s.unheld_since with
+      | Never => intro _; trivial
+      | At u => intro live; simp [unheldLive] at live; exact live
+    obtain ⟨idx, first⟩ := wanted_first s now 8 0#usize (by decide) (by decide)
+    refine ⟨idx, { run := (wanted_effect Mem s now _).mpr (.scan (neighbours_len_eq s) unheld h0 first),
+                   idx_le := ?_, found := fun hlt => ?_, none_ready := fun h8 => ?_ }⟩
+    · cases first with
+      | hit h1 h2 _ hh => cases hh; simp at h2; omega
+      | none => simp
+    · cases first with
+      | hit h1 h2 hb hh =>
+        cases hh with
+        | hit asRef read asks =>
+          rw [mem_nb_ref] at asRef
+          cases Result.ok_injective asRef
+          obtain ⟨kept, want, sent, sp⟩ := (asksNow_eq_true _ now).mp asks
+          obtain ⟨n', read', get'⟩ := row_read s idx (by simp at h2; omega)
+          rw [read] at read'
+          cases Result.ok_injective read'
+          exact ⟨hpos, over, _, get', kept, want, sent, (spacedNow_iff _ now).mp sp⟩
+      | none => simp at hlt
+    · refine Or.inr (Or.inr fun n hn kept want sent => ?_)
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
       have hj8 : j < 8 := by rw [nb_len_8] at hj; exact hj
-      exact hno j (Nat.zero_le _) (by omega) _ (List.getElem?_eq_getElem hj) hku hwy tries
-    | At u =>
-      by_cases hlive : now.val < u.val + s.keep_ms.val
-      · refine ⟨8#usize, { run := ?_, idx_le := by scalar_tac, found := fun h => by scalar_tac,
-                           none_ready := fun _ => Or.inr (Or.inl ⟨u, hu, hlive⟩) }⟩
-        unfold fictionet_layer_link.Link.wanted
-        rw [neighbours_len_eq, Std.bind_ok, unheld_live_spec, Std.bind_ok]
-        simp only [h0, hu, hlive, decide_true, Bool.or_true, ↓reduceIte]
-      · obtain ⟨idx, loop_post⟩ := wanted_loop_spec s now 8 0#usize (by decide) (by decide)
-        have hok := loop_post.found
-        have hno := loop_post.none_between
-        refine ⟨idx, { run := ?_, idx_le := loop_post.idx_le, found := fun hlt => ⟨hpos, by simp only [hu]; omega, hok hlt⟩,
-                       none_ready := fun h8 => Or.inr (Or.inr fun n hn hku hwy tries => ?_) }⟩
-        · unfold fictionet_layer_link.Link.wanted
-          rw [neighbours_len_eq, Std.bind_ok, unheld_live_spec, Std.bind_ok]
-          simp only [h0, hu, hlive, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-          exact loop_post.run
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-        have hj8 : j < 8 := by rw [nb_len_8] at hj; exact hj
-        exact hno j (Nat.zero_le _) (by omega) _ (List.getElem?_eq_getElem hj) hku hwy tries
+      have waits : WantedSkip Mem s now ⟨j, by scalar_tac⟩ := by
+        cases first with
+        | hit h1 h2 hb hh =>
+          cases hh with
+          | hit => simp at h8 h2; omega
+        | none hall => exact hall ⟨j, by scalar_tac⟩ (by simp) (by simp; exact hj8)
+      cases waits with
+      | skip asRef read notAsks =>
+        rw [mem_nb_ref] at asRef
+        cases Result.ok_injective asRef
+        obtain ⟨n', read', get'⟩ := row_read s ⟨j, by scalar_tac⟩ (by simp; exact hj8)
+        rw [read] at read'
+        cases Result.ok_injective read'
+        have get'' : s.neighbours.val[j]? = some s.neighbours.val[j] := List.getElem?_eq_getElem hj
+        change s.neighbours.val[j]? = some _ at get'
+        rw [get''] at get'
+        cases get'
+        cases hasked : s.neighbours.val[j].asked with
+        | Never =>
+          exfalso
+          have : asksNow s.neighbours.val[j] now = true :=
+            (asksNow_eq_true _ now).mpr ⟨kept, want, sent, by simp [spacedNow, hasked]⟩
+          rw [this] at notAsks; cases notAsks
+        | At t =>
+          refine ⟨t, rfl, ?_⟩
+          by_contra late
+          have : asksNow s.neighbours.val[j] now = true :=
+            (asksNow_eq_true _ now).mpr ⟨kept, want, sent, by simp [spacedNow, hasked]; omega⟩
+          rw [this] at notAsks; cases notAsks
 
 /-- What `request_header_after_scan_spec` gives about `o`, `s'`. -/
 structure RequestHeaderAfterScanSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)) (s' : ArrayLink) : Prop where
-  run : requestHeaderAfterScan s = ok (o, s')
+  run : RequestHeaderScan Mem s s.now o s'
   frame : s' = { s with arp_due := s'.arp_due }
   inv : StateInv c s' q
   header_some : (∀ hd, o = some hd → hd = ⟨MIN_FRAME, (), 0#usize⟩ ∧ s' = s ∧
@@ -275,13 +226,7 @@ theorem request_header_after_scan_spec
   · obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
     obtain ⟨due1, hdue1_eq, hdue1_bound, hdue1_gt, hdue1_max⟩ :
         ∃ due1 : U64,
-          (if (s.addresses_len = 0#usize) &&
-              (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val))
-           then do
-             let unheld ← when_ready_at s.unheld_since s.keep_ms
-             let unheld1 ← if unheld = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unheld
-             if unheld1 < due then ok unheld1 else ok due
-           else ok due) = ok due1 ∧
+          idleWake s due (unheldLive s.unheld_since s.keep_ms s.now) = due1 ∧
           (s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
             due1.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))) ∧
           (s.now.val < U64.max / 2 → s.now.val < due1.val ∨ ExhaustedArpRow s) ∧
@@ -321,45 +266,45 @@ theorem request_header_after_scan_spec
                 have htle := inv.nb_asked_le n hn t ht
                 have := u64_max_nat; omega
               unfold activeAt; have := u64_max_nat; omega
-      by_cases h0u : (s.addresses_len = 0#usize) &&
-          (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val))
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true h0u)]
+      unfold idleWake
+      by_cases h0u : (s.addresses_len = 0#usize) && unheldLive s.unheld_since s.keep_ms s.now
+      · rw [ite_eq_left h0u]
         have ⟨h0, hul⟩ : s.addresses_len = 0#usize ∧
             ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at h0u
-          refine ⟨h0u.1, ?_⟩
+          obtain ⟨unaddressed, live⟩ := h0u
+          refine ⟨unaddressed, ?_⟩
           cases hu : s.unheld_since with
-          | Never => simp [hu] at h0u
-          | At u => rw [hu] at h0u; exact ⟨u, rfl, of_decide_eq_true h0u.2⟩
+          | Never => simp [hu, unheldLive] at live
+          | At u => rw [hu] at live; exact ⟨u, rfl, by simpa [unheldLive] using live⟩
         obtain ⟨u, hu, hlive⟩ := hul
-        obtain ⟨unh, hunh, hunhv⟩ := when_ready_at_spec s.unheld_since s.keep_ms
-        rw [hunh, Std.bind_ok]
+        let unh := whenReadyAt s.unheld_since s.keep_ms
+        have hunhv : unh.val = match s.unheld_since with
+            | .Never => 0 | .At t => min U64.max (t.val + s.keep_ms.val) := by
+          rw [whenReadyAt_val]; cases s.unheld_since <;> rfl
         have hmax := u64_max_val; have hnat := u64_max_nat
-        obtain ⟨unh1, hunh1, hunh1v⟩ : ∃ unh1 : U64,
-            (if unh = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unh) = ok unh1 ∧
-            unh1.val = activeAt unh.val := by
+        let unh1 := belowNever unh
+        have hunh1v : unh1.val = activeAt unh.val := by
+          change (belowNever unh).val = _
+          unfold belowNever
           by_cases hm : unh = core.num.U64.MAX
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true hm)]
-            obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-              (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
-            exact ⟨r, hr, by unfold activeAt; rw [hm, hmax]; scalar_tac⟩
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false hm)]
+          · rw [ite_eq_left hm, beforeNever_val]; unfold activeAt; rw [hm, hmax]; omega
+          · rw [ite_eq_right hm]
             have hne : unh.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
             have hlt' : unh.val < U64.max := by have := unh.hBounds; simp [UScalarTy.numBits] at *; omega
-            exact ⟨unh, rfl, by unfold activeAt; omega⟩
-        rw [hunh1, Std.bind_ok]
+            unfold activeAt; omega
         have hdue_max : due.val = U64.max := hdue0 (by rw [h0]; rfl)
         have hunh1_lt : unh1 < due := by
           have : unh1.val < U64.max := by unfold activeAt at hunh1v; omega
           scalar_tac
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hunh1_lt)]
-        refine ⟨unh1, rfl, fun hp => by rw [h0] at hp; simp at hp, fun hhalf => ?_, fun hmx => ?_⟩
+        have hlower : lower unh1 due = unh1 := by unfold lower; rw [ite_eq_left hunh1_lt]
+        refine ⟨unh1, hlower, fun hp => by rw [h0] at hp; simp at hp, fun hhalf => ?_, fun hmx => ?_⟩
         · rw [hu] at hunhv; dsimp only at hunhv
           have hkm : s.keep_ms.val = 60000 := by rw [inv.keep_ms_eq]; simp [KEEP_MS]
           have hule := inv.unheld_le.1 u hu
           left; rw [hunh1v]; unfold activeAt; omega
         · unfold activeAt at hunh1v; omega
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h0u)]
+      · rw [ite_eq_right h0u]
         refine ⟨due, rfl, fun hp n hn hku hwy => ((hduepos hp).1 n hn hku hwy).trans (active_arpRetryAt_le s n), hnow_gt_due, fun hmax => ?_⟩
         by_cases h0 : s.addresses_len.val = 0
         · left; refine ⟨h0, ?_⟩
@@ -367,30 +312,28 @@ theorem request_header_after_scan_spec
           cases hu : s.unheld_since with
           | Never => trivial
           | At u =>
-            simp only [h0u', hu, decide_true, Bool.true_and, decide_eq_true_eq] at h0u
+            simp only [h0u', hu, decide_true, Bool.true_and, unheldLive, decide_eq_true_eq] at h0u
             omega
         · right; refine ⟨by omega, fun n hn ⟨hku, hwy⟩ => ?_⟩
           have hb := (hduepos (by omega)).1 n hn hku hwy
           unfold activeAt at hb; have := u64_max_nat; omega
-    obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
-      (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by have := u64_max_val; have := u64_max_nat; scalar_tac))
     obtain ⟨fp, free_post⟩ := free_place_spec s s.now
     have hfp := free_post.run
-    by_cases hcond : ((due1 = core.num.U64.MAX) && (s.now >= m1)) && (fp = 8#usize)
-    · have hm1_nat : m1.val = U64.max - 1 := by
-        have := u64_max_val; have := u64_max_nat; scalar_tac
+    have hrun : RequestHeaderScan Mem s s.now none { s with arp_due := idleDue due1 s.now fp 8#usize } := by
+      rw [← hdue1_eq]
+      exact .idle hidx (neighbours_len_eq s) h8 hdue (unheld_live_eq Mem s s.now) hfp (neighbours_len_eq s)
+    by_cases hcond : ((due1 = core.num.U64.MAX) && (s.now >= beforeNever)) && (fp = 8#usize)
+    · have hm1_nat : beforeNever.val = U64.max - 1 := beforeNever_val
       have hdue_max : due1.val = U64.max := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         rw [hcond.1.1, u64_max_val]
-      refine ⟨none, { s with arp_due := m1 }, { run := ?_, frame := rfl, inv := ?_,
-                                                header_some := (fun _ h => by cases h),
-                                                header_none := fun _ => ⟨?_, ?_⟩ }⟩
-      · unfold requestHeaderAfterScan
-        rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true h8),
-          hdue, Std.bind_ok, unheld_live_spec, Std.bind_ok, hdue1_eq, Std.bind_ok, hm1, Std.bind_ok,
-          hfp, Std.bind_ok]
-        simp only [Std.bind_ok]
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
+      refine ⟨none, { s with arp_due := beforeNever },
+        { run := ?_, frame := rfl, inv := ?_,
+          header_some := (fun _ h => by cases h),
+          header_none := fun _ => ⟨?_, ?_⟩ }⟩
+      · have due_eq : idleDue due1 s.now fp 8#usize = beforeNever := by unfold idleDue; exact ite_eq_left hcond
+        rw [← due_eq]
+        exact hrun
       · exact
           (LinkStateFrame.inv_frame inv [.arpDue] []
             (by frame_same)
@@ -403,19 +346,16 @@ theorem request_header_after_scan_spec
                     unfold activeAt at hb; have := u64_max_nat; omega))
       · intro hhalf
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        have hge : s.now.val ≥ m1.val := by scalar_tac
+        have hge : s.now.val ≥ beforeNever.val := by scalar_tac
         rw [hm1_nat] at hge
         have := u64_max_nat; omega
       · intro hne; simp only [hm1_nat] at hne; have := u64_max_nat; omega
     · refine ⟨none, { s with arp_due := due1 }, { run := ?_, frame := rfl, inv := ?_,
                                                   header_some := (fun _ h => by cases h),
                                                   header_none := fun _ => ⟨hdue1_gt, fun hm => ?_⟩ }⟩
-      · unfold requestHeaderAfterScan
-        rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true h8),
-          hdue, Std.bind_ok, unheld_live_spec, Std.bind_ok, hdue1_eq, Std.bind_ok, hm1, Std.bind_ok,
-          hfp, Std.bind_ok]
-        simp only [Std.bind_ok]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
+      · have due_eq : idleDue due1 s.now fp 8#usize = due1 := by unfold idleDue; exact ite_eq_right hcond
+        rw [← due_eq]
+        exact hrun
       · exact LinkStateFrame.inv_frame inv [.arpDue] [] (by frame_same) (by frame_same) (by
           state_frame_rest
           case arpDueBound => exact hdue1_bound)
@@ -428,8 +368,7 @@ theorem request_header_after_scan_spec
     refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s, { run := ?_, frame := rfl, inv := inv,
                                                 header_some := (fun hd heq => ⟨Option.some.inj heq.symm, rfl, idx, hidx, hlt8⟩),
                                                 header_none := (fun h => by cases h) }⟩
-    unfold requestHeaderAfterScan
-    rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false h8)]
+    exact .ready hidx (neighbours_len_eq s) h8
 
 theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
@@ -451,18 +390,16 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
             ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩ ∧
           (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
           (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since))) := by
-  unfold fictionet_layer_link.Link.learn
-  simp only [ordinary, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, neighbours_len_eq]
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
   have hidx_ok := place_of_post.found
   have hidx_prev := place_of_post.none_before
-  rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok]
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
-  have hb_false : (match s.neighbours.val[idx.val]? with
-      | some n => decide (n.kept = .Resolved ∧ s.now.val < n.until.val)
-      | none => false) = false := by
+  have hlen := neighbours_len_eq s
+  have notHeld : fictionet_layer_link.Link.held Mem s idx s.now = ok false := by
+    rw [held_eq_spec]
+    congr 1
     cases hget : s.neighbours.val[idx.val]? with
     | none => rfl
     | some n =>
@@ -473,99 +410,48 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       obtain ⟨n', hn', -, haddr⟩ := hidx_ok hlt8
       rw [hget] at hn'; cases hn'
       simp [hnot_held n (List.mem_of_getElem? hget) haddr]
-  rw [hb_false]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  -- Helper for writing the new entry at `at1 < 8`
+  -- The write of the new row at `at1 < 8`.
   have hwrite : ∀ (at1 : Usize) (asked : When), at1.val < 8 →
-      ∃ s', (do
-        let (s1, as_mut_back) ← Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
-        let (_, index_mut_back) ← Slice.index_mut_usize s1 at1
-        let i ← core.num.U64.MAX - s.keep_ms
-        if s.now > i then
-          let s2 := index_mut_back ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩
-          let t := as_mut_back s2
-          let self1 ← fictionet_layer_link.Link.unheld Mem { s with neighbours := t } s.now
-          ok (false, self1)
-        else
-          let s2 := index_mut_back ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩
-          let t := as_mut_back s2
-          ok (false, { s with neighbours := t })) = ok (false, s') ∧
-      s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since } ∧
-      s'.neighbours.val = s.neighbours.val.set at1.val
-        ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩ ∧
-      (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
-      (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since) := by
+      ∃ (old : Neighbour) (put : Neighbour → Slice Neighbour) (s' : ArrayLink),
+        Slice.index_mut_usize s.neighbours.to_slice at1 = ok (old, put) ∧
+        LearnLate Mem s.now { s with neighbours := (arrayMutBack s.neighbours
+          (put (learnedRow addr link (learnUntil s.now s.keep_ms) asked))) } s' ∧
+        s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since } ∧
+        s'.neighbours.val = s.neighbours.val.set at1.val
+          ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩ ∧
+        (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
+        (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since) := by
     intro at1 asked hat1_lt
-    simp only [array_as_mut_eq, Std.bind_ok]
-    obtain ⟨⟨_, back_nb⟩, hmut, -, hback_nb⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨⟨old, put⟩, hmut, -, hput⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.neighbours.to_slice at1 (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hat1_lt))
     obtain ⟨lim, hlim, hlimv⟩ := LinkStationSend.ok_of_spec
       (U64.sub_spec (x := core.num.U64.MAX) (y := s.keep_ms) (by
         have := u64_max_val; have := u64_max_nat; have := s.keep_ms.hBounds; simp [UScalarTy.numBits] at *; omega))
     have hlim_nat : lim.val = U64.max - s.keep_ms.val := by rw [u64_max_val] at hlimv; omega
-    let n_new : Neighbour := ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked⟩
-    let t_nb := arrayMutBack s.neighbours (back_nb n_new)
+    let n_new : Neighbour := learnedRow addr link (learnUntil s.now s.keep_ms) asked
+    let t_nb := arrayMutBack s.neighbours (put n_new)
     have ht_val : t_nb.val = s.neighbours.val.set at1.val n_new := by
-      have hbn : (back_nb n_new).val = s.neighbours.val.set at1.val n_new := by
-        rw [hback_nb, slice_set_val, Array.val_to_slice]
-      rw [arrayMutBack_val s.neighbours (back_nb n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
+      have hbn : (put n_new).val = s.neighbours.val.set at1.val n_new := by
+        rw [hput, slice_set_val, Array.val_to_slice]
+      rw [arrayMutBack_val s.neighbours (put n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
     by_cases hovf : s.now > lim
     · have hgt : s.now.val + s.keep_ms.val > U64.max := by
         have : s.now.val > lim.val := by scalar_tac
         have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-      let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }
-      refine ⟨s', ?_, rfl, ht_val, fun _ => rfl, fun hle => by omega⟩
-      change (do
-        let (_, index_mut_back) ← s.neighbours.to_slice.index_mut_usize at1
-        let i ← core.num.U64.MAX - s.keep_ms
-        if s.now > i then
-          let s2 := index_mut_back n_new
-          let t := arrayMutBack s.neighbours s2
-          let self1 ← fictionet_layer_link.Link.unheld Mem { s with neighbours := t } s.now
-          ok (false, self1)
-        else
-          let s2 := index_mut_back n_new
-          let t := arrayMutBack s.neighbours s2
-          ok (false, { s with neighbours := t })) = ok (false, s')
-      rw [hmut, Std.bind_ok]
-      change (do
-        let i ← core.num.U64.MAX - s.keep_ms
-        if s.now > i then
-          let self1 ← fictionet_layer_link.Link.unheld Mem { s with neighbours := t_nb } s.now
-          ok (false, self1)
-        else ok (false, { s with neighbours := t_nb })) = ok (false, s')
-      rw [hlim, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hovf), unheld_spec, Std.bind_ok]
+      exact ⟨old, put, { s with neighbours := t_nb, unheld_since := unheldFrom s.unheld_since s.keep_ms s.now },
+        hmut, .late hlim hovf (unheld_eq Mem _ s.now), rfl, ht_val, fun _ => rfl, fun hle => by omega⟩
     · have hle : s.now.val + s.keep_ms.val ≤ U64.max := by
         have : ¬ (s.now.val > lim.val) := fun hc => hovf (by scalar_tac)
         have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-      let s' : ArrayLink := { s with neighbours := t_nb }
-      refine ⟨s', ?_, rfl, ht_val, fun hgt => by omega, fun _ => rfl⟩
-      change (do
-        let (_, index_mut_back) ← s.neighbours.to_slice.index_mut_usize at1
-        let i ← core.num.U64.MAX - s.keep_ms
-        if s.now > i then
-          let s2 := index_mut_back n_new
-          let t := arrayMutBack s.neighbours s2
-          let self1 ← fictionet_layer_link.Link.unheld Mem { s with neighbours := t } s.now
-          ok (false, self1)
-        else
-          let s2 := index_mut_back n_new
-          let t := arrayMutBack s.neighbours s2
-          ok (false, { s with neighbours := t })) = ok (false, s')
-      rw [hmut, Std.bind_ok]
-      change (do
-        let i ← core.num.U64.MAX - s.keep_ms
-        if s.now > i then
-          let self1 ← fictionet_layer_link.Link.unheld Mem { s with neighbours := t_nb } s.now
-          ok (false, self1)
-        else ok (false, { s with neighbours := t_nb })) = ok (false, s')
-      rw [hlim, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hovf)]
+      exact ⟨old, put, { s with neighbours := t_nb }, hmut, .early hlim hovf, rfl, ht_val,
+        fun hgt => by omega, fun _ => rfl⟩
+  have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+      ok (s.neighbours.to_slice, arrayMutBack s.neighbours) := by
+    rw [mem_nb_mut, array_as_mut_eq]
   by_cases hlt8 : idx.val < 8
   · have hlt_u : idx < 8#usize := by scalar_tac
     have hne_u : idx ≠ 8#usize := fun e => by rw [e] at hlt8; simp at hlt8
     obtain ⟨old, hold_get, hold_ne, hold_addr⟩ := hidx_ok hlt8
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_u)]
-    simp only [array_as_ref_eq, Std.bind_ok]
     obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
     have hn0_eq : n0 = old := by
@@ -573,35 +459,38 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hlt8)] at hold_get
       exact hn0v.trans (Option.some.inj hold_get)
     subst hn0_eq
-    rw [hn0, Std.bind_ok, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hne_u), Std.bind_ok,
-        ite_eq_right_of_eq_false _ _ (eq_false hne_u)]
-    obtain ⟨s', hrun, hfields, hnb_val, hgt, hle⟩ := hwrite idx n0.asked hlt8
-    refine ⟨s', hrun, hfields, Or.inr ⟨idx.val, hlt8, n0, n0.asked, hold_get, Or.inr (Or.inl hold_addr),
-      fun empty => False.elim (hold_ne empty), fun _ => rfl, fun hc => absurd ⟨hold_ne, hold_addr⟩ hc, hnb_val, hgt, hle⟩⟩
+    obtain ⟨old', put, s', write, late, hfields, hnb_val, hgt, hle⟩ := hwrite idx n0.asked hlt8
+    refine ⟨s', (learn_effect Mem s addr link s.now .Yes false s').mpr
+      (.added ordinary hlen hidx notHeld rfl (.own hlt_u (mem_nb_ref s.neighbours) hn0) (.own hne_u)
+        hne_u asMut write late), hfields,
+      Or.inr ⟨idx.val, hlt8, n0, n0.asked, hold_get, Or.inr (Or.inl hold_addr),
+        fun empty => False.elim (hold_ne empty), fun _ => rfl, fun hc => absurd ⟨hold_ne, hold_addr⟩ hc,
+        hnb_val, hgt, hle⟩⟩
   · have hidx8 : idx = 8#usize := UScalar.eq_of_val_eq (by change idx.val = 8; omega)
     have hnot_lt : ¬ (idx < 8#usize) := by rw [hidx8]; scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), Std.bind_ok,
-        ite_eq_left_of_eq_true _ _ (eq_true hidx8)]
     obtain ⟨fp, free_place_spec_post⟩ := free_place_spec s s.now
     have hfp := free_place_spec_post.run
     have hfp_le := free_place_spec_post.le
     have hfp_ok := free_place_spec_post.found
-    rw [hfp, Std.bind_ok]
     have hall_ne : ∀ m ∈ s.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr := by
       intro m hm hmk
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
       exact hidx_prev j (by rw [hidx8]; exact hj8) _ (List.getElem?_eq_getElem hj) hmk
     by_cases hfp8 : fp = 8#usize
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hfp8), unheld_spec, Std.bind_ok]
-      exact ⟨{ s with unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }, rfl, rfl, Or.inl ⟨rfl, rfl, hall_ne⟩⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hfp8)]
-      have hfp_lt : fp.val < 8 := by
+    · subst hfp8
+      exact ⟨{ s with unheld_since := unheldFrom s.unheld_since s.keep_ms s.now },
+        (learn_effect Mem s addr link s.now .Yes false _).mpr
+          (.full ordinary hlen hidx notHeld rfl (.none hnot_lt) (.free hidx8 hfp) (unheld_eq Mem s s.now)),
+        rfl, Or.inl ⟨rfl, rfl, hall_ne⟩⟩
+    · have hfp_lt : fp.val < 8 := by
         have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
         omega
       obtain ⟨old, hold_get, hold_free⟩ := hfp_ok hfp_lt
-      obtain ⟨s', hrun, hfields, hnb_val, hgt, hle⟩ := hwrite fp .Never hfp_lt
-      refine ⟨s', hrun, hfields, Or.inr ⟨fp.val, hfp_lt, old, .Never, hold_get, ?_, ?_, ?_, ?_, hnb_val, hgt, hle⟩⟩
+      obtain ⟨old', put, s', write, late, hfields, hnb_val, hgt, hle⟩ := hwrite fp .Never hfp_lt
+      refine ⟨s', (learn_effect Mem s addr link s.now .Yes false s').mpr
+        (.added ordinary hlen hidx notHeld rfl (.none hnot_lt) (.free hidx8 hfp) hfp8 asMut write late),
+        hfields, Or.inr ⟨fp.val, hfp_lt, old, .Never, hold_get, ?_, ?_, ?_, ?_, hnb_val, hgt, hle⟩⟩
       · rcases hold_free with ⟨hk, -⟩ | ⟨-, expired, spaced⟩
         · exact Or.inl hk
         · right; right
@@ -819,14 +708,14 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
     (hhop : rq.next_hop = .V4 a) :
     ∃ o, HeaderV4SpecPost c s q rq a o := by
-  have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
   have ha4 : a.val.length = 4 := a.property
+  have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   obtain ⟨r, er, hr⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
   by_cases hbig : rq.bytes > MTU
-  · refine ⟨.Never .TooLarge, { run := ?_, now_case := (fun _ h => by cases h),
+  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge (by rw [hhop]; exact hbig)),
+                                now_case := (fun _ h => by cases h),
                                 later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
-    · rw [heth, ite_eq_left_of_eq_true _ _ (eq_true hbig)]
     cases hf
     have hgt : _root_.Link.Eth.maxClientData < rq.bytes.val := by
       have : rq.bytes.val > MTU.val := by scalar_tac
@@ -838,16 +727,18 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     exact ⟨[.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge], q,
       show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep,
       rfl, rfl, rfl, rfl, fun e he => by simp at he; subst he; exact Or.inl rfl, inv⟩
-  · have hle_mtu : rq.bytes.val ≤ 1500 := by
+  · have within : ¬ rq.bytes > LinkEffect.sendMtu s rq.next_hop := by rw [hhop]; exact hbig
+    have hle_mtu : rq.bytes.val ≤ 1500 := by
       have : ¬ (rq.bytes.val > MTU.val) := fun hc => hbig (by scalar_tac)
       simp [MTU] at this; omega
     cases r with
     | some dst =>
-      refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := ?_, now_case := (fun hd hhd => ?_),
+      have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
+          ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
+        ofRun _ (.v4 within inv.medium hhop (.resolved er (LinkEffect.stale_v4 Mem s a)))
+      refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := hans, now_case := (fun hd hhd => ?_),
                                               later_case := (fun h => by cases h),
                                               never_case := (fun _ h => by cases h) }⟩
-      · rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]
-        rfl
       cases hhd
       refine ⟨rfl, fun now out hroom hsz => ?_⟩
       have hfits : out.length ≤ 1514 := by simp [HEADER, Slice.length] at hroom hsz ⊢; omega
@@ -875,9 +766,6 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           rw [inv.clock_eq, inv.station_timeout]
           exact decide_eq_true (by omega)
         · rw [← hb, bytes4_from_be_bytes]; rfl
-      have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
-          ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
-        rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]; rfl
       obtain ⟨out', hwrap, -, -, hlen', hdrop', hsends⟩ :=
         LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
           now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
@@ -901,35 +789,30 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       cases failed with
       | true =>
         have live := reflects.mp rfl
-        refine ⟨.Never .LocalNetwork, { run := ?_, now_case := (fun _ h => by cases h),
+        refine ⟨.Never .LocalNetwork, { run := ofRun _ (.v4 within inv.medium hhop (.failed er failedRead)),
+                                        now_case := (fun _ h => by cases h),
                                         later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
-        · rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]
-          simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
-          rw [failedRead, Std.bind_ok]
-          try rfl
         cases hf
         obtain ⟨es, q', refusal⟩ :=
           header4_network_refusal inv rq a hne_bc_arr hne_mc_arr hnot_held (.inl live)
         exact ⟨es, q', refusal.runs, refusal.below_out, refusal.above_out, refusal.up_out,
           refusal.down_out, refusal.time_ok, refusal.inv⟩
       | false =>
-      by_cases hcond : ((decide (s.addresses_len = 0#usize) &&
-          decide (¬ (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val)) = true)) = true)
-      · have ⟨h0, hnot_live⟩ : s.addresses_len = 0#usize ∧
+      have unheld := unheld_live_eq Mem s s.now
+      by_cases hcond : s.addresses_len = 0#usize ∧
+          unheldLive s.unheld_since s.keep_ms s.now = false
+      · obtain ⟨unaddressed, notLive⟩ := hcond
+        have ⟨h0, hnot_live⟩ : s.addresses_len = 0#usize ∧
             (∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val) := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-          refine ⟨hcond.1, fun u hu => ?_⟩
-          rw [hu] at hcond
-          have := hcond.2
-          simp only [decide_eq_true_eq, not_lt] at this
-          exact this
-        refine ⟨.Never .LocalNetwork, { run := ?_, now_case := (fun _ h => by cases h),
+          refine ⟨unaddressed, fun u hu => ?_⟩
+          have over := notLive
+          rw [hu] at over
+          simp only [unheldLive, decide_eq_false_iff_not, not_lt] at over
+          exact over
+        refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v4 within inv.medium hhop
+                                          (.unaddressed er failedRead (by rw [unheld, notLive]) h0))),
+                                        now_case := (fun _ h => by cases h),
                                         later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
-        · rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]
-          simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
-          rw [failedRead, Std.bind_ok]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
         cases hf
         obtain ⟨es, q', refusal⟩ :=
           header4_network_refusal inv rq a hne_bc_arr hne_mc_arr hnot_held (.inr ⟨h0, hnot_live⟩)
@@ -940,21 +823,17 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           by_cases h0 : s.addresses_len = 0#usize
           · right
             cases hu : s.unheld_since with
-            | Never => exfalso; apply hcond; simp [h0, hu]
+            | Never => exfalso; apply hcond; simp [h0, hu, unheldLive]
             | At u =>
               by_cases hlive : s.now.val < u.val + s.keep_ms.val
               · exact ⟨u, rfl, hlive⟩
-              · exfalso; apply hcond; simp [h0, hu, hlive]
+              · exfalso; apply hcond; simp [h0, hu, hlive, unheldLive]
           · left
             have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
             omega
-        refine ⟨.Later, { run := ?_, now_case := (fun _ h => by cases h), later_case := fun _ => ?_,
+        refine ⟨.Later, { run := ofRun _ (.v4 within inv.medium hhop (.waiting er failedRead unheld hcond)),
+                          now_case := (fun _ h => by cases h), later_case := fun _ => ?_,
                           never_case := (fun _ h => by cases h) }⟩
-        · rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]
-          simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
-          rw [failedRead, Std.bind_ok]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
         refine ⟨hpos_or_live, ?_, ?_, hnot_held⟩
         · intro heq; apply hne_bc_arr; rw [← hbytes_a, heq]; decide
         · intro h14; apply hne_mc_arr

@@ -10,6 +10,8 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -345,7 +347,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     rw [hlm, Std.bind_ok]
     obtain ⟨unt, hunt, huntv, _⟩ := active_at_val (core.num.U64.saturating_add s.now lm)
     have hunt_val : unt.val = activeAt (s.now.val + lm.val) := by
-      rw [huntv, u64_saturating_add_val]; unfold activeAt; omega
+      rw [huntv, Library.u64_saturating_add_val]; unfold activeAt; omega
     rw [hunt, Std.bind_ok, routers_len_eq, Std.bind_ok]
     -- Both cases (`at0 = 2` vs `at0 < 2`) produce `(n_pre, at1, es, q')` and then update `routers[at1]` and `schedule unt`.
     have hbranch : ∃ (n_pre : ArrayNd) (at1 : Usize) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) (m : Bool),

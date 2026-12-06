@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
@@ -542,9 +543,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           exact hcond1 hcond'
     · intro f heq now
       subst heq
-      have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
       change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _ at ho
-      rw [heth] at ho
       obtain ⟨esF, qF, hrunsF, hsilF, hclkF, hndF, invF, hfreshF, hstep⟩ : ∃ esF qF,
           Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) esF qF ∧
           (∀ e ∈ esF,
@@ -553,98 +552,77 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
-        by_cases hbig : rq.bytes > MTU
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hbig), ok.injEq] at ho
-          cases ho
+        cases (LinkEffect.header_effect Mem s rq _).mp ho with
+        | tooLarge big =>
+          rw [hhop] at big
           have hgt : rq.bytes.val > 1500 := by
             have hmtu : MTU.val = 1500 := by simp [MTU]
+            change rq.bytes > MTU at big
             scalar_tac
           exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
             ⟨Or.inl ⟨rfl, Or.inl ⟨by simp [a.property], hgt⟩⟩, rfl⟩⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hbig)] at ho
-          cases er : Link.destination Mem s (.V4 a) with
-          | vis _ _ => simp [er] at ho
-          | div => simp [er] at ho
-          | ret dst =>
-            simp only [er, Std.bind_ok] at ho
-            cases dst with
-            | some _ => simp [core.option.Option.is_some] at ho
-            | none =>
-              simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at ho
-              obtain ⟨failure, readFailure, reflects⟩ := resolution_failed4_read s a
-              rw [readFailure, Std.bind_ok] at ho
-              have ⟨refusal, reason⟩ : f = .LocalNetwork ∧
-                  ((∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
-                    row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
-                    (s.addresses_len = 0#usize ∧
-                      ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)) := by
-                cases failure with
-                | true =>
-                  simp only [↓reduceIte, ok.injEq] at ho
-                  cases ho
-                  exact ⟨rfl, Or.inl (reflects.mp rfl)⟩
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok] at ho
-                  cases hu : s.unheld_since with
-                  | Never =>
-                    simp only [hu, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at ho
-                    split at ho
-                    · rename_i noLocal
-                      rw [ok.injEq] at ho
-                      cases ho
-                      simp only [decide_eq_true_eq] at noLocal
-                      exact ⟨rfl, Or.inr ⟨noLocal, fun u at' => by cases at'⟩⟩
-                    · rw [ok.injEq] at ho
-                      cases ho
-                  | At u =>
-                    simp only [hu] at ho
-                    split at ho
-                    · rename_i noLocal
-                      rw [ok.injEq] at ho
-                      cases ho
-                      simp only [Bool.and_eq_true, decide_eq_true_eq, not_lt] at noLocal
-                      exact ⟨rfl, Or.inr ⟨noLocal.1, fun u' at' => by cases at'; exact noLocal.2⟩⟩
-                    · rw [ok.injEq] at ho
-                      cases ho
-              subst refusal
-              obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er
-              have octets := bytes4_from_be_bytes a
-              by_cases held : ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val
-              · obtain ⟨u, stamp, active⟩ := held
-                have cooled : q.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
-                  rw [← octets]
-                  rcases reason with cooling | ⟨_, past⟩
-                  · exact (inv.arp_coolingDown_iff _).mpr cooling
-                  · exact False.elim ((Nat.not_le_of_lt active) (past u stamp))
-                have recorded : q.arp.heldBack = some u.val := by
-                  rw [inv.unheld_le.2, stamp]
-                  rfl
-                have active' : q.arp.clock < u.val + c.station.timeout := by
-                  simpa only [inv.clock_eq, inv.station_timeout] using active
-                exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
-                  ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc,
-                    Or.inr ⟨cooled, u.val, recorded, active'⟩⟩), rfl⟩⟩
-              · have past : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
-                  intro u stamp
-                  exact Nat.le_of_not_gt (fun active => held ⟨u, stamp, active⟩)
-                obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
-                  inv.forget_unkept (core.num.U32.from_be_bytes a) past
-                    (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
-                have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
-                  rcases reason with cooling | ⟨absent, _⟩
-                  · right
-                    rw [← octets]
-                    exact (inv1.arp_coolingDown_iff _).mpr cooling
-                  · left
-                    rw [haddrU]
-                    simp [inv.addrs4_eq, absent]
-                have missing : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
-                    ea.1.spa = a.val.map _root_.Link.ofWire := by
-                  rintro ⟨ea, member, _, value⟩
-                  exact hnone ea member (by rwa [octets])
-                exact ⟨esU, q1, hrunsU, hsilU, hclkU, hndU, inv1, hfresh1,
-                  ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc,
-                    Or.inl ⟨missing, eligible⟩⟩), rfl⟩⟩
+        | v6 _ _ hop' _ => rw [hhop] at hop'; cases hop'
+        | v4 _ _ hop' send =>
+          rw [hhop] at hop'
+          cases hop'
+          obtain ⟨failure, readFailure, reflects⟩ := resolution_failed4_read s a
+          have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination Mem s (.V4 a) = ok none ∧
+              ((∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
+                row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
+                (s.addresses_len = 0#usize ∧
+                  ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)) := by
+            cases send with
+            | failed dest failed =>
+              rw [readFailure] at failed
+              cases Result.ok_injective failed
+              exact ⟨rfl, dest, Or.inl (reflects.mp rfl)⟩
+            | unaddressed dest failed unheld unaddressed =>
+              rw [LinkEffect.unheld_live_eq] at unheld
+              have over := Result.ok_injective unheld
+              refine ⟨rfl, dest, Or.inr ⟨unaddressed, fun u stamp => ?_⟩⟩
+              rw [stamp] at over
+              simp only [LinkEffect.unheldLive, decide_eq_false_iff_not, not_lt] at over
+              exact over
+          subst refusal
+          obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er
+          have octets := bytes4_from_be_bytes a
+          by_cases held : ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val
+          · obtain ⟨u, stamp, active⟩ := held
+            have cooled : q.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
+              rw [← octets]
+              rcases reason with cooling | ⟨_, past⟩
+              · exact (inv.arp_coolingDown_iff _).mpr cooling
+              · exact False.elim ((Nat.not_le_of_lt active) (past u stamp))
+            have recorded : q.arp.heldBack = some u.val := by
+              obtain ⟨-, heldBackStamp⟩ := inv.unheld_le
+              rw [heldBackStamp, stamp]
+              rfl
+            have active' : q.arp.clock < u.val + c.station.timeout := by
+              simpa only [inv.clock_eq, inv.station_timeout] using active
+            exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
+              ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc,
+                Or.inr ⟨cooled, u.val, recorded, active'⟩⟩), rfl⟩⟩
+          · have past : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
+              intro u stamp
+              exact Nat.le_of_not_gt (fun active => held ⟨u, stamp, active⟩)
+            obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
+              inv.forget_unkept (core.num.U32.from_be_bytes a) past
+                (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+            have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
+              rcases reason with cooling | ⟨absent, _⟩
+              · right
+                rw [← octets]
+                exact (inv1.arp_coolingDown_iff _).mpr cooling
+              · left
+                rw [haddrU]
+                simp [inv.addrs4_eq, absent]
+            have missing : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
+                ea.1.spa = a.val.map _root_.Link.ofWire := by
+              rintro ⟨ea, member, _, value⟩
+              exact hnone ea member (by rwa [octets])
+            exact ⟨esU, q1, hrunsU, hsilU, hclkU, hndU, inv1, hfresh1,
+              ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc,
+                Or.inl ⟨missing, eligible⟩⟩), rfl⟩⟩
       let ev := _root_.Link.Calls.Ev.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)
       have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (esF ++ [ev]) qF :=
         runs_append hrunsF (runs_single hstep)
@@ -774,12 +752,14 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         intro h1
         have ho_u := ho
         change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at ho_u
-        unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ho_u
-        simp only [hhop, Std.bind_ok, uncurry_apply_pair] at ho_u
-        rw [inv.medium] at ho_u
-        simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift,
-          h1, decide_true, Bool.or_true] at ho_u
-        split_ifs at ho_u <;> simp at ho_u
+        cases (LinkEffect.header_effect Mem s rq _).mp ho_u with
+        | v4 _ _ hop' _ => rw [hhop] at hop'; cases hop'
+        | v6 _ _ hop' send =>
+          rw [hhop] at hop'
+          cases hop'
+          cases send with
+          | stale usable _ _ => exact usable (Or.inr h1)
+          | waiting usable _ _ _ _ _ => exact usable (Or.inr h1)
       have hcond6_1 :
           (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7 ∧
             core.num.U128.from_be_bytes a ≠ 1#u128) ∨

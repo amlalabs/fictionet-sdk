@@ -1,5 +1,6 @@
 import FictionetLayerLink
 import CallTime
+import LinkLayer.Effect.Header
 import RfcFormLinkStation
 
 /-! # The link's send path against `rfc/link`
@@ -435,35 +436,6 @@ section Memory
 
 variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
 
-theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Std.U32)
-    (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
-      if rq.bytes > MTU then
-        ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
-      else
-      (do
-        let o ← Link.destination mi s (.V4 a)
-        if core.option.Option.is_some o then
-          ok (fictionet_core.layer.Sending.Now
-            { len := HEADER, requested := (), least := MIN_FRAME })
-        else do
-          let failed ← Link.resolution_failed mi s (.V4 a)
-          if failed then
-            ok (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else do
-            let live ← Link.unheld_live mi s s.now
-            if (s.addresses_len = 0#usize) && (¬ live) then
-              ok (fictionet_core.layer.Sending.Never
-                fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-            else ok fictionet_core.layer.Sending.Later) := by
-  cases s
-  simp only at eth
-  subst eth
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [hop, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
-    uncurry_apply_pair, Link.stale_would_fill_active]
-
 theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
     (out : Slice U8) (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mi s now rq out =
@@ -515,32 +487,22 @@ theorem wrap_sends (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
             address = core.num.U32.MAX ∨
               (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val) := by
   obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
-  rw [header_eth mi s rq a eth hop, er] at answered
-  by_cases big : rq.bytes > MTU
-  · simp [big] at answered
-  simp only [big, ↓reduceIte, Std.bind_ok] at answered
-  cases r with
-  | none =>
-    simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at answered
-    cases hfailed : Link.resolution_failed mi s (.V4 a) with
-    | vis _ _ | div => simp [hfailed] at answered
-    | ret failed =>
-      rw [hfailed, Std.bind_ok] at answered
-      cases failed
-      · simp only [Bool.false_eq_true, ↓reduceIte] at answered
-        cases hlive : Link.unheld_live mi s s.now with
-        | vis _ _ | div => simp [hlive] at answered
-        | ret live =>
-          rw [hlive, Std.bind_ok] at answered
-          split_ifs at answered <;> simp at answered
-      · simp at answered
-  | some x =>
-    simp only [core.option.Option.is_some, Option.isSome_some,
-      ↓reduceIte, Result.ok.injEq, fictionet_core.layer.Sending.Now.injEq] at answered
-    subst answered
-    have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
+  have resolved : ∃ x, r = some x ∧ hd = LinkEffect.resolvedHeader := by
+    cases (LinkEffect.header_effect mi s rq _).mp answered with
+    | bare _ ip => rw [eth] at ip; cases ip
+    | v4 _ _ hop' send =>
+      rw [hop] at hop'
+      cases hop'
+      cases send with
+      | resolved dest _ =>
+        rw [er] at dest
+        cases Result.ok_injective dest
+        exact ⟨_, rfl, rfl⟩
+    | v6 _ _ hop' _ => rw [hop] at hop'; cases hop'
+  obtain ⟨x, rfl, rfl⟩ := resolved
+  · have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
     have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
-    simp only [h14, h60] at room ⊢
+    simp only [LinkEffect.resolvedHeader, h14, h60] at room ⊢
     obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
     have hx6 : x.val.length = 6 := x.property
     have ha6 : s.address.val.length = 6 := s.address.property

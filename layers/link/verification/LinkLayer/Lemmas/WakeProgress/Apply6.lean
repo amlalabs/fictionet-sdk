@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Rank
+import Library
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -139,7 +140,7 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
           cases hrc : place.entry.reach with
           | Incomplete | Probe =>
             obtain ⟨dl1, hdl1, hdl1v, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
-            refine ⟨dl1, ?_, fun _ => by rw [hdl1v, u64_saturating_add_val]; rfl⟩
+            refine ⟨dl1, ?_, fun _ => by rw [hdl1v, Library.u64_saturating_add_val]; rfl⟩
             simp only [Std.bind_ok, uncurry_apply_pair, lift, ↓reduceIte, hdl1]
             cases hpe : place.entry; rw [hpe] at hrc; dsimp only at hrc; subst hrc; rfl
           | Reachable | Stale | Delay =>

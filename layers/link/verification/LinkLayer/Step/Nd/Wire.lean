@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Sender
+import Library
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -520,7 +521,7 @@ theorem dad_refused_spec
                            unsent := fun _ => ⟨hdad0.1, ?_⟩
                            sent_once := fun h => by simp only [o'] at h; omega }
                   simp only [o', ownRetryAt]
-                  rw [hdlv, u64_saturating_add_val]
+                  rw [hdlv, Library.u64_saturating_add_val]
                   unfold activeAt
                   have := hdad_inv.started_le
                   omega

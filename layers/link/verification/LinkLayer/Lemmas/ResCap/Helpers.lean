@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Unheld
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -301,9 +302,9 @@ theorem note_ns_evicted_fields {s s' : ArrayLink} {w : When}
 theorem unheld_fields {s s' : ArrayLink} {now : U64}
     (h : Link.unheld Mem s now = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
-  unfold Link.unheld at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  split_ifs at h <;> (rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩)
+  rw [LinkEffect.unheld_eq] at h
+  cases Result.ok_injective h
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem ask_at_fields {s s' : ArrayLink} {t : U64}
     (h : Link.ask_at Mem s t = ok s') :

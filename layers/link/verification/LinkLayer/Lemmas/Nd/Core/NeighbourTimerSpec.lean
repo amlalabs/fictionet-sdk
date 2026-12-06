@@ -21,6 +21,8 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
+import Library
+import LinkLayer.Lemmas.U64
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -450,7 +452,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
     cases h : n.want_ns <;> simp [h, readSolicit] at hwn_nz ⊢
   obtain ⟨dl1, hdl1, hdl1v, hdl1_lt⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
   have hdl1_val : dl1.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by
-    rw [hdl1v, u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
+    rw [hdl1v, Library.u64_saturating_add_val]; unfold activeAt; simp only [u64_max_nat]; omega
   have hsent1_val : sent1.val = n.sent.val + 1 := by
     have h := UScalar.saturating_add_val_eq n.sent 1#u8
     change sent1.val = min (UScalar.max .U8) (n.sent.val + (1#u8).val) at h

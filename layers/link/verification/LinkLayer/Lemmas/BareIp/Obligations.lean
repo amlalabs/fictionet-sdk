@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -340,8 +341,13 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
       (if rq.bytes > 1500#u32 then ok (.Never .TooLarge)
        else ok (.Now { len := 0#usize, requested := (), least := 0#usize })) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-    cases hnh : rq.next_hop <;> simp [MTU, inv.s_mtu, inv.medium]
+    have mtu : LinkEffect.sendMtu s rq.next_hop = 1500#u32 := by
+      cases hnh : rq.next_hop <;> simp [LinkEffect.sendMtu, MTU, inv.s_mtu]
+    by_cases big : rq.bytes > 1500#u32
+    · rw [ite_eq_left big]
+      exact (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge (by rw [mtu]; exact big))
+    · rw [ite_eq_right big]
+      exact (LinkEffect.header_effect Mem s rq _).mpr (.bare (by rw [mtu]; exact big) inv.medium)
   by_cases hbig : rq.bytes > 1500#u32
   · rw [ite_eq_left hbig] at hhdr_unfold
     refine ⟨.Never .TooLarge, hhdr_unfold, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
