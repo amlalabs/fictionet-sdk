@@ -168,7 +168,7 @@ theorem ip_refused_v4
         have htick_eq := htickPost.host_eq
         subst htick_eq
         have heff_ge : s.host.now.val ≤ eff.val := by omega
-        have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
+        have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
         obtain ⟨b0, ver, hrv⟩ := ip_refused_version d.packet hpos
         have hempty := hrv.not_empty
         have hb0_ok := hrv.first_eq
@@ -212,7 +212,7 @@ theorem ip_refused_v4
     have htick_eq := htickPost.host_eq
     subst htick_eq
     have heff_ge : s.host.now.val ≤ eff.val := by omega
-    have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
+    have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
     obtain ⟨b0, ver, hrv⟩ := ip_refused_version d.packet hpos
     have hempty := hrv.not_empty
     have hb0_ok := hrv.first_eq
@@ -312,7 +312,7 @@ theorem ip_refused_v6
         have htick_eq := htickPost.host_eq
         subst htick_eq
         have heff_ge : s.host.now.val ≤ eff.val := by omega
-        have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
+        have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
         obtain ⟨b0, ver, hrv⟩ := ip_refused_version d.packet (by omega)
         have hempty := hrv.not_empty
         have hb0_ok := hrv.first_eq
@@ -353,7 +353,7 @@ theorem ip_refused_v6
     have htick_eq := htickPost.host_eq
     subst htick_eq
     have heff_ge : s.host.now.val ≤ eff.val := by omega
-    have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
+    have hinv_t := ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
     obtain ⟨b0, ver, hrv⟩ := ip_refused_version d.packet (by omega)
     have hempty := hrv.not_empty
     have hb0_ok := hrv.first_eq

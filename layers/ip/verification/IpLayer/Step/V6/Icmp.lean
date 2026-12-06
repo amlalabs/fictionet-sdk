@@ -47,7 +47,7 @@ theorem v6_refused_spec
     (hlim32 : limit6 (wire p.val) ≤ U32.max) :
     ∃ h' owe q', V6RefusedPost mem c e4 e6 g4 g6 s q now cast p why h' owe q' := by
   obtain ⟨pr0, pos0, hacc0⟩ := hacc0
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitLeNow
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   have hcast_lg : (IpLayerV4.castOf cast != .unicast) = (cast != .Unicast) := by
     unfold IpLayerV4.castOf; cases cast <;> simp [bne, BEq.beq]
@@ -184,8 +184,8 @@ theorem v6_refused_spec
             (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr) := by
           cases why <;> [exact Or.inr (Or.inr ⟨1#u8, UScalar.cast .U32 h.field, by decide, rfl⟩); exact Or.inl ⟨4#u8, by decide, rfl⟩]
         obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-          v6_report_spec mem c e4 e6 g4 g6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
-            hinv.owed hinv.icmpSize.1 hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hcond.2.2) (by rw [hinv_dst]; exact hdst_nl)
+          v6_report_spec mem c e4 e6 g4 g6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.routes6Empty
+            hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hcond.2.2) (by rw [hinv_dst]; exact hdst_nl)
             rep hrep_valid
         have href_eq : v6.refused mem s.host now cast p why = ok h' := by
           unfold v6.refused

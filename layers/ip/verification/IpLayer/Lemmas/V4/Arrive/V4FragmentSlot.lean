@@ -232,7 +232,8 @@ theorem v4_fragment_free_drop
           ip_frame_rest
           case reasm => exact hrinv_f
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
-          case frozen => exact hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0))
+          case slotsFrozen => rw [hcf.trans (hcntx.trans hcnt0)]; exact hinv_eff.slotsFrozen
+          case dataRoom => rw [hdf.trans (hdmx.trans hdm0)]; exact hinv_eff.dataRoom
           case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1
           case holdNone =>

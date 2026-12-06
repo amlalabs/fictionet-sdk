@@ -51,7 +51,7 @@ theorem ipInv0_with_pmtu
       (by
         ip_frame_rest
         case paths => exact pathsInv_with_pmtu hinv.paths ok
-        case pmtu => exact ⟨rfl, ok⟩)
+        case pmtu6Table => exact ok)
 
 /-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
@@ -105,7 +105,7 @@ theorem too_big_spec
     intro htb hwhy
     refine ⟨s.host.pmtu6,
       { too_big_ok := htb
-        table_ok := hinv.pmtu.2
+        table_ok := hinv.pmtu6Table
         unchanged := fun _ => rfl
         received := fun h1280 pr hpr => ?_ }⟩
     rcases hwhy with hlt | hnone
@@ -214,7 +214,7 @@ theorem too_big_spec
         change min c.mtu.val 1280 ≤ cfg.mtu6 at floor
         omega
       have hrec := fun sent => IpLayerPmtu.too_big6_received_effective cfg rfl rfl
-        floor bounded positive ht hinv.pmtu.1 hinv.pmtu.2 (k := Whole.key6 q0) rfl now mtu
+        floor bounded positive ht hinv.pmtu6Paths hinv.pmtu6Table (k := Whole.key6 q0) rfl now mtu
         hge_v a (by simp only [hslot, hav, cfg, native, IpLayerPmtu.hostMtu6]) sent
       refine ⟨t,
         { too_big_ok := (by

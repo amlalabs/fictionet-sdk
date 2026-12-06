@@ -301,7 +301,7 @@ theorem v6_echo_whole_spec
             rw [v6_if_f hnot_lt]
             simp only [hnd_of_err _ hmean rfl, Bool.false_eq_true, and_false, ↓reduceIte]; exact ⟨hmean, ha⟩)
           (hostSameCore_refl s.host) rfl
-          ⟨fun hn => by rw [htbp.unchanged (Or.inr hn), ← hinv.pmtu.1],
+          ⟨fun hn => by rw [htbp.unchanged (Or.inr hn), ← hinv.pmtu6Paths],
            fun pr hpr sent => by
              rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]; exact htbp.received hge_v pr hpr sent⟩
           (ipInv_with_pmtu hinv t htbp.table_ok) (hdisp.trans htbp.too_big_ok)

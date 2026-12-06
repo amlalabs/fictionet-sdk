@@ -94,7 +94,7 @@ theorem v4_refused_spec
       cases why <;> simp [codeU, bind_ok]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4.1 hinv.groups4.2 (by rw [hinv.cfgEq]; exact hinv.defaults.1) h.source h.destination cast)
+        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, _, _⟩ := haddr_iff

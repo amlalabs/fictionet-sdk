@@ -69,7 +69,8 @@ theorem ipInv_with_now
       (by ip_frame_same)
       (by
         ip_frame_rest
-        case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 hge, hlt⟩)
+        case limitLeNow => exact Nat.le_trans hinv.limitLeNow hge
+        case nowBelowMax => exact hlt)
 
 end IpLayerV4
 
@@ -436,7 +437,7 @@ theorem settle_owed_spec
       rw [htick, bind_ok]
       rfl
     · have hge : s.host.now.val ≤ eff.val := by rw [heff']; exact Nat.le_max_right _ _
-      exact IpLayerV4.ipInv_with_now hft.inv eff hge (by have := hinv.limitNow.2; omega)
+      exact IpLayerV4.ipInv_with_now hft.inv eff hge (by have := hinv.nowBelowMax; omega)
 
 /-- Owing more behind a queue whose settled rest is non-empty leaves a
 non-empty settled rest. -/

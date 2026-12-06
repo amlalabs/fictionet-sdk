@@ -62,7 +62,8 @@ theorem heldThen_v4
         (by
           ip_frame_rest
           case reasm => exact hrinv'
-          case pmtu4 => exact ⟨cacheRead.symm, cacheFloor⟩),
+          case pmtu4Cache => exact cacheRead.symm
+          case pmtu4Floor => exact cacheFloor),
       holdNone := hhold_r' }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := reasmV6Inv_filter hinv6 _
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
@@ -301,7 +302,8 @@ theorem held_v4_onTime
         (by ip_frame_same)
         (by
           ip_frame_rest
-          case pmtu4 => exact ⟨cacheRead.symm, floor⟩)
+          case pmtu4Cache => exact cacheRead.symm
+          case pmtu4Floor => exact floor)
   obtain ⟨ev_comp, _, hcomp⟩ := hd.completed_step t
   have hstep_comp := hcomp.step
   have below := hcomp.below
@@ -400,7 +402,7 @@ theorem heldThen_v6_entries
   let qN : Std.Array Pmtu6 61#usize → Whole.State := fun t =>
     { q_filt with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } }
   have hkp : ({ q.paths with paths := IpLayerPmtu.pmtuPaths s.host.pmtu6.val } : HostPaths) = q.paths := by
-    have hpm : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val := hd.hostInv.pmtu.1
+    have hpm : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val := hd.hostInv.pmtu6Paths
     rw [← hpm]
   have hqN_keep : qN s.host.pmtu6 = q_filt := by
     show ({ q_filt with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths s.host.pmtu6.val } } :
@@ -441,7 +443,7 @@ theorem heldThen_v6_entries
     obtain ⟨sv, dv, iv, hk6⟩ := hd.kV6
     rcases hd.outcome with ⟨pr, rec6, hrecv, hno58, hru, htr_eq, hkeep⟩ |
       ⟨pos, out, pr, x, hacc58, hrecv, hru, hans, hrel6, hreads⟩
-    · refine ⟨s.host.pmtu6, hkeep mem s.host, hd.hostInv.pmtu.2,
+    · refine ⟨s.host.pmtu6, hkeep mem s.host, hd.hostInv.pmtu6Table,
         .completeReasm6 hd.k (wire hd.unit.val) (hd.cast != .Unicast) (.transport pr rec6),
         .upward (.transport pr rec6), ?_, rfl, rfl, rfl, rfl, Or.inl rfl, hru, ?_, ?_⟩
       · rw [hqN_keep]
@@ -748,7 +750,7 @@ theorem held_v6_onTime
       | some te => exact Or.inr (by rw [hat e he te hte]))
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hkp : ({ q.paths with paths := IpLayerPmtu.pmtuPaths s.host.pmtu6.val } : HostPaths) = q.paths := by
-    have hpm : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val := hd.hostInv.pmtu.1
+    have hpm : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val := hd.hostInv.pmtu6Paths
     rw [← hpm]
   obtain ⟨ev_comp, sN, qN, hstep_comp, hinvN, hown_c, htm_c⟩ :
       ∃ (ev_comp : Whole.Ev) (sN : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (qN : Whole.State),

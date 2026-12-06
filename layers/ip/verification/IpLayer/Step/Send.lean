@@ -260,9 +260,10 @@ theorem emit_spec
             ip_frame_rest
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
-            case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩
+            case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
-            case pmtu => exact ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
+            case pmtu6Paths => exact hcache.2.2.1.trans hinv.pmtu6Paths)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
@@ -293,7 +294,8 @@ theorem emit_spec
             ip_frame_rest
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
-            case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩
+            case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
             case sent4Atomic =>
               exact fun p hp => by
@@ -301,7 +303,7 @@ theorem emit_spec
                   rcases hp with hm | rfl
                   · exact hinv.sent4Atomic p hm
                   · exact hdg_at
-            case pmtu => exact ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
+            case pmtu6Paths => exact hcache.2.2.1.trans hinv.pmtu6Paths)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
@@ -386,9 +388,9 @@ theorem max_sizes4_spec
   obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
-    (hinv.pmtu4.2 _ (by unfold IpLayerPmtu.pathSlot4; exact List.getElem_mem _))
+    (hinv.pmtu4Floor _ (by unfold IpLayerPmtu.pathSlot4; exact List.getElem_mem _))
   refine ⟨ans, hans, ?_, rfl⟩
-  rw [hinv.pmtu4.1]
+  rw [hinv.pmtu4Cache]
   exact hspec
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of

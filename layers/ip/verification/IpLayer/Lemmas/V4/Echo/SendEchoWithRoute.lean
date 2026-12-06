@@ -212,7 +212,8 @@ theorem send_echo_with_route_spec
   intro hdr_len room
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
-  have hicmp_sz := hinv.icmpSize
+  have hicmp_mtu := hinv.icmpSizeMtu
+  have hicmp_max := hinv.icmpSizeMax
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   obtain ⟨i_c4, hi_c4, hi_c4v⟩ := ok_of_spec (Usize.mul_spec (x := route.count) (y := 4#usize) (by scalar_tac))
@@ -220,7 +221,7 @@ theorem send_echo_with_route_spec
   obtain ⟨hl_u, hhl_u, hhl_uv⟩ := ok_of_spec (Usize.add_spec (x := v4.HEADER) (y := opt_len) (by scalar_tac))
   have hhl_eq : hl_u.val = hdr_len := by dsimp only [hdr_len]; rw [hhl_uv, hopt_lenv, hi_c4v, hhdr4]; rfl
   obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
-    (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 from_ route.dst 0#u8)
+    (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty from_ route.dst 0#u8)
   rw [hinv.cfgEq, hs4eq] at hohop_eq
   cases hhop_case : hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 with
   | none =>

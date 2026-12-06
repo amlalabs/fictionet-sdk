@@ -84,10 +84,14 @@ structure IpInv0
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
     s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
-  groups4 : s.host.groups4_len.val ≤ 8 ∧
-    s.host.groups4.val.take s.host.groups4_len.val = g4
-  groups6 : s.host.groups6_len.val ≤ 8 ∧
-    s.host.groups6.val.take s.host.groups6_len.val = g6
+  /-- At most 8 IPv4 groups are joined. -/
+  groups4Len : s.host.groups4_len.val ≤ 8
+  /-- The joined IPv4 groups are `g4`. -/
+  groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
+  /-- At most 8 IPv6 groups are joined. -/
+  groups6Len : s.host.groups6_len.val ≤ 8
+  /-- The joined IPv6 groups are `g6`. -/
+  groups6Take : s.host.groups6.val.take s.host.groups6_len.val = g6
   last4 : ∀ d nh, s.host.last4 = (d, some nh) →
     s.host.redirect4_set = false ∧
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
@@ -101,34 +105,47 @@ structure IpInv0
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSize : c.mtu.val ≤ s.host.icmp.size.val ∧ s.host.icmp.size.val ≤ 65535
+  /-- A ring slot holds a frame of the link MTU. -/
+  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  /-- A ring slot is at most 65,535 octets. -/
+  icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
-  /-- The ICMP limiter's last time is no later than the host clock, and the host clock is below `u64::MAX`:
-  every call reads its time through `call_time`. -/
-  limitNow : s.host.limit.last.val ≤ s.host.now.val ∧ s.host.now.val < U64.max
+  /-- The ICMP limiter's last time is no later than the host clock (every call reads its time
+  through `call_time`). -/
+  limitLeNow : s.host.limit.last.val ≤ s.host.now.val
+  /-- The host clock is below `u64::MAX`. -/
+  nowBelowMax : s.host.now.val < U64.max
   paths : PathsInv c (redirOf s.host) q.paths
   sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
   heldNone : q.held = none
-  defaults : c.any_ip = false ∧ s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize
-  /-- What `Ip::build` fixes and no call changes: the spec's slot count and reply ring are the Rust's, and
-  the reassembly data room covers `EMTU_R` (the build check `data_max + 20 ≥ max 576 mtu`). -/
-  frozen : q.slots = s.reasm.count.val ∧ q.ring = s.host.icmp.count.val ∧
-    FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  /-- The host does not accept every address. -/
+  anyIpOff : c.any_ip = false
+  /-- No IPv4 route is installed. -/
+  routes4Empty : s.host.routes4_len = 0#usize
+  /-- No IPv6 route is installed. -/
+  routes6Empty : s.host.routes6_len = 0#usize
+  /-- `Ip::build` fixes it and no call changes it: the spec's reassembly slot count is the Rust's. -/
+  slotsFrozen : q.slots = s.reasm.count.val
+  /-- `Ip::build` fixes it and no call changes it: the spec's reply ring is the Rust's. -/
+  ringFrozen : q.ring = s.host.icmp.count.val
+  /-- The reassembly data room covers `EMTU_R` (the build check `data_max + 20 ≥ max 576 mtu`). -/
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
   /-- No reassembly in the table can leave without a timed event: none is finished or defective
   (`IpLayerRuns.Sound`). -/
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   /-- Only IPv6 reassemblies are abandoned: `Reasm::abandon` is called only by `v6::gather`, so an IPv4 slot
   found by key is always gathering. -/
   v4Live : ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
-  /-- The IPv6 Path MTU entries are the PMTU records of `q.paths` (RFC 8201 5.2), each within
-  its bounds. -/
-  pmtu : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val ∧
-    IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
-  /-- The IPv4 transport query sees the current tagged cache and its MTU floor. -/
-  pmtu4 : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 ∧
-    ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+  /-- The IPv6 Path MTU entries are the PMTU records of `q.paths` (RFC 8201 5.2). -/
+  pmtu6Paths : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val
+  /-- Each IPv6 Path MTU entry is within its bounds. -/
+  pmtu6Table : IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
+  /-- The IPv4 transport query sees the current tagged cache. -/
+  pmtu4Cache : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4
+  /-- A cached IPv4 MTU is at least 68. -/
+  pmtu4Floor : ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
   /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
 

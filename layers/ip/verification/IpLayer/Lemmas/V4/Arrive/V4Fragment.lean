@@ -80,7 +80,7 @@ theorem v4_fragment_spec
     have h1 : (piece4 (wire p.val)).start = startU.val := hstart_eq.symm
     have h2 : (piece4 (wire p.val)).bytes = wire data.val := hdata_w.symm
     unfold Fragment.finish; rw [h1, h2, wire_length]
-  have hlim4 : limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 := hinv.frozen.2.2
+  have hlim4 : limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 := hinv.dataRoom
   obtain ⟨bmul, hbmul_op, hbmul_iff⟩ := ok_of_spec
     (core.num.Usize.is_multiple_of.spec (Slice.len data) 8#usize)
   have hbmul_eq : bmul = true ↔ data.length % 8 = 0 :=
@@ -244,7 +244,7 @@ theorem v4_fragment_spec
   have hto_eq : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = s.host.config.reassembly_timeout_ms.val := by
     rw [hcfgx]; exact hto_eq_o
   have hdm_pos : 0 < s.reasm.data_max.val := by
-    have h1 := hinv.frozen.2.2
+    have h1 := hinv.dataRoom
     have h2 : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := hostOf_limit4_ge hinv.cfgOk
     omega
   have fin : (∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
@@ -284,7 +284,7 @@ theorem v4_fragment_spec
         rw [hkey_eq] at hq_mem
         exact absurd (hinv.v4Live _ _ _ _ q_ab hq_mem) (by rw [hq_ab]; decide)
       · refine ⟨fun r hr => habsent r (by rw [hkey_eq]; exact hr), ?_⟩
-        rw [hinv.frozen.1]; exact hle
+        rw [hinv.slotsFrozen]; exact hle
     exact fin ⟨.Done, s, {
       run := hrun
       limit_last := rfl

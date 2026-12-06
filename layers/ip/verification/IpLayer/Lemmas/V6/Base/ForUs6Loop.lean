@@ -433,7 +433,8 @@ theorem for_us6_spec
     v6.Host.for_us6 mem s.host d ⦃ b =>
       b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
-  obtain ⟨hg6_le, hg6_eq⟩ := hinv.groups6
+  have hg6_le := hinv.groups6Len
+  have hg6_eq := hinv.groups6Take
   unfold v6.Host.for_us6
   have hall1 : (d = v6.ALL_NODES_1) ↔ natBytes 16 d.val = allNodes1 := by
     rw [← natBytes_allNodes1]
@@ -455,7 +456,7 @@ theorem for_us6_spec
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
-    refine WP.spec_mono (for_us6_loop_spec mem s.host (by rw [hinv.cfgEq]; exact hinv.defaults.1)
+    refine WP.spec_mono (for_us6_loop_spec mem s.host (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
       hg6_le d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
     rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, hg6_eq, hostOf_own6, hostOf_groups6]

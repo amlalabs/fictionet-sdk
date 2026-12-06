@@ -388,7 +388,7 @@ theorem handle_redirect_spec
             unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     | false =>
       obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
-        (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 qsrc qdst qtos s.host.now)
+        (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty qsrc qdst qtos s.host.now)
       rw [hinv.cfgEq, hs4eq] at hohop_eq
       cases ohop with
       | none =>
@@ -483,7 +483,7 @@ theorem handle_redirect_spec
                         rw [hredir_h']
                         exact hok22 f hf
                   case paths => exact hp'
-                  case pmtu => exact hinv.pmtu)
+                  case pmtu6Paths => exact hinv.pmtu6Paths)
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             RedirectedFields.spec {
               route_set := by simp [HostPaths.route, st'],

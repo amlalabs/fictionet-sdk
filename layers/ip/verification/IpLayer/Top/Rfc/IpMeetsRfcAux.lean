@@ -72,7 +72,7 @@ theorem ip_meets_rfc_aux
       | Ipv4 p link =>
         obtain ⟨a, s', harrive⟩ :=
           v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) hcnt_pos (callNow now) (r.clock l now)
-            (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.limitNow.2; omega) link p
+            (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) link p
         have harr := harrive.run
         have ha_ok := harrive.not_refused
         obtain ⟨s1, q0, pre, hafter⟩ := harrive.after_pre
@@ -244,10 +244,10 @@ theorem ip_meets_rfc_aux
         let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
         have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
         have hlc_ne : (lc != .Unicast) = mc := by dsimp only [lc]; cases mc <;> simp [bne]
-        have hr6z : (s.host.routes6_len != 0#usize) = false := by rw [hinv.defaults.2.2]; decide
+        have hr6z : (s.host.routes6_len != 0#usize) = false := by rw [hinv.routes6Empty]; decide
         obtain ⟨a, s', harr6, ha_ok, hres⟩ :=
           v6_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 (hinv.unfinished hrun) hcnt_pos (callNow now) (r.clock l now)
-            (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.limitNow.2; omega) lc p
+            (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) lc p
         have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
           show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
             mem s now (.Packet (.Ipv6 p mc)) = ok (a, s')

@@ -198,7 +198,7 @@ theorem v6_echo_spec
       omega
     obtain ⟨h', owe, hsend⟩ :=
       v6_send_spec_3 mem c e4 e6 g4 g6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk he6_ne
-        hinv.addr6 hinv.defaults.2.2 hinv.owed hinv.icmpSize.1 hinv.icmpCountHalf
+        hinv.addr6 hinv.routes6Empty hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf
         h.source h.destination (.V6EchoReply req)
         (.echoReply 0 req.identifier.bv req.sequence.bv (wire data.val)) data emp emp room hroom_le
         (by simp [hemp_v])
@@ -280,7 +280,7 @@ theorem v6_echo_spec
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
-      rw [hlim_eq, hcore'.now_eq]; exact hinv.limitNow.1
+      rw [hlim_eq, hcore'.now_eq]; exact hinv.limitLeNow
     cases owe with
     | none =>
       have hemp_l : emp.length = 0 := rfl

@@ -218,9 +218,9 @@ theorem v4_send_spec
     rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
     rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte]
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
-    have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSize.1
+    have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
     obtain ⟨hop, hhop, hhop_eq⟩ := ok_of_spec
-      (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 from_ to_ 0#u8)
+      (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty from_ to_ 0#u8)
     rw [hcfg, hs4eq] at hhop_eq
     cases hcase : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 with
     | none =>
@@ -252,9 +252,9 @@ theorem v4_send_spec
                   simpa [h', hback_eq] using hinv.owed
                 case icmpCountHalf =>
                   simpa [h', hback_eq] using hinv.icmpCountHalf
-                case icmpSize =>
-                  simpa [h', hback_eq] using hinv.icmpSize
-                case frozen => exact hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl)
+                case icmpSizeMtu => simpa [h', hback_eq] using hinv.icmpSizeMtu
+                case icmpSizeMax => simpa [h', hback_eq] using hinv.icmpSizeMax
+                case ringFrozen => simpa [h', hback_eq] using hinv.ringFrozen)
         refine ⟨h', {
           run := ?_,
           config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,

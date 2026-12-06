@@ -607,7 +607,7 @@ theorem v6_reassembled_static_spec
                         above := rfl, up := rfl, down := rfl, time := Or.inr rfl, inv := hinv', table := hinv6_rest,
                         sent4_eq := rfl }⟩ }⟩
             · have hq_ne : q.ring ≤ q.owed.length := by
-                have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
+                have h1 := hinv.ringFrozen; have h2 := hinv.owed.frames_len
                 have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
               have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
                 refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_
@@ -754,7 +754,7 @@ theorem v6_reassembled_static_spec
                       above := rfl, up := rfl, down := rfl, time := Or.inr rfl, inv := hinv',
                       table := by rw [hq'_eq]; exact hinv6_rest, sent4_eq := by rw [hq'_eq]; rfl }⟩ }⟩
           · have hq_ne : q.ring ≤ q.owed.length := by
-              have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
+              have h1 := hinv.ringFrozen; have h2 := hinv.owed.frames_len
               have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
             have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
               refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_

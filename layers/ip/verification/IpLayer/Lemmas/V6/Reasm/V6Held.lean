@@ -336,7 +336,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
             have hrel_keep : ∀ x : Icmp6Message, icmp6Meaning mm = some x → (∀ mtu' q0, x ≠ .packetTooBig mtu' q0) →
                 V6ReleasedKeeps unit → V6Released c e4 e6 g4 g6 unit x := by
               intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb mem s q hinv
-              refine ⟨s.host.pmtu6, by rw [hkeep], hinv.pmtu.2, ?_⟩
+              refine ⟨s.host.pmtu6, by rw [hkeep], hinv.pmtu6Table, ?_⟩
               cases x with
               | packetTooBig mtu' q0 => exact absurd rfl (hx mtu' q0)
               | _ => rfl
@@ -632,7 +632,7 @@ theorem v6_timed_out_static_spec
     rw [hpre] at hv hs hd
     exact ⟨hv.trans hzok.invV6, hs, hd⟩
   obtain ⟨hdst_nl, hdst_nsc0⟩ := hzok.invDestination
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitLeNow
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   have htail_drop : wire tail.val = z.invoking.drop (z.header.length + 8) := by
     rw [← hzinv_cat, List.append_assoc, wire_append, wire_append,
@@ -678,8 +678,8 @@ theorem v6_timed_out_static_spec
       ∃ h' owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h' owe := by
     intro hncar hto_eq
     obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-      v6_report_spec_3 mem c e4 e6 g4 g6 s.host q now sl.cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
-        hinv.owed hinv.icmpSize.1 hinv.icmpCountHalf hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail
+      v6_report_spec_3 mem c e4 e6 g4 g6 s.host q now sl.cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.routes6Empty
+        hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail
         hinv_40 hinv_v6_src_dst.1 (by rw [hinv_v6_src_dst.2.2]; exact hdst_nl) rep (Or.inr (Or.inl ⟨1#u8, by decide, rfl⟩))
     rw [← hto_eq] at hrep_ok
     cases owe with

@@ -91,7 +91,8 @@ theorem v4_echo_spec
     ∃ h', V4EchoPost mem c e4 e6 g4 g6 s q h req p w link t h' := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
-  have hicmp_sz := hinv.icmpSize
+  have hicmp_mtu := hinv.icmpSizeMtu
+  have hicmp_max := hinv.icmpSizeMax
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
     specDest_choice c e4 e6 g4 g6 hinv.cfgOk w (hw.fields).len_ge_20 link haddr d_m hdm

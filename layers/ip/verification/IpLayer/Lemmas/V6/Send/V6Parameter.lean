@@ -49,7 +49,7 @@ theorem v6_parameter_spec
   have hany_f : (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)) = false := rfl
   have hlg_eq : (⟨wire p.val, cast != .Unicast, (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩ : Ipv6Arrival) = a := by
     simp [a, hany_f]
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitLeNow
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   obtain ⟨hdst_nl, hdst_nsc0, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) (by simpa [wire_length] using h40) haddr
   obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
@@ -229,8 +229,8 @@ theorem v6_parameter_spec
           (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro hncar hpar_eq
       obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-        v6_report_spec mem c e4 e6 g4 g6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
-          hinv.owed hinv.icmpSize.1 hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hv6) (by rw [hinv_dst]; exact hdst_nl)
+        v6_report_spec mem c e4 e6 g4 g6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.routes6Empty
+          hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hv6) (by rw [hinv_dst]; exact hdst_nl)
           rep (Or.inr (Or.inr ⟨problem.code, problem.pointer, hcode_le, rfl⟩))
       rw [← hpar_eq] at hrep_ok
       have hnforb_of_allow :

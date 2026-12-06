@@ -202,7 +202,7 @@ theorem v6_gather_carried_spec
     have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hdmx]; exact hfit_dm_o
     have hto_eq : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = v6.REASSEMBLY_MS.val := hto_eq_o
     have hdm_pos : 0 < s.reasm.data_max.val := by
-      have h1 := hinv.frozen.2.2
+      have h1 := hinv.dataRoom
       have h2 : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := hostOf_limit4_ge hinv.cfgOk
       omega
     have hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := fun e he => hunf e (hexp.reasm_subset e he)

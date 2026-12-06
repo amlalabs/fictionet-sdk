@@ -2183,7 +2183,7 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
         (if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths) ∧
       ∀ f ∈ frames, IpLayerSend.OwedFrameOk s'.ip.host.config e4
         (if changed then addresses else e6) g4 g6 (IpLayerHost.redirOf s'.ip.host) f := by
-  refine ⟨sync6_owed_queue s s' changed q.owed inv.memLaws inv.owed inv.icmpCountHalf inv.defaults.2.2 run, ?_⟩
+  refine ⟨sync6_owed_queue s s' changed q.owed inv.memLaws inv.owed inv.icmpCountHalf inv.routes6Empty run, ?_⟩
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
   cases changed with
   | false =>
@@ -2480,7 +2480,7 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
         (hostOf s'.ip.host.config e4 (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6) =
         FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) := by rw [config, inv.cfgEq]; rfl
     obtain ⟨owed, count, size, _⟩ := sync6_owed_geometry s s' true q.owed inv.memLaws inv.owed
-      inv.icmpCountHalf inv.defaults.2.2 run
+      inv.icmpCountHalf inv.routes6Empty run
     obtain ⟨_, paths, owedOk⟩ := sync6_owed_refines s s' true inv run
     refine ⟨{
       memLaws := inv.memLaws
@@ -2510,8 +2510,10 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
           simpa only [sameMtu, inv.cfgEq] using prior
       addr4 := by rw [shape]; exact inv.addr4
       addr6 := ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
-      groups4 := by rw [shape]; exact inv.groups4
-      groups6 := by rw [shape]; exact inv.groups6
+      groups4Len := by rw [shape]; exact inv.groups4Len
+      groups4Take := by rw [shape]; exact inv.groups4Take
+      groups6Len := by rw [shape]; exact inv.groups6Len
+      groups6Take := by rw [shape]; exact inv.groups6Take
       last4 := by rw [shape, sameHop4]; exact inv.last4
       last4Redir := by rw [shape]; exact inv.last4Redir
       last6 := by
@@ -2523,20 +2525,28 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       reasmV4Ok := sync6_v4_expirable s s' true (q := q) inv stored run valid
       owed := owed
       icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-      icmpSize := by rw [size, sameMtu]; exact inv.icmpSize
+      icmpSizeMtu := by rw [size, sameMtu]; exact inv.icmpSizeMtu
+      icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
       owedOk := owedOk
       limit := by rw [shape]; exact inv.limit
       limit4 := by rw [shape]; exact inv.limit4
-      limitNow := by rw [shape]; exact inv.limitNow
+      limitLeNow := by rw [shape]; exact inv.limitLeNow
+      nowBelowMax := by rw [shape]; exact inv.nowBelowMax
       paths := paths
       sent4Atomic := inv.sent4Atomic
       heldNone := inv.heldNone
-      defaults := by rw [shape]; simpa only [config, inv.cfgEq] using inv.defaults
-      frozen := by rw [reasm, count, sameLimit4]; exact inv.frozen
+      anyIpOff := by simpa only [config, inv.cfgEq] using inv.anyIpOff
+      routes4Empty := by rw [shape]; exact inv.routes4Empty
+      routes6Empty := by rw [shape]; exact inv.routes6Empty
+      slotsFrozen := by rw [reasm]; exact inv.slotsFrozen
+      ringFrozen := by rw [count]; exact inv.ringFrozen
+      dataRoom := by rw [reasm, sameLimit4]; exact inv.dataRoom
       sound := inv.sound
       v4Live := inv.v4Live
-      pmtu := by rw [shape, sameMtu]; exact inv.pmtu
-      pmtu4 := by rw [shape]; exact inv.pmtu4
+      pmtu6Paths := by rw [shape]; exact inv.pmtu6Paths
+      pmtu6Table := by rw [shape, sameMtu]; exact inv.pmtu6Table
+      pmtu4Cache := by rw [shape]; exact inv.pmtu4Cache
+      pmtu4Floor := by rw [shape]; exact inv.pmtu4Floor
       acquiring4 := by rw [shape]; exact inv.acquiring4
       holdNone := by rw [reasm]; exact inv.holdNone }, stored⟩
     rw [addressCount]

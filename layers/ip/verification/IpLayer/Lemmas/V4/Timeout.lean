@@ -435,7 +435,7 @@ theorem v4_timed_out_spec
       BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4.1 hinv.groups4.2 (by rw [hinv.cfgEq]; exact hinv.defaults.1) srcU dstU .Unicast)
+        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -590,7 +590,7 @@ theorem v4_timed_out_spec
             h' owe := by
         intro _ hno_icmp_err
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ :=
-          v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.defaults.2.1 s4 hs4 hs4le hs4eq dstU srcU hloc_d
+          v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.routes4Empty s4 hs4 hs4le hs4eq dstU srcU hloc_d
         have hq_v4 : v4Version (wire quote.val) = 4 := by
           rw [hquote_w_8]; unfold v4Version byteAt
           simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.1
@@ -629,7 +629,7 @@ theorem v4_timed_out_spec
             have hlen_o : q.owed.length = s.host.icmp.len.val := by
               exact hinv.owed.frames_len
             have hring : q.ring ≤ q.owed.length := by
-              rw [hinv.frozen.2.1, hlen_o]; omega
+              rw [hinv.ringFrozen, hlen_o]; omega
             have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
               have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
               simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega

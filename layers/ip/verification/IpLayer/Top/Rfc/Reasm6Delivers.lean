@@ -226,7 +226,7 @@ theorem reasm4_delivers_rfc
     s now atIdx s4 ss bs fs first last hdr
     (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
-    (by rw [hhost]; exact hinv0.groups4.1) (by rw [hhost]; exact hinv0.groups4.2)
+    (by rw [hhost]; exact hinv0.groups4Len) (by rw [hhost]; exact hinv0.groups4Take)
     hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hgath hv4 htot_ne htot_le
     h20 h60 hfit_mtu (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq) hihl
     hecn_fold hecn_nomix hfs_valid hfs_same hfirst_in hfirst0 hfirst_m hlast_in hlast_mf hlast_end

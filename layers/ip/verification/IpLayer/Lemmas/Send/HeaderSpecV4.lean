@@ -365,13 +365,13 @@ theorem header_spec_v4
       · exact min_le_left _ _
       · exact Nat.le_refl _
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
-      rw [hinv.pmtu4.1, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
+      rw [hinv.pmtu4Cache, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
       split
       · rename_i live
         have member : IpLayerPmtu.pathSlot4 s.host dst32 ∈ s.host.pmtu4.val := by
           unfold IpLayerPmtu.pathSlot4
           exact List.getElem_mem _
-        have floor := hinv.pmtu4.2 _ member live.1
+        have floor := hinv.pmtu4Floor _ member live.1
         omega
       · omega
     have currentLimit (pay : List UInt8) :
@@ -708,10 +708,10 @@ theorem header_spec_v4
                         case last4 => exact hw4.last4
                         case last4Redir => exact hw4.last4_redir
                         case owedOk => exact howedOk_fin
-                        case limitNow =>
-                          exact ⟨by
-                                simp only [s', hw4.limit]; have := hinv.limitNow.1; have := hw4.now_val; omega,
-                              by simp only [s']; have := hinv.limitNow.2; have := hw4.now_val; omega⟩
+                        case limitLeNow =>
+                          simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega
+                        case nowBelowMax =>
+                          simp only [s']; have := hinv.nowBelowMax; have := hw4.now_val; omega
                         case paths => exact hpaths_fin
                         case sent4Atomic =>
                           exact fun p hp => by
@@ -719,9 +719,9 @@ theorem header_spec_v4
                               rcases hp with hm | rfl
                               · exact hinv.sent4Atomic p hm
                               · exact hwb.atomic
-                        case pmtu =>
+                        case pmtu6Paths =>
                           simp only [s', q', hw4.pmtu6]
-                          exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
+                          exact hcache_fin.2.2.1.trans hinv.pmtu6Paths)
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -759,7 +759,7 @@ theorem header_spec_v4
       have hnh4_spec : Host.next_hop4_for mem s.host src32 dst32 rq.tos =
           ok ((hop4For c e4 (redirOf s.host) src32 dst32 rq.tos).map
             (fun y => .V4 (core.num.U32.to_be_bytes y))) := by
-        obtain ⟨r, hr, hrv⟩ := ok_of_spec (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 src32 dst32 rq.tos)
+        obtain ⟨r, hr, hrv⟩ := ok_of_spec (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty src32 dst32 rq.tos)
         rw [hcfg, hs4eq] at hrv; rw [hr, hrv]
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)
@@ -832,7 +832,7 @@ theorem header_spec_v4
           have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
             rw [hhf_v4]
             simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld_f, Bool.false_eq_true,
-              IpLayerAnyIpOff.any_ip_ours4_off mem s.host src32 (by rw [hcfg]; exact hinv.defaults.1)]
+              IpLayerAnyIpOff.any_ip_ours4_off mem s.host src32 (by rw [hcfg]; exact hinv.anyIpOff)]
           refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by

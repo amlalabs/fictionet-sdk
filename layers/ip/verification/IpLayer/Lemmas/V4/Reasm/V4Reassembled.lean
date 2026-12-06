@@ -343,8 +343,8 @@ theorem v4_reassembled_spec
     obtain ⟨hwf_m, hslots_m, hcnt_m, hdm_m, hhold_m, _, hunit_m, bs_m, hbs_m, hbs_ml, _, hother_m⟩ :=
       hbackU unit1 hlen1
     obtain ⟨ou, hheld_op, hheld_post⟩ :=
-      v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.defaults.1 s4 hs4 hs4le hs4eq
-        hinv.groups4.1 hinv.groups4.2 sl.cast unit1 hwhole1
+      v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.anyIpOff s4 hs4 hs4le hs4eq
+        hinv.groups4Len hinv.groups4Take sl.cast unit1 hwhole1
     have hprefix : v4.reassembled mem s now atIdx =
         (if core.option.Option.is_some ou then do
            let r1 ← reasm.Reassembly.hold mem r_mut atIdx
@@ -586,7 +586,8 @@ StepCompleteReasmIcmp4Facts.step {
               (by ip_frame_same)
               (by
                 ip_frame_rest
-                case pmtu4 => exact ⟨cacheRead.symm, floor⟩)
+                case pmtu4Cache => exact cacheRead.symm
+                case pmtu4Floor => exact floor)
         exact ⟨.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }, {
           run := hrun,
           limit_last := rfl,
@@ -611,7 +612,7 @@ StepCompleteReasmIcmp4Facts.step {
         intro h' hp1v hpos hlim' hnow' hinv' hrun
         have hq_ne : q.ring ≤ q.owed.length := by
           have hl := hinv.owed.frames_len
-          have hr := hinv.frozen.2.1
+          have hr := hinv.ringFrozen
           omega
         have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) q r sl.total.val z :=
           { body := body, code := ecn.val, queue_full := hq_ne, fits := hfit_lim,
@@ -654,7 +655,7 @@ StepCompleteReasmIcmp4Facts.step {
         · have hp1v : v4Protocol (wire unit1.val) = 1 := by rw [← hpr1, hp1]; rfl
           obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
             (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-              hinv.groups4.1 hinv.groups4.2 (by rw [hinv.cfgEq]; exact hinv.defaults.1)
+              hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
               h1.source h1.destination sl.cast)
           have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire unit1.val) hwf1.1
             h1.source h1.destination hsrc1 hdst1 sl.cast
@@ -717,7 +718,7 @@ StepCompleteReasmIcmp4Facts.step {
                 · rfl
               exact hcomp4_icmp .discard s.host.pmtu4 hp1v hacc1 (fun h => hnia h.1)
                 ⟨fun h => absurd h hnia, fun _ => ⟨rfl, rfl, rfl⟩⟩
-                (hinv.pmtu4.1.symm.trans cacheUnchanged.symm) hinv.pmtu4.2 (by
+                (hinv.pmtu4Cache.symm.trans cacheUnchanged.symm) hinv.pmtu4Floor (by
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc, r_mut, hfree])
             · have hok_mc_t : ((Slice.len msg >= 8#usize) && (csum = 0#u16)) = true :=
@@ -951,15 +952,15 @@ StepCompleteReasmIcmp4Facts.step {
                     by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ ac = .Ours
                     · obtain ⟨slots, native, cache, floor⟩ :=
                         fragmentation_needed_observed mem s.host h1.destination msg h8m cfg.mtu4 mtuFloor
-                          hinv.cfgOk.mtu_le hinv.pmax.payload4 hinv.pmtu4.2
+                          hinv.cfgOk.mtu_le hinv.pmax.payload4 hinv.pmtu4Floor
                       refine ⟨slots, by simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native], ?_, floor⟩
                       have isLocal := localEq.mpr (hours.mp enable.2.2).2.1
                       have unicast := linkEq.mpr (hours.mp enable.2.2).2.2
                       have checksum : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := hcv
-                      rw [cache, hmsg_w, ← hinv.pmtu4.1, ← destination]
+                      rw [cache, hmsg_w, ← hinv.pmtu4Cache, ← destination]
                       simp [nextCache, packet, cfg, Pmtu4Cache.observeIcmp, isLocal, unicast, checksum,
                         typeEq.mpr enable.1, codeEq.mpr enable.2.1]
-                    · refine ⟨s.host.pmtu4, ?_, ?_, hinv.pmtu4.2⟩
+                    · refine ⟨s.host.pmtu4, ?_, ?_, hinv.pmtu4Floor⟩
                       · by_cases k : kind = 3#u8
                         · by_cases c : code = 4#u8
                           · have notOurs : ac ≠ .Ours := fun eq => enable ⟨k, c, eq⟩
@@ -973,7 +974,7 @@ StepCompleteReasmIcmp4Facts.step {
                           exact False.elim (enable ⟨typeEq.mp (Pmtu4Learns.of_cond valid).icmp_type,
                             codeEq.mp (Pmtu4Learns.of_cond valid).icmp_code,
                             hours.mpr ⟨haddr1, localEq.mp (Pmtu4Learns.of_cond valid).local_recipient, linkEq.mp (Pmtu4Learns.of_cond valid).not_broadcast⟩⟩)
-                        · exact hinv.pmtu4.1.symm
+                        · exact hinv.pmtu4Cache.symm
                   have hrun_oth : v4.reassembled mem s now atIdx =
                       ok (.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }) := by
                     rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,

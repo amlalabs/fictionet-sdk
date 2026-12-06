@@ -1,3 +1,4 @@
+import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
 import IpLayer.Lemmas.Runs
@@ -168,40 +169,38 @@ theorem v6_gather_abandoned_overlap
       (fun _ _ _ _ _ => rfl)
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv4 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r4 } q1 :=
-    { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
-      groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
-      last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
-      reasm := hrinv4,
-      reasmV4Ok := by
-        intro k0 r0' hm0 hv40
-        simp only [q1, List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · rw [hrest] at hm_r
-          exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40
-        · exfalso; have hk0_eq := (Prod.mk.inj hpair).1
-          obtain ⟨_, _, _, _, hk4⟩ := hv40; rw [hk0_eq, key_kind] at hk4; cases hk4
-      owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
-      owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
-      limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
-      holdNone := ((hhold4.trans hhold0).trans hinv.holdNone).trans (hcnt4.trans hcnt0).symm,
-      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
-      frozen := hinv_eff.frozen_of rfl rfl (hcnt4.trans hcnt0) rfl (hdm4.trans hdm0),
-      sound := by
-        intro k0 r0 hm0
-        simp only [q1, List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · rw [hrest] at hm_r
-          exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
-        · rw [(Prod.mk.inj hpair).2]; exact hsound_next
-      v4Live := by
-        intro s0 d0 p0 i0 r0 hm0
-        simp only [q1, List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · rw [hrest] at hm_r
-          exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
-        · exfalso; have hk0_eq := (Prod.mk.inj hpair).1; rw [key_kind] at hk0_eq; cases hk0_eq }
+    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+          .reasmEarliest] [.reasm]
+        (by ip_frame_same)
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv4
+          case reasmV4Ok =>
+            intro k0 r0' hm0 hv40
+            simp only [q1, List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · rw [hrest] at hm_r
+              exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40
+            · exfalso; have hk0_eq := (Prod.mk.inj hpair).1
+              obtain ⟨_, _, _, _, hk4⟩ := hv40; rw [hk0_eq, key_kind] at hk4; cases hk4
+          case slotsFrozen => rw [hcnt4.trans hcnt0]; exact hinv_eff.slotsFrozen
+          case dataRoom => rw [hdm4.trans hdm0]; exact hinv_eff.dataRoom
+          case sound =>
+            intro k0 r0 hm0
+            simp only [q1, List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · rw [hrest] at hm_r
+              exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
+            · rw [(Prod.mk.inj hpair).2]; exact hsound_next
+          case v4Live =>
+            intro s0 d0 p0 i0 r0 hm0
+            simp only [q1, List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · rw [hrest] at hm_r
+              exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
+            · exfalso; have hk0_eq := (Prod.mk.inj hpair).1; rw [key_kind] at hk0_eq; cases hk0_eq
+          case holdNone => exact ((hhold4.trans hhold0).trans hinv.holdNone).trans (hcnt4.trans hcnt0).symm)
   have hinv6_4 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q1.reasm :=
     reasmV6Carried_append_v6 hinv6_rest
       (fun z hz => by rw [hnext_abandoned] at hz; exact hqbase_zok z hz)

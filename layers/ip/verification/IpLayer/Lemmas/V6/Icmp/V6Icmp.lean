@@ -453,7 +453,7 @@ theorem v6_icmp_spec
             hle hend_le (m.drop 8) hq0 hq0len
           refine ⟨_, { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }, htbp.too_big_ok, hostSameCore_refl s.host, rfl,
             ⟨fun hn => ?_, fun pr hpr sent => ?_⟩, ipInv_with_pmtu hinv t htbp.table_ok⟩
-          · rw [htbp.unchanged (Or.inr hn), ← hinv.pmtu.1]
+          · rw [htbp.unchanged (Or.inr hn), ← hinv.pmtu6Paths]
           · rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]
             exact htbp.received hge_v pr hpr sent
         · rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_f hlt1280])

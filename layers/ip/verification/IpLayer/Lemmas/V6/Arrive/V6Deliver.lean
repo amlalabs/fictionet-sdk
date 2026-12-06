@@ -256,7 +256,7 @@ theorem v6_deliver_spec
             generalize min now.val (U64.max - 1) = m at hle' ⊢
             omega
           have heff_ge : hx.now.val ≤ eff.val := by rw [heff_v]; exact Nat.le_max_right _ _
-          have hinv_eff := ipInv_with_now hinvx eff heff_ge (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
+          have hinv_eff := ipInv_with_now hinvx eff heff_ge (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
           obtain ⟨o⟩ :=
             v6_icmp_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qx eff link p h at_
               hinv_eff hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst

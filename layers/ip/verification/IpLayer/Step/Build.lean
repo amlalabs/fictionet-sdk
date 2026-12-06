@@ -462,6 +462,7 @@ theorem ip_build_spec
       slots_pos := by show 0 < ip4.reasm.count.val; rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos
       hold_none := by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]
       timeout_half := hto_half }⟩
+  have hpm_eq : ip4.host.pmtu6 = Array.repeat 61#usize NO_PMTU6 := hpm4.trans (hpm3.trans (hpm2.trans hpm1))
   exact
     { memLaws := hlaws
       cfgEq := rfl
@@ -477,8 +478,10 @@ theorem ip_build_spec
           simp only [hlink4, ↓reduceIte]
       addr4 := by show ∃ s4 : Slice Cidr4, _ ∧ ip4.host.v4_len.val ≤ s4.length ∧ _; rw [hv4_4, hv4_3, hv4_2, hv4l_4, hv4l_3, hv4l_2]; exact haddr4_fin
       addr6 := by show ∃ s6 : Slice Cidr6, _ ∧ ip4.host.v6_len.val ≤ s6.length ∧ _; rw [hv6_4, hv6_3, hv6l_4, hv6l_3]; exact haddr6_fin
-      groups4 := ⟨by rw [hg4l4]; exact hg4le3, rfl⟩
-      groups6 := ⟨hg6le4, rfl⟩
+      groups4Len := by rw [hg4l4]; exact hg4le3
+      groups4Take := rfl
+      groups6Len := hg6le4
+      groups6Take := rfl
       last4 := fun _ _ h => by cases h
       last4Redir := fun h => by cases h
       last6 := fun _ _ _ h => by cases h
@@ -486,12 +489,13 @@ theorem ip_build_spec
       reasmV4Ok := fun _ _ h => nomatch h
       owed := by show Owes mem ip4.host.icmp []; rw [hicmp_eq]; exact howes0
       icmpCountHalf := by show ip4.host.icmp.count.val + ip4.host.icmp.count.val ≤ Usize.max; rw [hicmp_eq]; show need.messages.val + need.messages.val ≤ Usize.max; rw [hneed_msg]; exact hmsg_half
-      icmpSize := by show config.mtu.val ≤ ip4.host.icmp.size.val ∧ ip4.host.icmp.size.val ≤ 65535; rw [hicmp_eq]; show config.mtu.val ≤ need.message_bytes.val ∧ need.message_bytes.val ≤ 65535; rw [hneed_mbytes]; exact ⟨hmb_lo, hmb_hi⟩
+      icmpSizeMtu := by show config.mtu.val ≤ ip4.host.icmp.size.val; rw [hicmp_eq]; show config.mtu.val ≤ need.message_bytes.val; rw [hneed_mbytes]; exact hmb_lo
+      icmpSizeMax := by show ip4.host.icmp.size.val ≤ 65535; rw [hicmp_eq]; show need.message_bytes.val ≤ 65535; rw [hneed_mbytes]; exact hmb_hi
       owedOk := fun _ h => nomatch h
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
-      limitNow := ⟨by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq],
-        by show ip4.host.now.val < U64.max; rw [hnow_eq]; simp [U64.max, U64.numBits]⟩
+      limitLeNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
+      nowBelowMax := by show ip4.host.now.val < U64.max; rw [hnow_eq]; simp [U64.max, U64.numBits]
       paths := pathsInv_initial config (initialWholeState _ _).paths
         (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
           (by rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos)
@@ -499,29 +503,35 @@ theorem ip_build_spec
       sent4Atomic := fun _ h => nomatch h
       heldNone := rfl
       holdNone := by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]
-      defaults := ⟨hany, hr4l_eq, hr6l_eq⟩
-      frozen := ⟨rfl, rfl, by
+      anyIpOff := hany
+      routes4Empty := hr4l_eq
+      routes6Empty := hr6l_eq
+      slotsFrozen := rfl
+      ringFrozen := rfl
+      dataRoom := by
         rw [hr4_eq, hr0_dm]
         unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf
         dsimp only [ipv4MinReassembly]
-        omega⟩
+        omega
       sound := fun _ _ h => nomatch h
       v4Live := fun _ _ _ _ _ h => nomatch h
-      pmtu := by
-        have hpm_eq : ip4.host.pmtu6 = Array.repeat 61#usize NO_PMTU6 := hpm4.trans (hpm3.trans (hpm2.trans hpm1))
-        show (initialWholeState ip4.reasm.count.val ip4.host.icmp.count.val).paths.paths = IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val ∧
-          IpLayerPmtu.TableOk config.mtu.val ip4.host.pmtu6.val
+      pmtu6Paths := by
+        show (initialWholeState ip4.reasm.count.val ip4.host.icmp.count.val).paths.paths = IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val
         rw [hpm_eq, Array.repeat_val]
-        exact ⟨(pmtuPathsFrom_none _ 0).symm, tableOk_none _ _⟩
-      pmtu4 := by
-        change (fun _ => none) = IpLayerPmtu.ipv4CacheOf (Array.repeat 61#usize NO_PMTU4) ∧
-          (∀ row ∈ (Array.repeat 61#usize NO_PMTU4).val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val)
-        constructor
-        · funext j
-          simp only [IpLayerPmtu.ipv4CacheOf, Array.repeat_val, List.getElem_replicate, NO_PMTU4, ↓reduceIte]
-        · intro row hrow
-          rw [Array.repeat_val, List.mem_replicate] at hrow
-          simp [hrow.2, NO_PMTU4]
+        exact (pmtuPathsFrom_none _ 0).symm
+      pmtu6Table := by
+        show IpLayerPmtu.TableOk config.mtu.val ip4.host.pmtu6.val
+        rw [hpm_eq, Array.repeat_val]
+        exact tableOk_none _ _
+      pmtu4Cache := by
+        change (fun _ => none) = IpLayerPmtu.ipv4CacheOf (Array.repeat 61#usize NO_PMTU4)
+        funext j
+        simp only [IpLayerPmtu.ipv4CacheOf, Array.repeat_val, List.getElem_replicate, NO_PMTU4, ↓reduceIte]
+      pmtu4Floor := by
+        change ∀ row ∈ (Array.repeat 61#usize NO_PMTU4).val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+        intro row hrow
+        rw [Array.repeat_val, List.mem_replicate] at hrow
+        simp [hrow.2, NO_PMTU4]
       acquiring4 := by
         have initialMode := hacquiring4.trans (hacquiring3.trans (hacquiring2.trans hacquiring1))
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)

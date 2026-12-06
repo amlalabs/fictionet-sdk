@@ -64,8 +64,8 @@ theorem v4_deliver_spec
     have hnow1_max : host1.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by
       rw [hhost1_eq, heff_val]; omega
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q := by
-      rw [hhost1_eq]; exact ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
-    have hr4z : host1.routes4_len = 0#usize := by rw [hhost1_eq]; exact hinv.defaults.2.1
+      rw [hhost1_eq]; exact ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
+    have hr4z : host1.routes4_len = 0#usize := by rw [hhost1_eq]; exact hinv.routes4Empty
     have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total
     have htl_le : v4TotalLength (wire p.val) ≤ p.length := by rw [← hlen]; exact hwf.fields.total_le_len
     obtain ⟨msg, hmsg_op, hmsg_eq, hmsg_len⟩ := ok_of_spec (show
@@ -351,7 +351,7 @@ theorem v4_deliver_spec
             have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
-                (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
+                (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
             obtain ⟨h', hecho_post⟩ :=
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (by show 0 < hx.icmp.count.val; rw [hcntx]; exact hcnt_pos) h { identifier := idU, sequence := sqU } p
@@ -369,7 +369,7 @@ theorem v4_deliver_spec
             · refine ⟨h', act, owe, {
                 run := ?_, answer := hans, inv := hinv',
                 now_eq := by rw [hnow']; exact heffx', limit_last := hlim' }⟩
-              refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
+              refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
           · obtain ⟨settled⟩ :=
@@ -542,7 +542,7 @@ theorem v4_deliver_spec
             have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
-                (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
+                (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
             obtain ⟨h', hred⟩ :=
               handle_redirect_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay
@@ -559,7 +559,7 @@ theorem v4_deliver_spec
               act := act, paths := st', owed := owed', run := ?_, answer := hans,
               rerouted := hrer, inv := hinv', now_eq := by rw [hnow']; exact heffx',
               limit_last := hlim' }⟩⟩
-            refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
+            refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
             simp only [hred_run, bind_ok]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
           · obtain ⟨settled⟩ :=
@@ -722,7 +722,7 @@ theorem v4_deliver_spec
               by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ cast = .Ours
               · obtain ⟨slots, native, cache, floor⟩ :=
                   fragmentation_needed_observed mem host1 h.destination msg h8m cfg.mtu4 mtuFloor
-                    hinv.cfgOk.mtu_le hinv1.pmax.payload4 hinv1.pmtu4.2
+                    hinv.cfgOk.mtu_le hinv1.pmax.payload4 hinv1.pmtu4Floor
                 refine ⟨slots, ?_, ?_, floor⟩
                 · simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native]
                   change (do
@@ -733,10 +733,10 @@ theorem v4_deliver_spec
                 have lk := linkEq.mpr (hours.mp enable.2.2).2.2
                 have good : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := hcv
                 have msgRead : wire msg.val = payload4 packet := hmsg_w
-                rw [cache, msgRead, ← hinv1.pmtu4.1, ← dstBytes]
+                rw [cache, msgRead, ← hinv1.pmtu4Cache, ← dstBytes]
                 simp [received, Pmtu4Cache.observeIcmp, lc, lk, good, typeEq.mpr enable.1,
                   codeEq.mpr enable.2.1]
-              · refine ⟨host1.pmtu4, ?_, ?_, hinv1.pmtu4.2⟩
+              · refine ⟨host1.pmtu4, ?_, ?_, hinv1.pmtu4Floor⟩
                 · by_cases k : kind = 3#u8
                   · by_cases cc : code = 4#u8
                     · have nc : cast ≠ .Ours := fun eq => enable ⟨k, cc, eq⟩
@@ -751,7 +751,7 @@ theorem v4_deliver_spec
                     exact False.elim (enable ⟨typeEq.mp hlearn.icmp_type,
                       codeEq.mp hlearn.icmp_code,
                       hours.mpr ⟨haddr, localEq.mp hlearn.local_recipient, linkEq.mp hlearn.not_broadcast⟩⟩)
-                  · exact hinv1.pmtu4.1.symm
+                  · exact hinv1.pmtu4Cache.symm
             let host2 := { host1 with pmtu4 := slots }
             let q2 := { q with pmtu4 := received }
             have hinv2 : IpInv mem c e4 e6 g4 g6 { s with host := host2 } q2 :=
@@ -760,7 +760,8 @@ theorem v4_deliver_spec
                   (by ip_frame_same)
                   (by
                     ip_frame_rest
-                    case pmtu4 => exact ⟨learned.symm, floor⟩)
+                    case pmtu4Cache => exact learned.symm
+                    case pmtu4Floor => exact floor)
             obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
               (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host2 s4
                 (by change mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host1.v4 = _; rw [hhost1_eq]; exact hs4)

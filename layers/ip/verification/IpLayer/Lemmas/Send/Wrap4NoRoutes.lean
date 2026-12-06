@@ -532,7 +532,7 @@ theorem wrap4_no_routes
       let hMid : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
         { hBase with icmp := s.host.icmp, redirect4_set := bNew }
       obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.defaults.2.1 src32 dst32 rq.tos eff)
+        ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.routes4Empty src32 dst32 rq.tos eff)
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
       rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
       let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
@@ -684,7 +684,7 @@ theorem wrap6_no_routes
       Wrapped6 mem c e6 s rq now out out' eff last6_new := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   have hcfg := hinv.cfgEq
-  have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
+  have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.routes6Empty]; scalar_tac
   let src128 := core.num.U128.from_be_bytes sa
   let dst128 := core.num.U128.from_be_bytes da
   let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
@@ -705,7 +705,7 @@ theorem wrap6_no_routes
           hop6Of c.gateway6 e6 dst' = some nh' := by
     by_cases hne_l : ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true
     · obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop6_v6_spec mem hBase s6 hs6 hs6le hinv.defaults.2.2 src128 dst128)
+        ok_of_spec (next_hop6_v6_spec mem hBase s6 hs6 hs6le hinv.routes6Empty src128 dst128)
       rw [show hBase.config = c from hcfg, show s6.val.take hBase.v6_len.val = e6 from hs6eq] at ho1v
       refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], ?_⟩
       intro src' dst' nh' heq'
@@ -719,7 +719,7 @@ theorem wrap6_no_routes
         rw [hhf] at hnh'; simp at hnh'
     · exact ⟨hBase.last6, by simp [hne_l], hinv.last6⟩
   refine ⟨eff, last6_new, { wrap_eq := ?_, now_val := heff_ge, last6 := hlast6_inv }⟩
-  have hne6 : (s.host.routes6_len != 0#usize) = false := by rw [hinv.defaults.2.2]; rfl
+  have hne6 : (s.host.routes6_len != 0#usize) = false := by rw [hinv.routes6Empty]; rfl
   have hwrap6 : wrap6 mem hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
       ok ({ hBase with last6 := last6_new }, out') := by
     have hw6_step : wrap6 mem hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =

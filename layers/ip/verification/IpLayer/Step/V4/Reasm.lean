@@ -58,7 +58,7 @@ theorem V4HeldData.released_cache
     rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, _⟩ | ⟨isIcmp, h, _⟩
     · exact ⟨received.1, fun hp => False.elim (notIcmp hp)⟩
     · exact ⟨h.1, fun _ => h⟩
-  have preCache : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 := hd.hostInv.pmtu4.1
+  have preCache : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 := hd.hostInv.pmtu4Cache
   obtain ⟨ot, taken, spec⟩ := ok_of_spec (taken_spec hd.unit)
   cases ot with
   | none => exact False.elim (spec ⟨accepted.1, accepted.2.2.2⟩)
@@ -73,8 +73,8 @@ theorem V4HeldData.released_cache
       obtain ⟨as4, as4Read, as4Len, as4Eq⟩ := hd.hostInv.addr4
       obtain ⟨ac, addressed, castEq⟩ := ok_of_spec
         (addressed4_spec mem c e4 e6 g4 g6 hd.hostInv.cfgOk s.host as4 as4Read as4Len as4Eq
-          hd.hostInv.groups4.1 hd.hostInv.groups4.2
-          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.defaults.1) h.source h.destination hd.cast)
+          hd.hostInv.groups4Len hd.hostInv.groups4Take
+          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.anyIpOff) h.source h.destination hd.cast)
       have matched := addressed4_iff_spec c e4 e6 g4 g6 hd.hostInv.cfgOk packet wf.1
         h.source h.destination src dst link
       rw [← castEq] at matched
@@ -127,7 +127,7 @@ theorem V4HeldData.released_cache
         by_cases enable : kind = 3#u8 ∧ code = 4#u8
         · obtain ⟨slots, run, read, floor⟩ :=
             fragmentation_needed_observed mem s.host h.destination msg longMsg cfg.mtu4 mtuFloor
-              hd.hostInv.cfgOk.mtu_le hd.hostInv.pmax.payload4 hd.hostInv.pmtu4.2
+              hd.hostInv.cfgOk.mtu_le hd.hostInv.pmax.payload4 hd.hostInv.pmtu4Floor
           refine ⟨slots, {
             run := ?_,
             cache := ?_,
@@ -145,7 +145,7 @@ theorem V4HeldData.released_cache
         · refine ⟨s.host.pmtu4, {
             run := ?_,
             cache := ?_,
-            floor := hd.hostInv.pmtu4.2,
+            floor := hd.hostInv.pmtu4Floor,
             unchanged := fun _ => rfl }⟩
           · unfold v4.released
             by_cases k : kind = 3#u8
@@ -167,7 +167,7 @@ theorem V4HeldData.released_cache
       · refine ⟨s.host.pmtu4, {
           run := ?_,
           cache := ?_,
-          floor := hd.hostInv.pmtu4.2,
+          floor := hd.hostInv.pmtu4Floor,
           unchanged := fun _ => rfl }⟩
         · unfold v4.released
           simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
@@ -186,7 +186,7 @@ theorem V4HeldData.released_cache
       refine ⟨s.host.pmtu4, {
         run := ?_,
         cache := by rw [ite_eq_right hp]; exact preCache.symm,
-        floor := hd.hostInv.pmtu4.2,
+        floor := hd.hostInv.pmtu4Floor,
         unchanged := fun _ => rfl }⟩
       unfold v4.released
       have notIcmp : (h.protocol != v4.ICMP) = true := bne_iff_ne.mpr hp'

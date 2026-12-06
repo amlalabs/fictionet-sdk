@@ -111,7 +111,7 @@ theorem ip_prepare_out
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :
     Nonempty (PrepareOut mem c e4 e6 g4 g6 s q now) := by
-  have hnow_lt := hinv.limitNow.2
+  have hnow_lt := hinv.nowBelowMax
   have hn_le : (callNow now).val ≤ U64.max - 1 := by rw [callNow_val]; omega
   have hmin : min (callNow now).val (U64.max - 1) = (callNow now).val := Nat.min_eq_left hn_le
   obtain ⟨ww1, hwakePost⟩ :=
@@ -126,7 +126,7 @@ theorem ip_prepare_out
         (by ip_frame_same)
         (by ip_frame_rest)
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
-    rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
+    rw [hinv.routes4Empty, hinv.routes6Empty]; decide
   have hprep_body :
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       (do

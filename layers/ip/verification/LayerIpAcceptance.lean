@@ -564,7 +564,7 @@ private theorem testRq_header
       (FictionetSpec.Ip.natBytes 4 (3221225986#u32).val) = true := by decide
   have hnhop : Host.next_hop4_for testMem s₀.host 3221225985#u32 3221225986#u32 0#u8 =
       ok (some (.V4 (core.num.U32.to_be_bytes 3221225986#u32))) := by
-    have h := IpLayerHost.next_hop4_for_spec testMem s₀.host s₀.host.v4 rfl hs4le hinv0.defaults.2.1
+    have h := IpLayerHost.next_hop4_for_spec testMem s₀.host s₀.host.v4 rfl hs4le hinv0.routes4Empty
       3221225985#u32 3221225986#u32 0#u8
     obtain ⟨r, hr, hrv⟩ := IpLayerWire.ok_of_spec h
     rw [hr, hrv, hinv0.cfgEq, htake4]
@@ -602,7 +602,7 @@ private theorem testRq_header
       have member : IpLayerPmtu.pathSlot4 s₀.host 3221225986#u32 ∈ s₀.host.pmtu4.val := by
         unfold IpLayerPmtu.pathSlot4
         exact List.getElem_mem _
-      have floor := hinv0.pmtu4.2 _ member live.1
+      have floor := hinv0.pmtu4Floor _ member live.1
       omega
     · omega
   have hlast4_nh : ∀ nh, s₀.host.last4 = (3221225986#u32, some nh) → nh = 3221225986#u32 := by

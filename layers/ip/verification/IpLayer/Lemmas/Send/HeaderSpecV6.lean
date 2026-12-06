@@ -127,12 +127,12 @@ private theorem header_spec_v6_now
           (by
             ip_frame_rest
             case last6 => exact hw6.last6
-            case limitNow =>
-              exact ⟨by
-                    show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; have := hw6.now_val; omega,
-                  by show eff.val < U64.max; have := hinv.limitNow.2; have := hw6.now_val; omega⟩
+            case limitLeNow =>
+              show s.host.limit.last.val ≤ eff.val; have := hinv.limitLeNow; have := hw6.now_val; omega
+            case nowBelowMax =>
+              show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
             case paths => exact hpaths'
-            case pmtu => exact ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
+            case pmtu6Paths => exact hcache'.2.2.1.trans hinv.pmtu6Paths)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -500,7 +500,7 @@ private theorem header_spec_v6
                 cases lhop with
                 | none =>
                   rw [hb, hb_false]
-                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.defaults.1)]
+                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)]
                 | some nh0 =>
                   dsimp only
                   have hno_hit : ¬ (((lsrc = src128) && (ldst = dst128)) = true) := by
@@ -512,7 +512,7 @@ private theorem header_spec_v6
                       simpa [beq_iff_eq] using hh
                     rw [hnotheld] at hhh; cases hhh
                   rw [ite_eq_right_iff.mpr (fun h => absurd h hno_hit), hb, hb_false]
-                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.defaults.1)]
+                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)]
               have hhf : Host.header_for mem s.host rq = ok .Later := by
                 unfold Host.header_for
                 rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
@@ -588,7 +588,7 @@ private theorem header_spec_v6
                     · exact absurd ⟨hz, h⟩ hsrc_later
                     · rfl
                   exact ⟨fun e => hz (UScalar.eq_of_val_eq e), hh⟩
-              obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem s.host s6 hs6 hs6le hinv.defaults.2.2 dst128)
+              obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem s.host s6 hs6 hs6le hinv.routes6Empty dst128)
               rw [hcfg, hs6eq] at hhop_eq
               have hhop6_ok : Host.route6_for mem s.host { rq with destination := .V6 da, options := () } dst128 = ok (.Ok hop) := by
                 rw [hhop6_step, hd_cond_f, hs_cond_f]

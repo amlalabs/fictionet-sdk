@@ -539,7 +539,7 @@ theorem redirect_apply
       have hgw4 : c.gateway4 ≠ 0#u32 :=
         (hinv.paths.2.2.2 _ _ _ _ hR).1
       obtain ⟨o1, ho1, ho1eq⟩ := ok_of_spec (next_hop4_for_at_spec mem { s.host with redirect4_set := false }
-        s4 hs4 hs4le hinv.defaults.2.1 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now)
+        s4 hs4 hs4le hinv.routes4Empty s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now)
       have ho1' : o1 = hop4For c e4 none s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos := by
         rw [ho1eq]
         simp only [redirOf, Bool.false_eq_true, ↓reduceIte]

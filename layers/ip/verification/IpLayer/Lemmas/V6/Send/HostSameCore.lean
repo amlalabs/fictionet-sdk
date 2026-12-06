@@ -143,7 +143,7 @@ theorem ipInv_of_hostSameCore
           case owed => exact howes
           case owedOk => exact howedOk
           case limit => exact hlim
-          case limitNow => exact ⟨hlimNow, by rw [hnow]; exact hinv.limitNow.2⟩)
+          case limitLeNow => exact hlimNow)
 
 /-- `icmp.Limit.take` sets `last'` to either `now` or `lim.last`, so `last'.val ≤ max lim.last.val now.val`. -/
 theorem limit_take_last_le (lim lim' : icmp.Limit) (now : U64) (b : Bool)

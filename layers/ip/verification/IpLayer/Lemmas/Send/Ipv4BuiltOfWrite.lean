@@ -9,7 +9,7 @@ import IpLayer.Inv.IpInv
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
-This file: `sendOf`, `ipWire_eq_wire`, `frozen_of`, `recOn`, and more. The invariant is in `Inv/IpInv.lean`. -/
+This file: `sendOf`, `ipWire_eq_wire`, `payload_max6_spec`, `recOn`, `ipv4_built_of_write`, and more. The invariant is in `Inv/IpInv.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -28,20 +28,6 @@ abbrev sendOf := RfcFormIpReading.ipSendOf
 
 theorem ipWire_eq_wire (l : List U8) : RfcFormIpReading.ipWire l = wire l := rfl
 
-
-/-- The frozen facts survive a step that changes neither the counts nor the data room. -/
-theorem IpInv0.frozen_of
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
-    (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
-    (hs : q'.slots = q.slots) (hr : q'.ring = q.ring)
-    (hc : s'.reasm.count = s.reasm.count) (hi : s'.host.icmp.count = s.host.icmp.count)
-    (hd : s'.reasm.data_max = s.reasm.data_max) :
-    q'.slots = s'.reasm.count.val ∧ q'.ring = s'.host.icmp.count.val ∧
-      FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s'.reasm.data_max.val + 20 := by
-  obtain ⟨a, b, d⟩ := hinv.frozen
-  exact ⟨by rw [hs, hc]; exact a, by rw [hr, hi]; exact b, by rw [hd]; exact d⟩
 
 /-- EMTU_S of a path: the PMTU estimate for IPv6 (RFC 8201), the link MTU for
 IPv4 (no RFC 1191 discovery). -/
@@ -112,7 +98,7 @@ theorem payload_max6_spec
   obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.path_payload6_spec s.host.pmtu6 s.host.payload_max.2 d
   refine ⟨r, by unfold Host.payload_max6; exact hr, ?_⟩
   have ht : s.host.pmtu6.val.length = 61 := by simp
-  rw [sendLimit6_entry q ht hinv.pmtu.1 rfl]
+  rw [sendLimit6_entry q ht hinv.pmtu6Paths rfl]
   have hslot : IpLayerPmtu.slotOf (natBytes 16 d.val) = d.val % 61 :=
     IpLayerPmtu.slotOf_natBytes d.val (by have := d.hmax; simpa using this)
   simp only [hslot]
@@ -122,7 +108,7 @@ theorem payload_max6_spec
   · simp only [h0, ↓reduceIte] at hrv ⊢
     omega
   · simp only [h0, ↓reduceIte] at hrv ⊢
-    obtain ⟨lo, hi⟩ := hinv.pmtu.2 _ (IpLayerPmtu.slot_mem (by rw [ht]; exact Nat.mod_lt _ (by decide))) h0
+    obtain ⟨lo, hi⟩ := hinv.pmtu6Table _ (IpLayerPmtu.slot_mem (by rw [ht]; exact Nat.mod_lt _ (by decide))) h0
     omega
 
 /-- `Host.hop6_for` passes on what `Host.route6_for` refuses. -/
