@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Notation
+import UdpLayer.Record.Clause.Proto
 
 /-! # Datagram arrivals
 
@@ -81,9 +82,17 @@ theorem specific4_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     cases hsd : dg.specific <;>
     simp only [lift, bind_ok, readGroup, hgroup, ↓reduceIte] <;> rfl
 
+/-- The addresses IP's record gives for `dg`, `src` and `dst`, read as the
+arrival's. -/
+structure AddressesOf (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) : Prop where
+  /-- The record's call answers them. -/
+  call : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst)
+  /-- They are the arrival's source and destination. -/
+  from_ip : FromIp src dst (arrivalOf dg)
+
 theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ src dst, fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
-      FromIp src dst (arrivalOf dg) := by
+    ∃ src dst, AddressesOf dg src dst := by
   have hoct : fictionet_interface_datagrams.octet dg.packet 0#usize = ok (dg.packet.val.headD 0#u8) := by
     unfold fictionet_interface_datagrams.octet
     by_cases h0 : 0 < dg.packet.length
@@ -111,7 +120,7 @@ theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8))
   · have hs6 : sh = 6#u8 := hsh_eq.2 hv6
     obtain ⟨a, ha, hav⟩ := sixteen_total dg.packet 8#usize (by scalar_tac)
     obtain ⟨b, hb, hbv⟩ := sixteen_total dg.packet 24#usize (by scalar_tac)
-    refine ⟨.V6 a, .V6 b, ?_, ?_⟩
+    refine ⟨.V6 a, .V6 b, { call := ?_, from_ip := ?_ }⟩
     · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
         fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
       simp only [hoct, bind_ok, hsh, hs6, decide_true, ↓reduceIte, ha, hb]
@@ -122,7 +131,7 @@ theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8))
   · have hns6 : sh ≠ 6#u8 := fun e => hv6 (hsh_eq.1 e)
     obtain ⟨a, ha, hav⟩ := four_total dg.packet 12#usize (by scalar_tac)
     obtain ⟨b, hb, hbv⟩ := four_total dg.packet 16#usize (by scalar_tac)
-    refine ⟨.V4 a, .V4 b, ?_, ?_⟩
+    refine ⟨.V4 a, .V4 b, { call := ?_, from_ip := ?_ }⟩
     · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
         fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
       simp only [hoct, bind_ok, hsh, hns6, decide_false, Bool.false_eq_true, ↓reduceIte, ha, hb]
@@ -160,7 +169,8 @@ theorem datagram_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) 
 theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∀ ctx, (arrivalOf dg).ctx {} = some ctx → Udp.IpDelivery ctx := by
   intro ctx hctx
-  obtain ⟨src, dst, -, haddr⟩ := addresses_total dg
+  obtain ⟨src, dst, hao⟩ := addresses_total dg
+  have haddr := hao.from_ip
   obtain ⟨A, hA, hctx'⟩ := arrival_ctx src dst (arrivalOf dg) haddr
   rw [hctx', Option.some.injEq] at hctx
   subst hctx
@@ -221,8 +231,12 @@ theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice
           | none => [] := rfl
       rw [hia, hsd]
       cases dg.specific with
-      | Destination => exact Or.inl ⟨d', rfl, hdlen, List.mem_singleton.2 rfl⟩
-      | Own4 a => exact Or.inl ⟨octs a.val, rfl, by simp, List.mem_singleton.2 rfl⟩
+      | Destination =>
+        exact UdpClause.groupSpecific_iff.2
+          (Or.inl ⟨d', { specific := rfl, length := hdlen, held := List.mem_singleton.2 rfl }⟩)
+      | Own4 a =>
+        exact UdpClause.groupSpecific_iff.2
+          (Or.inl ⟨octs a.val, { specific := rfl, length := by simp, held := List.mem_singleton.2 rfl }⟩)
       | Unknown => exact Or.inr ⟨rfl, fun _ h => by cases h⟩
       | Acquiring => exact Or.inr ⟨rfl, fun _ h => by cases h⟩
     · rename_i hgrp

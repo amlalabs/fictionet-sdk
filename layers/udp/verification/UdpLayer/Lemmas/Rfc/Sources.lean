@@ -22,6 +22,13 @@ theorem tn (b : U8) : (⟨b.bv⟩ : UInt8).toNat = b.val := rfl
 theorem ueq (b : U8) (k : UInt8) : ((⟨b.bv⟩ : UInt8) = k) ↔ b.val = k.toNat := by
   rw [← UInt8.toNat_inj, tn]
 
+/-- Four octets of value 255, read as `UInt8`s, are 255 each. -/
+theorem all_255 {b0 b1 b2 b3 : U8} (h0 : b0.val = 255) (h1 : b1.val = 255) (h2 : b2.val = 255)
+    (h3 : b3.val = 255) :
+    (⟨b0.bv⟩ : UInt8) = 255 ∧ (⟨b1.bv⟩ : UInt8) = 255 ∧ (⟨b2.bv⟩ : UInt8) = 255 ∧
+      (⟨b3.bv⟩ : UInt8) = 255 :=
+  ⟨(ueq b0 255).2 h0, (ueq b1 255).2 h1, (ueq b2 255).2 h2, (ueq b3 255).2 h3⟩
+
 theorem v4_num (x : Std.Array U8 4#usize) (b0 b1 b2 b3 : U8) (h : x.val = [b0, b1, b2, b3]) :
     (core.num.U32.from_be_bytes x).val = b0.val * 16777216 + b1.val * 65536 + b2.val * 256 + b3.val := by
   rw [CodecMeaning.u32_from_be_bytes, h]
@@ -50,16 +57,16 @@ theorem source_invalid_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_d
     (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast)
     (h2 : f.fromOutside = dg.from_outside) :
     ∃ b, source_invalid (.V4 x) dg = ok b ∧ b = Udp.Host.InvalidSource f (toAddress (.V4 x)) := by
-  obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
-  have hn := v4_num x b0 b1 b2 b3 hx
+  obtain ⟨o, hx⟩ := v4_list x
+  have hn := v4_num x o.b0 o.b1 o.b2 o.b3 hx
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
   refine ⟨g || dg.source_directed_broadcast || dg.from_outside && decide (z = 127#u32),
     by unfold source_invalid; simp only [lift, bind_ok, hg, hz], ?_⟩
-  have l0 : b0.val < 256 := by scalar_tac
-  have l1 : b1.val < 256 := by scalar_tac
-  have l2 : b2.val < 256 := by scalar_tac
-  have l3 : b3.val < 256 := by scalar_tac
+  have l0 : o.b0.val < 256 := by scalar_tac
+  have l1 : o.b1.val < 256 := by scalar_tac
+  have l2 : o.b2.val < 256 := by scalar_tac
+  have l3 : o.b3.val < 256 := by scalar_tac
   simp only [Udp.Host.InvalidSource, toAddress, Udp.Host.addressInvalidAsSource,
     Udp.Host.Address.groupAddress, Udp.Host.Address.multicast, Udp.Host.Address.limitedBroadcast,
     Udp.Host.Address.loopback, Udp.Host.Address.isV4, hx, List.map_cons, List.map_nil, List.head?_cons,
@@ -164,18 +171,18 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
     (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast) :
     ∃ b, not_single_host (.V4 x) dg = ok b ∧
       (b = true ↔ Udp.Host.NotSingleHost f (toAddress (.V4 x))) := by
-  obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
-  have hn := v4_num x b0 b1 b2 b3 hx
+  obtain ⟨o, hx⟩ := v4_list x
+  have hn := v4_num x o.b0 o.b1 o.b2 o.b3 hx
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
   obtain ⟨w, hw, hwv⟩ := shr28 (core.num.U32.from_be_bytes x)
   refine ⟨decide (z = 0#u32) || decide (z = 127#u32) || g ||
       dg.source_directed_broadcast || decide (w = 15#u32),
     by unfold not_single_host; simp only [lift, bind_ok, hg, hz, hw], ?_⟩
-  have l0 : b0.val < 256 := by scalar_tac
-  have l1 : b1.val < 256 := by scalar_tac
-  have l2 : b2.val < 256 := by scalar_tac
-  have l3 : b3.val < 256 := by scalar_tac
+  have l0 : o.b0.val < 256 := by scalar_tac
+  have l1 : o.b1.val < 256 := by scalar_tac
+  have l2 : o.b2.val < 256 := by scalar_tac
+  have l3 : o.b3.val < 256 := by scalar_tac
   have e0 : z = 0#u32 ↔ z.val = 0 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have e127 : z = 127#u32 ↔ z.val = 127 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have e15 : w = 15#u32 ↔ w.val = 15 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
@@ -308,14 +315,14 @@ theorem group_spec (d : fictionet_core.addresses.Address) :
       | .V6 a => do let i ← lift (core.num.U128.from_be_bytes a); group6 i) = ok g ∧
       g = (toAddress d).groupAddress := by
   rcases d with x | x
-  · obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
-    have hn := v4_num x b0 b1 b2 b3 hx
+  · obtain ⟨o, hx⟩ := v4_list x
+    have hn := v4_num x o.b0 o.b1 o.b2 o.b3 hx
     obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
     refine ⟨g, by simp only [lift, bind_ok, hg], ?_⟩
-    have l0 : b0.val < 256 := by scalar_tac
-    have l1 : b1.val < 256 := by scalar_tac
-    have l2 : b2.val < 256 := by scalar_tac
-    have l3 : b3.val < 256 := by scalar_tac
+    have l0 : o.b0.val < 256 := by scalar_tac
+    have l1 : o.b1.val < 256 := by scalar_tac
+    have l2 : o.b2.val < 256 := by scalar_tac
+    have l3 : o.b3.val < 256 := by scalar_tac
     rw [Bool.eq_iff_iff, hgv, hn]
     simp only [toAddress, Udp.Host.Address.groupAddress, Udp.Host.Address.multicast,
       Udp.Host.Address.limitedBroadcast, hx, List.map_cons, List.map_nil, List.head?_cons,

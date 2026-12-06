@@ -57,6 +57,30 @@ structure SendableOut (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendReques
       downRel (.request rq) (.send o) ∧
       (∀ raw : List U8, octs raw = outBytes → downRel (.unit rq raw) (.send o))
 
+/-- The send goes from the address its entry resolves to: not an
+initialization send, and not under the bootstrap permission. -/
+structure ResolvedSend (c : Cfg) (m : Meta) (addrR : fictionet_core.addresses.Address)
+    (initializing : Bool) : Prop where
+  /-- Not an initialization send. -/
+  not_init : initializing = false
+  /-- Not from the unspecified address under the bootstrap permission. -/
+  not_boot : (unspecOf m.entry && acquiringOf c.boot) = false
+  /-- The entry's source resolves to `addrR`. -/
+  resolved : resolved m.local c.s4 c.s6 = ok addrR
+
+/-- The send goes from the entry's own address, the unspecified one, as an
+initialization send, the send facts granting the bootstrap permission. -/
+structure InitSend (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendRequest) (m : Meta)
+    (addrR : fictionet_core.addresses.Address) (initializing : Bool) : Prop where
+  /-- An initialization send. -/
+  init : initializing = true
+  /-- From the entry's own address. -/
+  source : addrR = m.local
+  /-- The entry carries the bootstrap mark. -/
+  unspec : unspecOf m.entry = true
+  /-- The send facts grant the permission. -/
+  permitted : (sendFactsOf c st.ports st.bootstrap req).bootstrap = true
+
 /-- A sendable entry, given any valid computed-checksum UDP encoding of its
 datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 (with its reported source) and matches `downRel` both for `.unit`
@@ -70,13 +94,11 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
     (hsend : SendOf c pay m (req, rep)) (hfit : m.offset.val + m.len.val ≤ pay.length)
-    (hcase : (initializing = false ∧ (unspecOf m.entry && acquiringOf c.boot) = false ∧
-        resolved m.local c.s4 c.s6 = ok addrR) ∨
-      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧
-        (sendFactsOf c st.ports st.bootstrap req).bootstrap = true)) :
+    (hcase : ResolvedSend c m addrR initializing ∨ InitSend c st req m addrR initializing) :
     ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
-  obtain ⟨A, hA, hsrc3⟩ := sendOf_source hcfg effF rfl hsend
+  obtain ⟨A, hsr⟩ := sendOf_source hcfg effF rfl hsend
+  have hA := hsr.same_ip
   obtain ⟨ob, hob⟩ := hsend.outbound
   have hent := hob.entry
   have hsp := hob.src_port
@@ -91,17 +113,26 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
   obtain ⟨haddr_eq, hsrcOk, hinit_val⟩ : addrR = m.local ∧
       Udp.Host.SourceOk effF (toAddress m.local) req.destination ∧
       Udp.Host.InitializationSend effF (toAddress m.local) req.destination = initializing := by
-    rcases hcase with ⟨rfl, hU, hres⟩ | ⟨rfl, hadr, hun, hbt⟩
-    · rcases hsrc3 with ⟨-, hres0, hok, hi⟩ | hb | ⟨hun, hcb, -⟩
-      · rw [hres0, Result.ok.injEq] at hres; exact ⟨hres.symm, hok, hi⟩
+    rcases hcase with hrs | his
+    · obtain rfl := hrs.not_init
+      have hU := hrs.not_boot
+      have hres := hrs.resolved
+      rcases hsr.verdict with hc | hb | hr
+      · rw [hc.resolved, Result.ok.injEq] at hres; exact ⟨hres.symm, hc.source_ok, hc.not_init⟩
       · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
           rw [hb.unspec, hb.acquiring]; rfl) (by rw [hU]; simp)
       · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
-          rw [hun, hcb]; rfl) (by rw [hU]; simp)
-    · rcases hsrc3 with ⟨hun', -⟩ | hb | ⟨-, -, hbf, -⟩
-      · rw [hun] at hun'; cases hun'
+          rw [hr.unspec, hr.acquiring]; rfl) (by rw [hU]; simp)
+    · obtain rfl := his.init
+      have hadr := his.source
+      have hun := his.unspec
+      have hbt := his.permitted
+      rcases hsr.verdict with hc | hb | hr
+      · have hun' := hc.specified
+        rw [hun] at hun'; cases hun'
       · exact ⟨hadr, hb.source_ok, hb.init⟩
-      · rw [hbt] at hbf; cases hbf
+      · have hbf := hr.not_permitted
+        rw [hbt] at hbf; cases hbf
   subst haddr_eq
   have hdatalen : req.data.length = m.len.val := by
     rw [← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
@@ -201,10 +232,11 @@ theorem sendOf_sendAllowed {c : Cfg} (hcfg : CfgOk c) {st : Udp.Host.State} {pay
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
     Udp.Host.RefusalAllowed (sendFactsOf c st.ports st.bootstrap req) req .sourceNotLocal := by
-  obtain ⟨A, hA, h3⟩ := sendOf_source hcfg (sendFactsOf c st.ports st.bootstrap req) rfl hsend
-  rcases h3 with ⟨-, -, hok, -⟩ | hb | ⟨-, -, -, hrf⟩
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hok hsfits⟩
+  obtain ⟨A, hsr⟩ := sendOf_source hcfg (sendFactsOf c st.ports st.bootstrap req) rfl hsend
+  have hA := hsr.same_ip
+  rcases hsr.verdict with hc | hb | hr
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok hsfits⟩
   · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok hsfits⟩
-  · exact Or.inr hrf
+  · exact Or.inr hr.refusal
 
 end UdpLayerSim

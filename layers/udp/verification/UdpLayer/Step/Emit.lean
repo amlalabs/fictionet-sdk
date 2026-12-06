@@ -82,13 +82,12 @@ theorem emit_sim
   dsimp only at hsendOf hsplit hsim2
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-  have hcase' : (initializing = false ∧ (unspecOf m.entry && acquiringOf c.boot) = false ∧
-        resolved m.local c.s4 c.s6 = ok addrR) ∨
-      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧
-        (sendFactsOf c q.host.ports q.host.bootstrap req).bootstrap = true) := by
+  have hcase' : ResolvedSend c m addrR initializing ∨ InitSend c q.host req m addrR initializing := by
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
-    · exact Or.inl ⟨h1, h2 c.boot hs.boot.mode, by rw [← hs4, ← hs6]; exact h3⟩
-    · exact Or.inr ⟨h1, h2, h3, bootstrap_of_bootsNow hs h4 h5 hsendOf _⟩
+    · exact Or.inl { not_init := h1, not_boot := h2 c.boot hs.boot.mode,
+                     resolved := by rw [← hs4, ← hs6]; exact h3 }
+    · exact Or.inr { init := h1, source := h2, unspec := h3,
+                     permitted := bootstrap_of_bootsNow hs h4 h5 hsendOf _ }
   obtain ⟨A, sp, hsd⟩ :=
     sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'
   have hA := hsd.same_ip

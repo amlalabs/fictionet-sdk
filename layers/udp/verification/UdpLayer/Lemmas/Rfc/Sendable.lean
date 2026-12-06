@@ -100,34 +100,34 @@ theorem bootSendOf_true {bs : Bootstrap} {l r : fictionet_core.addresses.Address
     acquiring := rfl, v4 := rfl, zero := ?_, broadcast := ?_,
     same_ip := ⟨.v4 (octs s.val) (octs d.val) (by simp) (by simp), rfl, rfl⟩ }
   · have hsv : s.val = List.replicate 4 0#u8 := by
-      obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list s
-      have hn := v4_num s b0 b1 b2 b3 hl
+      obtain ⟨o, hl⟩ := v4_list s
+      have hn := v4_num s o.b0 o.b1 o.b2 o.b3 hl
       have h0 : (core.num.U32.from_be_bytes s).val = 0 := by rw [hs]; rfl
-      have hb0 : b0.val < 256 := b0.bv.isLt
-      have hb1 : b1.val < 256 := b1.bv.isLt
-      have hb2 : b2.val < 256 := b2.bv.isLt
-      have hb3 : b3.val < 256 := b3.bv.isLt
+      have hb0 : o.b0.val < 256 := o.b0.bv.isLt
+      have hb1 : o.b1.val < 256 := o.b1.bv.isLt
+      have hb2 : o.b2.val < 256 := o.b2.bv.isLt
+      have hb3 : o.b3.val < 256 := o.b3.bv.isLt
       rw [hl]
-      have e0 : b0 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e1 : b1 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e2 : b2 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e3 : b3 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      subst e0 e1 e2 e3; rfl
+      have e0 : o.b0 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e1 : o.b1 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e2 : o.b2 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e3 : o.b3 = 0#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      rw [e0, e1, e2, e3]; rfl
     simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hsv]
   · have hdv : d.val = List.replicate 4 255#u8 := by
-      obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list d
-      have hn := v4_num d b0 b1 b2 b3 hl
+      obtain ⟨o, hl⟩ := v4_list d
+      have hn := v4_num d o.b0 o.b1 o.b2 o.b3 hl
       have h0 : (core.num.U32.from_be_bytes d).val = 4294967295 := by rw [hd]; rfl
-      have hb0 : b0.val < 256 := b0.bv.isLt
-      have hb1 : b1.val < 256 := b1.bv.isLt
-      have hb2 : b2.val < 256 := b2.bv.isLt
-      have hb3 : b3.val < 256 := b3.bv.isLt
+      have hb0 : o.b0.val < 256 := o.b0.bv.isLt
+      have hb1 : o.b1.val < 256 := o.b1.bv.isLt
+      have hb2 : o.b2.val < 256 := o.b2.bv.isLt
+      have hb3 : o.b3.val < 256 := o.b3.bv.isLt
       rw [hl]
-      have e0 : b0 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e1 : b1 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e2 : b2 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      have e3 : b3 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
-      subst e0 e1 e2 e3; rfl
+      have e0 : o.b0 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e1 : o.b1 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e2 : o.b2 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      have e3 : o.b3 = 255#u8 := UScalar.eq_of_val_eq (by simp; omega)
+      rw [e0, e1, e2, e3]; rfl
     simp [toAddress, Udp.Host.Address.limitedBroadcast, hdv]
     decide
 

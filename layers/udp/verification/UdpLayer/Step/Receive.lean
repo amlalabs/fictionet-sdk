@@ -117,11 +117,12 @@ theorem receive_spec
     (s : Socket M P) (hd : Usize) (out : Slice U8)
     {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP s.rx (m :: rest) met pay)
-    (hdg : ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val)
+    (hdg : ∃ sp ch k, DatagramAt m sp ch k)
     (hout : m.len.val ≤ out.length) :
     ∃ hl q' out2, ReceiveOut refM mutM refP mutP s hd out m rest met pay hl q' out2 := by
   obtain ⟨sp, ch, k, hdk⟩ := hdg
-  obtain ⟨hent, hk⟩ := hdk
+  have hent := hdk.entry
+  have hk := hdk.options_le
   have hfront := front_view refM mutM refP mutP v
   obtain ⟨run, hrun, hrunv⟩ := front_run_view refM mutM refP mutP v
   obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP v
@@ -439,7 +440,8 @@ theorem receive_sim
             (.Receive hd) out = ok (some (.ReceiveTooSmall hd m.len), { s with rows := back (some s0) }, out) := by
           simp [Udp.call, hrm, hrec]
         obtain ⟨sp, ch, k, hdk⟩ := hdg m List.mem_cons_self
-        obtain ⟨hent, hkle⟩ := hdk
+        have hent := hdk.entry
+        have hkle := hdk.options_le
         have hb : m.offset.val + m.len.val ≤ pay.length :=
           UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
         have hoctlen : (octetsOf pay.val m).length = m.len.val := by

@@ -25,9 +25,11 @@ private theorem udpAddrOcts_eq (a : fictionet_core.addresses.Address) :
 private theorem udpToAddress_eq (a : fictionet_core.addresses.Address) :
     Udp.Host.udpToAddress a = toAddress a := by cases a <;> rfl
 
+private theorem udpToAddress_fun : Udp.Host.udpToAddress = toAddress := funext udpToAddress_eq
+
 private theorem udpPortOfRec_eq (p : fictionet_interface_datagrams_with_ports.ReceivePort) :
     Udp.Host.udpPortOfRec p = portOfRec p := by
-  rcases p with ⟨_ | ⟨_⟩ | ⟨_⟩, _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+  simp only [Udp.Host.udpPortOfRec, portOfRec, Udp.Host.udpRemoteOf, remoteOf, udpToAddress_fun]
 
 private theorem udpHandlePort_eq (ups : List Up') (hd : Usize) :
     Udp.Host.udpHandlePort ups hd = handlePort ups hd := by
@@ -101,7 +103,7 @@ private theorem udpArrivalOf_eq (dg : fictionet_interface_datagrams.Datagram (Sl
 
 private theorem udpPathNoticeOf_eq (pn : fictionet_interface_datagrams.PathNotice) :
     Udp.Host.udpPathNoticeOf pn = pathNoticeOf pn := by
-  rcases pn with ⟨_ | _, _ | _, _, _⟩ <;> rfl
+  simp only [Udp.Host.udpPathNoticeOf, pathNoticeOf, udpToAddress_fun]
 
 private theorem udpIpRefusalOf_eq (f : Nr) :
     Udp.Host.udpIpRefusalOf f = ipSendRefusalOf f := by cases f <;> rfl
@@ -127,13 +129,13 @@ theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
   rcases qy with ⟨c, out⟩
   cases c with
   | Bind r =>
-    rcases r with ⟨_ | ⟨_⟩ | ⟨_⟩, _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+    simp only [Udp.Host.udpReading, callOf, bindOf, Udp.Host.udpRemoteOf, remoteOf, udpToAddress_fun]
   | Close hd =>
     exact congrArg Udp.Host.Call.close (udpHandlePort_eq ups hd)
   | Receive hd =>
     exact congrArg (fun p => Udp.Host.Call.receive p (some out.length)) (udpHandlePort_eq ups hd)
   | Send r =>
-    rcases r with ⟨-, _ | ⟨_⟩ | ⟨_⟩, _ | _⟩ <;> rfl
+    simp only [Udp.Host.udpReading, callOf, sendOf, Udp.Host.udpOcts, udpToAddress_fun]
   | Query q =>
     cases q with
     | SrcAddr r t => cases r <;> rfl
@@ -174,8 +176,7 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
         | Sent o rep =>
           simp only [Udp.Host.udpReading, upRel, answerUp]
           rw [show Udp.Host.udpToAddress = toAddress from funext udpToAddress_eq]
-          exact ⟨fun ⟨req, h1, h2, h3, h4, h5⟩ => ⟨req, ⟨h1, h2, h3, h4, h5⟩⟩,
-            fun ⟨req, h⟩ => ⟨req, h.taken, h.destination, h.tos, h.ttl, h.dont_fragment⟩⟩
+          exact exists_congr fun req => (sentUp_fields ..).symm
         | Refused r => simp only [Udp.Host.udpReading, upRel, answerUp, udpSendRefusalOf_eq]
       | Reply r =>
         cases r with
@@ -202,20 +203,14 @@ theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
     | send s =>
       simp only [Udp.Host.udpReading, downRel]
       rw [udpAddrOcts_eq, udpAddrOcts_eq]
-      exact ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ =>
-            ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩,
-          fun h => ⟨h.ipv6, h.source, h.destination, h.protocol, h.tos, h.hop_limit, h.dont_fragment,
-            h.initializing, h.receiver_limit, h.options, h.payload, h.length⟩⟩
+      exact (unitSend_fields ..).symm
     | _ => simp [Udp.Host.udpReading, downRel]
   | request rq =>
     cases o with
     | send s =>
       simp only [Udp.Host.udpReading, downRel]
       rw [udpAddrOcts_eq, udpAddrOcts_eq]
-      exact ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ =>
-            ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩,
-          fun h => ⟨h.ipv6, h.source, h.destination, h.protocol, h.tos, h.hop_limit, h.dont_fragment,
-            h.initializing, h.receiver_limit, h.options, h.length⟩⟩
+      exact (requestSend_fields ..).symm
     | _ => simp [Udp.Host.udpReading, downRel]
   | refusal pu =>
     cases o with

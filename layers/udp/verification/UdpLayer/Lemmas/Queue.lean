@@ -60,8 +60,9 @@ theorem layout_tail {cap t : Nat} {rs : List (Nat × Nat)} (h : UdpRing.Layout c
     obtain ⟨rfl, -⟩ := he
     have := UdpRing.lastEnd_ge r us hs.contig
     have := hs.fits
-    rcases hs.tail with ⟨-, ht⟩ | ⟨x, w', hy⟩
-    · omega
+    rcases hs.tail with hu | ⟨x, w', hy⟩
+    · have ht := hu.tail
+      omega
     · have := hy.before_first
       omega
 
@@ -401,7 +402,7 @@ theorem push_tx_view
   obtain ⟨o, hplace, hpo⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay
     v.hmeta v.hpay v.room hs (layout_tail v.layout) (by rw [hdl]; exact hover)
   rcases o with _ | at'
-  · refine ⟨false, q, { call := ?_, full := fun _ => ⟨rfl, ?_⟩, queued := fun h => by cases h }⟩
+  · refine ⟨false, q, { call := ?_, full := fun _ => ⟨rfl, ?_⟩, queued := (fun h => by cases h) }⟩
     · unfold Queue.push Queue.reserve
       simp [hplace]
     · rcases hpo with hne | h0 | hlt
@@ -519,18 +520,42 @@ theorem clear_view
 `Queue::check_sources` rewrites the source check of each queued send's entry
 (`Entry::Outbound`'s `source`) and nothing else. -/
 
+/-- The parts an `Entry::Outbound` carries: Source Port, source check, TOS,
+TTL and DF flag. -/
+structure _root_.UdpLayerSim.Outbound where
+  srcPort : U16
+  check : SourceCheck
+  tos : U8
+  ttl : Option U8
+  df : Bool
+
+/-- `m`'s entry is `Entry::Outbound` with the parts `o`, its source check not
+`SourceCheck::Unspecified`, and the entry `e` is it with the source check
+`sc'`, what `check` answers against `s4`, `s6` and `ad` when the source and
+remote are of one family. -/
+structure Rechecked (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m : Meta) (e : Entry)
+    (o : UdpLayerSim.Outbound) (sc' : SourceCheck) : Prop where
+  /-- `m`'s entry is outbound, with the parts `o`. -/
+  outbound : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
+  /-- Its source check is not `Unspecified`. -/
+  specified : o.check ≠ .Unspecified
+  /-- `e` is it with the source check `sc'`. -/
+  rewritten : e = .Outbound o.srcPort sc' o.tos o.ttl o.df
+  /-- `sc'` is what `check` answers when the source and remote are of one family. -/
+  checked : same_family m.local m.remote = ok true → check s4 s6 ad m.local = ok sc'
+
 /-- `m'` is `m` with at most its source check changed, to what `check`
 answers against `s4`, `s6` and `ad` when the source and remote are of one
 family; an entry that names the unspecified address under the bootstrap
 permission (`SourceCheck::Unspecified`) keeps its mark. -/
-def SameBut (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m m' : Meta) : Prop :=
-  ∃ e, m' = { m with entry := e } ∧
-    (e = m.entry ∨ ∃ sp sc t hl df sc', m.entry = .Outbound sp sc t hl df ∧
-      sc ≠ .Unspecified ∧ e = .Outbound sp sc' t hl df ∧
-      (same_family m.local m.remote = ok true → check s4 s6 ad m.local = ok sc'))
+structure SameBut (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m m' : Meta) : Prop where
+  /-- `m'` is `m` but for its entry. -/
+  rest : m' = { m with entry := m'.entry }
+  /-- Its entry is `m`'s, or `m`'s rechecked. -/
+  entry : m'.entry = m.entry ∨ ∃ o sc', Rechecked s4 s6 ad m m'.entry o sc'
 
 theorem sameBut_refl (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m : Meta) :
-    SameBut s4 s6 ad m m := ⟨m.entry, rfl, Or.inl rfl⟩
+    SameBut s4 s6 ad m m := { rest := rfl, entry := Or.inl rfl }
 
 theorem holds_total (s4 : U32) (s6 : U128) (ad : memory.Addresses)
     (a : fictionet_core.addresses.Address) : ∃ b, holds s4 s6 ad a = ok b := by
@@ -710,13 +735,13 @@ theorem check_sources_loop_spec
           rw [List.getElem?_set_ne (Ne.symm hne)]
         · by_cases hjs : j = seen.val
           · subst hjs
-            refine ⟨m', ?_, ?_⟩
+            refine ⟨m', ?_,
+              { rest := by rw [hm'def, hm_es]
+                entry := Or.inr ⟨{ srcPort := sp, check := scx, tos := tos, ttl := hl, df := df }, sc',
+                  { outbound := by rw [← hm_es]; exact hscx, specified := hscxu,
+                    rewritten := by rw [hm'def], checked := ?_ }⟩ }⟩
             · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
                 List.getElem?_set_self (by simpa using hslotlt)]
-            refine ⟨.Outbound sp sc' tos hl df, by rw [hm'def, hm_es], Or.inr ?_⟩
-            refine ⟨sp, scx, tos, ?_⟩
-            refine ⟨hl, df, sc', ?_⟩
-            refine ⟨by rw [← hm_es]; exact hscx, hscxu, rfl, ?_⟩
             · intro hsf
               rw [← hm_es, hfam, Result.ok.injEq] at hsf
               subst hsf
@@ -795,7 +820,7 @@ theorem check_sources_view
       apply List.ext_getElem (by simp [hlen'])
       intro j h1 h2
       simp only [List.getElem_map, hes', List.getElem_ofFn]
-      obtain ⟨e, he, -⟩ := (hf j (by simpa using h2)).2
+      have he := (hf j (by simpa using h2)).2.rest
       rw [he]; rfl
     refine {
       hmeta := hm', hpay := v.hpay, entries := by rw [hml']; exact v.entries,

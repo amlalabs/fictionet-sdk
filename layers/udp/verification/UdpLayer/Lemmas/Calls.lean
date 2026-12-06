@@ -1,6 +1,7 @@
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
 import UdpLayer.Record.Build.ReceivePort
+import UdpLayer.Record.Clause.Host
 
 /-! # The UDP layer's own calls, against `rfc/udp`
 
@@ -136,7 +137,9 @@ theorem bind_rfc
     refine ⟨_, _, {
       call := e, allowed := ?_, bound := ?_,
       refused := fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr }⟩
-    · refine ⟨hloc, ?_, hnotmem, Or.inl ⟨rfl, by show req.port.val < 65536; scalar_tac⟩⟩
+    · refine UdpClause.bound_iff.2
+        { address_held := hloc, remote_ok := ?_, fresh := hnotmem,
+          port := Or.inl ⟨rfl, by show req.port.val < 65536; scalar_tac⟩ }
       intro ra rp hrem
       refine ⟨hremnz ra rp hrem, ?_, fun la hla => hfam la ra rp hla hrem⟩
       cases hrr : req.remote with

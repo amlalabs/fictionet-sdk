@@ -8,8 +8,9 @@ The pinned statements of `take_rfc` and `send_rfc` write some of their facts
 as one chain (what IP's record says of an arrival, the room a receive queue
 has, a socket holding the bootstrap permission). Each is a structure here,
 one named field per fact in the statement's order, with a `<view>_iff` that
-says it is the chain. The `_iff` proofs are the only places those chains are
-read by position; the pinned statements are unchanged. -/
+says it is the chain, proved from the structure's own chain of fields that
+`mk_iff` states (`<view>_fields`), so no proof reads those chains by
+position; the pinned statements are unchanged. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -20,6 +21,7 @@ namespace UdpLayerRfc
 /-- What IP's record says of the arrival `a`, by name: its verdicts on the
 source and the destination, how the link frame was addressed, and the
 specific destination. -/
+@[mk_iff ipFacts_fields]
 structure IpFacts (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (a : Udp.Host.Arrival) : Prop where
   /-- The source is a directed broadcast. -/
@@ -60,16 +62,13 @@ theorem ipFacts_iff {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {a 
         | fictionet_interface_datagrams.Specific.Unknown => none
         | fictionet_interface_datagrams.Specific.Acquiring => some a.destination)) ↔
       IpFacts dg a := by
-  constructor
-  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
-    exact ⟨h0, h1, h2, h3, h4, h5⟩
-  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
-    exact ⟨h0, h1, h2, h3, h4, h5⟩
+  simp only [ipFacts_fields]
 
 variable {M P R : Type}
 
 /-- The room the receive queue of `s` has, its entries `met` and octets
 `pay`, by name, for options of `opts` octets. -/
+@[mk_iff rxRoom_fields]
 structure RxRoom (opts : Nat) (s : Socket M P) (met : Slice Meta) (pay : Slice U8) : Prop where
   /-- At least one entry. -/
   meta_pos : 0 < met.length
@@ -95,16 +94,13 @@ theorem rxRoom_iff {opts : Nat} {s : Socket M P} {met : Slice Meta} {pay : Slice
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) ↔
       RxRoom opts s met pay := by
-  constructor
-  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
-    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
-  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
-    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
+  simp only [rxRoom_fields]
 
 variable (rowsI : fictionet_core.layer.Rows R (Socket M P))
 
 /-- Row `j` of `t`, among the first `n`, holds socket `s`, bound to `port`
 (not zero) and holding the bootstrap permission. -/
+@[mk_iff acqAt_fields]
 structure AcqAt (t : R) (n : Usize) (port : U16) (j : Usize) (s : Socket M P) : Prop where
   /-- Among the first `n` rows. -/
   below : j.val < n.val
@@ -120,15 +116,12 @@ structure AcqAt (t : R) (n : Usize) (port : U16) (j : Usize) (s : Socket M P) : 
 theorem acqAt_iff {t : R} {n : Usize} {port : U16} :
     (∃ j s, j.val < n.val ∧ rowsI.row t j = ok (some s) ∧ s.port = port ∧ port ≠ 0#u16 ∧
       s.bootstrap = .Acquiring) ↔ ∃ j s, AcqAt rowsI t n port j s := by
-  constructor
-  · rintro ⟨j, s, h0, h1, h2, h3, h4⟩
-    exact ⟨j, s, ⟨h0, h1, h2, h3, h4⟩⟩
-  · rintro ⟨j, s, ⟨h0, h1, h2, h3, h4⟩⟩
-    exact ⟨j, s, h0, h1, h2, h3, h4⟩
+  simp only [acqAt_fields]
 
 /-- Row `i` of `t`, among the first `n`, holds socket `s`, bound (port not
 zero) as the receive port `p` names it: its port, the remote it filters on
 (read by `rem`) and its local address (read by `loc`). -/
+@[mk_iff portRow_fields]
 structure PortRow (t : R) (n : Usize) (p : Udp.Host.ReceivePort)
     (rem : Option (fictionet_core.addresses.Address × U16) → Option (Udp.Host.Address × Nat))
     (loc : Option fictionet_core.addresses.Address → Option (List UInt8)) (i : Usize)
@@ -152,10 +145,6 @@ theorem portRow_iff {t : R} {n : Usize} {p : Udp.Host.ReceivePort}
     (∃ i s, i.val < n.val ∧ rowsI.row t i = ok (some s) ∧ s.port ≠ 0#u16 ∧ p.port = s.port.val ∧
       p.remote = rem s.remote ∧ p.address.map Udp.Host.Address.octets = loc s.address) ↔
       ∃ i s, PortRow rowsI t n p rem loc i s := by
-  constructor
-  · rintro ⟨i, s, h0, h1, h2, h3, h4, h5⟩
-    exact ⟨i, s, ⟨h0, h1, h2, h3, h4, h5⟩⟩
-  · rintro ⟨i, s, ⟨h0, h1, h2, h3, h4, h5⟩⟩
-    exact ⟨i, s, h0, h1, h2, h3, h4, h5⟩
+  simp only [portRow_fields]
 
 end UdpLayerRfc

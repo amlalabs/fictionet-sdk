@@ -137,7 +137,8 @@ theorem port_ne_zero
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) {p : Udp.Host.ReceivePort} (hp : p ∈ q.host.ports) :
     p ≠ nullPort := by
-  obtain ⟨i, s', ⟨-, -, h0⟩, rfl⟩ := (hs.ports p).1 hp
+  obtain ⟨i, s', hb_i, rfl⟩ := (hs.ports p).1 hp
+  have h0 := hb_i.bound
   intro e
   have : s'.port.val = 0 := congrArg Udp.Host.ReceivePort.port e
   exact h0 (UScalar.eq_of_val_eq this)

@@ -112,28 +112,39 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
     {p : Udp.Host.SendRequest × Option Udp.Host.Address}
     (hm : UdpQueue.SameBut c.s4 c.s6 c.addrs m m')
     (h : SendOf c pay m p) : SendOf c pay m' p := by
-  obtain ⟨e, rfl, he⟩ := hm
+  have he := hm.entry
+  rw [hm.rest]
+  generalize m'.entry = e at he
   obtain ⟨o, ho⟩ := h.outbound
   refine { h with outbound := ?_ }
-  rcases he with rfl | ⟨sp', sc', tos', hl', df', sc'', he1, hnu, rfl, hchk⟩
+  rcases he with rfl | ⟨o', sc'', hr⟩
   · exact ⟨o, ho⟩
-  · have hent := ho.entry
-    rw [hent] at he1
+  · have he1 := hr.outbound
+    have hnu := hr.specified
+    have hchk := hr.checked
+    have hre := hr.rewritten
+    cases o'
+    dsimp only at he1 hnu hre
+    subst hre
+    rw [ho.entry] at he1
     cases he1
     refine ⟨{ o with check := sc'' }, { ho with entry := rfl, source := ?_ }⟩
-    rcases ho.source with ⟨-, hres, h5 | ⟨hoth, -⟩⟩ | hb
-    · refine Or.inl ⟨?_, hres, Or.inl h5⟩
-      intro hU
-      subst hU
-      have hsf : same_family m.local m.remote = ok true := by
-        revert h5; unfold source_ok
-        rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
-      have := hchk hsf
-      exact absurd this (check_not_unspecified c.s4 c.s6 c.addrs m.local)
-    · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth
-      have := hchk hsf
-      rw [hck, Result.ok.injEq] at this
-      exact Or.inl ⟨(by rw [← this]; intro h; cases h), hres, Or.inr ⟨hoth, this.symm⟩⟩
+    rcases ho.source with hcs | hb
+    · have hres := hcs.resolved
+      rcases hcs.held with h5 | ⟨hoth, -⟩
+      · refine Or.inl { specified := ?_, resolved := hres, held := Or.inl h5 }
+        intro hU
+        subst hU
+        have hsf : same_family m.local m.remote = ok true := by
+          revert h5; unfold source_ok
+          rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
+        have := hchk hsf
+        exact absurd this (check_not_unspecified c.s4 c.s6 c.addrs m.local)
+      · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth
+        have := hchk hsf
+        rw [hck, Result.ok.injEq] at this
+        exact Or.inl { specified := (by rw [← this]; intro h; cases h), resolved := hres,
+                       held := Or.inr ⟨hoth, this.symm⟩ }
     · exact absurd hb.unspecified hnu
 
 theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :

@@ -132,12 +132,7 @@ theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
         · intro j hj1 hj2
           simp only [List.getElem_take, List.getElem_drop]
           have hj4 : j < 4 := by simpa using hj2
-          rcases j with _ | _ | _ | _ | j
-          · simp
-          · simp
-          · simp
-          · simp
-          · omega
+          interval_cases j <;> simp
     · have h20v : ¬ 20 ≤ h.val.length := h20
       have hlt : Slice.len h < 20#usize := by
         have := slice_len_val h; scalar_tac
@@ -234,7 +229,7 @@ theorem quoted_destination_spec (v4 : Bool) (h : Slice U8) {q : Udp.IpAddrs}
     · intro j hj1 hj2
       simp only [List.getElem_take, List.getElem_drop]
       have hj4 : j < 4 := by simpa using hj2
-      rcases j with _ | _ | _ | _ | j <;> first | (simp; done) | omega
+      interval_cases j <;> simp
 
 theorem zero_checksum_spec (q : Slice U8) :
     zero_checksum q = ok (match octs q.val with
@@ -244,8 +239,9 @@ theorem zero_checksum_spec (q : Slice U8) :
   · have h8v : 8 ≤ q.val.length := h8
     have hlt : ¬ Slice.len q < 8#usize := by have := slice_len_val q; scalar_tac
     generalize hq : q.val = l at h8v
-    rcases l with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩
-    all_goals try (simp at h8v; done)
+    refine match l, hq, h8v with
+      | _ :: _ :: _ :: _ :: _ :: _ :: b6 :: b7 :: rest, hq, _ => ?_
+      | [], _, h8v | [_], _, h8v | [_, _], _, h8v | [_, _, _], _, h8v | [_, _, _, _], _, h8v | [_, _, _, _, _], _, h8v | [_, _, _, _, _, _], _, h8v | [_, _, _, _, _, _, _], _, h8v => by simp at h8v
     have h6 : Slice.index_usize q 6#usize = ok b6 := by
       rw [index_ok q 6#usize (by show 6 < q.length; omega)]; simp [hq]
     have h7 : Slice.index_usize q 7#usize = ok b7 := by
@@ -265,9 +261,9 @@ theorem zero_checksum_spec (q : Slice U8) :
     simp only [hlt, ↓reduceIte, Result.ok.injEq]
     generalize hl : q.val = l
     rw [hl] at h8v
-    rcases l with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | _⟩⟩⟩⟩⟩⟩⟩
-    all_goals try rfl
-    simp at h8v
+    refine match l, h8v with
+      | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, h8v => by simp at h8v
+      | [], _ | [_], _ | [_, _], _ | [_, _, _], _ | [_, _, _, _], _ | [_, _, _, _, _], _ | [_, _, _, _, _, _], _ | [_, _, _, _, _, _, _], _ => rfl
 
 /-- Place `j` of the rows `t` holds the socket `sj` that sent from `source`
 port `port` to `destination` port `dst_port`: bound to that port, its address

@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.EphemeralDraw
+import UdpLayer.Record.Clause.Host
 
 /-! # Bind: what the step reads
 
@@ -189,9 +190,10 @@ theorem mem_hostAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
       (c.s4 ≠ 0#u32 ∧ core.num.U32.from_be_bytes o = c.s4) ∨
       (core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val) := by
   unfold hostAddressesOf
-  simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
   constructor
-  · rintro (((h4 | h6) | ⟨x, ⟨hx, hx0⟩, he⟩) | ⟨x, -, he⟩)
+  · intro h
+    simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at h
+    rcases h with (((h4 | h6) | ⟨x, ⟨hx, hx0⟩, he⟩) | ⟨x, -, he⟩)
     · left
       by_cases hc4 : c.s4 = 0#u32
       · simp [hc4] at h4
@@ -208,11 +210,11 @@ theorem mem_hostAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
       rw [from_to_u32]; exact ⟨hx0, hx⟩
     · simp at he
   · rintro (⟨hc4, he⟩ | ⟨h0, hm⟩)
-    · left; left; left
+    · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ ?_))
       simp only [hc4, ↓reduceIte, List.mem_singleton]
       rw [← he, to_from_u32]
-    · left; right
-      exact ⟨_, ⟨hm, h0⟩, by rw [to_from_u32]⟩
+    · refine List.mem_append_left _ (List.mem_append_right _ ?_)
+      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u32]⟩
 
 /-- The same for IPv6. -/
 theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
@@ -220,9 +222,10 @@ theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
       (c.s6 ≠ 0#u128 ∧ core.num.U128.from_be_bytes o = c.s6) ∨
       (core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val) := by
   unfold hostAddressesOf
-  simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
   constructor
-  · rintro (((h4 | h6) | ⟨x, -, he⟩) | ⟨x, ⟨hx, hx0⟩, he⟩)
+  · intro h
+    simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at h
+    rcases h with (((h4 | h6) | ⟨x, -, he⟩) | ⟨x, ⟨hx, hx0⟩, he⟩)
     · exfalso
       by_cases hc4 : c.s4 = 0#u32
       · simp [hc4] at h4
@@ -239,30 +242,30 @@ theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
       subst he
       rw [from_to_u128]; exact ⟨hx0, hx⟩
   · rintro (⟨hc6, he⟩ | ⟨h0, hm⟩)
-    · left; left; right
+    · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ ?_))
       simp only [hc6, ↓reduceIte, List.mem_singleton]
       rw [← he, to_from_u128]
-    · right
-      exact ⟨_, ⟨hm, h0⟩, by rw [to_from_u128]⟩
+    · refine List.mem_append_right _ ?_
+      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u128]⟩
 
 theorem overlaps_refl (p : Udp.Host.ReceivePort) : p.Overlaps p :=
-  ⟨rfl, Or.inr (Or.inr rfl), Or.inr (Or.inr rfl), Or.inr (Or.inr rfl)⟩
+  UdpClause.overlaps_iff.2
+    { port := rfl, address := Or.inr (Or.inr rfl), remote := Or.inr (Or.inr rfl),
+      family := Or.inr (Or.inr rfl) }
+
+/-- `a = none ∨ b = none ∨ a = b` holds the other way round. -/
+theorem none_or_eq_symm {α : Type} {a b : Option α} (h : a = none ∨ b = none ∨ a = b) :
+    b = none ∨ a = none ∨ b = a := by
+  rcases h with h | h | h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inl h
+  · exact Or.inr (Or.inr h.symm)
 
 theorem overlaps_symm {p q : Udp.Host.ReceivePort} (h : p.Overlaps q) : q.Overlaps p := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  refine ⟨h1.symm, ?_, ?_, ?_⟩
-  · rcases h2 with h | h | h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inl h
-    · exact Or.inr (Or.inr h.symm)
-  · rcases h3 with h | h | h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inl h
-    · exact Or.inr (Or.inr h.symm)
-  · rcases h4 with h | h | h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inl h
-    · exact Or.inr (Or.inr h.symm)
+  have ho := UdpClause.overlaps_iff.1 h
+  exact UdpClause.overlaps_iff.2
+    { port := ho.port.symm, address := none_or_eq_symm ho.address,
+      remote := none_or_eq_symm ho.remote, family := none_or_eq_symm ho.family }
 
 variable {refM} {refP} in
 /-- `View` determines its entry list and slices uniquely. -/
@@ -413,7 +416,7 @@ theorem no_free_row_slotCount_le
     have hsi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
     have huiv : ui.val = i := UScalar.ofNatCore_val_eq _
     have hne_i : si.port ≠ 0#u16 := fun h0 => hnofree ui (by omega) ⟨si, hsi, h0⟩
-    exact (hs.ports _).2 ⟨ui, si, ⟨by omega, hsi, hne_i⟩, rfl⟩
+    exact (hs.ports _).2 ⟨ui, si, { lt := by omega, row := hsi, bound := hne_i }, rfl⟩
   have hle := hnodup_map.length_le_of_subset hsub
   simpa [idxList] using hle
 
@@ -584,9 +587,12 @@ theorem select_ephemeral_loop_spec
       constructor
       · rintro ⟨j, -, hj, hcl⟩
         obtain ⟨sj, hsj, hpj, hov⟩ := hcl
-        exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩, hov⟩
+        exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩, hov⟩
       · rintro ⟨p, hpm, hov⟩
-        obtain ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩ := (hs.ports p).1 hpm
+        obtain ⟨j, sj, hb_j, rfl⟩ := (hs.ports p).1 hpm
+        have hj := hb_j.lt
+        have hsj := hb_j.row
+        have hpj := hb_j.bound
         refine ⟨j, by simp, hj, ?_⟩
         exact ⟨sj, hsj, hpj, hov⟩
     have hrange_succ : ((List.range (k + 1)).map fun j =>

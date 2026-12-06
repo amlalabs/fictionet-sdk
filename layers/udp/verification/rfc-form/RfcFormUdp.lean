@@ -245,6 +245,138 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
         q'.sending = q.sending ∧ q'.ephemeralBinds = q.ephemeralBinds
   | .upperRefusal, q' => q' = q
 
+/-! ### The arms of `RunStep`, by name
+
+Each arm of `RunStep` is one chain. Each is also a structure, one named field
+per fact in the arm's order, with `runStep_<arm>_iff` between the arm and the
+structure, proved from the chain of fields `mk_iff` states for it
+(`<structure>_fields`); `RunStep` itself is unchanged. -/
+
+section RunStepArms
+
+variable {Message : Type}
+
+/-- `RunStep` at `.step e r`, by name. -/
+@[mk_iff runAtStep_fields]
+structure RunAtStep (q : Run) (e : Event Message) (r : Result Message) (q' : Run) : Prop where
+  /-- A synchronous SEND error has a send to answer. -/
+  send_error_room : ∀ reason, e = .sendError reason → q.errors.length < q.host.sent
+  /-- An unclaimed arrival not forbidden an ICMP error asks for Port Unreachable. -/
+  unreachable : ∀ s a pu, e = .arrival s a → r = .arrival (.unclaimed pu) →
+    ∀ ctx, a.ctx s = some ctx → ¬ IcmpErrorForbidden a ctx.addrs → pu = true
+  /-- The host steps by `rfc/udp`. -/
+  step : Step q.host e r q'.host
+  /-- The sends taken stay. -/
+  sending : q'.sending = q.sending
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral selections are counted. -/
+  ephemeral_binds : q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r
+
+theorem runStep_step_iff {q q' : Run} {e : Event Message} {r : Result Message} :
+    RunStep q (.step e r) q' ↔ RunAtStep q e r q' := by
+  simp only [runAtStep_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.take f req rep`, by name. -/
+@[mk_iff runAtTake_fields]
+structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (q' : Run) :
+    Prop where
+  /-- The send is allowed now. -/
+  allowed : ∃ o, SendAllowed f req (.sent o rep)
+  /-- The host's state stays. -/
+  host : q'.host = q.host
+  /-- The send is taken, after the others. -/
+  sending : q'.sending = q.sending ++ [(req, rep)]
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address} :
+    RunStep (Message := Message) q (.take f req rep) q' ↔ RunAtTake q f req rep q' := by
+  simp only [runAtTake_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.send f req rep o`, by name. -/
+@[mk_iff runAtSend_fields]
+structure RunAtSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (o : IpSend)
+    (q' : Run) : Prop where
+  /-- The send was taken, and leaves the sends taken. -/
+  held : ∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post
+  /-- The host sends it by `rfc/udp`. -/
+  step : Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_send_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address}
+    {o : IpSend} :
+    RunStep (Message := Message) q (.send f req rep o) q' ↔ RunAtSend (Message := Message) q f req rep o q' := by
+  simp only [runAtSend_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.failSend f req rep r`, by name. -/
+@[mk_iff runAtFailSend_fields]
+structure RunAtFailSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address)
+    (r : SendRefusal) (q' : Run) : Prop where
+  /-- The send was taken, and leaves the sends taken. -/
+  held : ∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post
+  /-- The host refuses it by `rfc/udp`. -/
+  step : Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_failSend_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
+    {rep : Option Address} {r : SendRefusal} :
+    RunStep (Message := Message) q (.failSend f req rep r) q' ↔
+      RunAtFailSend (Message := Message) q f req rep r q' := by
+  simp only [runAtFailSend_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.takeError reason`, by name. -/
+@[mk_iff runAtTakeError_fields]
+structure RunAtTakeError (q : Run) (reason : StackBoundary.SendRefusal) (q' : Run) : Prop where
+  /-- A send went to IP that no error answered yet. -/
+  room : q.errors.length < q.host.sent
+  /-- The host's state stays. -/
+  host : q'.host = q.host
+  /-- The sends taken stay. -/
+  sending : q'.sending = q.sending
+  /-- The error is taken, after the others. -/
+  errors : q'.errors = q.errors ++ [reason]
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_takeError_iff {q q' : Run} {reason : StackBoundary.SendRefusal} :
+    RunStep (Message := Message) q (.takeError reason) q' ↔ RunAtTakeError q reason q' := by
+  simp only [runAtTakeError_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.deliverError reason`, by name. -/
+@[mk_iff runAtDeliverError_fields]
+structure RunAtDeliverError (q : Run) (reason : StackBoundary.SendRefusal) (q' : Run) : Prop where
+  /-- The error was taken, and leaves the errors taken. -/
+  held : ∃ pre post, q.errors = pre ++ reason :: post ∧ q'.errors = pre ++ post
+  /-- The host passes it up by `rfc/udp`. -/
+  step : Step q.host (Event.sendError (Message := Message) reason)
+    (.sendError (.passedUp reason)) q'.host
+  /-- The sends taken stay. -/
+  sending : q'.sending = q.sending
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_deliverError_iff {q q' : Run} {reason : StackBoundary.SendRefusal} :
+    RunStep (Message := Message) q (.deliverError reason) q' ↔
+      RunAtDeliverError (Message := Message) q reason q' := by
+  simp only [runAtDeliverError_fields]
+  exact Iff.rfl
+
+end RunStepArms
+
 /-- What IP hands UDP: an arrival, an ICMP error (among them a Packet Too Big
 or Fragmentation Needed, RFC 1191 6.2; RFC 8201 5.2), a notice that a path's
 PMTU may be probed (RFC 1191 3; RFC 8201 4), or an error result for a SEND IP
@@ -348,8 +480,10 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
     q'.errors.length ≤ q'.host.sent := by
   cases e with
   | step ev r =>
-    obtain ⟨hse, -, hstep, -, herr, -⟩ := h
-    rw [herr]
+    have h := runStep_step_iff.1 h
+    have hse := h.send_error_room
+    have hstep := h.step
+    rw [h.errors]
     cases ev with
     | arrival _ _ =>
       cases r with
@@ -424,19 +558,24 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
           omega
       | _ => cases hstep
   | take _ _ _ =>
-    obtain ⟨-, hh, -, he, -⟩ := h
-    rw [hh, he]; exact hle
+    have h := runStep_take_iff.1 h
+    rw [h.host, h.errors]; exact hle
   | send _ _ _ _ =>
-    obtain ⟨-, ⟨-, hh⟩, he, -⟩ := h
-    rw [hh, he]; dsimp only; omega
+    have h := runStep_send_iff.1 h
+    obtain ⟨-, hh⟩ := h.step
+    rw [hh, h.errors]; dsimp only; omega
   | failSend _ _ _ _ =>
-    obtain ⟨-, ⟨-, hh⟩, he, -⟩ := h
-    rw [hh, he]; exact hle
+    have h := runStep_failSend_iff.1 h
+    obtain ⟨-, hh⟩ := h.step
+    rw [hh, h.errors]; exact hle
   | takeError _ =>
-    obtain ⟨hlt, hh, -, he, -⟩ := h
-    rw [hh, he, List.length_append, List.length_singleton]; omega
+    have h := runStep_takeError_iff.1 h
+    have hlt := h.room
+    rw [h.host, h.errors, List.length_append, List.length_singleton]; omega
   | deliverError _ =>
-    obtain ⟨⟨pre, post, hq, hq'⟩, ⟨_, -, hh⟩, -, -⟩ := h
+    have h := runStep_deliverError_iff.1 h
+    obtain ⟨pre, post, hq, hq'⟩ := h.held
+    obtain ⟨_, -, hh⟩ := h.step
     rw [hq', hh]
     rw [hq] at hle
     simp only [List.length_append, List.length_cons] at hle ⊢
@@ -453,7 +592,8 @@ theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
     {s : ReceiveSettings} {a : Arrival} {r : Result Message}
     (h : (Ev.Factual facts q (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
     s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
-  obtain ⟨fact, -, -, step, -, -, -⟩ := h
+  obtain ⟨fact, hr⟩ := h
+  have step := (runStep_step_iff.1 hr).step
   refine ⟨fact, ?_⟩
   cases r with
   | arrival ar => exact ⟨ar, rfl, step.1⟩
@@ -467,8 +607,10 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
       RunStep (Message := Message) q (.send f req rep o) q') :
     f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ (req, rep) ∈ q.sending ∧
       SendAllowed f req (.sent o rep) := by
-  obtain ⟨fact, ⟨pre, post, held, -⟩, step, -, -⟩ := h
-  exact ⟨fact, by rw [held]; simp, step.1⟩
+  obtain ⟨fact, hr⟩ := h
+  have hr := runStep_send_iff.1 hr
+  obtain ⟨pre, post, held, -⟩ := hr.held
+  exact ⟨fact, by rw [held]; simp, hr.step.1⟩
 
 /-- The empty log is recoverable from time 0 under any coherent configuration:
 UDP starts with nothing queued (`sending = []`, `errors = []`) and sets no

@@ -18,6 +18,7 @@ variable {M P : Type}
 
 /-- `as_ref` and `as_mut` give the same slice, and what is written back
 through `as_mut` with that length is what `as_ref` then gives. -/
+@[mk_iff lawfulAt_fields]
 structure LawfulAt {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.AsMut X (Slice T))
     (x : X) (s : Slice T) (back : Slice T → X) : Prop where
   /-- `as_ref` gives `s`. -/
@@ -40,8 +41,8 @@ theorem Lawful.of_chain {X T : Type} {r : core.convert.AsRef X (Slice T)}
     (h : ∀ x, ∃ s back, r.as_ref x = ok s ∧ m.as_mut x = ok (s, back) ∧
       ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s') : Lawful r m :=
   fun x =>
-    let ⟨s, back, h1, h2, h3⟩ := h x
-    ⟨s, back, { as_ref := h1, as_mut := h2, write_back := h3 }⟩
+    let ⟨s, back, hx⟩ := h x
+    ⟨s, back, (lawfulAt_fields ..).2 hx⟩
 
 theorem slice_len_val {T : Type} (s : Slice T) : (Slice.len s).val = s.length := by
   simp [Slice.len, Slice.length]
@@ -95,12 +96,12 @@ theorem place_spec
       · have hle : len.val ≤ (Slice.len pay).val := h2
         refine ⟨some 0#usize, by simp [h2], {
           fits := ?_, room := hlt,
-          placed_empty := fun _ => Or.inl ⟨rfl, rfl, by omega⟩,
+          placed_empty := fun _ => Or.inl { empty := rfl, at_zero := rfl, fits := by omega },
           placed_after := fun _ hm => (hm (by simp [h0])).elim }⟩
         rw [z0]; omega
-      · refine ⟨none, by simp [h2], Or.inr (Or.inr ?_)⟩
-        have : ¬ len.val ≤ (Slice.len pay).val := h2
-        omega
+      · have : ¬ len.val ≤ (Slice.len pay).val := h2
+        have hno : (0#usize).val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val := Or.inr (Or.inr (by omega))
+        exact ⟨none, by simp [h2], hno⟩
     · have h0' : q.len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
       obtain ⟨hst, hoff⟩ := hs h0'
       obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
@@ -123,7 +124,7 @@ theorem place_spec
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
-          exact Or.inr (Or.inl ⟨rfl, h3', by omega, rfl⟩)
+          exact Or.inr (Or.inl { nonempty := rfl, unwrapped := h3', fits := by omega, at_tail := rfl })
         · simp only [h4, ↓reduceIte]
           have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
           by_cases h5 : len < m.offset
@@ -146,7 +147,8 @@ theorem place_spec
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
-          exact Or.inr (Or.inr (Or.inr ⟨rfl, by omega, by omega, rfl⟩))
+          exact Or.inr (Or.inr (Or.inr
+            { nonempty := rfl, wrapped := by omega, before_first := by omega, at_tail := rfl }))
         · exact ⟨none, by simp [h4], Or.inl h0'⟩
 
 theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}

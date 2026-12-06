@@ -189,6 +189,7 @@ def bootstrapOf : fictionet_interface_datagrams_with_ports.BootstrapOutcome → 
 
 /-- A send the layer took (`o`, from `rep`) stands for `rfc/udp`'s `u`, its
 request `req` taken. -/
+@[mk_iff sentUp_fields]
 structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
     (rep : Option fictionet_core.addresses.Address) (u : Udp.Host.Up Msg)
     (req : Udp.Host.SendRequest) : Prop where
@@ -331,15 +332,6 @@ def heldOfEntry {M P : Type} (s : Socket M P) (pay : List U8) (m : Meta) : Udp.H
     options := octs ((octetsOf pay m).take (optLen m))
     tos := none }
 
-/-- The parts an `Entry::Outbound` carries: Source Port, source check, TOS,
-TTL and DF flag. -/
-structure Outbound where
-  srcPort : U16
-  check : SourceCheck
-  tos : U8
-  ttl : Option U8
-  df : Bool
-
 /-- The entry `m` of a send queue under the bootstrap permission stands for
 `req`: no source check (`SourceCheck::Unspecified`), the permission acquiring,
 from the IPv4 zero address as `bootSendOf` allows, and `req` asked for that
@@ -359,6 +351,18 @@ structure BootSource (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (check : 
   /-- The send asked for that source. -/
   asked : req.source = some (toAddress m.local)
 
+/-- The entry `m` of a send queue names a source the layer checked: its
+source check `check` not `SourceCheck::Unspecified`, its source resolved, and
+held (`source_ok`) or another of the host's addresses (`SourceCheck::Held`). -/
+structure CheckedSource (c : Cfg) (m : Meta) (check : SourceCheck) : Prop where
+  /-- The entry carries a source check. -/
+  specified : check ≠ SourceCheck.Unspecified
+  /-- Its source resolves to itself. -/
+  resolved : resolved m.local c.s4 c.s6 = ok m.local
+  /-- The source is held, or another of the host's addresses. -/
+  held : source_ok m.local m.remote c.s4 c.s6 = ok true ∨
+    (OtherAddr c.addrs m.local m.remote ∧ check = SourceCheck.Held)
+
 /-- The entry `m` carries the parts `o` of the send `req`: its Source Port,
 TOS, TTL and DF flag, and its synchronously validated and resolved source
 address (`m.local`): one `source_ok` accepts, or another of the host's
@@ -375,10 +379,7 @@ structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outb
   /-- Its DF flag. -/
   df : o.df = req.dontFragment
   /-- Its source: checked and resolved, or the bootstrap source. -/
-  source : (o.check ≠ SourceCheck.Unspecified ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
-      (source_ok m.local m.remote c.s4 c.s6 = ok true ∨
-        (OtherAddr c.addrs m.local m.remote ∧ o.check = SourceCheck.Held))) ∨
-    BootSource c m req o.check
+  source : CheckedSource c m o.check ∨ BootSource c m req o.check
 
 /-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
 `(req, reportedSource)`: its Source Port, TOS, TTL, and DF flag (`OutboundOk`),
@@ -403,6 +404,15 @@ structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
   /-- The datagram fits UDP's length. -/
   fits : m.len.val + 8 ≤ Udp.maxLength
 
+/-- The entry `m` is `Entry::Datagram` from `sp`, with the checksum flag
+`ch` and `k` octets of IP options, which fit in the entry. -/
+structure DatagramAt (m : Meta) (sp : Option fictionet_core.addresses.Address) (ch : Checksummed)
+    (k : Usize) : Prop where
+  /-- The entry is a datagram. -/
+  entry : m.entry = .Datagram sp ch k
+  /-- Its IP options fit in it. -/
+  options_le : k.val ≤ m.len.val
+
 /-- A socket's receive queue `s.rx` reads as the entries `es`, `met`, `pay`
 and stands for its part of the datagrams `kept` that `rfc/udp` holds: at
 least `c.cap` octets; each entry a datagram; none when unbound; oldest
@@ -414,7 +424,7 @@ structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : L
   /-- It holds at least `c.cap` octets. -/
   cap : c.cap ≤ pay.length
   /-- Each entry is a datagram whose IP options fit in it. -/
-  datagrams : ∀ m ∈ es, ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val
+  datagrams : ∀ m ∈ es, ∃ sp ch k, DatagramAt m sp ch k
   /-- An unbound socket holds no datagram. -/
   unbound : s.port = 0#u16 → es = []
   /-- A bound socket holds, oldest first, the datagrams `rfc/udp` holds for its port. -/
@@ -568,22 +578,28 @@ theorem boot_close
     (hB : ∀ p, p ∈ B' ↔ p ∈ B ∧ p ≠ portOfSock s0) : BootOk mem c t' B' n := by
   refine { mode := h.mode, ports := fun p => ?_, acquiring := fun j sj hj hsj hbj => ?_ }
   · rw [hB, h.ports p]
-    constructor
-    · rintro ⟨⟨j, sj, hj, rfl⟩, hne⟩
+    have fw : (∃ i s', BootAt mem c t n i s' ∧ p = portOfSock s') → p ≠ portOfSock s0 →
+        ∃ i s', BootAt mem c t' n i s' ∧ p = portOfSock s' := by
+      rintro ⟨j, sj, hj, rfl⟩ hne
       have e : j ≠ i := by
         intro e; subst e
         have hsj := hj.row
         rw [hi, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; exact hne rfl
       exact ⟨j, sj, { hj with row := by rw [hrow', ite_eq_right e]; exact hj.row }, rfl⟩
-    · rintro ⟨j, sj, hj, rfl⟩
+    have bw : (∃ i s', BootAt mem c t' n i s' ∧ p = portOfSock s') →
+        (∃ i s', BootAt mem c t n i s' ∧ p = portOfSock s') ∧ p ≠ portOfSock s0 := by
+      rintro ⟨j, sj, hj, rfl⟩
       have hsj := hj.row
       rw [hrow'] at hsj
       by_cases e : j = i
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; have hbj := hj.acquiring; rw [h1b] at hbj; cases hbj
       · rw [ite_eq_right e] at hsj
-        exact ⟨⟨j, sj, { hj with row := hsj }, rfl⟩, hother j sj hj.lt hsj hj.bound e⟩
+        have hin : ∃ i s', BootAt mem c t n i s' ∧ portOfSock sj = portOfSock s' :=
+          ⟨j, sj, { hj with row := hsj }, rfl⟩
+        exact ⟨hin, hother j sj hj.lt hsj hj.bound e⟩
+    exact ⟨fun hp => fw hp.1 hp.2, bw⟩
   · rw [hrow'] at hsj
     by_cases e : j = i
     · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj

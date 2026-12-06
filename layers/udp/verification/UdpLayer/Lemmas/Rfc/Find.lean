@@ -31,6 +31,16 @@ def Takes {M P : Type} (s : Socket M P) (port : U16)
   s.port = port ∧ port ≠ 0#u16 ∧ takes s.address dest = ok true ∧
     from_remote s.remote src sport = ok true
 
+/-- A socket that takes the datagram is bound to its port. -/
+theorem Takes.port_eq {M P : Type} {s : Socket M P} {port : U16}
+    {dest : Option fictionet_core.addresses.Address} {src : fictionet_core.addresses.Address}
+    {sport : U16} (h : Takes s port dest src sport) : s.port = port := h.1
+
+/-- A socket that takes the datagram is bound to a port that is not zero. -/
+theorem Takes.port_ne {M P : Type} {s : Socket M P} {port : U16}
+    {dest : Option fictionet_core.addresses.Address} {src : fictionet_core.addresses.Address}
+    {sport : U16} (h : Takes s port dest src sport) : port ≠ 0#u16 := h.2.1
+
 /-- The remote a socket filters on, as the spec's receive port names it. -/
 def remoteOf (r : Option (fictionet_core.addresses.Address × U16)) :
     Option (Udp.Host.Address × Nat) :=

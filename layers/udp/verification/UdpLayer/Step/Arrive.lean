@@ -78,7 +78,9 @@ theorem arrive_sim
       · obtain ⟨s', hta⟩ :=
           take_acquiring_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp
         have htake := hta.take
-        obtain ⟨r, host', hstep, hsim⟩ := hta.run
+        obtain ⟨r, host', hrun⟩ := hta.run
+        have hstep := hrun.step
+        have hsim := hrun.sim
         refine ⟨.Done, s',
             { arrive := htake,
               not_held := (fun h => by cases h),
@@ -141,7 +143,9 @@ theorem arrive_sim
     | Error proto te =>
       obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te
       have hrep := hro.report
-      obtain ⟨r, hstep, hmatch⟩ := hro.run
+      obtain ⟨r, hrun⟩ := hro.run
+      have hstep := hrun.step
+      have hmatch := hrun.answer
       refine ⟨a, s,
           { arrive := by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
             not_held := (fun h => by subst h; exact hmatch),

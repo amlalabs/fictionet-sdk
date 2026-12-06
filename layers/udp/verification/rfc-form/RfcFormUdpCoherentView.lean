@@ -6,14 +6,15 @@ import RfcFormUdp
 configuration, the last a chain of ten facts about the send facts of every
 port list, bootstrap list and send request. `CoherentView` and `SendCoherent`
 name each fact, in the definition's order, and `coherent_iff` says they are
-the chain. `coherent_iff` is the only place the chain is read by position;
-`Facts.Coherent` itself is unchanged. -/
+the chain, from the chains of fields `mk_iff` states for them, so no proof
+reads the chain by position; `Facts.Coherent` itself is unchanged. -/
 
 set_option autoImplicit false
 
 namespace Udp.Host
 
 /-- What `Facts.Coherent` says of the send facts `facts.sendFacts ports boots req`. -/
+@[mk_iff sendCoherent_fields]
 structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : SendRequest) :
     Prop where
   /-- The send facts use the host's addresses. -/
@@ -44,6 +45,7 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
       (facts.host.services.getMaxSizes src req.destination (req.tos.getD 0)).2
 
 /-- `Facts.Coherent`, by name. -/
+@[mk_iff coherentView_fields]
 structure CoherentView (facts : Facts) : Prop where
   /-- One set of host addresses. -/
   host_addresses : facts.host.addresses = facts.hostAddresses
@@ -63,16 +65,7 @@ structure CoherentView (facts : Facts) : Prop where
   send : ∀ ports boots req, SendCoherent facts ports boots req
 
 theorem coherent_iff (facts : Facts) : facts.Coherent ↔ CoherentView facts := by
-  constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-    refine ⟨h1, h2, h3, h4, h5, h6, h7, fun ports boots req => ?_⟩
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := h8 ports boots req
-    exact ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩
-  · intro h
-    refine ⟨h.host_addresses, h.receive_buffer, h.send_buffer, h.unicast, h.source_sound,
-      h.ephemeral, h.draw_valid, fun ports boots req => ?_⟩
-    have s := h.send ports boots req
-    exact ⟨s.host_addresses, s.tunnel_ports, s.local_fragmentation, s.send_buffer, s.max_options,
-      s.owns_source_port, s.bootstrap, s.no_route, s.chosen_source, s.mms_s⟩
+  simp only [coherentView_fields, sendCoherent_fields]
+  exact Iff.rfl
 
 end Udp.Host

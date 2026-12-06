@@ -39,6 +39,7 @@ def upRel : Up' → Udp.Host.Up Msg → Prop
   | _, _ => False
 
 /-- What UDP hands IP as a datagram it built (`.unit`, with its octets) stands for this IP send. -/
+@[mk_iff unitSend_fields]
 structure UnitSend (rq : Rd) (octets : List U8) (o : Udp.Host.IpSend) : Prop where
   /-- IPv6 exactly when the destination is. -/
   ipv6 : o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true)
@@ -66,6 +67,7 @@ structure UnitSend (rq : Rd) (octets : List U8) (o : Udp.Host.IpSend) : Prop whe
   length : rq.payload.val = octets.length
 
 /-- What UDP asks of IP (`.request`) stands for this IP send. -/
+@[mk_iff requestSend_fields]
 structure RequestSend (rq : Rd) (o : Udp.Host.IpSend) : Prop where
   /-- IPv6 exactly when the destination is. -/
   ipv6 : o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true)

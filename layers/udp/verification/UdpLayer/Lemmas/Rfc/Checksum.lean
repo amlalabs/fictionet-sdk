@@ -50,9 +50,11 @@ structure ChecksumOctets (o : Slice U8) (H : Udp.Header) (b6 b7 : U8) : Prop whe
 /-- A header that parses from `o` reads its Checksum field from octets 6 and 7. -/
 theorem checksum_octets (o : Slice U8) (H : Udp.Header)
     (hp : Udp.parseHeader (octs o.val) = some H) : ∃ b6 b7, ChecksumOctets o H b6 b7 := by
-  rcases hv : o.val with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ |
-      ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;> rw [hv] at hp
-  any_goals (simp [Udp.parseHeader] at hp; done)
+  refine match hv : o.val with
+    | _ :: _ :: _ :: _ :: _ :: _ :: b6 :: b7 :: rest => ?_
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _] | [_, _, _, _, _, _, _] => by
+      rw [hv] at hp; simp [Udp.parseHeader] at hp
+  rw [hv] at hp
   simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
   refine ⟨b6, b7, { at6 := ?_, at7 := ?_, field := ?_ }⟩
   · simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hv]

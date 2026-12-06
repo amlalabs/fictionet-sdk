@@ -417,7 +417,7 @@ theorem acquiring_of_spec
     · refine ⟨none, ?_, fun _ a' ha' hb => ?_, fun j h => by cases h⟩
       · unfold Udp.acquiring_of Udp.acquiring_sender; simp [bootstrap_send_eq, hbs]
       · simp only [Option.some.injEq] at ha'; subst ha'; rw [hbs] at hb; cases hb
-    · obtain ⟨r, hr, hiff, hsome⟩ := find_acquiring_spec mem c.boot s hs.bootstrapMode port n
+    · obtain ⟨r, hr, hans⟩ := find_acquiring_spec mem c.boot s hs.bootstrapMode port n
         hs.count hrow
       have hfa : Udp.acquiring_of mem
           s (some a) port dst = ok r := by
@@ -440,13 +440,15 @@ theorem acquiring_of_spec
           have hport : si.port = port := by
             simp only [portOfSock, beq_iff_eq] at hpp
             exact UScalar.eq_of_val_eq hpp
-          have := hiff.2 ⟨by rw [hcb]; rfl, i, si, hi, hsi, hport, by rw [← hport]; exact hpi, hbi⟩
+          have := hans.some_iff.2 ⟨by rw [hcb]; rfl, i, si,
+            { below := hi, row := hsi, port_eq := hport, port_ne := by rw [← hport]; exact hpi,
+              acquiring := hbi }⟩
           simp at this
-      · obtain ⟨hjn, sj, hsj, hjp, hp0, hjb⟩ := hsome j hj
-        have hacq : acquiringOf c.boot = true := (hiff.1 (by rw [hj]; rfl)).1
+      · obtain ⟨sj, hat⟩ := hans.held j hj
+        have hacq : acquiringOf c.boot = true := (hans.some_iff.1 (by rw [hj]; rfl)).1
         refine ⟨a, sj,
-          { src := rfl, boot_send := hbs, lt := hjn, row := hsj, port_eq := hjp, port_ne := hp0
-            acquiring := hjb, boot := ?_ }⟩
+          { src := rfl, boot_send := hbs, lt := hat.below, row := hat.row, port_eq := hat.port_eq,
+            port_ne := hat.port_ne, acquiring := hat.acquiring, boot := ?_ }⟩
         cases hcb : c.boot
         · rw [hcb] at hacq; cases hacq
         · rfl
@@ -454,8 +456,8 @@ theorem acquiring_of_spec
 /-- An IPv4 address whose octets are all zero is 0.0.0.0. -/
 theorem v4_zero_of {u : Std.Array U8 4#usize} (hz : (toAddress (.V4 u)).zero = true) :
     core.num.U32.from_be_bytes u = 0#u32 := by
-  obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list u
-  have hn := v4_num u b0 b1 b2 b3 hl
+  obtain ⟨o, hl⟩ := v4_list u
+  have hn := v4_num u o.b0 o.b1 o.b2 o.b3 hl
   simp only [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hl, List.map_cons,
     List.map_nil, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq,
     tn] at hz
@@ -466,8 +468,8 @@ theorem v4_zero_of {u : Std.Array U8 4#usize} (hz : (toAddress (.V4 u)).zero = t
 /-- An IPv4 address whose octets are all 255 is 255.255.255.255. -/
 theorem v4_bcast_of {d : Std.Array U8 4#usize} (hb : (toAddress (.V4 d)).limitedBroadcast = true) :
     core.num.U32.from_be_bytes d = core.num.U32.MAX := by
-  obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list d
-  have hn := v4_num d b0 b1 b2 b3 hl
+  obtain ⟨o, hl⟩ := v4_list d
+  have hn := v4_num d o.b0 o.b1 o.b2 o.b3 hl
   simp only [toAddress, Udp.Host.Address.limitedBroadcast, hl, List.map_cons,
     List.map_nil, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq,
     tn] at hb

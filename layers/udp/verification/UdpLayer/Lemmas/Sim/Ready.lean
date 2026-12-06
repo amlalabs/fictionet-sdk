@@ -34,6 +34,41 @@ structure SourceBoot (c : Cfg) (f : Udp.Host.SendFacts) (m : Meta) (req : Udp.Ho
   /-- It is an initialization send. -/
   init : Udp.Host.InitializationSend f (toAddress m.local) req.destination = true
 
+/-- A queued send's source, one of the host's addresses, valid and not an
+initialization send. -/
+structure SourceChecked (c : Cfg) (f : Udp.Host.SendFacts) (m : Meta) (req : Udp.Host.SendRequest) :
+    Prop where
+  /-- The entry carries no bootstrap mark. -/
+  specified : unspecOf m.entry = false
+  /-- Its source resolves to itself. -/
+  resolved : resolved m.local c.s4 c.s6 = ok m.local
+  /-- `rfc/udp` finds the source valid. -/
+  source_ok : Udp.Host.SourceOk f (toAddress m.local) req.destination
+  /-- It is not an initialization send. -/
+  not_init : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false
+
+/-- A queued send from 0.0.0.0 once its port's binding no longer holds the
+bootstrap permission: refused `SourceNotLocal`. -/
+structure SourceRefused (c : Cfg) (f : Udp.Host.SendFacts) (m : Meta) (req : Udp.Host.SendRequest) :
+    Prop where
+  /-- The entry carries the bootstrap mark. -/
+  unspec : unspecOf m.entry = true
+  /-- The configuration acquires the bootstrap permission. -/
+  acquiring : c.boot = .Acquiring
+  /-- The send facts do not grant the permission. -/
+  not_permitted : f.bootstrap = false
+  /-- `rfc/udp` refuses it `sourceNotLocal`. -/
+  refusal : Udp.Host.RefusalAllowed f req .sourceNotLocal
+
+/-- What `sendOf_source` says of a queued send's source, with the
+pseudo-header addresses `A`. -/
+structure SourceRead (c : Cfg) (f : Udp.Host.SendFacts) (m : Meta) (req : Udp.Host.SendRequest)
+    (A : Udp.IpAddrs) : Prop where
+  /-- The source and destination as the pseudo-header's addresses. -/
+  same_ip : SameIp m.local m.remote A
+  /-- How `rfc/udp` judges the source. -/
+  verdict : SourceChecked c f m req ∨ SourceBoot c f m req ∨ SourceRefused c f m req
+
 /-- A queued send's source as `rfc/udp` judges it, with `f`'s bootstrap
 permission (`f.bootstrap`): one of the host's addresses, valid and not an
 initialization send; or 0.0.0.0 under the permission while its port's
@@ -42,18 +77,15 @@ port's binding no longer holds it, refused `SourceNotLocal`. -/
 theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} (f : Udp.Host.SendFacts)
     (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m (req, rep)) :
-    ∃ A, SameIp m.local m.remote A ∧
-      ((unspecOf m.entry = false ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
-          Udp.Host.SourceOk f (toAddress m.local) req.destination ∧
-          Udp.Host.InitializationSend f (toAddress m.local) req.destination = false) ∨
-        SourceBoot c f m req ∨
-        (unspecOf m.entry = true ∧ c.boot = .Acquiring ∧ f.bootstrap = false ∧
-          Udp.Host.RefusalAllowed f req .sourceNotLocal)) := by
+    ∃ A, SourceRead c f m req A := by
   obtain ⟨o, ho⟩ := hsend.outbound
   have hent := ho.entry
   have hdest := hsend.destination
-  rcases ho.source with ⟨hsc, hres, hsok⟩ | hbs
-  · obtain ⟨A, hsf⟩ := src_facts hcfg (hsok.imp id And.left) hres
+  rcases ho.source with hcs | hbs
+  · have hsc := hcs.specified
+    have hres := hcs.resolved
+    have hsok := hcs.held
+    obtain ⟨A, hsf⟩ := src_facts hcfg (hsok.imp id And.left) hres
     have hA := hsf.same_ip
     have hmem := hsf.host
     have hgrp := hsf.not_group
@@ -62,7 +94,11 @@ theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
       rw [hent]; generalize o.check = sc at hsc; cases sc <;> first | rfl | exact absurd rfl hsc
     have hinit : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false := by
       simp [Udp.Host.InitializationSend, hzero]
-    exact ⟨A, hA, Or.inl ⟨hun, hres, Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, hinit⟩⟩
+    exact ⟨A,
+      { same_ip := hA
+        verdict := Or.inl
+          { specified := hun, resolved := hres,
+            source_ok := Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, not_init := hinit } }⟩
   · have hbso := bootSendOf_true hbs.boot_send
     have hlb := hbso.broadcast
     obtain ⟨A, hA⟩ := hbso.same_ip
@@ -74,11 +110,17 @@ theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
         rintro (⟨-, -, hz'⟩ | hi)
         · rw [hbs.zero] at hz'; cases hz'
         · simp [Udp.Host.InitializationSend, hb] at hi
-      exact ⟨A, hA, Or.inr (Or.inr ⟨hun, hbs.acquiring, rfl, hrf⟩)⟩
+      exact ⟨A,
+        { same_ip := hA
+          verdict := Or.inr (Or.inr
+            { unspec := hun, acquiring := hbs.acquiring, not_permitted := hb, refusal := hrf }) }⟩
     · have hi : Udp.Host.InitializationSend f (toAddress m.local) req.destination = true := by
         simp [Udp.Host.InitializationSend, hb, hbs.v4, hbs.zero, hlb']
-      exact ⟨A, hA, Or.inr (Or.inl
-        { unspec := hun, acquiring := hbs.acquiring, permitted := hb, source_ok := Or.inr hi, init := hi })⟩
+      exact ⟨A,
+        { same_ip := hA
+          verdict := Or.inr (Or.inl
+            { unspec := hun, acquiring := hbs.acquiring, permitted := hb, source_ok := Or.inr hi,
+              init := hi }) }⟩
 
 /-- The IP send of a queued send whose source `rfc/udp` finds valid and
 that fits, with the pseudo-header addresses `A` and the initialization flag

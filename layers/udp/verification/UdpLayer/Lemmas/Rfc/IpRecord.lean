@@ -62,12 +62,7 @@ theorem four_spec (p : Slice U8) (k : Usize) (h : k.val + 4 ≤ p.length) :
       · intro j h1 h2
         simp only [List.length_cons, List.length_nil] at h2
         simp only [List.getElem_take, List.getElem_drop]
-        rcases j with _ | _ | _ | _ | j
-        · rfl
-        · rfl
-        · rfl
-        · rfl
-        · omega
+        interval_cases j <;> rfl
     rw [e _ _ h]
     simp [hi3v, hi5v, hi7v]
 

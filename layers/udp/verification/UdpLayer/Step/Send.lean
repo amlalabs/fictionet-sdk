@@ -328,11 +328,13 @@ theorem send_sim
           refine
             { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := req.dont_fragment },
                 { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := rfl
-                  source := Or.inl ⟨fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc, hres,
-                    hsok.imp id (fun ho => ⟨ho, by
-                      rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
-                        Result.ok.injEq] at hsc
-                      exact hsc.symm⟩)⟩ }⟩
+                  source := Or.inl
+                    { specified := fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc,
+                      resolved := hres,
+                      held := hsok.imp id (fun ho => ⟨ho, by
+                        rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
+                          Result.ok.injEq] at hsc
+                        exact hsc.symm⟩) } }⟩
               destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
               source := hssrc, fits := hsmall_req }
           · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]

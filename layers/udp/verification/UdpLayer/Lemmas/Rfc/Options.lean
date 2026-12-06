@@ -138,8 +138,10 @@ the whole. -/
 theorem parseHeader_take (l : List UInt8) (n : Nat) (h : 8 ≤ n) :
     Udp.parseHeader (l.take n) = Udp.parseHeader l := by
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 8 := ⟨n - 8, by omega⟩
-  rcases l with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-    simp [Udp.parseHeader, List.take_succ_cons, show k + 8 = (k + 7) + 1 by omega,
+  refine match l with
+    | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ => ?_
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _] | [_, _, _, _, _, _, _] => ?_
+  all_goals simp [Udp.parseHeader, List.take_succ_cons, show k + 8 = (k + 7) + 1 by omega,
       show k + 7 = (k + 6) + 1 by omega, show k + 6 = (k + 5) + 1 by omega,
       show k + 5 = (k + 4) + 1 by omega, show k + 4 = (k + 3) + 1 by omega,
       show k + 3 = (k + 2) + 1 by omega, show k + 2 = (k + 1) + 1 by omega]

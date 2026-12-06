@@ -7,14 +7,16 @@ import Udp.Spec.ProtoSpec
 conjunction each, so a proof that reads one reads it by position. For each
 clause with more than four facts and witnesses: a structure with one named
 field per fact, in the spec's order, and `<clause>_iff` between the clause and
-the structure. These lemmas are the only place the clauses are read by
-position; the spec itself is unchanged. -/
+the structure. `mk_iff` states each structure as its chain of fields
+(`<structure>_fields`), so no proof here reads a clause by position; the spec
+itself is unchanged. -/
 
 set_option autoImplicit false
 
 namespace UdpClause
 
 /-- The zero-checksum arm of `Udp.AcceptAllowed`, by name. -/
+@[mk_iff acceptUnchecked_fields]
 structure AcceptUnchecked (ctx : Udp.RecvCtx) (h : Udp.Header) (d : Udp.Delivered) : Prop where
   no_checksum : h.checksum = Udp.noChecksum
   permitted : Udp.ZeroChecksumPermitted ctx h.dstPort
@@ -24,6 +26,7 @@ structure AcceptUnchecked (ctx : Udp.RecvCtx) (h : Udp.Header) (d : Udp.Delivere
 
 /-- The facts of `Udp.AcceptAllowed`, by name; its checksum arms are the
 checksummed one (three facts) or `AcceptUnchecked`. -/
+@[mk_iff accept_fields]
 structure Accept (ctx : Udp.RecvCtx) (b : Udp.Bytes) (d : Udp.Delivered) (h : Udp.Header) :
     Prop where
   header : Udp.parseHeader b = some h
@@ -40,17 +43,8 @@ structure Accept (ctx : Udp.RecvCtx) (b : Udp.Bytes) (d : Udp.Delivered) (h : Ud
 
 theorem accept_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} {d : Udp.Delivered} :
     Udp.AcceptAllowed ctx b d ↔ ∃ h, Accept ctx b d h := by
-  constructor
-  · rintro ⟨h, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    refine ⟨h, ⟨h0, h1, h2, ?_, h4, h5, h6, h7, h8, h9⟩⟩
-    rcases h3 with h3 | ⟨z0, z1, z2, z3, z4⟩
-    · exact Or.inl h3
-    · exact Or.inr ⟨z0, z1, z2, z3, z4⟩
-  · rintro ⟨h, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
-    refine ⟨h, h0, h1, h2, ?_, h4, h5, h6, h7, h8, h9⟩
-    rcases h3 with h3 | ⟨z0, z1, z2, z3, z4⟩
-    · exact Or.inl h3
-    · exact Or.inr ⟨z0, z1, z2, z3, z4⟩
+  simp only [accept_fields, acceptUnchecked_fields]
+  exact Iff.rfl
 
 /-- `Udp.Receive` at `.accept` is `Udp.AcceptAllowed`. -/
 theorem receive_accept_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} {d : Udp.Delivered} :
@@ -58,6 +52,7 @@ theorem receive_accept_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} {d : Udp.Delivere
   accept_iff
 
 /-- The facts of `Udp.RejectAllowed` at `.checksumMismatch`, by name. -/
+@[mk_iff rejectMismatch_fields]
 structure RejectMismatch (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : Prop where
   header : Udp.parseHeader b = some h
   length_ok : Udp.LengthOk b h
@@ -66,13 +61,11 @@ structure RejectMismatch (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : 
 
 theorem checksumMismatch_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
     Udp.RejectAllowed ctx b .checksumMismatch ↔ ∃ h, RejectMismatch ctx b h := by
-  constructor
-  · rintro ⟨h, h0, h1, h2, h3⟩
-    exact ⟨h, ⟨h0, h1, h2, h3⟩⟩
-  · rintro ⟨h, ⟨h0, h1, h2, h3⟩⟩
-    exact ⟨h, h0, h1, h2, h3⟩
+  simp only [rejectMismatch_fields]
+  exact Iff.rfl
 
 /-- The facts of `Udp.RejectAllowed` at `.zeroChecksumAddresses`, by name. -/
+@[mk_iff rejectZeroAddresses_fields]
 structure RejectZeroAddresses (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : Prop where
   header : Udp.parseHeader b = some h
   no_checksum : h.checksum = Udp.noChecksum
@@ -81,13 +74,11 @@ structure RejectZeroAddresses (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Heade
 
 theorem zeroChecksumAddresses_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
     Udp.RejectAllowed ctx b .zeroChecksumAddresses ↔ ∃ h, RejectZeroAddresses ctx b h := by
-  constructor
-  · rintro ⟨h, h0, h1, h2, h3⟩
-    exact ⟨h, ⟨h0, h1, h2, h3⟩⟩
-  · rintro ⟨h, ⟨h0, h1, h2, h3⟩⟩
-    exact ⟨h, h0, h1, h2, h3⟩
+  simp only [rejectZeroAddresses_fields]
+  exact Iff.rfl
 
 /-- The facts of `Udp.RejectAllowed` at `.noChecksumRefused`, by name. -/
+@[mk_iff rejectNoChecksum_fields]
 structure RejectNoChecksum (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) : Prop where
   header : Udp.parseHeader b = some h
   no_checksum : h.checksum = Udp.noChecksum
@@ -96,26 +87,36 @@ structure RejectNoChecksum (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) 
 
 theorem noChecksumRefused_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
     Udp.RejectAllowed ctx b .noChecksumRefused ↔ ∃ h, RejectNoChecksum ctx b h := by
-  constructor
-  · rintro ⟨h, h0, h1, h2, h3⟩
-    exact ⟨h, ⟨h0, h1, h2, h3⟩⟩
-  · rintro ⟨h, ⟨h0, h1, h2, h3⟩⟩
-    exact ⟨h, h0, h1, h2, h3⟩
+  simp only [rejectNoChecksum_fields]
+  exact Iff.rfl
+
+/-- The group arm of `Udp.SpecificDestinationValid`, by name: the specific
+destination `sd?` is `sd`, an IPv4 address among the interface's `ifaces`. -/
+@[mk_iff specificIn_fields]
+structure SpecificIn (sd? : Option Udp.Bytes) (ifaces : List Udp.Bytes) (sd : Udp.Bytes) : Prop where
+  specific : sd? = some sd
+  length : sd.length = 4
+  held : sd ∈ ifaces
+
+/-- The group arm of `Udp.SpecificDestinationValid` with `SpecificIn`. -/
+theorem groupSpecific_iff {sd? : Option Udp.Bytes} {ifaces : List Udp.Bytes} {R : Prop} :
+    ((∃ sd, sd? = some sd ∧ sd.length = 4 ∧ sd ∈ ifaces) ∨ R) ↔
+      ((∃ sd, SpecificIn sd? ifaces sd) ∨ R) := by
+  simp only [specificIn_fields]
 
 /-- The facts of `Udp.Datagram.Fits`, by name. -/
+@[mk_iff datagramFit_fields]
 structure DatagramFit (d : Udp.Datagram) : Prop where
   src_port : d.srcPort < 65536
   dst_port : d.dstPort < 65536
   length : Udp.headerLen + d.data.length ≤ Udp.maxLength
 
 theorem datagramFits_iff {d : Udp.Datagram} : d.Fits ↔ DatagramFit d := by
-  constructor
-  · rintro ⟨h0, h1, h2⟩
-    exact ⟨h0, h1, h2⟩
-  · rintro ⟨h0, h1, h2⟩
-    exact ⟨h0, h1, h2⟩
+  simp only [datagramFit_fields]
+  exact Iff.rfl
 
 /-- The facts of `Udp.Encodes`, by name, with the Checksum field `x`. -/
+@[mk_iff encoding_fields]
 structure Encoding (ctx : Udp.SendCtx) (d : Udp.Datagram) (out : Udp.Bytes) (x : Nat) : Prop where
   src_port : d.srcPort < 65536
   dst_port : d.dstPort < 65536
@@ -126,10 +127,7 @@ structure Encoding (ctx : Udp.SendCtx) (d : Udp.Datagram) (out : Udp.Bytes) (x :
 
 theorem encodes_iff {ctx : Udp.SendCtx} {d : Udp.Datagram} {out : Udp.Bytes} :
     Udp.Encodes ctx d out ↔ ∃ x, Encoding ctx d out x := by
-  constructor
-  · rintro ⟨h0, h1, h2, x, h3, h4⟩
-    exact ⟨x, ⟨h0, h1, h2, h3, h4⟩⟩
-  · rintro ⟨x, ⟨h0, h1, h2, h3, h4⟩⟩
-    exact ⟨h0, h1, h2, x, h3, h4⟩
+  unfold Udp.Encodes
+  simp only [encoding_fields, exists_and_left]
 
 end UdpClause

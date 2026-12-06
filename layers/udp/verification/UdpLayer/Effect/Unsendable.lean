@@ -64,6 +64,15 @@ def answerOf (held notLocal : Bool) :
   else if notLocal then .Up (.Sent (.Refused .SourceNotLocal))
   else .Up (.Sent (.Refused .DoesNotFit))
 
+/-- What `unsendable` reads of the first datagram on the socket at `at`, by
+name: the verdict, and the state it carries on with. -/
+structure ReadOf (s : Udp X M P R AD) (at_ : Usize) (x : Udp X M P R AD × Bool × Bool × Bool)
+    (held waits notLocal : Bool) : Prop where
+  /-- The verdict on the datagram. -/
+  verdict : Verdict mem s at_ held waits notLocal
+  /-- The state and the verdict's answers. -/
+  carried : x = (s, held, waits, notLocal)
+
 /-- The runs of `unsendable`. -/
 inductive UnsendableRun (s : Udp X M P R AD) (at_ : Usize) (now : U64) :
     fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
@@ -89,15 +98,12 @@ theorem unsendable_of_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
   cases h with
   | deferred verdict defer =>
     unfold Udp.unsendable
-    rcases verdict with ⟨first⟩ | ⟨first, unspec, fit⟩ | ⟨first, unspec, hheld, hwaits⟩
-    simp [first, unspec, hheld, hwaits, defer]
+    cases verdict
+    simp [*]
   | checked verdict drop recheck =>
     rename_i held notLocal s2 t
     unfold Udp.unsendable
-    cases held <;> cases notLocal <;>
-      rcases verdict with ⟨first⟩ | ⟨first, unspec, fit⟩ | ⟨first, unspec, hheld, hwaits⟩ <;>
-      rcases drop with _ | ⟨refuse⟩ <;>
-      rcases recheck with ⟨row⟩ | ⟨row, addresses, check⟩ <;>
+    cases held <;> cases notLocal <;> cases verdict <;> cases drop <;> cases recheck <;>
       simp [*, answerOf]
 
 /-- `unsendable`'s answer is one of its runs. -/
@@ -108,11 +114,11 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
   unfold Udp.unsendable at h
   obtain ⟨o, hf, h⟩ := Library.bind_ok_inv h
   obtain ⟨x, hx, h⟩ := Library.bind_ok_inv h
-  obtain ⟨held, waits, notLocal, hv, rfl⟩ : ∃ held waits notLocal,
-      Verdict mem s at_ held waits notLocal ∧ x = (s, held, waits, notLocal) := by
+  obtain ⟨held, waits, notLocal, hread⟩ : ∃ held waits notLocal,
+      ReadOf mem s at_ x held waits notLocal := by
     rcases o with _ | m
     · simp only [Result.ok.injEq] at hx
-      exact ⟨_, _, _, .empty hf, hx.symm⟩
+      exact ⟨_, _, _, { verdict := .empty hf, carried := hx.symm }⟩
     · obtain ⟨b, hu, hx⟩ := Library.bind_ok_inv hx
       obtain ⟨y, hy, hx⟩ := Library.bind_ok_inv hx
       cases b
@@ -122,13 +128,15 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
         simp only [Result.ok.injEq] at hy
         subst hy
         simp at hx
-        exact ⟨_, _, _, .specified hf hu hh hw, hx.symm⟩
+        exact ⟨_, _, _, { verdict := .specified hf hu hh hw, carried := hx.symm }⟩
       · simp only [↓reduceIte] at hy
         obtain ⟨fits, hfit, hy⟩ := Library.bind_ok_inv hy
         simp only [Result.ok.injEq] at hy
         subst hy
         simp at hx
-        exact ⟨_, _, _, .unspecified hf hu hfit, hx.symm⟩
+        exact ⟨_, _, _, { verdict := .unspecified hf hu hfit, carried := hx.symm }⟩
+  have hv := hread.verdict
+  obtain rfl := hread.carried
   simp at h
   cases waits
   · simp only [Bool.false_eq_true, ↓reduceIte] at h

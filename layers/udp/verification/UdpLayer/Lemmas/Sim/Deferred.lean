@@ -176,11 +176,17 @@ theorem clear_deferred_spec
       intro p
       rw [hs.ports p]
       constructor
-      · rintro ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
-        exact ⟨i, { s0 with deferred := false }, ⟨hi, (hrow_rel i hi).2 s0 hro, hp0⟩, hp⟩
-      · rintro ⟨i, s', ⟨hi, hro', hp0⟩, hp⟩
+      · rintro ⟨i, s0, hb_i, hp⟩
+        have hi := hb_i.lt
+        have hro := hb_i.row
+        have hp0 := hb_i.bound
+        exact ⟨i, { s0 with deferred := false }, { lt := hi, row := (hrow_rel i hi).2 s0 hro, bound := hp0 }, hp⟩
+      · rintro ⟨i, s', hb_i, hp⟩
+        have hi := hb_i.lt
+        have hro' := hb_i.row
+        have hp0 := hb_i.bound
         obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-        exact ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
+        exact ⟨i, s0, { lt := hi, row := hro, bound := hp0 }, hp⟩
     case apart =>
       intro i j si sj hi hj hsi hsj hpi hpj hij
       obtain ⟨si0, hsi0, rfl⟩ := hrow_back i si hi hsi
@@ -347,6 +353,22 @@ structure SelectSenderOut (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups
         sock.tx.len = 0#usize ∨
           (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)
 
+/-- What `next_sender` answers on `u` (`r`): the same for every state with
+`u`'s rows and turn, and a row among the first `n` with a queued datagram,
+or none when every row has an empty queue. -/
+structure NextSenderOut (u : Udp X M P R AD) (n : Usize) (r : Option Usize) : Prop where
+  /-- `next_sender` answers `r`. -/
+  answer : Udp.next_sender mem u = ok r
+  /-- And answers it on every state with the same rows and turn. -/
+  stable : ∀ u' : Udp X M P R AD, u'.rows = u.rows → u'.turn = u.turn →
+    Udp.next_sender mem u' = ok r
+  /-- The row it answers has a queued datagram; none means every queue is empty. -/
+  found : match r with
+    | some at' => at'.val < n.val ∧ ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at' = ok (some sock) ∧
+        sock.tx.len ≠ 0#usize
+    | none => ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
+        sock.tx.len = 0#usize
+
 /-- Shared sender-selection step used by both `Takes.pull` and `Layer.prepare`:
 clears deferrals when `now ≠ deferred_at` and selects the next ready row,
 preserving `Sim` and guaranteeing idempotence when re-evaluated at the same `now`. -/
@@ -355,14 +377,7 @@ theorem select_sender_spec
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) :
     ∃ s1 r, SelectSenderOut mem c s q ups n now s1 r := by
   have hnext_of : ∀ (u : Udp X M P R AD), mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n →
-      ∃ r, Udp.next_sender mem u = ok r ∧
-        (∀ u' : Udp X M P R AD, u'.rows = u.rows → u'.turn = u.turn →
-          Udp.next_sender mem u' = ok r) ∧
-        match r with
-        | some at' => at'.val < n.val ∧ ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at' = ok (some sock) ∧
-            sock.tx.len ≠ 0#usize
-        | none => ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
-            sock.tx.len = 0#usize := by
+      ∃ r, NextSenderOut mem u n r := by
     intro u hucnt
     have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok o := fun i => by
       obtain ⟨o, _, hrowAt⟩ := hRows.law.agree u.rows i; exact ⟨o, hrowAt.row⟩
@@ -382,14 +397,17 @@ theorem select_sender_spec
       rw [show (if u.turn < n then ok u.turn else ok 0#usize : Result Usize) = ok a0 by
         rw [ha0]; split <;> rfl, bind_ok]
       exact hr
-    refine ⟨r, hns u rfl rfl, hns, ?_⟩
+    refine ⟨r, { answer := hns u rfl rfl, stable := hns, found := ?_ }⟩
     rcases r with _ | at'
     · intro i sock hi hsi
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm sock hsi
     · exact hm
   by_cases hdef : s.deferred_at = core.num.U64.MAX
-  · obtain ⟨r, hns, hns', hm⟩ := hnext_of s hs.count
+  · obtain ⟨r, hno⟩ := hnext_of s hs.count
+    have hns := hno.answer
+    have hns' := hno.stable
+    have hm := hno.found
     refine ⟨s, r, { sel := (by simp [hdef, hns]), sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inl hdef, cleared := (fun h => absurd hdef h), idem := (fun u hr ht hd => by simp [hd, hdef, hns' u hr ht]), found := ?_ }⟩
     rcases r with _ | at'
     · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
@@ -436,7 +454,10 @@ theorem select_sender_spec
       have ht1 := hcd.turn
       have hse1 := hcd.send_error
       have hsea1 := hcd.send_error_at
-      obtain ⟨r, hns, hns', hm⟩ := hnext_of s1 hsim1.count
+      obtain ⟨r, hno⟩ := hnext_of s1 hsim1.count
+      have hns := hno.answer
+      have hns' := hno.stable
+      have hm := hno.found
       have hbne : (now != s.deferred_at) = true := by simp [hnow]
       refine ⟨s1, r, { sel := ?_, sim := hsim1, send_error := hse1, send_error_at := hsea1, turn := ht1, deferred_at := Or.inl hd1, cleared := (fun _ _ => hd1), idem := (fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht']), found := ?_ }⟩
       · simp only [hdef, ↓reduceIte]
