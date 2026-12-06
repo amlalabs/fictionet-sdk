@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.StartKeeping
 
 /-! # TcpLayerTopRowsInvPlusHost: SettingRecordsKept and the setting's changed parts -/
 
@@ -158,18 +159,14 @@ theorem settingRecordsKept_start_keeping {B E : Type}
     (hrun : alive.Conn.start_keeping bR bM eR eM c = ok c') :
     SettingRecordsKept c c' ∧ c'.state = c.state ∧ c'.send = c.send ∧
     c'.keep_alive_ms = c.keep_alive_ms := by
-  unfold alive.Conn.start_keeping at hrun
-  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at hrun
-  cases h : c.incarnation.idle
-  · rw [h] at hrun; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hrun
-    split at hrun
-    · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl, id⟩, rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl, id⟩, rfl, rfl, rfl⟩
-  · rw [h] at hrun; simp only [bind_ok, ↓reduceIte] at hrun
-    obtain rfl := ok_inj hrun
+  rw [TcpEffect.start_keeping_eq] at hrun
+  obtain rfl := ok_inj hrun
+  unfold TcpEffect.startKeepingRow
+  cases c.incarnation.idle with
+  | On =>
     exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩, rfl, rfl, rfl⟩
+  | Off =>
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl, id⟩, rfl, rfl, rfl⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

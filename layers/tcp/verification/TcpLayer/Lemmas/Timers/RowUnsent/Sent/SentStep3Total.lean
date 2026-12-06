@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -352,7 +353,7 @@ theorem sent_step2_total {Bf Rn : Type}
     exact ⟨self1, rfl, hs1_st, hs1_snd, hs1_ag, hs1_mss, hs1_rec, hs1_rtt, hs1_rcv, hs1_cm,
       hs1_set, hs1_id, hs1_ls, hs1_tm, hs1_rt, hs1_ecn, hs1_ua, hs1_pl, hs1_rc, hs1_sb,
       hs1_rb, hs1_ea, hs1_sk, hs1_reo, hs1_now, hcm1⟩
-  · simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec bR bM eR eM self1 b.plan now]
+  · simp only [↓reduceIte, TcpEffect.idle_sent_eq bR bM eR eM self1 b.plan now]
     refine ⟨_, rfl, hs1_st, hs1_snd, hs1_ag, hs1_mss, hs1_rec, hs1_rtt, hs1_rcv, hs1_cm,
       hs1_set, hs1_id, hs1_ls, hs1_tm, hs1_rt, hs1_ecn, hs1_ua, hs1_pl, hs1_rc, hs1_sb,
       hs1_rb, hs1_ea, hs1_sk, hs1_reo, hs1_now, coldMaskSound_of hcm1 rfl ?_ ?_⟩

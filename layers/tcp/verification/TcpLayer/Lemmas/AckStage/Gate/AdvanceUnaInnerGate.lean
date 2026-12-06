@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
@@ -480,15 +481,15 @@ theorem SideKeep.of_refresh {x d : conn.Conn B E}
 
 theorem zwp_acked_gate (x d : conn.Conn B E)
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : SideKeep x d := by
-  unfold alive.Conn.zwp_acked at h
-  split at h
-  · refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM h)
+  match (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
+  | .beforeSyn (refresh := refresh) .. =>
+    refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM refresh)
     exact {
       send_next := rfl, resend := rfl,
       send_cold := rfl, limited_bit := rfl,
       congestion := rfl, initial_window_bit := rfl }
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM h)
+  | .afterSyn (refresh := refresh) .. =>
+    refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM refresh)
     exact {
       send_next := rfl, resend := rfl,
       send_cold := rfl, limited_bit := rfl,

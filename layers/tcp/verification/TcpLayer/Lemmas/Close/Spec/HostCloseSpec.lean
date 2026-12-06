@@ -11,6 +11,8 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -44,8 +46,10 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
 /-- `alive.Conn.user_timeout_deadline` equals `ok (finWait1UserTimeout c)` on a `FinWait1` row. -/
 theorem user_timeout_deadline_eq (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (finWait1UserTimeout c) := by
-  unfold alive.Conn.user_timeout_deadline finWait1UserTimeout
-  cases hp : c.probe_answered <;> simp [hst, hp, lift, TcpEffect.rto_ms_eq, TcpEffect.max64_eq] <;> split_ifs <;> rfl
+  rw [TcpEffect.user_timeout_deadline_eq]
+  congr 1
+  unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag
+  cases hp : c.probe_answered <;> simp [hst, hp]
 
 /-- `alive.Conn.arm_idle` on a `FinWait1` row disarms `keep_alive_at` to `FAR`,
 computes `user_timeout_at := finWait1UserTimeout c`, and settles `timers.idle`. -/
@@ -60,9 +64,17 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
         (min c.timers.ack.val
           (min c.timers.time_wait.val
             (min c.timers.persist.val (finWait1UserTimeout c).val))) := by
-  obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists seq.FAR (finWait1UserTimeout c)
-  have hm_eq : m = finWait1UserTimeout c := by
+  have hka : TcpEffect.keepAliveAt c = seq.FAR := by
+    cases hko : c.keep_alive_owed <;>
+      simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst, hko]
+  have hut : TcpEffect.userTimeoutAt c = finWait1UserTimeout c := by
+    unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag
+    cases hp : c.probe_answered <;> simp [hst, hp]
+  have hidle : TcpEffect.idleAt c = finWait1UserTimeout c := by
+    unfold TcpEffect.idleAt
+    rw [hka, hut]
     apply UScalar.eq_of_val_eq
+    rw [TcpEffect.lesser_val]
     have hfar : seq.FAR.val = 18446744073709551615 := by
       simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
     have hx : (finWait1UserTimeout c).val ≤ 18446744073709551615 := by
@@ -70,33 +82,10 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
       change (finWait1UserTimeout c).val < 2 ^ 64 at this
       omega
     omega
-  subst hm_eq
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with idle := finWait1UserTimeout c }
-  refine ⟨w, ?_, hwv⟩
-  unfold alive.Conn.arm_idle
-  have hut : ∀ ka : conn.KeepAlive,
-      alive.Conn.user_timeout_deadline iR iM eR eM
-        { c with incarnation := { c.incarnation with
-          state := conn.State.FinWait1, keep_alive_owed := ka, keep_alive_at := seq.FAR } } =
-        ok (finWait1UserTimeout c) := fun ka => by
-    rw [user_timeout_deadline_eq iR iM eR eM _ rfl]
-    simp [finWait1UserTimeout, TcpEffect.rtoMs]
-  have hst_eta : ∀ ka : conn.KeepAlive, c.keep_alive_owed = ka →
-      { c with incarnation := { c.incarnation with
-        state := conn.State.FinWait1,
-        keep_alive_owed := ka,
-        timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := finWait1UserTimeout c } } =
-      { c with incarnation := { c.incarnation with
-        keep_alive_owed := ka,
-        timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := finWait1UserTimeout c } } := fun _ _ => by
-    rw [← hst]
-  cases hka : c.keep_alive_owed with
-  | No => simp [hst, hka, hut, hm, hw, hst_eta _ hka]
-  | Owed => simp [hst, hka, hut, hm, hw, hst_eta _ hka]
+  refine ⟨TcpEffect.wakeOf { c.timers with idle := finWait1UserTimeout c }, ?_, ?_⟩
+  · rw [TcpEffect.arm_idle_eq]
+    simp [TcpEffect.armed, hka, hut, hidle]
+  · exact TcpEffect.wakeOf_val { c.timers with idle := finWait1UserTimeout c }
 
 /-- `Conn::close` (RFC 9293 section 3.10.4), in every state. Refusals change
 nothing: "connection closing" once a FIN is

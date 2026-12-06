@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: the invariant-preservation spec of conn.Conn.apply_setting and the refreshed cold mask -/
@@ -202,105 +204,92 @@ theorem apply_setting_wf {B E : Type}
   | UserTimeoutMs ms =>
     unfold conn.Conn.apply_setting at hset
     dsimp only at hset
-    unfold alive.Conn.set_user_timeout at hset
-    obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, h1_ka, _, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
-        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, h1_kow, h1_ple, h1_clear,
-        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
-      start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
-    rw [hc1, bind_ok] at hset
-    let p : U64 × U64 :=
-      if c1.user_timeout_ms = seq.FAR then
-        (c1.now, if c1.send.max > c1.send.una then c1.retrans.una_since else c1.now)
-      else (c1.last_heard, c1.outstanding_since)
-    have hp : (if c1.settings.user_timeout_ms = seq.FAR then
-        (do
-          let (outstanding, retrans) ←
-            if c1.incarnation.send.max > c1.incarnation.send.una then
-              ok (c1.incarnation.retrans.una_since, c1.incarnation.retrans)
-            else ok (c1.now, c1.incarnation.retrans)
-          ok { c1.incarnation with
-            last_heard := c1.now
-            outstanding_since := outstanding
-            retrans := retrans })
-        else ok c1.incarnation) =
-        ok { c1.incarnation with last_heard := p.1, outstanding_since := p.2 } := by
-      dsimp only [p, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.retrans,
-        conn.Conn.last_heard, conn.Conn.outstanding_since]
-      by_cases disabled : c1.settings.user_timeout_ms = seq.FAR
-      · by_cases outstanding : c1.incarnation.send.max > c1.incarnation.send.una <;>
-          simp [disabled, outstanding, bind_ok, uncurry_apply_pair]
-      · simp [disabled]
-    have hp_le : HasFourTuple c1.state → p.1.val ≤ c1.now.val ∧ p.2.val ≤ c1.now.val := by
-      intro hft; dsimp only [p]
-      by_cases huf : c1.user_timeout_ms = seq.FAR
-      · simp only [huf, ↓reduceIte]
-        by_cases hgt : c1.send.max > c1.send.una
-        · simp only [hgt, ↓reduceIte]; exact ⟨Nat.le_refl _, by rw [h1_ret, h1_now]; exact huna_le (h1_st ▸ hft)⟩
-        · simp only [hgt, ↓reduceIte]; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
-      · simp only [huf, ↓reduceIte]; exact ⟨(h1_tm hft).2.2, (h1_tm hft).2.1⟩
-    have hp_lh : p.1 = c.now ∨ (c.idle = conn.Idle.On ∧ p.1 = c.last_heard) := by
-      dsimp only [p]
-      by_cases huf : c1.user_timeout_ms = seq.FAR
-      · simp only [huf, ↓reduceIte]; exact Or.inl h1_now
-      · simp only [huf, ↓reduceIte]; exact h1_lh
-    have hp_os : HasFourTuple c1.state → c1.send.una.val < c1.send.max.val → p.2 = c1.retrans.una_since := by
-      intro hft hlt; dsimp only [p]
-      by_cases huf : c1.user_timeout_ms = seq.FAR
-      · have hgt : c1.send.max > c1.send.una := hlt
-        simp only [huf, hgt, ↓reduceIte]
-      · simp only [huf, ↓reduceIte]; exact h1_os hft hlt
-    rw [hp, bind_ok] at hset
-    obtain ⟨i2, hi2, hi2_far, hi2_fin⟩ := clamp_idle_ms_spec ms
-    simp only [hi2, bind_ok] at hset
-    have hi2_fin' : ms ≠ seq.FAR → i2.val = tcpClampIdleMs ms.val := fun h => by
-      rw [hi2_fin h]; unfold tcpClampIdleMs; split_ifs <;> omega
-    have hi2_wf : i2 = seq.FAR ∨ (1 ≤ i2.val ∧ i2.val ≤ seq.FAR.val / 4) := by
-      by_cases hf : ms = seq.FAR
-      · exact Or.inl (hi2_far hf)
-      · right
-        have hv := hi2_fin hf
-        have hmax : U64.max = 18446744073709551615 := U64.max_eq
-        rw [hv, hfar_val, hmax]
-        split_ifs <;> omega
-    have hi2_far_iff : i2 = seq.FAR ↔ ms = seq.FAR := by
-      constructor
-      · intro hif; by_contra hne
-        have hv := hi2_fin' hne
-        have hlt : tcpClampIdleMs ms.val < seq.FAR.val := by
-          unfold tcpClampIdleMs; rw [hfar_val]
-          have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          rw [hmax]
-          split_ifs <;> omega
-        have : i2.val = seq.FAR.val := congrArg UScalar.val hif
-        omega
-      · exact hi2_far
-    have hfinish : ∀ (ow1 : Bool),
-        Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM
+    match (TcpEffect.set_user_timeout_effect bR bM eR eM c ms c').mp hset with
+    | .done (started := started) (clamped := clamped) (startKeeping := hsk) (clamp := hcl)
+        (settle := hsettle) (arm := harm) .. =>
+      obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, h1_ka, _, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
+          h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, h1_kow, h1_ple, h1_clear,
+          h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
+        start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
+      rw [hc1] at hsk
+      obtain rfl := ok_inj hsk
+      obtain ⟨i2, hi2, hi2_far, hi2_fin⟩ := clamp_idle_ms_spec ms
+      rw [hi2] at hcl
+      obtain rfl := ok_inj hcl
+      let p : U64 × U64 :=
+        if c1.user_timeout_ms = seq.FAR then
+          (c1.now, if c1.send.max > c1.send.una then c1.retrans.una_since else c1.now)
+        else (c1.last_heard, c1.outstanding_since)
+      have hbefore : TcpEffect.setUserTimeoutBeforeSettle c1 i2 =
           { c1 with
-            owes := ow1
+            owes := match c1.incarnation.state with | .Closed => c1.owes | _ => true
             settings.user_timeout_ms := i2
             incarnation.last_heard := p.1
-            incarnation.outstanding_since := p.2 })
-          (fun self2 => alive.Conn.arm_idle bR bM eR eM self2) = ok c' →
-        SettingWf c c' (.UserTimeoutMs ms) := by
-      intro ow1 hrest
+            incarnation.outstanding_since := p.2 } := by
+        unfold TcpEffect.setUserTimeoutBeforeSettle
+        dsimp only [p, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.retrans,
+          conn.Conn.last_heard, conn.Conn.outstanding_since]
+        by_cases huf : c1.settings.user_timeout_ms = seq.FAR <;> simp [huf] <;> rfl
+      have hp_le : HasFourTuple c1.state → p.1.val ≤ c1.now.val ∧ p.2.val ≤ c1.now.val := by
+        intro hft; dsimp only [p]
+        by_cases huf : c1.user_timeout_ms = seq.FAR
+        · simp only [huf, ↓reduceIte]
+          by_cases hgt : c1.send.max > c1.send.una
+          · simp only [hgt, ↓reduceIte]; exact ⟨Nat.le_refl _, by rw [h1_ret, h1_now]; exact huna_le (h1_st ▸ hft)⟩
+          · simp only [hgt, ↓reduceIte]; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+        · simp only [huf, ↓reduceIte]; exact ⟨(h1_tm hft).2.2, (h1_tm hft).2.1⟩
+      have hp_lh : p.1 = c.now ∨ (c.idle = conn.Idle.On ∧ p.1 = c.last_heard) := by
+        dsimp only [p]
+        by_cases huf : c1.user_timeout_ms = seq.FAR
+        · simp only [huf, ↓reduceIte]; exact Or.inl h1_now
+        · simp only [huf, ↓reduceIte]; exact h1_lh
+      have hp_os : HasFourTuple c1.state → c1.send.una.val < c1.send.max.val → p.2 = c1.retrans.una_since := by
+        intro hft hlt; dsimp only [p]
+        by_cases huf : c1.user_timeout_ms = seq.FAR
+        · have hgt : c1.send.max > c1.send.una := hlt
+          simp only [huf, hgt, ↓reduceIte]
+        · simp only [huf, ↓reduceIte]; exact h1_os hft hlt
+      have hi2_fin' : ms ≠ seq.FAR → i2.val = tcpClampIdleMs ms.val := fun h => by
+        rw [hi2_fin h]; unfold tcpClampIdleMs; split_ifs <;> omega
+      have hi2_wf : i2 = seq.FAR ∨ (1 ≤ i2.val ∧ i2.val ≤ seq.FAR.val / 4) := by
+        by_cases hf : ms = seq.FAR
+        · exact Or.inl (hi2_far hf)
+        · right
+          have hv := hi2_fin hf
+          have hmax : U64.max = 18446744073709551615 := U64.max_eq
+          rw [hv, hfar_val, hmax]
+          split_ifs <;> omega
+      have hi2_far_iff : i2 = seq.FAR ↔ ms = seq.FAR := by
+        constructor
+        · intro hif; by_contra hne
+          have hv := hi2_fin' hne
+          have hlt : tcpClampIdleMs ms.val < seq.FAR.val := by
+            unfold tcpClampIdleMs; rw [hfar_val]
+            have hmax : U64.max = 18446744073709551615 := U64.max_eq
+            rw [hmax]
+            split_ifs <;> omega
+          have : i2.val = seq.FAR.val := congrArg UScalar.val hif
+          omega
+        · exact hi2_far
       let c2 : conn.Conn B E :=
         { c1 with
-          owes := ow1
+          owes := match c1.incarnation.state with | .Closed => c1.owes | _ => true
           settings.user_timeout_ms := i2
           incarnation.last_heard := p.1
           incarnation.outstanding_since := p.2 }
+      rw [hbefore] at hsettle
       obtain ⟨idl, hsidl, hidl_iff⟩ := settle_idle_wf bR bM eR eM c2
-      rw [hsidl, bind_ok] at hrest
+      rw [hsidl] at hsettle
+      obtain rfl := ok_inj hsettle
       have hc2_tm : HasFourTuple c1.state →
           c1.keep_alive_from.val ≤ c1.now.val ∧ p.2.val ≤ c1.now.val ∧ p.1.val ≤ c1.now.val :=
         fun hft => ⟨(h1_tm hft).1, (hp_le hft).2, (hp_le hft).1⟩
-      obtain ⟨ka, ut, idle1, w, harm, hmin, hw, hcl, hkow', hoff', hka_dl, hut_dl, hut_v, hpos⟩ :=
+      obtain ⟨ka, ut, idle1, w, harm_eq, hmin, hw, hcl_w, hkow', hoff', hka_dl, hut_dl, hut_v, hpos⟩ :=
         arm_idle_full_spec bR bM eR eM
           { c2 with incarnation.idle := idl } (by simpa [c2, h1_ka] using hka_ms) hi2_wf hidl_iff
           (by simpa [c2] using h1_kow) (by intro hft; rw [h1_snd]; exact hiss_le (h1_st ▸ hft)) hc2_tm
-      rw [harm] at hrest
-      obtain rfl := ok_inj hrest
+      rw [harm_eq] at harm
+      obtain rfl := ok_inj harm
       refine ⟨hpres, by simpa [c2] using congrArg conn.Reports.urgent_remaining h1_rep,
         by simpa [c2] using congrArg conn.RetransLimits.probe_since h1_ret,
         by simpa [c2] using h1_hrx, by simpa [c2] using h1_lrx,
@@ -326,88 +315,83 @@ theorem apply_setting_wf {B E : Type}
       intro hlis
       have hlis_c : c.state = .Listen := h1_st ▸ hlis
       obtain ⟨h1, h2, h3, h4⟩ := hlis_of_wake hlis_c
-      have hi_far : idle1 = seq.FAR := (hcl (Or.inr hlis)).2.2
+      have hi_far : idle1 = seq.FAR := (hcl_w (Or.inr hlis)).2.2
       apply UScalar.eq_of_val_eq
       dsimp only
       rw [hw, h1_tim, h1, h2, h3, h4, hi_far]
       simp
-    cases hst1 : c1.incarnation.state <;>
-      simp only [hst1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hset <;>
-      rw [← hst1] at hset <;> exact hfinish _ hset
   | KeepAliveMs ms =>
     unfold conn.Conn.apply_setting at hset
     dsimp only at hset
-    unfold alive.Conn.set_keep_alive at hset
-    obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, _, h1_ut, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
-        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, _, h1_ple, _,
-        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
-      start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
-    rw [hc1, bind_ok] at hset
-    let p : U8 × U64 :=
-      (if c1.keep_alive_ms = seq.FAR ∨ ms = seq.FAR then 0#u8 else c1.probes_unanswered,
-       if c1.keep_alive_ms = seq.FAR then c1.now else c1.keep_alive_from)
-    have hkf_le : HasFourTuple c1.state → p.2.val ≤ c1.now.val := by
-      intro hft
-      dsimp only [p]; split
-      · exact Nat.le_refl _
-      · exact (h1_tm hft).1
-    have hkf_ple : p.1.val ≤ c.probes_unanswered.val := by
-      dsimp only [p]; split
-      · exact Nat.zero_le _
-      · exact h1_ple
-    have hkf_kaf : p.2 = c.now ∨ (c.idle = conn.Idle.On ∧ p.2 = c.keep_alive_from) := by
-      dsimp only [p]; split
-      · exact Or.inl h1_now
-      · exact h1_kaf
-    obtain ⟨i1, hi1, hi1_far, hi1_fin⟩ := clamp_idle_ms_spec ms
-    simp only [hi1, bind_ok] at hset
-    have hi1_fin' : ms ≠ seq.FAR → i1.val = tcpClampIdleMs ms.val := fun h => by
-      rw [hi1_fin h]; unfold tcpClampIdleMs; split_ifs <;> omega
-    have hi1_wf : i1 = seq.FAR ∨ (1 ≤ i1.val ∧ i1.val ≤ seq.FAR.val / 4) := by
-      by_cases hf : ms = seq.FAR
-      · exact Or.inl (hi1_far hf)
-      · right
-        have hv := hi1_fin hf
-        have hmax : U64.max = 18446744073709551615 := U64.max_eq
-        rw [hv, hfar_val, hmax]
-        split_ifs <;> omega
-    have hi1_far_iff : i1 = seq.FAR ↔ ms = seq.FAR := by
-      constructor
-      · intro hif; by_contra hne
-        have hv := hi1_fin' hne
-        have hlt : tcpClampIdleMs ms.val < seq.FAR.val := by
-          unfold tcpClampIdleMs; rw [hfar_val]
+    match (TcpEffect.set_keep_alive_effect bR bM eR eM c ms c').mp hset with
+    | .done (started := started) (clamped := clamped) (startKeeping := hsk) (clamp := hcl)
+        (settle := hsettle) (arm := harm) .. =>
+      obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, _, h1_ut, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
+          h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, _, h1_ple, _,
+          h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
+        start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
+      rw [hc1] at hsk
+      obtain rfl := ok_inj hsk
+      obtain ⟨i1, hi1, hi1_far, hi1_fin⟩ := clamp_idle_ms_spec ms
+      rw [hi1] at hcl
+      obtain rfl := ok_inj hcl
+      let p : U8 × U64 :=
+        (if c1.keep_alive_ms = seq.FAR ∨ ms = seq.FAR then 0#u8 else c1.probes_unanswered,
+         if c1.keep_alive_ms = seq.FAR then c1.now else c1.keep_alive_from)
+      have hkf_le : HasFourTuple c1.state → p.2.val ≤ c1.now.val := by
+        intro hft
+        dsimp only [p]; split
+        · exact Nat.le_refl _
+        · exact (h1_tm hft).1
+      have hkf_ple : p.1.val ≤ c.probes_unanswered.val := by
+        dsimp only [p]; split
+        · exact Nat.zero_le _
+        · exact h1_ple
+      have hkf_kaf : p.2 = c.now ∨ (c.idle = conn.Idle.On ∧ p.2 = c.keep_alive_from) := by
+        dsimp only [p]; split
+        · exact Or.inl h1_now
+        · exact h1_kaf
+      have hi1_fin' : ms ≠ seq.FAR → i1.val = tcpClampIdleMs ms.val := fun h => by
+        rw [hi1_fin h]; unfold tcpClampIdleMs; split_ifs <;> omega
+      have hi1_wf : i1 = seq.FAR ∨ (1 ≤ i1.val ∧ i1.val ≤ seq.FAR.val / 4) := by
+        by_cases hf : ms = seq.FAR
+        · exact Or.inl (hi1_far hf)
+        · right
+          have hv := hi1_fin hf
           have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          rw [hmax]
+          rw [hv, hfar_val, hmax]
           split_ifs <;> omega
-        have : i1.val = seq.FAR.val := congrArg UScalar.val hif
-        omega
-      · exact hi1_far
-    have hfinish : ∀ (ow1 : Bool),
-        Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM
-          { c1 with
-            owes := ow1, settings.keep_alive_ms := i1,
-            incarnation := { c1.incarnation with
-              keep_alive_owed := .No, probes_unanswered := p.1, keep_alive_from := p.2 } })
-          (fun self2 => alive.Conn.arm_idle bR bM eR eM self2) = ok c' →
-        SettingWf c c' (.KeepAliveMs ms) := by
-      intro ow1 hrest
+      have hi1_far_iff : i1 = seq.FAR ↔ ms = seq.FAR := by
+        constructor
+        · intro hif; by_contra hne
+          have hv := hi1_fin' hne
+          have hlt : tcpClampIdleMs ms.val < seq.FAR.val := by
+            unfold tcpClampIdleMs; rw [hfar_val]
+            have hmax : U64.max = 18446744073709551615 := U64.max_eq
+            rw [hmax]
+            split_ifs <;> omega
+          have : i1.val = seq.FAR.val := congrArg UScalar.val hif
+          omega
+        · exact hi1_far
       let c2 : conn.Conn B E :=
         { c1 with
-            owes := ow1, settings.keep_alive_ms := i1,
-            incarnation := { c1.incarnation with
-              keep_alive_owed := .No, probes_unanswered := p.1, keep_alive_from := p.2 } }
+          owes := match c1.incarnation.state with | .Closed => c1.owes | _ => true
+          settings.keep_alive_ms := i1
+          incarnation := { c1.incarnation with
+            keep_alive_owed := .No, probes_unanswered := p.1, keep_alive_from := p.2 } }
+      change alive.Conn.settle_idle bR bM eR eM c2 = ok _ at hsettle
       obtain ⟨idl, hsidl, hidl_iff⟩ := settle_idle_wf bR bM eR eM c2
-      rw [hsidl, bind_ok] at hrest
+      rw [hsidl] at hsettle
+      obtain rfl := ok_inj hsettle
       have hc2_tm : HasFourTuple c1.state →
           p.2.val ≤ c1.now.val ∧ c1.outstanding_since.val ≤ c1.now.val ∧ c1.last_heard.val ≤ c1.now.val :=
         fun hft => ⟨hkf_le hft, (h1_tm hft).2.1, (h1_tm hft).2.2⟩
-      obtain ⟨ka, ut, idle1, w, harm, hmin, hw, hcl, hkow', hoff', hka_dl, hut_dl, hut_v, hpos⟩ :=
+      obtain ⟨ka, ut, idle1, w, harm_eq, hmin, hw, hcl_w, hkow', hoff', hka_dl, hut_dl, hut_v, hpos⟩ :=
         arm_idle_full_spec bR bM eR eM
           { c2 with incarnation.idle := idl } hi1_wf (by simpa [c2, h1_ut] using hut_ms) hidl_iff
           (fun _ => rfl) (by intro hft; rw [h1_snd]; exact hiss_le (h1_st ▸ hft)) hc2_tm
-      rw [harm] at hrest
-      obtain rfl := ok_inj hrest
+      rw [harm_eq] at harm
+      obtain rfl := ok_inj harm
       refine ⟨hpres, by simpa [c2] using congrArg conn.Reports.urgent_remaining h1_rep,
         by simpa [c2] using congrArg conn.RetransLimits.probe_since h1_ret,
         by simpa [c2] using h1_hrx, by simpa [c2] using h1_lrx,
@@ -432,23 +416,11 @@ theorem apply_setting_wf {B E : Type}
       intro hlis
       have hlis_c : c.state = .Listen := h1_st ▸ hlis
       obtain ⟨h1, h2, h3, h4⟩ := hlis_of_wake hlis_c
-      have hi_far : idle1 = seq.FAR := (hcl (Or.inr hlis)).2.2
+      have hi_far : idle1 = seq.FAR := (hcl_w (Or.inr hlis)).2.2
       apply UScalar.eq_of_val_eq
       dsimp only
       rw [hw, h1_tim, h1, h2, h3, h4, hi_far]
       simp
-    by_cases oldOff : c1.settings.keep_alive_ms = seq.FAR <;>
-      by_cases newOff : ms = seq.FAR
-    all_goals
-      have clamp := hi1
-      try rw [newOff] at clamp
-      cases hst1 : c1.incarnation.state <;>
-        simp only [oldOff, newOff, hst1, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-          ↓reduceIte, clamp] at hset <;> rw [← hst1] at hset <;>
-        exact hfinish _ (by
-          simpa only [p, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-            conn.Conn.keep_alive_from, oldOff, newOff, true_or, false_or, or_true, or_false,
-            ↓reduceIte] using hset)
   | Reports on =>
     unfold conn.Conn.apply_setting at hset; dsimp only at hset
     unfold conn.Conn.set_reports at hset

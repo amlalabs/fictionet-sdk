@@ -17,8 +17,10 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.ClampIdleMs
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartKeeping
 import TcpLayer.Effect.Seq.Constants
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Effect.DatagramDatagram
@@ -337,40 +339,10 @@ theorem idle_on_spec {B E : Type}
 theorem clamp_idle_ms_spec (ms : U64) :
     ∃ v : U64, alive.clamp_idle_ms ms = ok v ∧
       (ms = seq.FAR → v = seq.FAR) ∧
-      (ms ≠ seq.FAR → v.val = if ms.val = 0 then 1 else min ms.val (U64.max / 4)) := by
-  unfold alive.clamp_idle_ms
-  by_cases hf : ms = seq.FAR
-  · simp only [hf, ↓reduceIte]
-    exact ⟨seq.FAR, rfl, fun _ => rfl, fun h => False.elim (h rfl)⟩
-  · simp only [hf, ↓reduceIte]
-    by_cases hz : ms = 0#u64
-    · simp only [hz, ↓reduceIte]
-      refine ⟨1#u64, rfl, fun h => False.elim h, fun _ => ?_⟩
-      simp
-    · simp only [hz, ↓reduceIte]
-      have hmax_ok : ∃ m : U64, alive.MAX_IDLE_MS = ok m ∧ m.val = U64.max / 4 := by
-        unfold alive.MAX_IDLE_MS
-        obtain ⟨m, hm, hmv⟩ := UScalar.div_spec (x := seq.FAR) (y := 4#u64) (by decide)
-        refine ⟨m, hm, ?_⟩
-        rw [hmv]
-        have hfar : seq.FAR.val = U64.max := by
-          simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
-        have h4 : (4#u64 : U64).val = 4 := rfl
-        rw [hfar, h4]
-      obtain ⟨m, hm, hmv⟩ := hmax_ok
-      rw [hm, bind_ok]
-      have hnz : ms.val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq h)
-      by_cases hgt : ms > m
-      · simp only [hgt, ↓reduceIte]
-        refine ⟨m, rfl, fun h => False.elim h, fun _ => ?_⟩
-        simp only [hnz, ↓reduceIte, hmv]
-        have : m.val < ms.val := by scalar_tac
-        omega
-      · simp only [hgt, ↓reduceIte]
-        refine ⟨ms, rfl, fun h => False.elim h, fun _ => ?_⟩
-        simp only [hnz, ↓reduceIte]
-        have : ms.val ≤ m.val := by scalar_tac
-        omega
+      (ms ≠ seq.FAR → v.val = if ms.val = 0 then 1 else min ms.val (U64.max / 4)) :=
+  ⟨TcpEffect.clampIdleMs ms, TcpEffect.clamp_idle_ms_eq ms,
+    fun h => h ▸ TcpEffect.clampIdleMs_far,
+    fun h => TcpEffect.clampIdleMs_ne_far h⟩
 
 /-- Structural predicate capturing all fields preserved by `conn.Conn.apply_setting`
 (every field referenced by `RowsInv`, `NotBeforeInv`, `DueInv`, `HostQueueInv`,
@@ -522,13 +494,13 @@ theorem setting_preserves_start_keeping {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ c', alive.Conn.start_keeping bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
-  unfold alive.Conn.start_keeping
-  obtain ⟨idle, run⟩ := idle_on_spec bR bM eR eM c
-  rw [run, bind_ok]
-  cases idle
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
-  · exact ⟨_, rfl, settingPreserves_refl c, rfl⟩
+  refine ⟨TcpEffect.startKeepingRow c, TcpEffect.start_keeping_eq bR bM eR eM c, ?_, ?_⟩
+  · unfold TcpEffect.startKeepingRow
+    cases c.incarnation.idle with
+    | On => exact settingPreserves_refl c
+    | Off => constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+  · unfold TcpEffect.startKeepingRow
+    cases c.incarnation.idle <;> rfl
 
 private theorem setting_preserves_settle_idle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

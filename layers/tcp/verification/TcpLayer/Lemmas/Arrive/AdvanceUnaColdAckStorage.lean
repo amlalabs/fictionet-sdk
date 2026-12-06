@@ -7,6 +7,7 @@ import RttProofs
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
@@ -162,13 +163,13 @@ theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
 
 theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold alive.Conn.zwp_acked at h
-  split at h
-  · obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
-    exact ⟨r1, r2, r3⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
-    exact ⟨r1, r2, r3⟩
+  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
+  | beforeSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
+    simp [TcpEffect.zwpAckedBeforeSyn]
+  | afterSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
+    simp [TcpEffect.zwpAckedAfterSyn]
 
 theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM x sg base = ok d) :
@@ -335,12 +336,13 @@ theorem ack_of_syn_ack_storage (x d : conn.Conn B E) (q : U32) (w : U16) (a : U6
 
 theorem zwp_acked_ack_storage (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold alive.Conn.zwp_acked at h
-  split at h
-  · have h1 := refresh_cold_mask_ack_storage iR iM eR eM full _ d h
-    exact h1
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    exact (refresh_cold_mask_ack_storage iR iM eR eM full _ d h :)
+  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
+  | beforeSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
+    simp [TcpEffect.zwpAckedBeforeSyn]
+  | afterSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
+    simp [TcpEffect.zwpAckedAfterSyn]
 
 theorem take_window_ack_storage (x d : conn.Conn B E) (p u a w : U64)
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :

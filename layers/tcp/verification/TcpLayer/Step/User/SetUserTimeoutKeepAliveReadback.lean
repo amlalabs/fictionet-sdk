@@ -8,6 +8,10 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.ClampIdleMs
+import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetUserTimeout
+import TcpLayer.Effect.Alive.StartKeeping
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -119,27 +123,15 @@ private theorem arm_idle_keep_alive_fields {row final : conn.Conn B E}
 theorem set_keep_alive_off_readback {row final : conn.Conn B E}
     (h : alive.Conn.set_keep_alive bR bM eR eM row seq.FAR = ok final) :
     final.keep_alive_ms = seq.FAR ∧ final.probes_unanswered = 0#u8 ∧ final.keep_alive_owed = .No := by
-  unfold alive.Conn.set_keep_alive at h
-  obtain ⟨prepared, _, h⟩ := bind_ok_inv h
-  obtain ⟨inc, _, h⟩ := bind_ok_inv h
-  have resetCount : (if prepared.settings.keep_alive_ms = seq.FAR then
-      ok { inc with probes_unanswered := 0#u8 }
-      else if seq.FAR = seq.FAR then ok { inc with probes_unanswered := 0#u8 } else ok inc) =
-      ok { inc with probes_unanswered := 0#u8 } := by
-    simp
-  have disabled : alive.clamp_idle_ms seq.FAR = ok seq.FAR := by
-    unfold alive.clamp_idle_ms
-    rw [ite_eq_left rfl]
-  rw [resetCount, bind_ok, disabled, bind_ok] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
-  obtain ⟨hms, hcount, howed⟩ := arm_idle_keep_alive_fields h
-  rw [hms, hcount, howed]
-  rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
-  rw [← Result.ok_injective settledRun]
-  exact ⟨rfl, rfl, rfl⟩
+  cases (TcpEffect.set_keep_alive_effect bR bM eR eM row seq.FAR final).mp h with
+  | @done started settled _ _ _ clamp settle arm =>
+    rw [TcpEffect.clamp_idle_ms_eq, TcpEffect.clampIdleMs_far] at clamp
+    obtain rfl := Result.ok_injective clamp
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settle
+    obtain rfl := Result.ok_injective settle
+    obtain ⟨hms, hcount, howed⟩ := arm_idle_keep_alive_fields arm
+    rw [hms, hcount, howed]
+    simp [TcpEffect.setKeepAliveBeforeSettle]
 
 #print axioms set_keep_alive_off_readback
 
@@ -148,37 +140,22 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
     (h : alive.Conn.set_user_timeout bR bM eR eM row delay = ok final) :
     final.keep_alive_ms = row.keep_alive_ms ∧
       final.probes_unanswered.val ≤ row.probes_unanswered.val := by
-  unfold alive.Conn.set_user_timeout at h
-  obtain ⟨prepared, keep, h⟩ := bind_ok_inv h
-  have before : prepared.keep_alive_ms = row.keep_alive_ms ∧
-      prepared.probes_unanswered.val ≤ row.probes_unanswered.val := by
-    unfold alive.Conn.start_keeping at keep
-    simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at keep
-    cases idle : row.incarnation.idle with
-    | Off =>
-      simp only [idle, bind_ok, Bool.false_eq_true, ↓reduceIte] at keep
-      split at keep <;> (rw [← Result.ok_injective keep]; exact ⟨rfl, Nat.zero_le _⟩)
+  cases (TcpEffect.set_user_timeout_effect bR bM eR eM row delay final).mp h with
+  | @done started settled _ _ startKeeping _ settle arm =>
+    rw [TcpEffect.start_keeping_eq] at startKeeping
+    obtain rfl := Result.ok_injective startKeeping
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settle
+    obtain rfl := Result.ok_injective settle
+    obtain ⟨hms, hcount, _⟩ := arm_idle_keep_alive_fields arm
+    rw [hms, hcount]
+    dsimp only [TcpEffect.setUserTimeoutBeforeSettle]
+    cases hidle : row.incarnation.idle with
     | On =>
-      simp only [idle, bind_ok, ↓reduceIte] at keep
-      rw [← Result.ok_injective keep]
-      exact ⟨rfl, le_rfl⟩
-  obtain ⟨inc, hinc, h⟩ := bind_ok_inv h
-  have hprobes : inc.probes_unanswered = prepared.incarnation.probes_unanswered := by
-    split at hinc
-    · obtain ⟨⟨_, _⟩, _, hResult⟩ := bind_ok_inv hinc
-      simp only [uncurry_apply_pair] at hResult
-      rw [← Result.ok_injective hResult]
-    · rw [← Result.ok_injective hinc]
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
-  obtain ⟨hms, hcount, _⟩ := arm_idle_keep_alive_fields h
-  rw [hms, hcount]
-  rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
-  rw [← Result.ok_injective settledRun]
-  exact ⟨before.1, hprobes.le.trans before.2⟩
+      simp only [TcpEffect.startKeepingRow, hidle]
+      exact ⟨trivial, le_rfl⟩
+    | Off =>
+      simp only [TcpEffect.startKeepingRow, hidle]
+      exact ⟨trivial, Nat.zero_le _⟩
 
 #print axioms set_user_timeout_keep_alive_readback
 

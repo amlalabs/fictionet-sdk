@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -150,36 +151,8 @@ theorem idle_sent_spec {B E : Type}
         incarnation.keep_alive_from := if isKa then now else row.incarnation.keep_alive_from,
         incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive,
         incarnation.outstanding_since := if occupies && decide (row.incarnation.send.max = row.incarnation.send.una) then now
-          else row.incarnation.outstanding_since } := by
-  dsimp only
-  unfold alive.Conn.idle_sent
-  simp only [lift, bind_ok]
-  have hka_eq :
-      ((decide (plan.seq < row.incarnation.send.next) && decide (plan.text = 0#u64)) &&
-        decide ((plan.flags &&& arrive.FIN) = 0#u8)) =
-      decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
-        (plan.flags &&& arrive.FIN) = 0#u8) := by
-    by_cases h1 : plan.seq.val < row.incarnation.send.next.val <;>
-      by_cases h2 : plan.text = 0#u64 <;>
-      by_cases h3 : (plan.flags &&& arrive.FIN) = 0#u8 <;>
-      simp [h1, h2, h3, UScalar.lt_equiv]
-  have hocc_eq :
-      ((decide (plan.text > 0#u64) || (plan.flags &&& (arrive.SYN ||| arrive.FIN) != 0#u8)) &&
-        decide (row.incarnation.send.max = row.incarnation.send.una)) =
-      (decide (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
-        decide (row.incarnation.send.max = row.incarnation.send.una)) := by
-    by_cases h1 : 0 < plan.text.val <;>
-      by_cases h2 : (plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 <;>
-      by_cases h3 : row.incarnation.send.max = row.incarnation.send.una <;>
-      simp [h1, h2, h3, uscalar_gt_iff]
-  rw [hka_eq]
-  cases hka : decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
-      (plan.flags &&& arrive.FIN) = 0#u8) <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, lift, uncurry_apply_pair] <;>
-    rw [hocc_eq] <;>
-    cases hocc : (decide (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
-      decide (row.incarnation.send.max = row.incarnation.send.una)) <;>
-    simp
+          else row.incarnation.outstanding_since } :=
+  TcpEffect.idle_sent_eq bR bM eR eM row plan now
 
 theorem after_fin_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

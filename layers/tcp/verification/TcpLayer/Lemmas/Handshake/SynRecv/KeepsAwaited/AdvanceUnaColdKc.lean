@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.NoteTimestamp
 
@@ -255,12 +256,12 @@ theorem arm_idle_kc (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x
 
 theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     Kc d = Kc x := by
-  unfold alive.Conn.zwp_acked at h
-  split at h
-  · obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
+  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
+  | beforeSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
     rfl
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
+  | afterSyn _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
     rfl
 
 theorem init_recovery_budget_kc (x d : conn.Conn B E) (flight una next : U64)

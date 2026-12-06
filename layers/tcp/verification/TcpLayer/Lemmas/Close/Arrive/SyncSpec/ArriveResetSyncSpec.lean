@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -378,9 +379,10 @@ theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
     ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { inactive with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { inactive with incarnation.cold_mask := cm } := by
-  unfold alive.Conn.zwp_acked
-  rw [ite_eq_left (show c.send.una ≤ c.send.iss from unacked)]
-  exact refresh_cold_mask_spec iR iM eR eM { c with incarnation.retrans.probe_since := seq.FAR }
+  obtain ⟨cm, hcm, hdef, hsound⟩ :=
+    refresh_cold_mask_spec iR iM eR eM (TcpEffect.zwpAckedBeforeSyn c)
+  exact ⟨cm, (TcpEffect.zwp_acked_effect iR iM eR eM c _).mpr (.beforeSyn unacked hcm),
+    hdef, hsound⟩
 
 /-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
 theorem zwp_acked_spec (c : conn.Conn B E)
@@ -397,24 +399,10 @@ theorem zwp_acked_spec (c : conn.Conn B E)
     ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
-  let c1 : conn.Conn B E := { c with
-    incarnation.probe_answered := if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered,
-    incarnation.outstanding_since := c.now,
-    incarnation.retrans := { c.incarnation.retrans with
-      una_since := c.now,
-      retry_since := c.now,
-      probe_since := seq.FAR,
-      retransmissions := 0#u8,
-      r1_advised := false } }
-  obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
-  refine ⟨cm, ?_, hdef, hsound⟩
-  unfold alive.Conn.zwp_acked
-  rw [ite_eq_right (show ¬ c.send.una ≤ c.send.iss from Nat.not_le_of_gt acked)]
-  have ha : (if c.incarnation.retrans.probe_seen then ok conn.Answered.Yes else ok c.incarnation.probe_answered) =
-      ok (if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered) := by
-    split <;> rfl
-  rw [ha, bind_ok]
-  exact hcm
+  obtain ⟨cm, hcm, hdef, hsound⟩ :=
+    refresh_cold_mask_spec iR iM eR eM (TcpEffect.zwpAckedAfterSyn c)
+  exact ⟨cm, (TcpEffect.zwp_acked_effect iR iM eR eM c _).mpr (.afterSyn acked hcm),
+    hdef, hsound⟩
 
 /-- Both zero-window ACK branches keep the same row apart from stall bookkeeping. -/
 theorem zwp_acked_frame_spec (c : conn.Conn B E) :

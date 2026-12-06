@@ -12,6 +12,8 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Challenge.Count
@@ -89,68 +91,63 @@ theorem apply_setting_records_fields {B E : Type}
     unfold conn.Conn.apply_setting at hset; obtain rfl := ok_inj hset
     exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
   | UserTimeoutMs ms =>
-    unfold conn.Conn.apply_setting alive.Conn.set_user_timeout at hset
-    obtain ⟨c1, hsk, hset⟩ := bind_ok_inv hset
-    obtain ⟨hk1, hst1, hsnd1, hka1⟩ := settingRecordsKept_start_keeping bR bM eR eM c c1 hsk
-    obtain ⟨v, hcl, -, -⟩ := TcpLayerTopHandshakeRowSpecs.clamp_idle_ms_spec ms
-    have hiss1 : HasFourTuple c1.state → c1.send.iss.val ≤ c1.send.una.val := by
-      rw [hst1, hsnd1]; exact hiss
+    unfold conn.Conn.apply_setting at hset
     dsimp only at hset
-    by_cases h1 : c1.settings.user_timeout_ms = seq.FAR <;>
-      by_cases h2 : c1.incarnation.send.max > c1.incarnation.send.una
-    all_goals
-      simp only [h1, h2, ↓reduceIte, bind_ok, uncurry_apply_pair, hcl] at hset
-      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-        Bool.false_eq_true, ↓reduceIte] at hset
-      all_goals
-        obtain ⟨hk2, hp2, hka2⟩ := settingRecordsKept_arm_after_settle bR bM eR eM _ c'
-          (by simpa [hst] using hiss1) hset
-        exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
-          hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-          fun hc => (hk1.ka_off_probes (hka1 ▸ hka2.symm.trans hc)).imp id (fun h0 => hp2.trans h0),
-          fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩
+    match (TcpEffect.set_user_timeout_effect bR bM eR eM c ms c').mp hset with
+    | .done (started := c1) (clamped := v) (startKeeping := hsk) (settle := hsettle) (arm := harm) .. =>
+      obtain ⟨hk1, hst1, hsnd1, hka1⟩ := settingRecordsKept_start_keeping bR bM eR eM c c1 hsk
+      have hiss1 : HasFourTuple c1.state → c1.send.iss.val ≤ c1.send.una.val := by
+        rw [hst1, hsnd1]; exact hiss
+      let before := TcpEffect.setUserTimeoutBeforeSettle c1 v
+      have hdo : (do
+          let settled ← alive.Conn.settle_idle bR bM eR eM before
+          alive.Conn.arm_idle bR bM eR eM settled) = ok c' := by
+        rw [hsettle, bind_ok]; exact harm
+      have hissBefore : HasFourTuple before.state → before.send.iss.val ≤ before.send.una.val := by
+        simpa [before, TcpEffect.setUserTimeoutBeforeSettle] using hiss1
+      obtain ⟨hk2, hp2, hka2⟩ := settingRecordsKept_arm_after_settle bR bM eR eM before c' hissBefore hdo
+      simp only [before, TcpEffect.setUserTimeoutBeforeSettle] at hk2 hp2 hka2
+      exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff,
+        hk2.probe_seen.trans hk1.probe_seen, hk2.chal_window.trans hk1.chal_window,
+        Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
+        fun hc => (hk1.ka_off_probes (hka1 ▸ hka2.symm.trans hc)).imp id (fun h0 => hp2.trans h0),
+        fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩
   | KeepAliveMs ms =>
-    unfold conn.Conn.apply_setting alive.Conn.set_keep_alive at hset
-    obtain ⟨c1, hsk, hset⟩ := bind_ok_inv hset
-    obtain ⟨hk1, hst1, hsnd1, hka1⟩ := settingRecordsKept_start_keeping bR bM eR eM c c1 hsk
-    obtain ⟨v, hcl, -, hcl_fin⟩ := TcpLayerTopHandshakeRowSpecs.clamp_idle_ms_spec ms
-    have hiss1 : HasFourTuple c1.state → c1.send.iss.val ≤ c1.send.una.val := by
-      rw [hst1, hsnd1]; exact hiss
+    unfold conn.Conn.apply_setting at hset
     dsimp only at hset
-    by_cases h1 : c1.settings.keep_alive_ms = seq.FAR
-    · simp only [h1, ↓reduceIte, bind_ok, hcl] at hset
-      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-        Bool.false_eq_true, ↓reduceIte] at hset <;>
-        (obtain ⟨hk2, hp2, -⟩ := settingRecordsKept_arm_after_settle bR bM eR eM _ c'
-          (by simpa [hst] using hiss1) hset;
-         exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
-           hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-           fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩)
-    · by_cases h2 : ms = seq.FAR
-      · simp only [h1, ↓reduceIte, bind_ok, hcl] at hset
-        simp only [h2, ↓reduceIte, bind_ok] at hset
-        cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-          Bool.false_eq_true, ↓reduceIte] at hset <;>
-          (obtain ⟨hk2, hp2, -⟩ := settingRecordsKept_arm_after_settle bR bM eR eM _ c'
-            (by simpa [hst] using hiss1) hset;
-           exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
-             hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-             fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩)
-      · simp only [h1, h2, ↓reduceIte, bind_ok, hcl] at hset
-        cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-          Bool.false_eq_true, ↓reduceIte] at hset <;>
-          (obtain ⟨hk2, -, hka2⟩ := settingRecordsKept_arm_after_settle bR bM eR eM _ c'
-            (by simpa [hst] using hiss1) hset;
-           refine ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
-             hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-             fun hfar => False.elim ?_, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩;
-           have hv : v = seq.FAR := hka2.symm.trans hfar;
-           have hfv := hcl_fin h2;
-           have hfv2 : v.val = seq.FAR.val := congrArg UScalar.val hv;
-           have hfarv : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax];
-           have hmaxv : U64.max = 18446744073709551615 := by simp [U64.max_eq, U64.rMax];
-           rw [hmaxv] at hfv hfarv;
-           split at hfv <;> omega)
+    match (TcpEffect.set_keep_alive_effect bR bM eR eM c ms c').mp hset with
+    | .done (started := c1) (clamped := v) (startKeeping := hsk) (clamp := hcl)
+        (settle := hsettle) (arm := harm) .. =>
+      obtain ⟨hk1, hst1, hsnd1, _⟩ := settingRecordsKept_start_keeping bR bM eR eM c c1 hsk
+      obtain ⟨v0, hcl0, -, hcl_fin⟩ := TcpLayerTopHandshakeRowSpecs.clamp_idle_ms_spec ms
+      rw [hcl0] at hcl
+      obtain rfl := ok_inj hcl
+      have hiss1 : HasFourTuple c1.state → c1.send.iss.val ≤ c1.send.una.val := by
+        rw [hst1, hsnd1]; exact hiss
+      let before := TcpEffect.setKeepAliveBeforeSettle c1 ms v0
+      have hdo : (do
+          let settled ← alive.Conn.settle_idle bR bM eR eM before
+          alive.Conn.arm_idle bR bM eR eM settled) = ok c' := by
+        rw [hsettle, bind_ok]; exact harm
+      have hissBefore : HasFourTuple before.state → before.send.iss.val ≤ before.send.una.val := by
+        simpa [before, TcpEffect.setKeepAliveBeforeSettle] using hiss1
+      obtain ⟨hk2, hp2, hka2⟩ := settingRecordsKept_arm_after_settle bR bM eR eM before c' hissBefore hdo
+      simp only [before, TcpEffect.setKeepAliveBeforeSettle] at hk2 hp2 hka2
+      refine ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff,
+        hk2.probe_seen.trans hk1.probe_seen, hk2.chal_window.trans hk1.chal_window,
+        Nat.le_trans hk2.chal_count_le hk1.chal_count_le, ?_,
+        fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩
+      intro hfar
+      by_cases h1 : c1.settings.keep_alive_ms = seq.FAR ∨ ms = seq.FAR
+      · exact Or.inr (by simpa [TcpEffect.setKeepAliveBeforeSettle, h1] using hp2)
+      · have h2 : ms ≠ seq.FAR := fun hm => h1 (Or.inr hm)
+        have hv : v0 = seq.FAR := hka2.symm.trans hfar
+        have hfv := hcl_fin h2
+        have hfv2 : v0.val = seq.FAR.val := congrArg UScalar.val hv
+        have hfarv : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
+        have hmaxv : U64.max = 18446744073709551615 := by simp [U64.max_eq, U64.rMax]
+        rw [hmaxv] at hfv hfarv
+        split at hfv <;> omega
   | Reports on =>
     unfold conn.Conn.apply_setting conn.Conn.set_reports at hset
     cases hr : c.settings.reports <;> cases on <;>

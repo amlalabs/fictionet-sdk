@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
@@ -99,43 +100,33 @@ theorem take_window_same_ack (x y : conn.Conn B E) (p a off : U64) (f : U16)
 theorem zwp_acked_again (x y : conn.Conn B E)
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok y) :
     alive.Conn.zwp_acked iR iM eR eM y = ok y := by
-  unfold alive.Conn.zwp_acked at h
-  split at h
-  · rename_i unacked
-    let inactive := { x with incarnation.retrans.probe_since := seq.FAR }
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM inactive
-    change conn.Conn.refresh_cold_mask iR iM eR eM inactive = ok y at h
-    rw [hm] at h
-    rw [← ok_inj h]
-    unfold alive.Conn.zwp_acked
-    rw [ite_eq_left (show x.send.una ≤ x.send.iss from unacked)]
-    exact TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM inactive m hm
-  · rename_i unacked
-    obtain ⟨a, ha, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-      { x with incarnation := { x.incarnation with
-        probe_answered := a
-        outstanding_since := x.now
-        retrans := { x.incarnation.retrans with
-          una_since := x.now
-          retry_since := x.now
-          probe_since := seq.FAR
-          retransmissions := 0#u8
-          r1_advised := false } } }
-    rw [hm] at h
-    have hy := (ok_inj h).symm
+  match (TcpEffect.zwp_acked_effect iR iM eR eM x y).mp h with
+  | .beforeSyn (unacked := unacked) (refresh := refresh) =>
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (TcpEffect.zwpAckedBeforeSyn x)
+    rw [hm] at refresh
+    have hy := (ok_inj refresh).symm
     subst hy
     have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
-    unfold alive.Conn.zwp_acked
-    rw [ite_eq_right (show ¬ x.send.una ≤ x.send.iss from unacked)]
-    dsimp only
-    have ha' : (if x.retrans.probe_seen then ok conn.Answered.Yes else ok a : Result conn.Answered) =
-        ok a := by
-      split at ha
-      · rename_i hps; simp only [hps, ↓reduceIte]; exact ha
-      · rename_i hps; simp only [hps, Bool.false_eq_true, ↓reduceIte]
-    rw [ha', bind_ok]
-    exact hagain
+    have hself : TcpEffect.zwpAckedBeforeSyn
+        { TcpEffect.zwpAckedBeforeSyn x with incarnation.cold_mask := m } =
+        { TcpEffect.zwpAckedBeforeSyn x with incarnation.cold_mask := m } := by
+      unfold TcpEffect.zwpAckedBeforeSyn
+      rfl
+    exact (TcpEffect.zwp_acked_effect iR iM eR eM _ _).mpr
+      (.beforeSyn unacked (by rw [hself]; exact hagain))
+  | .afterSyn (acked := acked) (refresh := refresh) =>
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (TcpEffect.zwpAckedAfterSyn x)
+    rw [hm] at refresh
+    have hy := (ok_inj refresh).symm
+    subst hy
+    have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
+    have hself : TcpEffect.zwpAckedAfterSyn
+        { TcpEffect.zwpAckedAfterSyn x with incarnation.cold_mask := m } =
+        { TcpEffect.zwpAckedAfterSyn x with incarnation.cold_mask := m } := by
+      unfold TcpEffect.zwpAckedAfterSyn
+      by_cases hps : x.incarnation.retrans.probe_seen <;> simp [hps]
+    exact (TcpEffect.zwp_acked_effect iR iM eR eM _ _).mpr
+      (.afterSyn acked (by rw [hself]; exact hagain))
 
 /-- What `zwp_acked` keeps. -/
 theorem zwp_acked_frame (x y : conn.Conn B E)

@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
+import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
@@ -72,9 +74,10 @@ def keepAliveVal (c : conn.Conn B E) : U64 :=
 
 theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (userTimeoutVal c) := by
-  unfold alive.Conn.user_timeout_deadline userTimeoutVal
-  cases hst : c.state <;> cases hp : c.probe_answered <;>
-    simp [hst, hp, lift, TcpEffect.rto_ms_eq, TcpEffect.max64_eq] <;> split_ifs <;> rfl
+  rw [TcpEffect.user_timeout_deadline_eq]
+  congr 1
+  unfold TcpEffect.userTimeoutAt userTimeoutVal TcpEffect.inactive TcpEffect.answeredFlag
+  cases hst : c.state <;> cases hp : c.probe_answered <;> simp [hst, hp]
 
 theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
     (keepAliveVal c).val = keepAliveDeadline c := by
@@ -210,76 +213,18 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
         (min c.incarnation.timers.ack.val
           (min c.incarnation.timers.time_wait.val
             (min c.incarnation.timers.persist.val idl.val))) := by
-  obtain ⟨idl, hidl, hidlv⟩ := TcpEffect.min64_exists (keepAliveVal c) (userTimeoutVal c)
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with idle := idl }
-  refine ⟨idl, w, ?_, hidlv, hwv⟩
-  have hst_eta : ∀ st, c.incarnation.state = st → ({ c with incarnation.state := st } : conn.Conn B E) = c := fun _ h => by rw [← h]
-  have hst_ka : ∀ st ka, c.incarnation.state = st →
-      ({ c with incarnation.state := st, incarnation.keep_alive_at := ka } : conn.Conn B E) = { c with incarnation.keep_alive_at := ka } :=
-    fun _ _ h => by rw [← h]
-  have hst_end : ∀ st tm ka ut, c.incarnation.state = st →
-      ({ c with incarnation.state := st, incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } : conn.Conn B E) =
-      { c with incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } :=
-    fun _ _ _ _ h => by rw [← h]
-  have hut_any : ∀ ka, userTimeoutVal { c with incarnation.keep_alive_at := ka } = userTimeoutVal c := fun _ => by
-    simp [userTimeoutVal, TcpEffect.rtoMs]
-  have htail : ∀ (st : conn.State) (ka : U64), c.incarnation.state = st → ka = keepAliveVal c →
-      (do
-        let i ← alive.Conn.user_timeout_deadline iR iM eR eM { c with incarnation.state := st, incarnation.keep_alive_at := ka }
-        let i1 ← seq.min64 ka i
-        let t ← conn.Timers.settle { c.incarnation.timers with idle := i1 }
-        ok { c with incarnation.state := st, incarnation.timers := t, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := i }) =
-      ok { c with
-        incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
-        incarnation.keep_alive_at := keepAliveVal c,
-        incarnation.user_timeout_at := userTimeoutVal c } := by
-    intro st ka hst hka
-    rw [hst_ka st ka hst, user_timeout_deadline_general_spec, hut_any, bind_ok,
-      hka, hidl, bind_ok, hw, bind_ok, hst_end st _ _ _ hst]
-  have hka_val : ∀ (st : conn.State) (inelig : Bool), c.incarnation.state = st →
-      inelig = !(match c.incarnation.state with | .Established | .FinWait2 | .CloseWait => true | _ => false) →
-      (if ((c.keep_alive_ms = seq.FAR) || inelig) || (c.incarnation.send.max != c.incarnation.send.una) then ok seq.FAR
-       else do
-         let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms)
-         let keep_alive1 ←
-           if c.incarnation.probes_unanswered > 0#u8 then do
-             let i ← conn.Conn.rto_ms iR iM eR eM { c with incarnation.state := st }
-             let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-             seq.max64 by_idle i1
-           else ok by_idle
-         if c.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
-         else
-           let i ← conn.Conn.rto_ms iR iM eR eM { c with incarnation.state := st }
-           let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
-           seq.max64 keep_alive1 i1) =
-      ok (if (c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una) then seq.FAR
-          else
-            let by_idle := core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms
-            let by_probe := if c.incarnation.probes_unanswered > 0#u8 then
-              TcpEffect.greater by_idle (core.num.U64.saturating_add c.incarnation.keep_alive_from (TcpEffect.rtoMs c))
-            else by_idle
-            if c.incarnation.last_keep_alive = seq.FAR then by_probe
-            else TcpEffect.greater by_probe (core.num.U64.saturating_add c.incarnation.last_keep_alive (TcpEffect.rtoMs c))) := by
-    intro st inelig hst _
-    by_cases hcond : ((c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una)) = true
-    · simp only [hcond, ↓reduceIte]
-    · simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-      by_cases hp : c.incarnation.probes_unanswered > 0#u8 <;>
-        by_cases hl : c.incarnation.last_keep_alive = seq.FAR <;>
-        simp only [hp, ↓reduceIte, hst_eta _ hst, TcpEffect.rto_ms_eq, bind_ok, lift, TcpEffect.max64_eq] <;>
-        simp only [hl, ↓reduceIte, bind_ok, TcpEffect.max64_eq]
-  unfold alive.Conn.arm_idle
-  split <;> (
-    rename_i hst
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, not_true_eq_false,
-      not_false_eq_true, decide_true, decide_false]
-    rw [hka_val _ _ hst (by simp [hst]), bind_ok]
-    split <;> (
-      rename_i hko
-      simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]
-      apply htail _ _ hst
-      unfold keepAliveVal
-      simp only [hko, hst, Bool.not_true, Bool.not_false]))
+  have hka : TcpEffect.keepAliveAt c = keepAliveVal c := by
+    unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue TcpEffect.eligibleFlag keepAliveVal
+    cases hko : c.keep_alive_owed <;> cases hst : c.state <;> simp [hko, hst]
+  have hut : TcpEffect.userTimeoutAt c = userTimeoutVal c := by
+    unfold TcpEffect.userTimeoutAt userTimeoutVal TcpEffect.inactive TcpEffect.answeredFlag
+    cases hst : c.state <;> cases hp : c.probe_answered <;> simp [hst, hp]
+  refine ⟨TcpEffect.idleAt c, TcpEffect.wakeOf { c.incarnation.timers with idle := TcpEffect.idleAt c }, ?_, ?_, ?_⟩
+  · rw [TcpEffect.arm_idle_eq]
+    simp [TcpEffect.armed, hka, hut]
+  · unfold TcpEffect.idleAt
+    rw [TcpEffect.lesser_val, hka, hut]
+  · exact TcpEffect.wakeOf_val { c.incarnation.timers with idle := TcpEffect.idleAt c }
 
 theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hclosed : c.incarnation.state = .Closed) :

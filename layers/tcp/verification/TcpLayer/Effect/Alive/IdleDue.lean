@@ -152,10 +152,11 @@ private theorem atFarFlag_iff (row : conn.Conn B E) (now gap : U64) :
   constructor
   · intro h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact { at_far := h.1.1.1.1.1, timeout_on := h.1.1.1.1.2,
-            active := by simpa using h.1.1.1.2,
-            not_answered := fun a => h.1.1.2 (answered.mpr a),
-            outstanding := h.1.2, waited := h.2 }
+    obtain ⟨⟨⟨⟨⟨at_far, timeout_on⟩, active⟩, not_answered⟩, outstanding⟩, waited⟩ := h
+    exact { at_far, timeout_on,
+            active := by simpa using active,
+            not_answered := fun a => not_answered (answered.mpr a),
+            outstanding, waited }
   · intro h
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨⟨⟨⟨⟨h.at_far, h.timeout_on⟩, by simp [h.active]⟩,

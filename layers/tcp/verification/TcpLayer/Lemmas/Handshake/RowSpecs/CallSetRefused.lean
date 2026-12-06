@@ -12,6 +12,9 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.ClampIdleMs
+import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -447,41 +450,45 @@ theorem apply_setting_spec {B E : Type}
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl⟩
   | UserTimeoutMs ms =>
-    unfold conn.Conn.apply_setting alive.Conn.set_user_timeout
-    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
-    obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
+    unfold conn.Conn.apply_setting
     dsimp only
-    rw [started, bind_ok]
+    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     have offerCfg := And.intro (congrArg conn.Settings.offer_timestamps cfg)
       (And.intro (congrArg conn.Settings.challenge_limit cfg) (congrArg conn.Settings.challenge_interval_ms cfg))
-    by_cases disable : c1.settings.user_timeout_ms = seq.FAR <;>
-      by_cases outstanding : c1.incarnation.send.max > c1.incarnation.send.una
-    all_goals
-      simp only [disable, outstanding, ↓reduceIte, bind_ok, uncurry_apply_pair]
-      rw [clamped, bind_ok]
-      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-          Bool.false_eq_true, ↓reduceIte] <;>
-          exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-            first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)))
-            offerCfg
+    let before := TcpEffect.setUserTimeoutBeforeSettle c1 (TcpEffect.clampIdleMs ms)
+    have hframe : SettingPreserves c before :=
+      settingPreserves_trans hf (by
+        unfold before TcpEffect.setUserTimeoutBeforeSettle
+        constructor <;> first
+          | rfl
+          | exact id
+          | (intros; rfl)
+          | (intros; exact ⟨rfl, rfl⟩)
+          | (intro h; cases c1.incarnation.state <;> simp [h]))
+    obtain ⟨c', hdo, hpres, h1, h2, h3⟩ := armAfterSettle hframe offerCfg
+    obtain ⟨settled, hsettle, harm⟩ := bind_ok_inv hdo
+    exact ⟨c', (TcpEffect.set_user_timeout_effect bR bM eR eM c ms c').mpr
+      (.done started (TcpEffect.clamp_idle_ms_eq ms) hsettle harm), hpres, h1, h2, h3⟩
   | KeepAliveMs ms =>
-    unfold conn.Conn.apply_setting alive.Conn.set_keep_alive
-    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
-    obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
+    unfold conn.Conn.apply_setting
     dsimp only
-    rw [started, bind_ok]
+    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     have offerCfg := And.intro (congrArg conn.Settings.offer_timestamps cfg)
       (And.intro (congrArg conn.Settings.challenge_limit cfg) (congrArg conn.Settings.challenge_interval_ms cfg))
-    by_cases disabled : c1.settings.keep_alive_ms = seq.FAR <;> by_cases disable : ms = seq.FAR
-    all_goals
-      have run := clamped
-      try rw [disable] at run
-      simp only [disabled, disable, ↓reduceIte, bind_ok, run]
-      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
-        Bool.false_eq_true, ↓reduceIte] <;>
-        exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-          first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)))
-          offerCfg
+    let before := TcpEffect.setKeepAliveBeforeSettle c1 ms (TcpEffect.clampIdleMs ms)
+    have hframe : SettingPreserves c before :=
+      settingPreserves_trans hf (by
+        unfold before TcpEffect.setKeepAliveBeforeSettle
+        constructor <;> first
+          | rfl
+          | exact id
+          | (intros; rfl)
+          | (intros; exact ⟨rfl, rfl⟩)
+          | (intro h; cases c1.incarnation.state <;> simp [h]))
+    obtain ⟨c', hdo, hpres, h1, h2, h3⟩ := armAfterSettle hframe offerCfg
+    obtain ⟨settled, hsettle, harm⟩ := bind_ok_inv hdo
+    exact ⟨c', (TcpEffect.set_keep_alive_effect bR bM eR eM c ms c').mpr
+      (.done started (TcpEffect.clamp_idle_ms_eq ms) hsettle harm), hpres, h1, h2, h3⟩
   | Reports on =>
     unfold conn.Conn.apply_setting conn.Conn.set_reports
     cases h : c.settings.reports <;> cases on <;>

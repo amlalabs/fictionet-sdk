@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -1410,7 +1411,7 @@ theorem sent_post_spec {B E : Type}
           cases hidle_iff
       exact ⟨by rwa [off], by rw [off]; exact hs1_kaf⟩
     | true =>
-      simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec] at hs2
+      simp only [↓reduceIte, TcpEffect.idle_sent_eq] at hs2
       obtain rfl := ok_inj hs2
       refine ⟨⟨fun hct => hcms1.1 hct, fun hcr => hcms1.2 hcr⟩, hs1_st, hs1_snd, hs1_rcv, hs1_ag,
         hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm, hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_pa,

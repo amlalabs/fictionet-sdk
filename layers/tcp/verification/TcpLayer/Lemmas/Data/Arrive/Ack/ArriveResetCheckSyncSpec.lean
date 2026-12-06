@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
@@ -190,27 +192,8 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
     (c : conn.Conn B E) :
     ∃ d : U64, alive.Conn.user_timeout_deadline bR bM eR eM c = ok d ∧
       (c.settings.user_timeout_ms = seq.FAR → d = seq.FAR) := by
-  unfold alive.Conn.user_timeout_deadline
-  by_cases hfar : c.settings.user_timeout_ms = seq.FAR
-  · simp only [hfar, ↓reduceIte]
-    exact ⟨seq.FAR, rfl, fun _ => rfl⟩
-  · simp only [hfar, ↓reduceIte]
-    cases hst : c.incarnation.state <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]
-    case Closed | Listen | TimeWait => exact ⟨seq.FAR, rfl, False.elim⟩
-    all_goals
-      cases c.incarnation.probe_answered <;> simp only [bind_ok]
-      all_goals
-        split
-        · exact ⟨seq.FAR, rfl, False.elim⟩
-        · split
-          · exact ⟨_, rfl, False.elim⟩
-          · split
-            · simp only [lift, bind_ok]
-              obtain ⟨r, hr, -⟩ := TcpEffect.rto_ms_exists bR bM eR eM c
-              rw [hr, bind_ok]
-              obtain ⟨m, hm, -⟩ := TcpEffect.max64_exists _ _
-              exact ⟨m, hm, False.elim⟩
-            · exact ⟨seq.FAR, rfl, False.elim⟩
+  refine ⟨TcpEffect.userTimeoutAt c, TcpEffect.user_timeout_deadline_eq bR bM eR eM c, fun h => ?_⟩
+  simp [TcpEffect.userTimeoutAt, h]
 
 theorem alive_arm_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -228,117 +211,18 @@ theorem alive_arm_idle_spec {B E : Type}
           (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val t.idle.val))) ∧
       (c.settings.keep_alive_ms = seq.FAR → ka = seq.FAR) ∧
       (c.settings.user_timeout_ms = seq.FAR → ut = seq.FAR) := by
-  unfold alive.Conn.arm_idle
-  have hbody : ∀ (s : conn.State) (elig : Bool), c.incarnation.state = s →
-      ∃ t ka ut, (do
-        let keep_alive ←
-          if ((c.settings.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.incarnation.send.max != c.incarnation.send.una)
-          then ok seq.FAR
-          else do
-            let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-            let keep_alive1 ←
-              if c.incarnation.probes_unanswered > 0#u8 then do
-                let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
-                let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-                seq.max64 by_idle i1
-              else ok by_idle
-            if c.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
-            else
-              let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
-              let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
-              seq.max64 keep_alive1 i1
-        let b ← match c.incarnation.keep_alive_owed with | .No => ok false | .Owed => ok true
-        let keep_alive1 ← if b then ok seq.FAR else ok keep_alive
-        let i ← alive.Conn.user_timeout_deadline bR bM eR eM
-          { c with incarnation.state := s, incarnation.keep_alive_at := keep_alive1 }
-        let i1 ← seq.min64 keep_alive1 i
-        let t ← conn.Timers.settle { c.incarnation.timers with idle := i1 }
-        ok { c with incarnation.state := s, incarnation.timers := t, incarnation.keep_alive_at := keep_alive1, incarnation.user_timeout_at := i }) =
-        ok { c with incarnation.timers := t, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } ∧
-      t.retransmit = c.incarnation.timers.retransmit ∧
-      t.ack = c.incarnation.timers.ack ∧
-      t.time_wait = c.incarnation.timers.time_wait ∧
-      t.persist = c.incarnation.timers.persist ∧
-      t.idle.val = min ka.val ut.val ∧
-      t.wake.val =
-        min c.incarnation.timers.retransmit.val
-          (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val t.idle.val))) ∧
-      (c.settings.keep_alive_ms = seq.FAR → ka = seq.FAR) ∧
-      (c.settings.user_timeout_ms = seq.FAR → ut = seq.FAR) := by
-    intro s elig hs
-    subst hs
-    have hka0 : ∃ ka0 : U64,
-        (if ((c.settings.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.incarnation.send.max != c.incarnation.send.una)
-         then ok seq.FAR
-         else do
-           let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-           let keep_alive1 ←
-             if c.incarnation.probes_unanswered > 0#u8 then do
-               let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := c.incarnation.state }
-               let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-               seq.max64 by_idle i1
-             else ok by_idle
-           if c.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
-           else
-             let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := c.incarnation.state }
-             let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
-             seq.max64 keep_alive1 i1) = ok ka0 ∧
-        (c.settings.keep_alive_ms = seq.FAR → ka0 = seq.FAR) := by
-      by_cases hc : ((c.settings.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.incarnation.send.max != c.incarnation.send.una)
-      · simp only [hc, ↓reduceIte]; exact ⟨seq.FAR, rfl, fun _ => rfl⟩
-      · simp only [hc, ↓reduceIte, lift, bind_ok]
-        have hne_far : c.settings.keep_alive_ms ≠ seq.FAR := fun hfar => by
-          simp only [hfar, decide_true, Bool.true_or] at hc; exact hc trivial
-        obtain ⟨r, hr, -⟩ := TcpEffect.rto_ms_exists bR bM eR eM { c with incarnation.state := c.incarnation.state }
-        by_cases hp : c.incarnation.probes_unanswered > 0#u8
-        · simp only [hp, ↓reduceIte, lift, bind_ok]
-          rw [hr, bind_ok]
-          obtain ⟨m, hm, -⟩ := TcpEffect.max64_exists
-            (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-            (core.num.U64.saturating_add c.incarnation.keep_alive_from r)
-          rw [hm, bind_ok]
-          by_cases hl : c.incarnation.last_keep_alive = seq.FAR
-          · simp only [hl, ↓reduceIte]
-            exact ⟨m, rfl, fun hfar => absurd hfar hne_far⟩
-          · simp only [hl, ↓reduceIte, lift, bind_ok]
-            obtain ⟨m2, hm2, -⟩ := TcpEffect.max64_exists m (core.num.U64.saturating_add c.incarnation.last_keep_alive r)
-            exact ⟨m2, hm2, fun hfar => absurd hfar hne_far⟩
-        · simp only [hp, ↓reduceIte, bind_ok]
-          by_cases hl : c.incarnation.last_keep_alive = seq.FAR
-          · simp only [hl, ↓reduceIte]
-            exact ⟨_, rfl, fun hfar => absurd hfar hne_far⟩
-          · simp only [hl, ↓reduceIte, lift, bind_ok]
-            rw [hr, bind_ok]
-            obtain ⟨m2, hm2, -⟩ := TcpEffect.max64_exists
-              (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-              (core.num.U64.saturating_add c.incarnation.last_keep_alive r)
-            exact ⟨m2, hm2, fun hfar => absurd hfar hne_far⟩
-    obtain ⟨ka0, hka0_eq, hka0_far⟩ := hka0
-    have hka1 : ∃ ka1 : U64,
-        (do let b ← match c.incarnation.keep_alive_owed with | .No => ok false | .Owed => ok true
-            if b then ok seq.FAR else ok ka0) = ok ka1 ∧
-        (c.settings.keep_alive_ms = seq.FAR → ka1 = seq.FAR) := by
-      cases c.incarnation.keep_alive_owed
-      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨ka0, rfl, hka0_far⟩
-      · simp only [bind_ok, ↓reduceIte]; exact ⟨seq.FAR, rfl, fun _ => rfl⟩
-    obtain ⟨ka1, hka1_eq, hka1_far⟩ := hka1
-    obtain ⟨ut, hut, hut_far⟩ := alive_user_timeout_deadline_spec bR bM eR eM
-      { c with incarnation.state := c.incarnation.state, incarnation.keep_alive_at := ka1 }
-    obtain ⟨i1, hi1, hi1v⟩ := TcpEffect.min64_exists ka1 ut
-    obtain ⟨t, ht⟩ : ∃ t', conn.Timers.settle { c.incarnation.timers with idle := i1 } = ok t' :=
-      ⟨_, TcpEffect.settle_eq _⟩
-    obtain ⟨hteq, hwake⟩ := TcpEffect.settle_wake _ _ ht
-    have htidle : t.idle = i1 := by rw [hteq]
-    refine ⟨t, ka1, ut, ?_, by rw [hteq], by rw [hteq], by rw [hteq], by rw [hteq],
-      by rw [htidle]; exact hi1v, by rw [hwake, htidle], hka1_far, hut_far⟩
-    rw [hka0_eq, bind_ok]
-    cases hk : c.incarnation.keep_alive_owed <;>
-      simp only [hk, bind_ok, Bool.false_eq_true, ↓reduceIte] at hka1_eq hut ⊢
-    · obtain rfl := ok_inj hka1_eq
-      rw [hut, bind_ok, hi1, bind_ok, ht, bind_ok]
-    · obtain rfl := ok_inj hka1_eq
-      rw [hut, bind_ok, hi1, bind_ok, ht, bind_ok]
-  cases hst : c.incarnation.state <;> simp only [bind_ok, uncurry_apply_pair] <;> exact hbody _ _ hst
+  let idl : U64 := TcpEffect.idleAt c
+  let w : U64 := TcpEffect.wakeOf { c.incarnation.timers with idle := idl }
+  refine ⟨{ c.incarnation.timers with idle := idl, wake := w },
+    TcpEffect.keepAliveAt c, TcpEffect.userTimeoutAt c,
+    TcpEffect.arm_idle_eq bR bM eR eM c, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · exact TcpEffect.lesser_val _ _
+  · exact TcpEffect.wakeOf_val _
+  · intro h
+    cases hko : c.incarnation.keep_alive_owed <;>
+      simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, h, hko]
+  · intro h
+    simp [TcpEffect.userTimeoutAt, h]
 
 theorem alive_zwp_acked_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

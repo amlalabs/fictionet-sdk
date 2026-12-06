@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
@@ -56,87 +58,123 @@ namespace TcpLayerTopTimersBurstRows
 
 /-! ## 3. Exact `arm_idle` / `user_timeout_deadline` model (`IdleDeadlineOk`) -/
 
+private theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
+    (TcpEffect.userTimeoutAt row).val = utDeadline row := by
+  have hfu : U64.max = seq.FAR.val := by
+    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
+  unfold TcpEffect.userTimeoutAt utDeadline
+  by_cases hms : row.settings.user_timeout_ms = seq.FAR
+  · simp [hms]
+  · cases hst : row.incarnation.state with
+    | Closed | Listen | TimeWait =>
+      simp [TcpEffect.inactive, hst, hms]
+    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+      cases hpa : row.incarnation.probe_answered with
+      | No =>
+        simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
+          Bool.false_eq_true, ↓reduceIte, Bool.and_false, Bool.false_and,
+          reduceCtorEq, and_false, false_and]
+        by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
+        · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
+            (UScalar.lt_equiv _ _).mpr hmax
+          simp only [hgt, hmax, ↓reduceIte, sat_add_val, hfu]
+        · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
+            intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
+          simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+          by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
+                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
+              simp [hka.1, UScalar.le_equiv, hka.2]
+            rw [ite_eq_left hka_b, ite_eq_left hka]
+            simp only [sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
+                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
+              simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
+              by_cases h1 : row.settings.keep_alive_ms = seq.FAR
+              · exact Or.inl h1
+              · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
+            simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
+            rw [ite_eq_right hka]
+      | Yes =>
+        simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
+          Bool.false_eq_true, ↓reduceIte, Bool.and_true, eq_self_iff_true, true_and, and_true]
+        by_cases hzw : row.incarnation.send.window = 0#u64 ∧
+            row.incarnation.send.iss.val < row.incarnation.send.una.val
+        · have hgt : row.incarnation.send.una > row.incarnation.send.iss :=
+            (UScalar.lt_equiv _ _).mpr hzw.2
+          simp only [hzw.1, hzw.2, hgt, decide_true, Bool.and_true, and_self, ↓reduceIte]
+        · have hzw1 : (decide (row.incarnation.send.window = 0#u64) &&
+              decide (row.incarnation.send.una > row.incarnation.send.iss)) = false := by
+            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.lt_equiv]
+            by_cases hw : row.incarnation.send.window = 0#u64
+            · exact Or.inr (fun h2 => hzw ⟨hw, h2⟩)
+            · exact Or.inl hw
+          simp only [hzw1, Bool.false_eq_true, ↓reduceIte]
+          rw [ite_eq_right hzw]
+          by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
+          · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
+            (UScalar.lt_equiv _ _).mpr hmax
+            simp only [hgt, hmax, ↓reduceIte, sat_add_val, hfu]
+          · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
+              intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
+            simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+            by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
+                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
+                simp [hka.1, UScalar.le_equiv, hka.2]
+              rw [ite_eq_left hka_b, ite_eq_left hka]
+              simp only [sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
+                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
+                simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
+                by_cases h1 : row.settings.keep_alive_ms = seq.FAR
+                · exact Or.inl h1
+                · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
+              simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
+              rw [ite_eq_right hka]
+
+private theorem keepAliveAt_val_eq_kaDeadline {B E : Type} (row : conn.Conn B E) :
+    (TcpEffect.keepAliveAt row).val = kaDeadline row := by
+  have hfu : U64.max = seq.FAR.val := by
+    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
+  unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue kaDeadline
+  cases hko : row.incarnation.keep_alive_owed with
+  | Owed => simp [hko]
+  | No =>
+    simp only [hko, TcpEffect.eligibleFlag, Bool.false_eq_true, reduceCtorEq, or_false]
+    cases hst : row.incarnation.state <;>
+      simp only [hst, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false,
+        Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, not_false_eq_true,
+        not_true_eq_false, decide_true, decide_false, false_or, true_or, or_true, or_false,
+        eq_self_iff_true, ↓reduceIte]
+    all_goals
+      by_cases h1 : row.settings.keep_alive_ms = seq.FAR
+      · simp [h1]
+      · by_cases h3 : row.incarnation.send.max = row.incarnation.send.una
+        · simp only [h1, h3, decide_false, bne_self_eq_false, Bool.false_or, Bool.false_eq_true,
+            eq_self_iff_true, ne_eq, not_true_eq_false, false_or, ↓reduceIte]
+          by_cases hp : 0 < row.incarnation.probes_unanswered.val
+          · have hpgt : row.incarnation.probes_unanswered > 0#u8 :=
+              (UScalar.lt_equiv _ _).mpr hp
+            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
+              simp only [hp, hpgt, hl, eq_self_iff_true, ↓reduceIte, sat_add_val,
+                TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+          · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by
+              intro h; exact hp ((UScalar.lt_equiv _ _).mp h)
+            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
+              simp only [hp, hpngt, hl, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte,
+                sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+        · simp [h1, h3]
+
 private theorem user_timeout_deadline_val {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (u : U64)
     (h : alive.Conn.user_timeout_deadline iR iM eR eM row = ok u) :
     u.val = utDeadline row := by
-  have hfu : U64.max = seq.FAR.val := by
-    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
-  have hrest : ∀ (h_body : (if row.incarnation.send.max > row.incarnation.send.una then
-          ok (core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms)
-        else
-          if (row.settings.keep_alive_ms != seq.FAR && decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true then do
-            let by_idle ← lift (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
-            let i ← conn.Conn.rto_ms iR iM eR eM row
-            let by_rto ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
-            seq.max64 by_idle by_rto
-          else ok seq.FAR) = ok u),
-      u.val = if row.incarnation.send.una.val < row.incarnation.send.max.val then
-          min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-        else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-          max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-        else seq.FAR.val := by
-    intro h_body
-    by_cases hgt : row.incarnation.send.una.val < row.incarnation.send.max.val
-    · have hgt' : row.incarnation.send.max > row.incarnation.send.una := hgt
-      simp only [hgt, hgt', ↓reduceIte] at h_body ⊢
-      obtain rfl := ok_inj h_body; rw [sat_add_val, hfu]
-    · have hngtv : ¬ (row.incarnation.send.max > row.incarnation.send.una) := hgt
-      simp only [hgt, hngtv, ↓reduceIte] at h_body ⊢
-      by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
-      · have hka' : ((row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8)) = true := by
-          simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact hka
-        simp only [hka', ↓reduceIte, lift, bind_ok] at h_body
-        split
-        · obtain ⟨rto, hrto, h_body⟩ := bind_ok_inv h_body
-          have hm := TcpEffect.max64_val h_body
-          rw [hm, sat_add_val, sat_add_val, TcpEffect.rto_ms_val iR iM eR eM row rto hrto, hfu]
-        · exact absurd hka ‹_›
-      · have hka' : ¬ (((row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8)) = true) := by
-          intro ht; apply hka; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at ht; exact ht
-        simp only [hka, hka', ↓reduceIte] at h_body ⊢
-        obtain rfl := ok_inj h_body; rfl
-  unfold alive.Conn.user_timeout_deadline at h
-  unfold utDeadline
-  by_cases hms : row.settings.user_timeout_ms = seq.FAR
-  · simp only [hms, ↓reduceIte] at h ⊢; obtain rfl := ok_inj h; rfl
-  · simp only [hms, ↓reduceIte] at h ⊢
-    obtain ⟨b_cl, hcl, h⟩ := bind_ok_inv h
-    have hcl_eq : b_cl = (match row.incarnation.state with | .Closed | .Listen | .TimeWait => true | _ => false) := by
-      cases hs : row.incarnation.state <;> rw [hs] at hcl <;> exact (ok_inj hcl).symm
-    subst hcl_eq
-    cases hst : row.incarnation.state
-    · simp only [hst, ↓reduceIte] at h ⊢; obtain rfl := ok_inj h; rfl
-    · simp only [hst, ↓reduceIte] at h ⊢; obtain rfl := ok_inj h; rfl
-    all_goals (
-      first
-      | (simp only [hst, ↓reduceIte] at h ⊢; obtain rfl := ok_inj h; rfl)
-      | (simp only [hst, Bool.false_eq_true, ↓reduceIte] at h ⊢
-         obtain ⟨b_ans, hans, h⟩ := bind_ok_inv h
-         have hans_eq : b_ans = (match row.incarnation.probe_answered with | .Yes => true | .No => false) := by
-           cases ha : row.incarnation.probe_answered <;> rw [ha] at hans <;> exact (ok_inj hans).symm
-         rw [hans_eq] at h
-         cases ha : row.incarnation.probe_answered with
-         | No =>
-           simp only [ha, reduceCtorEq, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-             and_false, false_and] at h ⊢
-           exact hrest h
-         | Yes =>
-           simp only [ha, Bool.and_true, and_true] at h ⊢
-           by_cases hwin : row.incarnation.send.window = 0#u64
-           · simp only [hwin, true_and, decide_true, Bool.true_and] at h ⊢
-             by_cases hgt : row.incarnation.send.iss.val < row.incarnation.send.una.val
-             · have hgt' : row.incarnation.send.una > row.incarnation.send.iss := by simpa [UScalar.lt_equiv] using hgt
-               simp only [hgt, hgt', decide_true, ↓reduceIte] at h ⊢
-               obtain rfl := ok_inj h; rfl
-             · have hngt' : ¬ (row.incarnation.send.una > row.incarnation.send.iss) := by simpa [UScalar.lt_equiv] using hgt
-               simp only [hgt, hngt', decide_false, Bool.false_eq_true, ↓reduceIte] at h ⊢
-               exact hrest h
-           · simp only [hwin, false_and, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h ⊢
-             exact hrest h))
+  rw [TcpEffect.user_timeout_deadline_eq] at h
+  obtain rfl := ok_inj h
+  exact userTimeoutAt_val_eq_utDeadline row
 
 theorem arm_idle_spec_with_far {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -162,110 +200,12 @@ theorem arm_idle_spec_with_far {B E : Type}
     row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row) ∧
     row'.incarnation.rtt = row.incarnation.rtt ∧
     row'.incarnation.rtt_config = row.incarnation.rtt_config := by
-  have hfu : U64.max = seq.FAR.val := by
-    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
-  unfold alive.Conn.arm_idle at h
-  obtain ⟨⟨s, elig⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hst : s = row.incarnation.state ∧
-      elig = (match row.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) := by
-    cases hs : row.incarnation.state <;> rw [hs] at hss <;>
-      exact ⟨(Prod.mk.inj (ok_inj hss)).1.symm, (Prod.mk.inj (ok_inj hss)).2.symm⟩
-  obtain ⟨hs_eq, helig_eq⟩ := hst
-  obtain ⟨ka0, hka0, h⟩ := bind_ok_inv h
-  obtain ⟨bka, hbka, h⟩ := bind_ok_inv h
-  obtain ⟨ka1, hka1, h⟩ := bind_ok_inv h
-  obtain ⟨ut, hut, h⟩ := bind_ok_inv h
-  obtain ⟨idle1, hidle1, h⟩ := bind_ok_inv h
-  obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+  rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h
-  have ht1_f : t1.time_wait = row.incarnation.timers.time_wait ∧ t1.retransmit = row.incarnation.timers.retransmit ∧
-      t1.ack = row.incarnation.timers.ack ∧ t1.idle = idle1 := by
-    rw [TcpEffect.settle_eq] at ht1
-    obtain rfl := ok_inj ht1
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  have hka1_val : ka1.val = kaDeadline row := by
-    unfold kaDeadline
-    have hbka_iff : bka = true ↔ row.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
-      cases ho : row.incarnation.keep_alive_owed <;> rw [ho] at hbka <;> obtain rfl := ok_inj hbka <;> simp
-    by_cases howed : row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
-    · have hb1 : bka = true := hbka_iff.2 howed
-      simp only [hb1, ↓reduceIte] at hka1; obtain rfl := ok_inj hka1
-      simp [howed]
-    · have hb1 : bka = false := by
-        cases h1 : bka with
-        | false => rfl
-        | true => exact absurd (hbka_iff.1 h1) howed
-      simp only [hb1, Bool.false_eq_true, ↓reduceIte] at hka1
-      obtain rfl := ok_inj hka1
-      split at hka0
-      · rename_i hcond
-        obtain rfl := ok_inj hka0
-        have hskip' : row.settings.keep_alive_ms = seq.FAR ∨
-            (match row.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
-            row.incarnation.send.max ≠ row.incarnation.send.una ∨ row.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
-          rw [← helig_eq]
-          simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne] at hcond
-          rcases hcond with (h1 | h2) | h3
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl (by cases elig with | false => rfl | true => exact absurd rfl h2))
-          · exact Or.inr (Or.inr (Or.inl h3))
-        cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢)
-        all_goals
-          intro finite empty notOwed
-          rcases hskip' with far | flight | owed
-          · exact (finite (congrArg UScalar.val far)).elim
-          · exact (flight empty).elim
-          · exact (notOwed owed).elim
-      · rename_i hcond
-        have hskip' : ¬ (row.settings.keep_alive_ms = seq.FAR ∨
-            (match row.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
-            row.incarnation.send.max ≠ row.incarnation.send.una ∨ row.incarnation.keep_alive_owed = conn.KeepAlive.Owed) := by
-          rw [← helig_eq]; rintro (h1 | h2 | h3 | h4)
-          · apply hcond; simp [h1]
-          · apply hcond; simp [h2]
-          · apply hcond; simp [h3]
-          · exact howed h4
-        simp only [lift, bind_ok] at hka0
-        simp only [hskip', ↓reduceIte]
-        by_cases hpr : row.incarnation.probes_unanswered > 0#u8
-        · have hprv : 0 < row.incarnation.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
-          obtain ⟨m, hinner, hka0⟩ := bind_ok_inv hka0
-          obtain ⟨rto, hrto, hm0⟩ := bind_ok_inv hinner
-          have hm := TcpEffect.max64_val hm0
-          have hrto_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
-          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
-          · simp only [hl, ↓reduceIte] at hka0 ⊢
-            obtain rfl := ok_inj hka0
-            rw [hm, sat_add_val, sat_add_val, hrto_v, hfu]
-            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
-          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
-            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
-            have hrto2_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
-            have hm2 := TcpEffect.max64_val hka0
-            rw [hm2, hm, sat_add_val, sat_add_val, sat_add_val, hrto_v, hrto2_v, hfu]
-            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
-        · have hprv : ¬ 0 < row.incarnation.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte, bind_ok] at hka0 ⊢
-          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
-          · simp only [hl, ↓reduceIte] at hka0 ⊢
-            obtain rfl := ok_inj hka0
-            rw [sat_add_val, hfu]
-            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
-          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
-            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
-            have hrto2_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
-            have hm2 := TcpEffect.max64_val hka0
-            rw [hm2, sat_add_val, sat_add_val, hrto2_v, hfu]
-            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
-  have hut_val : ut.val = utDeadline row := by
-    have hu := user_timeout_deadline_val iR iM eR eM { row with incarnation.state := s, incarnation.keep_alive_at := ka1 } ut hut
-    subst hs_eq
-    simpa [utDeadline] using hu
-  have hidle_val : idle1.val = min (kaDeadline row) (utDeadline row) := by
-    rw [TcpEffect.min64_val hidle1, hka1_val, hut_val]
-  exact ⟨hs_eq, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    ht1_f.1, ht1_f.2.1, ht1_f.2.2.1, hka1_val, hut_val, by rw [ht1_f.2.2.2]; exact hidle_val, rfl, rfl⟩
+  refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    keepAliveAt_val_eq_kaDeadline row, userTimeoutAt_val_eq_utDeadline row, ?_, rfl, rfl⟩
+  dsimp only [TcpEffect.armed, TcpEffect.idleAt]
+  rw [TcpEffect.lesser_val, keepAliveAt_val_eq_kaDeadline row, userTimeoutAt_val_eq_utDeadline row]
 
 /-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline,
 with nothing owed, is reached: the idle timer stays past a clock it was past, and is reached

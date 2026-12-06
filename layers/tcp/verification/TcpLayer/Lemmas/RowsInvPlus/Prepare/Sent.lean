@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -545,7 +546,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
     cases idle with
     | false => obtain rfl := ok_inj hs2; exact hs1_p
     | true =>
-      simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec] at hs2
+      simp only [↓reduceIte, TcpEffect.idle_sent_eq] at hs2
       obtain rfl := ok_inj hs2
       exact ⟨hs1_p.1, hs1_p.2.1, hs1_p.2.2.1, ⟨fun h => hs1_p.2.2.2.1 h, fun h => hs1_p.2.2.2.2 h⟩⟩
   set syn_fin := b.plan.flags &&& (arrive.SYN ||| arrive.FIN)

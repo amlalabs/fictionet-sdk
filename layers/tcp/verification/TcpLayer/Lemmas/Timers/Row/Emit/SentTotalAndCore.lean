@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -579,7 +580,7 @@ theorem sent_total_and_core {B E : Type}
     cases idle with
     | false => exact ⟨self1, rfl, hp1, hcms1, hmss1, hrecv1⟩
     | true =>
-      simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec]
+      simp only [↓reduceIte, TcpEffect.idle_sent_eq]
       exact ⟨_, rfl, hp1.trans (by sent_core_rfl), ⟨fun h => hcms1.1 h, fun h => hcms1.2 h⟩, hmss1, hrecv1⟩
   obtain ⟨self2, hs2, hp2, hcms2, hmss2, hrecv2⟩ := hs2_ex
   rw [hs2, bind_ok]

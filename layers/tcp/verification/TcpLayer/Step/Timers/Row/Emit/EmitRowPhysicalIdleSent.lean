@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
@@ -154,7 +155,7 @@ theorem emit_row_physical_idle_sent {B E Message : Type}
     after.incarnation.outstanding_since = now ∧
     stalledSince a (tr ++ [.sent x m]) (UInt32.ofNat row.incarnation.send.una.val) =
       some after.incarnation.outstanding_since.val := by
-  rw [TcpLayerTopTimersEmitSent.idle_sent_spec] at hidle_run
+  rw [TcpEffect.idle_sent_eq] at hidle_run
   obtain rfl := ok_inj hidle_run
   have hcond : (decide (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
       decide (row.incarnation.send.max = row.incarnation.send.una)) = true := by

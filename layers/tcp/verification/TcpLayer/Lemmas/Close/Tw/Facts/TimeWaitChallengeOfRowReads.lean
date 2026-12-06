@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.IdleSent
+import TcpLayer.Effect.Alive.SetKeepAlive
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -280,24 +282,14 @@ theorem apply_setting_keepAlive_far_probes {B E : Type}
     c'.probes_unanswered = 0#u8 := by
   unfold conn.Conn.apply_setting at h
   dsimp only at h
-  unfold alive.Conn.set_keep_alive at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1_p : i1.probes_unanswered = 0#u8 := by
-    split at hi1
-    · obtain rfl := ok_inj hi1; rfl
-    · simp only [↓reduceIte] at hi1
-      obtain rfl := ok_inj hi1; rfl
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [settle_idle_spec, bind_ok] at h
-  obtain ⟨_, _, _, _, harm, _⟩ := arm_idle_spec bR bM eR eM _
-  rw [harm] at h
-  obtain rfl := ok_inj h
-  exact hi1_p
+  match (TcpEffect.set_keep_alive_effect bR bM eR eM c seq.FAR c').mp h with
+  | .done (settle := hsettle) (arm := harm) .. =>
+    rw [settle_idle_spec] at hsettle
+    obtain rfl := ok_inj hsettle
+    obtain ⟨_, _, _, _, harm_eq, _⟩ := arm_idle_spec bR bM eR eM _
+    rw [harm_eq] at harm
+    obtain rfl := ok_inj harm
+    simp [TcpEffect.setKeepAliveBeforeSettle]
 
 /-- `conn.Conn.apply_setting` preserves `RowTwFacts`. -/
 theorem RowTwFacts.of_apply_setting_wf {B E : Type}
@@ -379,7 +371,7 @@ theorem RowTwFacts.of_idle_sent {B E : Type}
          (plan.flags &&& arrive.FIN) = 0#u8))
     (h : alive.Conn.idle_sent bR bM eR eM c plan now = ok c') :
     RowTwFacts c' := by
-  have hs := idle_sent_spec bR bM eR eM c plan now
+  have hs := TcpEffect.idle_sent_eq bR bM eR eM c plan now
   rw [hs] at h
   obtain rfl := ok_inj h
   refine

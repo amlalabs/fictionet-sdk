@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartKeeping
 import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps -/
@@ -136,16 +137,14 @@ theorem start_keeping_wf {B E : Type}
         c'.keep_alive_from.val ≤ c'.now.val ∧ c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val) ∧
       c'.settings = c.settings ∧ c'.send_cold = c.send_cold ∧
       (KaOwedDue c → KaOwedDue c') := by
-  unfold alive.Conn.start_keeping
-  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn]
+  rw [TcpEffect.start_keeping_eq]
+  unfold TcpEffect.startKeepingRow
   cases hid : c.incarnation.idle with
   | On =>
-    simp only [hid, bind_ok, ↓reduceIte]
     exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      hcms, hka_ow, Nat.le_refl _, id, Or.inr ⟨trivial, rfl⟩, Or.inr ⟨trivial, rfl⟩,
+      hcms, hka_ow, Nat.le_refl _, id, Or.inr ⟨hid, rfl⟩, Or.inr ⟨hid, rfl⟩,
       fun hft hlt => hout_sync hft hlt hid, htimes, rfl, rfl, id⟩
   | Off =>
-    simp only [hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hgt : c.incarnation.send.max > c.incarnation.send.una
     · simp only [hgt, ↓reduceIte]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
