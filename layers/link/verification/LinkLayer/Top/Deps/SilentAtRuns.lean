@@ -571,7 +571,7 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
       have hb := hstep.medium
       exact ⟨.request t target req r w0, LinkStepOwn.request_iff.mpr ⟨arp', m, { station := hst, missed := hm, next := hq', ethernet := hb.resolve_left (by intro h; cases h) }⟩, rfl, rfl, rfl, rfl, rfl⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
-    | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
+    | send _ _ | flush _ _ _ | taken | forget _ _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha hd
   | na t s reply opts ip icmp r w0 =>
     exact ⟨.na t s reply opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩

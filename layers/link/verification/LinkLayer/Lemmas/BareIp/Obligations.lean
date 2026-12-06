@@ -352,7 +352,7 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
   · rw [ite_eq_left hbig] at hhdr_unfold
     refine ⟨.Never .TooLarge, hhdr_unfold, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
     intro f hf now; cases hf
-    have href : _root_.Link.Calls.SendRefusable c.station.timeout q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge := by
+    have href : _root_.Link.Calls.SendRefusable q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge := by
       left; refine ⟨rfl, ?_⟩
       cases hnh : rq.next_hop with
       | V4 b => left; exact ⟨by simp [_root_.Link.Calls.linkAddressOf, b.property], by simpa [_root_.Link.Eth.maxClientData] using hbig⟩
@@ -756,7 +756,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     medium := s.medium, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    now := s.now, due := s.due, unheld_since := s.unheld_since, arp_due := s.arp_due } : ArrayLink) = s := by
+    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
     have h0 := inv.owed_len_zero; cases s; simp only at h0; subst h0; rfl
   exact congrArg ok hs_mk
 

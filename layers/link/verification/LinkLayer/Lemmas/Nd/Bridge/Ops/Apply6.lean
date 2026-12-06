@@ -383,7 +383,7 @@ theorem timers_loop0_preserves_cache_now :
          y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
          y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next,
          y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.nd.cache = x.nd.cache ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧ y.now = x.now := by
   intro m; induction m with
   | zero =>
@@ -437,7 +437,7 @@ theorem timers_loop1_no_expired :
       discovery.Link.timers_loop1 Mem x now pl = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
       (0 < x.nd.retrans_ms.val →
         HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by

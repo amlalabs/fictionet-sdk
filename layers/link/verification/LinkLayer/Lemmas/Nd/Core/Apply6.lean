@@ -2517,7 +2517,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.neighbours hs'_keep.now hs'_keep.keep_ms hq_f4 hqns_f.arp
       exact
-        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
           (by frame_same [hqns_f.arp, hqns_f.addrs4, hqns_f.owed_up, hqns_f.own, hqns_f.dups, hqns_f.started, hqns_f.dad_times, hqns_f.ns_times, hqns_f.retrans_changed_at, hqns_f.routers, hqns_f.dest, hqns_f.vars, hqns_f.enabled, hqns_f.rs, hqns_f.ras])
           (by
@@ -2544,18 +2544,14 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hs'_keep.neighbours]; exact inv.nb_nodup
             case nbResolvedInTable =>
               rw [hqns_f.arp, hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.now]; exact inv.nb_resolved_in_table
-            case tableInNb =>
-              rw [hqns_f.arp, hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.now, hs'_keep.unheld_since]; exact inv.table_in_nb
             case tablePro =>
               rw [hqns_f.arp, hs'_keep.now]; exact inv.table_pro
             case askedBound =>
               rw [hqns_f.arp, hs'_keep.neighbours, hs'_keep.now]; exact inv.asked_bound
             case nbAskedLe =>
               rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_asked_le
-            case unheldLe =>
-              rw [hqns_f.arp, hs'_keep.now, hs'_keep.unheld_since]; exact inv.unheld_le
             case arpDueBound =>
-              rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.unheld_since, hs'_keep.arp_due]; exact inv.arp_due_bound
+              rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.arp_due]; exact inv.arp_due_bound
             case nbWantUnicast =>
               rw [hs'_keep.neighbours]; exact inv.nb_want_unicast
             case nbArpUnresolvedWanted =>
@@ -2863,7 +2859,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 →
         ∃ r0 ∈ s.nd.routers.val, r0.address ≠ 0#u128 ∧ r0.since.val + r0.lifetime_ms.val = r.since.val + r.lifetime_ms.val) ∧
       (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-       s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+       s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
        s'.due.val ≤ s.due.val ∧ s'.due.val < U64.max ∧
        RsFieldsUnchangedOrCleared s s' ∧
        s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
@@ -2914,7 +2910,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     refine ⟨s, [], q, by rw [hv_exec, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hv8)], .nil rfl, by simp, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, fun nb hnb _ _ => hnb, fun nb hnb ha => absurd ha (hno_cache_s nb hnb),
       fun r hr hnz => ⟨r, hr, hnz, rfl⟩,
-      ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, hdue, rsFieldsUnchangedOrCleared_refl s, rfl,
+      ⟨rfl, rfl, rfl, rfl, le_refl _, hdue, rsFieldsUnchangedOrCleared_refl s, rfl,
         fun _ e he => by cases he⟩, inv⟩
   have hv_ne8 : v ≠ 8#usize := fun h => by rw [h] at hv_lt; exact absurd hv_lt (by decide)
   obtain ⟨nbv, hnbv, hkind⟩ := hv_spec hv_lt
@@ -2999,7 +2995,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
     by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq],
     howed.1, howed.2.1, howed.2.2, hpost.other_cache_mem, ?_, hpost.routers_preserved,
-    ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq],
+    ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq],
       hpost.due_le, hdue_lt_max,
       ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
       hs'_struct,
@@ -3025,7 +3021,7 @@ structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   owed_len_eq : s'.owed_len = s.owed_len
   cache_incomplete : (q.nd.cache (ip6Of address) = none → (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
       RsFieldsUnchangedOrCleared s s' ∧
       s'.due.val ≤ s.due.val ∧
@@ -3063,7 +3059,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                         owed_start_eq := rfl,
                         owed_len_eq := rfl,
                         cache_incomplete := fun h => by rw [h]; rfl,
-                        fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ h0 h1 hm _ => by
+                        fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ h0 h1 hm _ => by
                             rcases hskip with h | h | h
                             · exact absurd h h0
                             · exact absurd h h1
@@ -3339,15 +3335,15 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
             exact hinv1.cache_nodup j pl.val hj8 hpl8_nat hjp _ nb_p
               (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)) hnb_p_get
               (by rw [ha]; exact haddr_nz) hnb_nz (ha.trans hnb_p_addr.symm)
-        obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, hcache_other, hcache_a, _, hfields_ins, hinv'⟩ :=
+        obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, hcache_other, hcache_a, _, ⟨insAddresses, insNeighbours, insKeep, insArpDue, insDueLe, insDueLt, insRs, insShape, insEvents⟩, hinv'⟩ :=
           resolve6_insert_helper hinv_col address haddr_nz haddr_ne1 haddr_nm hno_col hact_col_lt
         have hscol_now : s_col.now = s.now := by rw [hscol_eq]
         have hscol_ow : s_col.owed = s.owed ∧ s_col.owed_start = s.owed_start ∧ s_col.owed_len = s.owed_len := by
           rw [hscol_eq]; exact ⟨rfl, rfl, rfl⟩
-        have hscol_f : s_col.addresses_len = s.addresses_len ∧ s_col.neighbours = s.neighbours ∧
-            s_col.unheld_since = s.unheld_since ∧ s_col.keep_ms = s.keep_ms ∧ s_col.arp_due = s.arp_due ∧
+        obtain ⟨colAddresses, colNeighbours, colKeep, colArpDue, colOwn, colOwnLen, colDue⟩ : s_col.addresses_len = s.addresses_len ∧ s_col.neighbours = s.neighbours ∧
+            s_col.keep_ms = s.keep_ms ∧ s_col.arp_due = s.arp_due ∧
             s_col.nd.own = s.nd.own ∧ s_col.nd.own_len = s.nd.own_len ∧ s_col.due = s.due := by
-          rw [hscol_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rw [hscol_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨ac_c, hac_c, hac_c_v⟩ := active_count_spec s_col.nd
         have hac_c_eq : ac_c = ac := UScalar.eq_of_val_eq (by rw [hac_c_v.1, hac_v.1, hscol_eq]; dsimp only; exact hact_col)
         rw [hac_c_eq] at hac_c
@@ -3367,19 +3363,19 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                                                                          owed_start_eq := hs'_ost.trans hscol_ow.2.1,
                                                                          owed_len_eq := hs'_olen.trans hscol_ow.2.2,
                                                                          cache_incomplete := fun (h : q.nd.cache (ip6Of address) = none) => absurd (hq1_cache_a.symm.trans h) (Option.some_ne_none _),
-                                                                         fields_kept := ⟨hfields_ins.1.trans hscol_f.1, hfields_ins.2.1.trans hscol_f.2.1,
-                                                                             hfields_ins.2.2.1.trans hscol_f.2.2.1, hfields_ins.2.2.2.1.trans hscol_f.2.2.2.1,
-                                                                             hfields_ins.2.2.2.2.1.trans hscol_f.2.2.2.2.1,
-                                                                             hs'_own.trans hscol_f.2.2.2.2.2.1, hs'_own_len.trans hscol_f.2.2.2.2.2.2.1,
-                                                                             rsFieldsUnchangedOrCleared_trans hscol_rs hfields_ins.2.2.2.2.2.2.2.1,
-                                                                             by have hle := hfields_ins.2.2.2.2.2.1; rw [hscol_f.2.2.2.2.2.2.2] at hle; exact hle,
+                                                                         fields_kept := ⟨insAddresses.trans colAddresses, insNeighbours.trans colNeighbours,
+                                                                             insKeep.trans colKeep,
+                                                                             insArpDue.trans colArpDue,
+                                                                             hs'_own.trans colOwn, hs'_own_len.trans colOwnLen,
+                                                                             rsFieldsUnchangedOrCleared_trans hscol_rs insRs,
+                                                                             by have hle := insDueLe; rw [colDue] at hle; exact hle,
                                                                              fun hmax => by
                                                                                exfalso
-                                                                               have hlt := hfields_ins.2.2.2.2.2.2.1
+                                                                               have hlt := insDueLt
                                                                                rw [hmax, u64_max_val] at hlt; exact Nat.lt_irrefl _ hlt,
-                                                                             by rw [hfields_ins.2.2.2.2.2.2.2.2.1, hscol_eq],
+                                                                             by rw [insShape, hscol_eq],
                                                                              fun hass e he => (List.mem_cons.mp he).elim (fun h => Or.inl ⟨ip6Of address, h⟩) fun h =>
-                                                                               hfields_ins.2.2.2.2.2.2.2.2.2 (by simpa [q_col, q1, _root_.Link.Calls.NdState.assigned, _root_.Link.Calls.NdState.setEntry] using hass) e h⟩,
+                                                                               insEvents (by simpa [q_col, q1, _root_.Link.Calls.NdState.assigned, _root_.Link.Calls.NdState.setEntry] using hass) e h⟩,
                                                                          inv := hinv',
                                                                          fresh := ?_ }⟩
         · change discovery.Link.resolve6_now Mem s1 s1.now address = ok s'
@@ -3439,7 +3435,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                             owed_start_eq := rfl,
                             owed_len_eq := rfl,
                             cache_incomplete := fun h => by rw [h]; rfl,
-                            fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ _ _ _ _ =>
+                            fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ _ _ _ _ =>
                                 ⟨nb_p, List.mem_of_getElem? hnb_p_get, hnb_p_addr ▸ haddr_nz, hnb_p_addr⟩⟩, rfl, by simp⟩,
                             inv := inv,
                             fresh := fun _ h _ => Or.inl h }⟩
@@ -3466,7 +3462,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                             owed_start_eq := rfl,
                             owed_len_eq := rfl,
                             cache_incomplete := fun h => by rw [h]; rfl,
-                            fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ _ _ _ ⟨o, ho, hasg⟩ =>
+                            fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ _ _ _ ⟨o, ho, hasg⟩ =>
                                 absurd hasg (hasrc_z has0 o ho)⟩, rfl, by simp⟩,
                             inv := inv,
                             fresh := fun _ h _ => Or.inl h }⟩
@@ -3491,7 +3487,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                               owed_start_eq := rfl,
                               owed_len_eq := rfl,
                               cache_incomplete := fun h => by rw [h]; rfl,
-                              fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
+                              fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
                                   fun max => ⟨rfl, fun quiet _ _ _ _ => ?_⟩, rfl, by simp⟩,
                               inv := inv,
                               fresh := fun _ h _ => Or.inl h }⟩
@@ -3526,7 +3522,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                               owed_start_eq := rfl,
                               owed_len_eq := rfl,
                               cache_incomplete := fun h => by rw [h]; rfl,
-                              fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun hmax => by
+                              fields_kept := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun hmax => by
                                   exfalso
                                   have hz := activeCount_zero_of_due_max inv hmax
                                   have : ac1.val ≥ 8 := hge
@@ -3540,7 +3536,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
             hpl, cache_len_eq, ite_eq_right hpl8, hasrc, ite_eq_right has0, credit, hac, hac1, ite_eq_left hge, Std.bind_ok]
         · have hact_lt : activeCount s1.nd.cache.val + 1 < 8 := by
             have : ¬ (ac1.val ≥ 8) := hge; omega
-          obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, hcache_other, hcache_a, _, hfields_ins, hinv'⟩ :=
+          obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, hcache_other, hcache_a, _, ⟨insAddresses, insNeighbours, insKeep, insArpDue, insDueLe, insDueLt, insRs, insShape, insEvents⟩, hinv'⟩ :=
             resolve6_insert_helper hinv1 address haddr_nz haddr_ne1 haddr_nm hno1 hact_lt
           have hinc_q' : (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true := by
             rw [hinv'.cache_eq]
@@ -3562,13 +3558,13 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                                     owed_start_eq := hs'_ost,
                                     owed_len_eq := hs'_olen,
                                     cache_incomplete := fun _ => hinc_q',
-                                    fields_kept := ⟨hfields_ins.1, hfields_ins.2.1, hfields_ins.2.2.1, hfields_ins.2.2.2.1, hfields_ins.2.2.2.2.1,
-                                        hs'_own, hs'_own_len, hfields_ins.2.2.2.2.2.2.2.1, hfields_ins.2.2.2.2.2.1,
+                                    fields_kept := ⟨insAddresses, insNeighbours, insKeep, insArpDue,
+                                        hs'_own, hs'_own_len, insRs, insDueLe,
                                         fun hmax => by
                                           exfalso
-                                          have hlt := hfields_ins.2.2.2.2.2.2.1
+                                          have hlt := insDueLt
                                           rw [hmax, u64_max_val] at hlt; exact Nat.lt_irrefl _ hlt,
-                                        hfields_ins.2.2.2.2.2.2.2.2.1, hfields_ins.2.2.2.2.2.2.2.2.2⟩,
+                                        insShape, insEvents⟩,
                                     inv := hinv',
                                     fresh := ?_ }⟩
           · change discovery.Link.resolve6_now Mem s1 s1.now address = ok s'

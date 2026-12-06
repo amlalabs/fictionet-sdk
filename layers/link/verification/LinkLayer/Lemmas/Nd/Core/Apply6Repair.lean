@@ -120,7 +120,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧
         (s'.owed_len.val ≤ 8 ∧ s'.owed_len.val ≤ s.owed_len.val) ∧

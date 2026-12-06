@@ -51,7 +51,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+           s'.now, s'.due, s'.arp_due) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, SilentAt c s.now.val e) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -404,7 +404,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
         (st'.medium, st'.address, st'.addresses, st'.addresses_len, st'.ipv4_broadcasts,
          st'.neighbours, st'.keep_ms, st'.nd, st'.owed, st'.owed_start,
          st'.owed_len, st'.owed_up, st'.owed_up_start, st'.owed_up_len,
-         st'.now, st'.due, st'.unheld_since, st'.arp_due) →
+         st'.now, st'.due, st'.arp_due) →
       st'.owed_len = st.owed_len → st' = st := by
     intro m; induction m with
     | zero =>
@@ -484,7 +484,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
                   (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts,
                    y.neighbours, y.keep_ms, y.nd, y.owed, y.owed_start,
                    y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-                   y.now, y.due, y.unheld_since, y.arp_due) →
+                   y.now, y.due, y.arp_due) →
                 y.owed_len.val ≤ x.owed_len.val := by
               intro n; induction n with
               | zero =>
@@ -579,7 +579,7 @@ structure PruneOwedLoop0WithUpSpecPost (c : _root_.Link.Calls.Config) (s : Array
       (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+       s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -587,7 +587,7 @@ structure PruneOwedLoop0WithUpSpecPost (c : _root_.Link.Calls.Config) (s : Array
   owed_start_eq : s'.owed_start = s.owed_start
   owed_len_eq : s'.owed_len = s.owed_len
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
       RsFieldsUnchangedOrCleared s s' ∧
       s'.due.val ≤ s.due.val ∧
@@ -615,7 +615,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
     have hdrop : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val = [] :=
       List.drop_eq_nil_of_le (by simp [ringElems, hk_eq])
     refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
        fun _ => ⟨rfl, by rw [hdrop]; intro _ out hout; simp [owedNds] at hout⟩⟩,
       inv, rfl⟩
     rw [discovery.Link.prune_owed_loop0, ite_eq_right hge]
@@ -657,7 +657,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
         s1.now = s.now ∧
         s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len ∧
         (s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
-         s1.unheld_since = s.unheld_since ∧ s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
+         s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
          s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
          RsFieldsUnchangedOrCleared s s1 ∧
          s1.due.val ≤ s.due.val ∧
@@ -669,7 +669,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
       cases hitem_c : item with
       | Arp a =>
         exact ⟨s, [], q, rfl, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
            fun _ => ⟨rfl, fun _ _ h => by cases h⟩⟩,
           inv, rfl⟩
       | Nd out =>
@@ -687,12 +687,12 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
           have how1 := resolve6_now_post.owed_eq
           have host1 := resolve6_now_post.owed_start_eq
           have holen1 := resolve6_now_post.owed_len_eq
-          obtain ⟨ha1, hnb1, huh1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1, hframe1, _⟩ := resolve6_now_post.fields_kept
+          obtain ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1, hframe1, _⟩ := resolve6_now_post.fields_kept
           have hinv1 := resolve6_now_post.inv
           have hout_mem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :=
             List.mem_filterMap.mpr ⟨Owed.Nd out, hitem_c ▸ hitem_mem, rfl⟩
           refine ⟨s1, es1, q1, ?_, hruns1, hsil1, hnow1, how1, host1, holen1,
-            ⟨ha1, hnb1, huh1, hkm1, had1, hown1, hownl1, hrs1, hdue1,
+            ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1,
              fun hmax => by
                obtain ⟨hs1_id, hcache_hit⟩ := hmax1 hmax
                refine ⟨hs1_id, fun quiet out' hout' _ => ?_⟩
@@ -730,7 +730,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
                 · exact absurd ⟨h1, h⟩ hcond
               simp [core.option.Option.is_none, h2]
           refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-            ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
+            ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
              fun _ => ⟨rfl, fun _ out' hout' hne_all => by
               cases hout'
               cases hoen_c : oen with
@@ -748,17 +748,17 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
             inv, rfl⟩
           simp only [hoen_exec, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now, hs1_ow, hs1_ost, hs1_olen,
-      ⟨ha1, hnb1, huh1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1⟩, hinv1, hup1⟩ := hstep1
+      ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1⟩, hinv1, hup1⟩ := hstep1
     obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
     have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
     obtain ⟨s', es2, q', hloop, hruns2, hsil2, hs'_now, hs'_ow, hs'_ost, hs'_olen,
-      ⟨ha2, hnb2, huh2, hkm2, had2, hown2, hownl2, hrs2, hdue2, hmax2⟩, hinv', hup2⟩ :=
+      ⟨ha2, hnb2, hkm2, had2, hown2, hownl2, hrs2, hdue2, hmax2⟩, hinv', hup2⟩ :=
       ih hinv1 k1 (by rw [hs1_olen]; omega) (by rw [hs1_olen]; omega)
     refine ⟨s', es1 ++ es2, q', ?_, runs_append hruns1 hruns2,
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
       hs'_now.trans hs1_now, hs'_ow.trans hs1_ow, hs'_ost.trans hs1_ost, hs'_olen.trans hs1_olen,
-      ⟨ha2.trans ha1, hnb2.trans hnb1, huh2.trans huh1, hkm2.trans hkm1, had2.trans had1,
+      ⟨ha2.trans ha1, hnb2.trans hnb1, hkm2.trans hkm1, had2.trans had1,
        hown2.trans hown1, hownl2.trans hownl1, rsFieldsUnchangedOrCleared_trans hrs1 hrs2,
        Nat.le_trans hdue2 hdue1,
        fun hmax => by

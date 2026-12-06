@@ -7,13 +7,12 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Unheld
 import Library
 import LinkLayer.Lemmas.U64
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
-This file: `place_of_spec`, `spaced_from_spec`, `free_place_spec`, `unheldFrom`, `unheldFrom_at`, `unheldFrom_le`, and more. -/
+This file: `place_of_spec`, `free_place_spec`, `ready_at_spec`, `freed_at_spec`, `ask_at_spec`, `next_arp_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -70,101 +69,43 @@ theorem free_place_spec (s : ArrayLink) (now : U64) :
     type_of% (free_arp_place_read s now) :=
   free_arp_place_read s now
 
-theorem unheldFrom_at (w : When) (keep now : U64) : ∃ v, unheldFrom w keep now = .At v := by
-  cases w with
-  | Never => exact ⟨now, rfl⟩
-  | At u =>
-    by_cases h : now.val < u.val + keep.val
-    · exact ⟨u, by simp [unheldFrom, h]⟩
-    · exact ⟨now, by simp [unheldFrom, h]⟩
-
-theorem unheldFrom_le {w : When} {keep now u : U64} (hle : ∀ v : U64, w = .At v → v.val ≤ now.val)
-    (hu : unheldFrom w keep now = .At u) : u.val ≤ now.val := by
-  cases w with
-  | Never => simp only [unheldFrom, When.At.injEq] at hu; subst hu; exact le_refl _
-  | At v =>
-    by_cases h : now.val < v.val + keep.val
-    · simp only [unheldFrom, h, ↓reduceIte, When.At.injEq] at hu; subst hu; exact hle _ rfl
-    · simp only [unheldFrom, h, ↓reduceIte, When.At.injEq] at hu; subst hu; exact le_refl _
-
-/-- The model's hold-back start follows `unheld` (`Station.holdFrom`). -/
-theorem heldOf_unheldFrom (w : When) (keep now : U64) :
-    heldOf (unheldFrom w keep now) = _root_.Link.Station.holdFrom keep.val (heldOf w) now.val := by
-  cases w with
-  | Never => rfl
-  | At u =>
-    by_cases h : now.val < u.val + keep.val
-    · simp [unheldFrom, heldOf, _root_.Link.Station.holdFrom, h]
-    · simp [unheldFrom, heldOf, _root_.Link.Station.holdFrom, h]
-
-theorem whenReady_unheldFrom_ge {w : When} {keep now : U64} (d : Nat)
-    (hle : ∀ v : U64, w = .At v → v.val ≤ now.val) :
-    whenReady w d ≤ whenReady (unheldFrom w keep now) d := by
-  cases w with
-  | Never => simp [whenReady]
-  | At u =>
-    have := hle u rfl
-    by_cases h : now.val < u.val + keep.val
-    · simp [unheldFrom, h]
-    · simp only [unheldFrom, h, ↓reduceIte, whenReady]; omega
-
-/-- After the step of an ARP packet, the model's hold-back follows the link's:
-none when `unheld_since` stayed, else the bounded-memory `holdBack` (the
-reception stamped a pair at the clock). -/
-theorem holdBack_tail {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    {w w' : When} {keep now : U64}
-    (hbare : c.bareIp = false) (hkeep : c.station.timeout = keep.val)
-    (hhb : q.arp.heldBack = heldOf w) (hclk : q.arp.clock = now.val)
-    (hw : w' = w ∨ (w' = unheldFrom w keep now ∧ ∃ ea ∈ q.arp.table, ea.2 = now.val)) :
-    ∃ es, Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es
-        { q with arp := { q.arp with heldBack := heldOf w' } } ∧
-      ∀ e ∈ es,
-        LinkSilentUntimed c e := by
-  rcases hw with rfl | ⟨rfl, ea, hea, hstamp⟩
-  · refine ⟨[], .nil ?_, by simp⟩
-    rw [← hhb]
-  · refine ⟨[.station .holdBack], .snoc (log := []) (.nil rfl) ?_, ?_⟩
-    · refine LinkStep.station_iff.mpr ⟨{ q.arp with heldBack := heldOf (unheldFrom w keep now) }, q.nd.missedDeadline, { station := ⟨⟨ea, hea, by rw [hstamp, hclk]⟩, ?_⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
-      have hk' : (q.station c).timeout = keep.val := hkeep
-      rw [heldOf_unheldFrom, hhb, hclk, hk']
-      simp only [hclk]
-    · intro e he
-      simp only [List.mem_singleton] at he
-      subst he
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-
 theorem ready_at_spec (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) :
     ∃ r, fictionet_layer_link.Link.ready_at Mem s at' = ok r ∧
       ∀ n, s.neighbours.val[at'.val]? = some n →
-        r.val = max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val) := by
+        r.val = whenReady n.asked 1000 := by
   have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
   obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hlt))
   have hget : s.neighbours.val[at'.val]? = some n := by
     rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-  refine ⟨readyTime n s.unheld_since s.keep_ms,
+  refine ⟨readyTime n,
     (ready_at_effect Mem s at' _).mpr (.ready (mem_nb_ref s.neighbours) hn), fun n' hn' => ?_⟩
   rw [hget] at hn'
   cases hn'
-  exact readyTime_val n s.unheld_since s.keep_ms
+  exact readyTime_val n
 
-/-- The deadline used by the native scan for when this ARP slot can be reused. -/
-def arpFreeAt (s : ArrayLink) (row : Neighbour) : Nat :=
+/-- When the native scan finds this ARP place free for a lookup of this
+host's: an unresolved place once its requests and the failed resolution's
+hold are over, a failed resolution's once spaced and its hold is over, a
+held one once spaced (call 6). -/
+def arpFreeAt (row : Neighbour) : Nat :=
   if row.kept = .Unresolved then
-    min U64.max (max (whenReady row.asked 1000) (whenReady s.unheld_since s.keep_ms.val) +
-      ((3 - row.sent.val) * 1000 + 3000))
-  else max (whenReady row.asked 1000) row.until.val
+    min U64.max (whenReady row.asked 1000 + ((3 - row.sent.val) * 1000 + 3000))
+  else if row.kept = .Empty then max (whenReady row.asked 1000) row.until.val
+  else whenReady row.asked 1000
 
-private theorem arpFreeAt_le_max (s : ArrayLink) (row : Neighbour) : arpFreeAt s row ≤ U64.max := by
+private theorem arpFreeAt_le_max (row : Neighbour) : arpFreeAt row ≤ U64.max := by
+  have asked : whenReady row.asked 1000 ≤ U64.max := by cases row.asked <;> simp [whenReady]
   unfold arpFreeAt
   split
   · exact Nat.min_le_left _ _
-  · apply max_le
-    · cases row.asked <;> simp [whenReady]
-    · have bound := row.until.hBounds
+  · split
+    · apply max_le asked
+      have bound := row.until.hBounds
       have maximum := u64_max_nat
       simp only [UScalarTy.numBits] at bound
       omega
+    · exact asked
 
 private theorem lower_val (free earliest : U64) :
     (lower free earliest).val = min free.val earliest.val := by
@@ -196,7 +137,7 @@ value and the time the place frees (`arpFreeAt`). -/
 private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (earliest : U64) :
     ∃ earliest', FreedAtStep Mem s s.neighbours.to_slice at' earliest earliest' ∧
       ∀ n, s.neighbours.val[at'.val]? = some n →
-        earliest'.val = min (arpFreeAt s n) earliest.val := by
+        earliest'.val = min (arpFreeAt n) earliest.val := by
   have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
   obtain ⟨n, read, hnv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hlt))
@@ -211,7 +152,8 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
   | Resolved =>
     refine ⟨_, .resolved read kept, fun n' hn' => ?_⟩
     rw [hget] at hn'; cases hn'
-    rw [lower_val, heldUntil_val]
+    have retry : RETRY_MS.val = 1000 := by simp [RETRY_MS]
+    rw [lower_val, whenReadyAt_val, retry]
     simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte]
   | Unresolved =>
     obtain ⟨ready, readyRun, readyVal⟩ := ready_at_spec s at' hlt
@@ -253,9 +195,9 @@ private theorem freed_fold (s : ArrayLink) :
       ∃ r, Loop.LoopFold (Slice.len s.neighbours.to_slice) (FreedAtStep Mem s s.neighbours.to_slice)
           i earliest r ∧
         r.val ≤ earliest.val ∧
-        (∀ j, i.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n → r.val ≤ arpFreeAt s n) ∧
+        (∀ j, i.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n → r.val ≤ arpFreeAt n) ∧
         (r.val = earliest.val ∨
-          ∃ j, i.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧ r.val = arpFreeAt s n) := by
+          ∃ j, i.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧ r.val = arpFreeAt n) := by
   have hlen8 : (Slice.len s.neighbours.to_slice).val = 8 := by
     simp [Slice.len, Array.val_to_slice, s.neighbours.property]
   intro k
@@ -278,7 +220,7 @@ private theorem freed_fold (s : ArrayLink) :
       · subst hj; rw [hget] at hn; cases hn; omega
       · exact rall j (by omega) hj2 n hn
     · rcases rwit with heq | ⟨j, hj1, hj2, n, hn, heq⟩
-      · by_cases lt : arpFreeAt s (s.neighbours.val[i.val]'hat8) < earliest.val
+      · by_cases lt : arpFreeAt (s.neighbours.val[i.val]'hat8) < earliest.val
         · exact Or.inr ⟨i.val, le_refl _, hlt, _, hget, by omega⟩
         · exact Or.inl (by omega)
       · exact Or.inr ⟨j, by omega, hj2, n, hn, heq⟩
@@ -286,9 +228,9 @@ private theorem freed_fold (s : ArrayLink) :
 theorem freed_at_spec (s : ArrayLink) :
     ∃ res, fictionet_layer_link.Link.freed_at Mem s = ok res ∧
       (∀ n ∈ s.neighbours.val,
-        res.val ≤ arpFreeAt s n) ∧
+        res.val ≤ arpFreeAt n) ∧
       (∃ n ∈ s.neighbours.val,
-        res.val = arpFreeAt s n) := by
+        res.val = arpFreeAt n) := by
   obtain ⟨res, fold, hle, hall, hex⟩ := freed_fold s 8 0#usize core.num.U64.MAX (by decide) (by decide)
   refine ⟨res, (freed_at_effect Mem s res).mpr (.scan (mem_nb_ref s.neighbours) fold), fun n hn => ?_, ?_⟩
   · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
@@ -299,7 +241,7 @@ theorem freed_at_spec (s : ArrayLink) :
       let n0 := s.neighbours.val[0]'h0
       have hget0 : s.neighbours.val[0]? = some n0 := List.getElem?_eq_getElem h0
       have hle0 := hall 0 (Nat.zero_le _) (by decide) n0 hget0
-      have hmax0 := arpFreeAt_le_max s n0
+      have hmax0 := arpFreeAt_le_max n0
       exact ⟨n0, List.mem_of_getElem? hget0, by rw [heq, u64_max_val] at hle0 ⊢; omega⟩
     · exact ⟨n, List.mem_of_getElem? hn, heq⟩
 
@@ -341,33 +283,23 @@ theorem ask_at_spec (s : ArrayLink) (at' : U64) :
     unfold fictionet_layer_link.Link.ask_at
     rw [hat1, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hlt)]
 
-/-- An exhausted row is due for failure after spacing, even during hold-back. -/
-def arpRetryAt (s : ArrayLink) (n : Neighbour) : Nat :=
-  if n.sent = ARP_ATTEMPTS then whenReady n.asked 1000
-  else max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val)
-
-theorem active_arpRetryAt_le (s : ArrayLink) (n : Neighbour) :
-    activeAt (arpRetryAt s n) ≤
-      activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val)) := by
-  unfold activeAt
-  apply Nat.le_min.mpr
-  refine ⟨(Nat.min_le_left _ _).trans ?_, Nat.min_le_right _ _⟩
-  unfold arpRetryAt
-  split <;> omega
+/-- When the next request for the address of the unresolved row `n` may
+go: a second after the last. -/
+def arpRetryAt (n : Neighbour) : Nat := whenReady n.asked 1000
 
 /-- What `next_arp_loop_spec` gives about `res`. -/
 structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
   run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts
       s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-      s.owed_up_len s.now s.due s.unheld_since s.arp_due 8#usize due at' = ok res
+      s.owed_up_len s.now s.due s.arp_due 8#usize due at' = ok res
   le : res.val ≤ due.val
   before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
       n.kept = .Unresolved → n.want = .Yes →
-      res.val ≤ activeAt (arpRetryAt s n))
+      res.val ≤ activeAt (arpRetryAt n))
   found : (res.val = due.val ∨
       ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
         n.kept = .Unresolved ∧ n.want = .Yes ∧
-        res.val = activeAt (arpRetryAt s n))
+        res.val = activeAt (arpRetryAt n))
 
 theorem next_arp_loop_spec (s : ArrayLink) :
     ∀ (k : Nat) (due : U64) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
@@ -391,17 +323,17 @@ theorem next_arp_loop_spec (s : ArrayLink) :
     case Unresolved.Yes =>
       have hs_eta : (Link.mk s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours
           s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-          s.owed_up_len s.now s.due s.unheld_since s.arp_due : ArrayLink) = s := rfl
+          s.owed_up_len s.now s.due s.arp_due : ArrayLink) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
           (if n.sent = ARP_ATTEMPTS then spaced_from n.asked else
             fictionet_layer_link.Link.ready_at Mem s at') = ok rdy ∧
-          rdy.val = arpRetryAt s n := by
+          rdy.val = arpRetryAt n := by
         by_cases exhausted : n.sent = ARP_ATTEMPTS
         · obtain ⟨rdy, run, value⟩ := spaced_from_spec n.asked
-          exact ⟨rdy, by rw [ite_eq_left exhausted]; exact run, by simpa [arpRetryAt, exhausted] using value⟩
+          exact ⟨rdy, by rw [ite_eq_left exhausted]; exact run, value⟩
         · obtain ⟨rdy, run, value⟩ := ready_at_spec s at' (by omega)
           exact ⟨rdy, by rw [ite_eq_right exhausted]; exact run,
-            by simpa [arpRetryAt, exhausted] using value n hget⟩
+            value n hget⟩
       have hmax := u64_max_val
       have hnat := u64_max_nat
       obtain ⟨rdy1, hrdy1, hrdy1v⟩ : ∃ rdy1 : U64,
@@ -477,10 +409,10 @@ later than any wanted unresolved place's next request, and either
 `u64::MAX` or one such place's time. -/
 structure NextArpAddressed (s : ArrayLink) (res : U64) : Prop where
   below : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
-    res.val ≤ activeAt (arpRetryAt s n)
+    res.val ≤ activeAt (arpRetryAt n)
   reached : res.val = U64.max ∨
     ∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes ∧
-      res.val = activeAt (arpRetryAt s n)
+      res.val = activeAt (arpRetryAt n)
 
 theorem next_arp_spec (s : ArrayLink) :
     ∃ res, fictionet_layer_link.Link.next_arp Mem s = ok res ∧
@@ -643,8 +575,7 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
                   rw [htake_eq, List.map_append, List.map_singleton, ← inv.addrs4_eq]
                 case arpDueBound =>
                   exact fun _ n member kept want =>
-                      ((hdue1_pos (by change len1.val > 0; scalar_tac)).1 n member kept want).trans
-                        (active_arpRetryAt_le s1 n)))
+                      (hdue1_pos (by change len1.val > 0; scalar_tac)).below n member kept want))
       · have hnot_lt : ¬ (s.addresses_len < 4#usize) := by intro h; exact hlt4 (by scalar_tac)
         have hback_id : arrayMutBack s.addresses s.addresses.to_slice = s.addresses := by
           rw [Std.Array.eq_iff]
@@ -775,6 +706,6 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
                   simp [bne, h, hne]
               case arpDueBound =>
                 exact fun hpos n member kept want =>
-                    ((hdue1_pos hpos).1 n member kept want).trans (active_arpRetryAt_le s1 n)))
+                    (hdue1_pos hpos).below n member kept want))
 
 end LinkLayerArp

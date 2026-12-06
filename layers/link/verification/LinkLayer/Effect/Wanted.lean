@@ -7,8 +7,8 @@ import LinkLayer.Effect.Spaced
 `wanted` answers the place whose ARP request goes at `now`: the first that
 holds an address being resolved, wants a request, has requests left and
 asked last at least a second ago (RFC 1122 section 2.3.2.1). It answers the
-number of places for none: when the link has no IPv4 address to ask from,
-or while the period counted from `unheld_since` runs.
+number of places for none, and when the link has no IPv4 address to ask
+from.
 
 `wanted_effect` states a run as `WantedRun`; the scan is the search
 `Loop.LoopFirst` over the places with `WantedSkip` and `WantedHit`. It is
@@ -25,16 +25,6 @@ namespace LinkEffect
 open LinkLayerState
 
 variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
-
-/-- Whether a request may go at `now` after one at `w`: a second has passed
-since it, or none went. -/
-def spacedNow (w : When) (now : U64) : Bool :=
-  match w with
-  | .Never => true
-  | .At t => decide (t.val + 1000 ≤ now.val)
-
-theorem spaced_eq (w : When) (now : U64) : spaced w now = ok (spacedNow w now) :=
-  LinkLayerArp.spaced_spec w now
 
 /-- Whether the request for the address of the row `n` goes at `now`: the
 address is being resolved, a request is wanted, requests are left, and it is
@@ -68,21 +58,13 @@ inductive WantedHit (s : Link M A N O N6 R6 Ow) (now : U64) (at_ : Usize) : Usiz
 /-- The effect relation of `Link::wanted`, one constructor per outcome. -/
 inductive WantedRun (s : Link M A N O N6 R6 Ow) (now : U64) : Usize → Prop
   /-- No IPv4 address to ask from: none. -/
-  | unaddressed {count : Usize} {live : Bool}
+  | unaddressed {count : Usize}
       (len : Link.neighbours_len mem s = ok count)
-      (unheld : Link.unheld_live mem s now = ok live)
       (unaddressed : s.addresses_len = 0#usize) :
-      WantedRun s now count
-  /-- The period counted from `unheld_since` runs: none. -/
-  | heldBack {count : Usize}
-      (len : Link.neighbours_len mem s = ok count)
-      (unheld : Link.unheld_live mem s now = ok true)
-      (addressed : s.addresses_len ≠ 0#usize) :
       WantedRun s now count
   /-- The places are searched for the first whose request goes. -/
   | scan {count r : Usize}
       (len : Link.neighbours_len mem s = ok count)
-      (unheld : Link.unheld_live mem s now = ok false)
       (addressed : s.addresses_len ≠ 0#usize)
       (first : Loop.LoopFirst count (WantedSkip mem s now) (WantedHit mem s now) count 0#usize r) :
       WantedRun s now r
@@ -146,31 +128,18 @@ theorem wanted_effect (s : Link M A N O N6 R6 Ow) (now : U64) (r : Usize) :
   · intro h
     unfold Link.wanted at h
     obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨live, unheld, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     by_cases unaddressed : s.addresses_len = 0#usize
-    · simp only [unaddressed, decide_true, Bool.true_or, ↓reduceIte] at h
+    · rw [ite_eq_left unaddressed] at h
       cases Result.ok_injective h
-      exact .unaddressed len unheld unaddressed
-    · cases live with
-      | true =>
-        simp only [Bool.or_true, ↓reduceIte] at h
-        cases Result.ok_injective h
-        exact .heldBack len unheld unaddressed
-      | false =>
-        simp only [unaddressed, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
-        exact .scan len unheld unaddressed ((loop count 0#usize r).mp h)
+      exact .unaddressed len unaddressed
+    · rw [ite_eq_right unaddressed] at h
+      exact .scan len unaddressed ((loop count 0#usize r).mp h)
   · intro run
     unfold Link.wanted
     cases run with
-    | unaddressed len unheld unaddressed =>
-      rw [len, Std.bind_ok, unheld, Std.bind_ok]
-      simp only [unaddressed, decide_true, Bool.true_or, ↓reduceIte]
-    | heldBack len unheld addressed =>
-      rw [len, Std.bind_ok, unheld, Std.bind_ok]
-      simp only [Bool.or_true, ↓reduceIte]
-    | scan len unheld addressed first =>
-      rw [len, Std.bind_ok, unheld, Std.bind_ok]
-      simp only [addressed, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    | unaddressed len unaddressed => rw [len, Std.bind_ok, ite_eq_left unaddressed]
+    | scan len addressed first =>
+      rw [len, Std.bind_ok, ite_eq_right addressed]
       exact (loop _ 0#usize r).mpr first
 
 end LinkEffect

@@ -1,5 +1,5 @@
+import FictionetLayerLink
 import ReceiveBufferProofs
-import LinkLayer.Effect.Unheld
 import Library
 
 /-! # `Link::learn`, the one place proofs read it
@@ -8,10 +8,11 @@ import Library
 group address is never learned. When the address is held, its link address
 becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1); the
 answer (the merge flag) is `true`. Otherwise, when `insert`, the triplet
-takes the address's own place or a free one (`Link::free_place`); with no
-place free it is not kept, and the period no request goes in starts
-(`Link::unheld`). A time so late that the timeout saturates starts that
-period too. The answer is then `false`.
+takes the address's own place, keeping its spacing and who made it, or the
+place `Link::place_for` gives a peer's packet (a free one, else the peer's
+least recently updated; call 6, rfc/link DEVIATIONS.md); with none it is not
+kept: a peer's packet never takes this host's place. The answer is then
+`false`.
 
 `learn_effect` states a run as `LearnRun`. It is the only proof that unfolds
 `Link.learn`. `learnUntil` is the timeout the body computes and
@@ -30,35 +31,26 @@ variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
 def learnUntil (now keep : U64) : U64 := core.num.U64.saturating_add now keep
 
 /-- The row `learn` writes for a new triplet: resolved, no request owed,
-the spacing of the requests for the place's address kept. -/
-def learnedRow (address : U32) (link : Std.Array U8 6#usize) (expiry : U64) (asked : When) :
-    Neighbour :=
-  { kept := Kept.Resolved, address, link, «until» := expiry, sent := 0#u8, want := Want.No, asked }
+the spacing of the requests for the place's address and who made it kept. -/
+def learnedRow (address : U32) (link : Std.Array U8 6#usize) (expiry : U64) (asked : When)
+    (origin : Origin) : Neighbour :=
+  { kept := Kept.Resolved, address, link, «until» := expiry, sent := 0#u8, want := Want.No, asked,
+    origin }
 
-/-- The end of `learn` after a row is written into `t`: past
-`u64::MAX - keep_ms` the period no request goes in starts. -/
-inductive LearnLate (now : U64) (t : Link M A N O N6 R6 Ow) : Link M A N O N6 R6 Ow → Prop
-  | late {lim : U64} {s' : Link M A N O N6 R6 Ow}
-      (limit : core.num.U64.MAX - t.keep_ms = ok lim) (past : now > lim)
-      (unheld : Link.unheld mem t now = ok s') :
-      LearnLate now t s'
-  | early {lim : U64}
-      (limit : core.num.U64.MAX - t.keep_ms = ok lim) (within : ¬ now > lim) :
-      LearnLate now t t
-
-/-- The spacing a new triplet keeps: the place's own when the address has
-one, else none. -/
-inductive LearnAsked (s : Link M A N O N6 R6 Ow) (at_ count : Usize) : When → Prop
+/-- What a new triplet keeps of the address's own place: its spacing and who
+made it; for an address with no place, none and a peer. -/
+inductive LearnBefore (s : Link M A N O N6 R6 Ow) (at_ count : Usize) : When × Origin → Prop
   | own {rows : Slice Neighbour} {n : Neighbour} (inside : at_ < count)
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows at_ = ok n) :
-      LearnAsked s at_ count n.asked
-  | none (outside : ¬ at_ < count) : LearnAsked s at_ count .Never
+      LearnBefore s at_ count (n.asked, n.origin)
+  | none (outside : ¬ at_ < count) : LearnBefore s at_ count (.Never, .Peer)
 
-/-- The place a new triplet takes: the address's own, else a free one. -/
+/-- The place a new triplet takes: the address's own, else the one
+`place_for` gives a peer's packet. -/
 inductive LearnPlace (s : Link M A N O N6 R6 Ow) (now : U64) (at_ count : Usize) : Usize → Prop
   | own (has : at_ ≠ count) : LearnPlace s now at_ count at_
-  | free {place : Usize} (lacks : at_ = count) (free : Link.free_place mem s now = ok place) :
+  | other {place : Usize} (lacks : at_ = count) (offered : Link.place_for mem s now .Peer = ok place) :
       LearnPlace s now at_ count place
 
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
@@ -69,17 +61,16 @@ inductive LearnRun (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array
       LearnRun s address link now insert false s
   /-- The address is held: its link address and timeout updated. -/
   | merged {count at_ : Usize} {rows : Slice Neighbour} {back : Slice Neighbour → N}
-      {n : Neighbour} {put : Neighbour → Slice Neighbour} {s' : Link M A N O N6 R6 Ow}
+      {n : Neighbour} {put : Neighbour → Slice Neighbour}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok true)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
-      (write : Slice.index_mut_usize rows at_ = ok (n, put))
-      (late : LearnLate mem now
-        { s with neighbours := back (put { n with link, «until» := learnUntil now s.keep_ms }) } s') :
-      LearnRun s address link now insert true s'
+      (write : Slice.index_mut_usize rows at_ = ok (n, put)) :
+      LearnRun s address link now insert true
+        { s with neighbours := back (put { n with link, «until» := learnUntil now s.keep_ms }) }
   /-- Not held, and not to be added: nothing. -/
   | refused {count at_ : Usize}
       (group : Link.arp_group4 mem s address = ok false)
@@ -88,75 +79,40 @@ inductive LearnRun (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array
       (held : Link.held mem s at_ now = ok false)
       (refuse : insert = .No) :
       LearnRun s address link now insert false s
-  /-- Not held, to be added, and no place: not kept, and the period no
-  request goes in starts. -/
-  | full {count at_ : Usize} {asked : When} {s' : Link M A N O N6 R6 Ow}
+  /-- Not held, to be added, and no place: not kept. -/
+  | full {count at_ : Usize} {before : When × Origin}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert = .Yes)
-      (spacing : LearnAsked mem s at_ count asked)
-      (none : LearnPlace mem s now at_ count count)
-      (unheld : Link.unheld mem s now = ok s') :
-      LearnRun s address link now insert false s'
+      (kept : LearnBefore mem s at_ count before)
+      (none : LearnPlace mem s now at_ count count) :
+      LearnRun s address link now insert false s
   /-- Not held, to be added, and a place: the triplet written there. -/
-  | added {count at_ at1 : Usize} {asked : When} {rows : Slice Neighbour}
-      {back : Slice Neighbour → N} {old : Neighbour} {put : Neighbour → Slice Neighbour}
-      {s' : Link M A N O N6 R6 Ow}
+  | added {count at_ at1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
+      {back : Slice Neighbour → N}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert = .Yes)
-      (spacing : LearnAsked mem s at_ count asked)
+      (kept : LearnBefore mem s at_ count before)
       (taken : LearnPlace mem s now at_ count at1)
       (room : at1 ≠ count)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
-      (write : Slice.index_mut_usize rows at1 = ok (old, put))
-      (late : LearnLate mem now
-        { s with neighbours := back (put (learnedRow address link (learnUntil now s.keep_ms) asked)) }
-        s') :
-      LearnRun s address link now insert false s'
+      (write : Slice.update rows at1
+        (learnedRow address link (learnUntil now s.keep_ms) before.1 before.2) = ok rows') :
+      LearnRun s address link now insert false { s with neighbours := back rows' }
 
-private theorem late_of {t s' : Link M A N O N6 R6 Ow} {now : U64} {held : Bool}
-    (h : (do
-      let i ← core.num.U64.MAX - t.keep_ms
-      if now > i then do
-        let self1 ← Link.unheld mem t now
-        ok (held, self1)
-      else ok (held, t)) = ok (held, s')) :
-    LearnLate mem now t s' := by
-  obtain ⟨lim, limit, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  by_cases past : now > lim
-  · rw [ite_eq_left past] at h
-    obtain ⟨s1, unheld, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .late limit past unheld
-  · rw [ite_eq_right past] at h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .early limit past
-
-private theorem of_late {t s' : Link M A N O N6 R6 Ow} {now : U64} {held : Bool}
-    (h : LearnLate mem now t s') :
-    (do
-      let i ← core.num.U64.MAX - t.keep_ms
-      if now > i then do
-        let self1 ← Link.unheld mem t now
-        ok (held, self1)
-      else ok (held, t)) = ok (held, s') := by
-  cases h with
-  | late limit past unheld => rw [limit, Std.bind_ok, ite_eq_left past, unheld, Std.bind_ok]
-  | early limit within => rw [limit, Std.bind_ok, ite_eq_right within]
-
-private theorem asked_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {asked : When}
+private theorem before_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {before : When × Origin}
     (h : (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
       let n ← Slice.index_usize rows at_
-      ok n.asked
-    else ok When.Never) = ok asked) :
-    LearnAsked mem s at_ count asked := by
+      ok (n.asked, n.origin)
+    else ok (When.Never, Origin.Peer)) = ok before) :
+    LearnBefore mem s at_ count before := by
   by_cases inside : at_ < count
   · rw [ite_eq_left inside] at h
     obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -167,33 +123,33 @@ private theorem asked_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {asked 
     cases Result.ok_injective h
     exact .none inside
 
-private theorem of_asked {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {asked : When}
-    (h : LearnAsked mem s at_ count asked) :
+private theorem of_before {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {before : When × Origin}
+    (h : LearnBefore mem s at_ count before) :
     (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
       let n ← Slice.index_usize rows at_
-      ok n.asked
-    else ok When.Never) = ok asked := by
+      ok (n.asked, n.origin)
+    else ok (When.Never, Origin.Peer)) = ok before := by
   cases h with
   | own inside asRef read => rw [ite_eq_left inside, asRef, Std.bind_ok, read, Std.bind_ok]
   | none outside => rw [ite_eq_right outside]
 
 private theorem place_of' {s : Link M A N O N6 R6 Ow} {now : U64} {at_ count at1 : Usize}
-    (h : (if at_ = count then Link.free_place mem s now else ok at_) = ok at1) :
+    (h : (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1) :
     LearnPlace mem s now at_ count at1 := by
   by_cases lacks : at_ = count
   · rw [ite_eq_left lacks] at h
-    exact .free lacks h
+    exact .other lacks h
   · rw [ite_eq_right lacks] at h
     cases Result.ok_injective h
     exact .own lacks
 
 private theorem of_place {s : Link M A N O N6 R6 Ow} {now : U64} {at_ count at1 : Usize}
     (h : LearnPlace mem s now at_ count at1) :
-    (if at_ = count then Link.free_place mem s now else ok at_) = ok at1 := by
+    (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1 := by
   cases h with
   | own has => rw [ite_eq_right has]
-  | free lacks free => rw [ite_eq_left lacks, free]
+  | other lacks offered => rw [ite_eq_left lacks, offered]
 
 private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (merged : Bool)
@@ -217,18 +173,8 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     rw [ite_eq_left rfl] at h
     obtain ⟨⟨rows, back⟩, asMut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨⟨n, put⟩, write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    have tail := late_of mem (held := true) (now := now) (s' := s')
-      (t := { s with neighbours := back (put { n with link, «until» := learnUntil now s.keep_ms }) })
-    have merged_true : merged = true := by
-      obtain ⟨lim, -, h'⟩ := ReceiveBufferProofs.bind_ok_inv h
-      split at h'
-      · obtain ⟨_, -, h''⟩ := ReceiveBufferProofs.bind_ok_inv h'
-        obtain ⟨answered, -⟩ := Prod.mk.inj (Result.ok_injective h'')
-        exact answered.symm
-      · obtain ⟨answered, -⟩ := Prod.mk.inj (Result.ok_injective h')
-        exact answered.symm
-    subst merged_true
-    exact .merged group len place held asMut write (tail h)
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
+    exact .merged group len place held asMut write
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
   cases insert with
@@ -238,28 +184,18 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     exact .refused group len place held rfl
   | Yes =>
   simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨asked, spacing, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨asked, origin⟩, kept, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain ⟨at1, taken, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   by_cases none : at1 = count
   · rw [ite_eq_left none] at h
-    obtain ⟨s1, unheld, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     subst none
-    exact .full group len place held rfl (asked_of mem spacing) (place_of' mem taken) unheld
+    exact .full group len place held rfl (before_of mem kept) (place_of' mem taken)
   · rw [ite_eq_right none] at h
     obtain ⟨⟨rows, back⟩, asMut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨⟨old, put⟩, write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    have merged_false : merged = false := by
-      obtain ⟨lim, -, h'⟩ := ReceiveBufferProofs.bind_ok_inv h
-      split at h'
-      · obtain ⟨_, -, h''⟩ := ReceiveBufferProofs.bind_ok_inv h'
-        obtain ⟨answered, -⟩ := Prod.mk.inj (Result.ok_injective h'')
-        exact answered.symm
-      · obtain ⟨answered, -⟩ := Prod.mk.inj (Result.ok_injective h')
-        exact answered.symm
-    subst merged_false
-    exact .added group len place held rfl (asked_of mem spacing) (place_of' mem taken) none asMut
-      write (late_of mem h)
+    obtain ⟨rows', write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
+    exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none asMut write
 
 private theorem learn_of_run (s : Link M A N O N6 R6 Ow) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (merged : Bool)
@@ -268,38 +204,40 @@ private theorem learn_of_run (s : Link M A N O N6 R6 Ow) (address : U32)
   unfold Link.learn
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
-  | merged group len place held asMut write late =>
+  | merged group len place held asMut write =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-    exact of_late mem late
+    exact Library.bind_eq_ok.mpr ⟨_, write, rfl⟩
   | refused group len place held refuse =>
     subst refuse
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [↓reduceIte]
-  | full group len place held add spacing none unheld =>
+  | @full count at_ before group len place held add kept none =>
+    obtain ⟨asked, origin⟩ := before
     subst add
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [of_asked mem spacing, Std.bind_ok,
-      of_place mem none, Std.bind_ok, ite_eq_left rfl, unheld, Std.bind_ok]
-  | added group len place held add spacing taken room asMut write late =>
+    refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
+    simp only [uncurry_apply_pair]
+    rw [of_place mem none, Std.bind_ok, ite_eq_left rfl]
+  | @added count at_ at1 before rows rows' back group len place held add kept taken room asMut write =>
+    obtain ⟨asked, origin⟩ := before
     subst add
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [of_asked mem spacing, Std.bind_ok,
-      of_place mem taken, Std.bind_ok, ite_eq_right room]
+    refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
+    simp only [uncurry_apply_pair]
+    rw [of_place mem taken, Std.bind_ok, ite_eq_right room]
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-    exact of_late mem late
+    exact Library.bind_eq_ok.mpr ⟨_, write, rfl⟩
 
 theorem learn_effect (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array U8 6#usize)
     (now : U64) (insert : Insert) (merged : Bool) (s' : Link M A N O N6 R6 Ow) :
@@ -308,31 +246,11 @@ theorem learn_effect (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Arr
   ⟨learn_to_run mem s address link now insert merged s',
    learn_of_run mem s address link now insert merged s'⟩
 
-/-- `learn` changes only the cache and `unheld_since`. -/
+/-- `learn` changes only the cache. -/
 theorem LearnRun.frame {s s' : Link M A N O N6 R6 Ow} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {merged : Bool}
     (run : LearnRun mem s address link now insert merged s') :
-    s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since } := by
-  cases run with
-  | group _ => rfl
-  | merged _ _ _ _ _ _ late =>
-    cases late with
-    | late _ _ unheld =>
-      rw [unheld_eq] at unheld
-      cases Result.ok_injective unheld
-      rfl
-    | early _ _ => rfl
-  | refused _ _ _ _ _ => rfl
-  | full _ _ _ _ _ _ _ unheld =>
-    rw [unheld_eq] at unheld
-    cases Result.ok_injective unheld
-    rfl
-  | added _ _ _ _ _ _ _ _ _ _ late =>
-    cases late with
-    | late _ _ unheld =>
-      rw [unheld_eq] at unheld
-      cases Result.ok_injective unheld
-      rfl
-    | early _ _ => rfl
+    s' = { s with neighbours := s'.neighbours } := by
+  cases run <;> rfl
 
 end LinkEffect

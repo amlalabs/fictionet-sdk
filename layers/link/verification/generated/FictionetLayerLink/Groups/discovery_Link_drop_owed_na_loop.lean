@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
@@ -44,7 +43,7 @@ def discovery.Link.drop_owed_na_loop
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
     (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    When × Std.U64)
+    Std.U64)
   := do
   if k < self.owed_len
   then
@@ -75,7 +74,7 @@ def discovery.Link.drop_owed_na_loop
     ok (self.medium, self.address, self.addresses, self.addresses_len,
       self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
       self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.now, self.due, self.unheld_since, self.arp_due)
+      self.owed_up_len, self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_owed_na]:
@@ -94,7 +93,7 @@ def discovery.Link.drop_owed_na
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let size := Slice.len s
-  let (m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, w, i8) ←
+  let (m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, i8) ←
     discovery.Link.drop_owed_na_loop memoryMemoryInst self address size 0#usize
   ok
     {
@@ -114,7 +113,6 @@ def discovery.Link.drop_owed_na
       owed_up_len := i5,
       now := i6,
       due := i7,
-      unheld_since := w,
       arp_due := i8
     }
 

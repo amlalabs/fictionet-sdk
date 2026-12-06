@@ -473,7 +473,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       have ht' : t' = t := htime_eq t' rfl; subst t'
       have hm_f := missedAt_false hmiss hnm hnod
       exact ⟨hm_f, hnod, hmatch⟩
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | holdBack | forget _ _ =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | forget _ _ =>
       subst hmiss; exact ⟨hnm, hnod, hmatch⟩
     | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
     | taken => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hab

@@ -772,7 +772,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
         (sb.medium, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts,
          sb.neighbours, sb.keep_ms, sb.nd, sb.owed, sb.owed_start,
          sb.owed_len, sb.owed_up, sb.owed_up_start, sb.owed_up_len,
-         sb.now, sb.due, sb.unheld_since, sb.arp_due) →
+         sb.now, sb.due, sb.arp_due) →
       (∀ n ∈ sb.nd.cache.val, n.address ≠ 0#u128 → n.entry.reach = .Stale) →
       sb = sa := by
   intro m; induction m with
@@ -940,7 +940,7 @@ theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
   have hs3_ow := prune_owed_loop0_post.owed_eq
   have hs3_ost := prune_owed_loop0_post.owed_start_eq
   have hs3_olen := prune_owed_loop0_post.owed_len_eq
-  have hloop0_f := prune_owed_loop0_post.fields_kept
+  obtain ⟨-, -, -, -, -, -, -, -, atMax⟩ := prune_owed_loop0_post.fields_kept
   have inv3 := prune_owed_loop0_post.inv
   rw [← hs2_now, hloop0, Std.bind_ok] at hpr
   have hnoexp3 : ∀ out ∈ owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8),
@@ -951,7 +951,7 @@ theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
         out.destination ≠ nd.ALL_NODES →
         ∃ n ∈ s3.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination := by
     intro hmax quiet out hout hne_all
-    obtain ⟨hs3_s2, hhit⟩ := hloop0_f.2.2.2.2.2.2.2.2.2 hmax
+    obtain ⟨hs3_s2, hhit⟩ := atMax hmax
     rw [hs3_s2] at hout ⊢
     exact hhit quiet out (by simpa using hout) hne_all
   obtain ⟨s4, -, q4, hloop1, -, -, hs4_eq, -, -, -, -, inv4⟩ :=

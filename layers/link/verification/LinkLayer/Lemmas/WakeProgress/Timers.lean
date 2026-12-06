@@ -266,7 +266,6 @@ structure TimersRankPost (s s' : ArrayLink) : Prop where
   addresses_len : s'.addresses_len = s.addresses_len
   neighbours : s'.neighbours = s.neighbours
   keep_ms : s'.keep_ms = s.keep_ms
-  unheld_since : s'.unheld_since = s.unheld_since
   arp_due : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   due_eq : s'.due.val = pureNextDue s'
@@ -392,7 +391,6 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have haddr4' : s_out.addresses_len = s.addresses_len := by dsimp only [s_out, s4_pre]; rw [hs2_eq, hs1_eq]
   have hnb' : s_out.neighbours = s.neighbours := by dsimp only [s_out, s4_pre]; rw [hs2_eq, hs1_eq]
   have hkm' : s_out.keep_ms = s.keep_ms := by dsimp only [s_out, s4_pre]; rw [hs2_eq, hs1_eq]
-  have hunh' : s_out.unheld_since = s.unheld_since := by dsimp only [s_out, s4_pre]; rw [hs2_eq, hs1_eq]
   have harp' : s_out.arp_due = s.arp_due := by dsimp only [s_out, s4_pre]; rw [hs2_eq, hs1_eq]
   have hup_eq' : s_out.owed_up_len.val = s2.owed_up_len.val := rfl
   have hpure_out : pureNextDue s_out = pureNextDue s4_pre := rfl
@@ -412,15 +410,12 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · simp only [hc, ↓reduceIte, beq_self_eq_true]; omega
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]; omega
   have hcore_all : coreWakeRank s_out ≤ coreWakeRank s := by omega
-  have hunh_live_eq : unheldZeroLive s_out = unheldZeroLive s := by
-    unfold unheldZeroLive; rw [haddr4', hunh', hnow', hkm']
   have harp_pure_eq : pureExactArpDue s_out = pureExactArpDue s := by
-    unfold pureExactArpDue arpRetryAt; rw [haddr4', hunh', hnow', hkm', hnb']
+    unfold pureExactArpDue arpRetryAt; rw [haddr4', hnb']
   have hwake_out : wakeRank s_out = coreWakeRank s_out +
-      (if unheldZeroLive s then 4 else 0) +
       (if s.arp_due.val < pureExactArpDue s ∧ s.now.val < U64.max / 2 then 1 else 0) +
       (if s.now.val < U64.max / 2 then 1 else 0) := by
-    rw [wakeRank_eq_core, hunh_live_eq, harp_pure_eq, harp', hnow']
+    rw [wakeRank_eq_core, harp_pure_eq, harp', hnow']
     have hd_out : s_out.due.val = pureNextDue s_out := hd4_pure
     rw [hd_out]; simp
   have hwake_s := wakeRank_eq_core s
@@ -445,7 +440,7 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hn3_own : n3.own = s1.nd.own ∧ n3.own_len = s.nd.own_len ∧ n3.retrans_ms = s.nd.retrans_ms ∧
       n3.reachable_ms = s.nd.reachable_ms ∧ n3.cache = s2.nd.cache := by
     rw [hn3_eq, hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨hnow', haddr4', hnb', hkm', hunh', harp', by omega, hd4_pure, by omega, hsol_pres, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hnow', haddr4', hnb', hkm', harp', by omega, hd4_pure, by omega, hsol_pres, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi o ho hst
     change i < n3.own_len.val at hi
     change n3.own.val[i]? = some o at ho
@@ -608,7 +603,7 @@ theorem timers_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (run : discovery.Link.timers Mem s s.now = ok s') (cap : ResolutionCapacity s) :
     ResolutionCapacity s' := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, preserves⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, preserves⟩ :=
     timers_rank_post inv hdue run
   exact preserves cap
 
@@ -796,7 +791,7 @@ private theorem expire_anycast_owed_loop_rank :
            s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+           s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s ∧
@@ -930,11 +925,10 @@ theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 
     have hnd : s_out.nd = s.nd := by rw [hs'_eq]
     have hdue : s_out.due = s.due := by rw [hs'_eq]
     have hnow : s_out.now = s.now := by rw [hs'_eq]
-    have hunh : unheldZeroLive s_out = unheldZeroLive s := by unfold unheldZeroLive; rw [hs'_eq]
     have hpnd : pureNextDue s_out = pureNextDue s := by unfold pureNextDue; rw [hnd]
     have hpa : pureExactArpDue s_out = pureExactArpDue s := by unfold pureExactArpDue arpRetryAt; rw [hs'_eq]
     have harp : s_out.arp_due = s.arp_due := by rw [hs'_eq]
-    rw [h1, h2, hunh, hdue, hpnd, harp, hpa, hnow]; omega
+    rw [h1, h2, hdue, hpnd, harp, hpa, hnow]; omega
   exact ⟨hs'_eq, hcore_le, hwake_le⟩
 
 theorem sum_map_le_of_forall {l : List Owed} {f g : Owed → Nat}

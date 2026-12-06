@@ -386,7 +386,7 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         StateInv c s' q := by
   intro m

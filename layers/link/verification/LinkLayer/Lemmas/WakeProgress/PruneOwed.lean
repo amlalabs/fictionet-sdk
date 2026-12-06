@@ -48,7 +48,6 @@ structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
   addresses_len : s'.addresses_len = s.addresses_len
   neighbours : s'.neighbours = s.neighbours
   keep_ms : s'.keep_ms = s.keep_ms
-  unheld_since : s'.unheld_since = s.unheld_since
   arp_due : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   wake_rank_le : wakeRank s' ≤ wakeRank s
@@ -101,7 +100,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧
       s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
-      s1.keep_ms = s.keep_ms ∧ s1.unheld_since = s.unheld_since ∧ s1.arp_due = s.arp_due ∧
+      s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s1.owed_up_len.val ∧
       wakeRank s1 ≤ wakeRank s ∧
       (SolicitAtInv s → SolicitAtInv s1) ∧
@@ -138,7 +137,6 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have ha1 := timers_rank_res.addresses_len
       have hnb1 := timers_rank_res.neighbours
       have hkm1 := timers_rank_res.keep_ms
-      have huh1 := timers_rank_res.unheld_since
       have had1 := timers_rank_res.arp_due
       have hup1 := timers_rank_res.owed_up_len_le
       have hrk1 := timers_rank_res.wake_rank_le
@@ -150,13 +148,13 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have heq1 := timers_rank_res.same_rank_fields
       have hc1 := timers_rank_res.cooldown_future
       have cap1 := timers_rank_res.res_cap
-      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, ha1, hnb1, hkm1, huh1, had1, hup1,
+      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, ha1, hnb1, hkm1, had1, hup1,
         hrk1, hsol1, fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, heq1, fun _ => ⟨qo1, qc1, qr1, qrs1⟩, hinv1, hc1, cap1⟩
-    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, le_refl _,
+    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, rfl, rfl, rfl, le_refl _, le_refl _,
         id, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         fun hle => by exfalso; exact hdue hle, inv,
         cooldownFuture_of_due_future inv (Nat.lt_of_not_ge hdue), id⟩
-  obtain ⟨s1, q1, hs1_exec, hnow1, ha1, hnb1, hkm1, huh1, had1, hup1, hrk1, hsol1, hs1_lt, hs1_eq_wk, hs1_quiet, hinv1, hc1, cap1⟩ := hst0
+  obtain ⟨s1, q1, hs1_exec, hnow1, ha1, hnb1, hkm1, had1, hup1, hrk1, hsol1, hs1_lt, hs1_eq_wk, hs1_quiet, hinv1, hc1, cap1⟩ := hst0
   -- Stage 1: `expire_anycast_owed`
   obtain ⟨s2, _, q2, expire_anycast_owed_spec_post⟩ := expire_anycast_owed_spec hinv1
   have hexp := expire_anycast_owed_spec_post.run
@@ -178,7 +176,6 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hup3 := prune_owed_loop0_midRank_res.owed_up_len_eq
   have ha3 := prune_owed_loop0_midRank_res.addresses_len_eq
   have hnb3 := prune_owed_loop0_midRank_res.neighbours_eq
-  have huh3 := prune_owed_loop0_midRank_res.unheld_since_eq
   have hkm3 := prune_owed_loop0_midRank_res.keep_ms_eq
   have had3 := prune_owed_loop0_midRank_res.arp_due_eq
   have hown3 := prune_owed_loop0_midRank_res.nd_own_eq
@@ -257,13 +254,11 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   -- Compare `wakeRank s4` with `wakeRank s2`
   have hs4_now : s4.now = s2.now := by rw [hs4_eq, hnow3]
   have hs4_nd3 : s4.nd = s3.nd := by rw [hs4_eq]
-  have hs4_arp_fields : s4.addresses_len = s2.addresses_len ∧ s4.neighbours = s2.neighbours ∧
-      s4.keep_ms = s2.keep_ms ∧ s4.unheld_since = s2.unheld_since ∧ s4.arp_due = s2.arp_due := by
-    rw [hs4_eq]; exact ⟨ha3, hnb3, hkm3, huh3, had3⟩
-  have hunh_42 : unheldZeroLive s4 = unheldZeroLive s2 := by
-    unfold unheldZeroLive; rw [hs4_arp_fields.1, hs4_arp_fields.2.2.2.1, hs4_now, hs4_arp_fields.2.2.1]
+  obtain ⟨addresses4, neighbours4, keep4, arpDue4⟩ : s4.addresses_len = s2.addresses_len ∧ s4.neighbours = s2.neighbours ∧
+      s4.keep_ms = s2.keep_ms ∧ s4.arp_due = s2.arp_due := by
+    rw [hs4_eq]; exact ⟨ha3, hnb3, hkm3, had3⟩
   have hpa_42 : pureExactArpDue s4 = pureExactArpDue s2 := by
-    unfold pureExactArpDue arpRetryAt; rw [hs4_arp_fields.1, hs4_arp_fields.2.1, hs4_arp_fields.2.2.1, hs4_arp_fields.2.2.2.1, hs4_now]
+    unfold pureExactArpDue arpRetryAt; rw [addresses4, neighbours4]
   have hwk4 := wakeRank_eq_core s4
   have hwk2 := wakeRank_eq_core s2
   have hmid2_le := midRank_le_coreWakeRank s2
@@ -273,10 +268,10 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hs4_due2 : s4.due = s2.due := by rw [hs4_eq, hs3_s2]
       have hpnd42 : pureNextDue s4 = pureNextDue s2 := by unfold pureNextDue; rw [hs4_nd2]
       have hcore4_le2 : coreWakeRank s4 ≤ coreWakeRank s2 := by rw [← hcore4_eq_mid4]; rw [hs3_s2] at hmid4_le; omega
-      rw [hwk4, hwk2, hunh_42, hs4_due2, hpnd42, hs4_arp_fields.2.2.2.2, hpa_42, hs4_now]
+      rw [hwk4, hwk2, hs4_due2, hpnd42, arpDue4, hpa_42, hs4_now]
       exact ⟨by omega, Or.inl hs3_s2⟩
     · have hcore4_lt2 : coreWakeRank s4 + 24 ≤ coreWakeRank s2 := by rw [← hcore4_eq_mid4]; omega
-      rw [hwk4, hwk2, hunh_42, hs4_arp_fields.2.2.2.2, hpa_42, hs4_now]
+      rw [hwk4, hwk2, arpDue4, hpa_42, hs4_now]
       have hlag : (if s4.due.val < pureNextDue s4 then 1 else 0) ≤ 1 := by split_ifs <;> omega
       exact ⟨by omega, Or.inr (by omega)⟩
   have hsol_all : SolicitAtInv s → SolicitAtInv s4 := by
@@ -295,11 +290,10 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hu4, hup3, hu2]
   refine
       { now := hs4_now.trans (hs2_now.trans hnow1),
-        addresses_len := hs4_arp_fields.1.trans (by rw [hs2_eq]; exact ha1),
-        neighbours := hs4_arp_fields.2.1.trans (by rw [hs2_eq]; exact hnb1),
-        keep_ms := hs4_arp_fields.2.2.1.trans (by rw [hs2_eq]; exact hkm1),
-        unheld_since := hs4_arp_fields.2.2.2.1.trans (by rw [hs2_eq]; exact huh1),
-        arp_due := hs4_arp_fields.2.2.2.2.trans (by rw [hs2_eq]; exact had1),
+        addresses_len := addresses4.trans (by rw [hs2_eq]; exact ha1),
+        neighbours := neighbours4.trans (by rw [hs2_eq]; exact hnb1),
+        keep_ms := keep4.trans (by rw [hs2_eq]; exact hkm1),
+        arp_due := arpDue4.trans (by rw [hs2_eq]; exact had1),
         owed_up_len_le := by rw [hu4_eq]; exact hup1,
         wake_rank_le := Nat.le_trans hwk4_le2.1 (Nat.le_trans hwake2_le hrk1),
         solicit_at_inv := hsol_all,
@@ -386,7 +380,7 @@ theorem prune_owed_preserves_resolution_capacity {c : _root_.Link.Calls.Config} 
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (run : discovery.Link.prune_owed Mem s s.now = ok s') (cap : ResolutionCapacity s) :
     ResolutionCapacity s' := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, preserves⟩ := prune_owed_rank_post inv run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, preserves⟩ := prune_owed_rank_post inv run
   exact preserves cap
 
 /-- `discovery.Link.prune_owed` never increases `wakeRank`. -/

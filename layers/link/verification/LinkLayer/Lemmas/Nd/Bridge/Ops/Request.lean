@@ -352,8 +352,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
-         s'.unheld_since, s'.arp_due) →
+         s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due) →
       HasActiveOrTentative s → HasActiveOrTentative s' := by
   intro m; induction m with
   | zero =>
@@ -361,8 +360,8 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
     have hnot : ¬ (at' < s.nd.own_len) := by scalar_tac
     rw [discovery.Link.timers_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hl0
     have : s = s' := by
-      cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-      cases s' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+      cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+      cases s' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1
       simp only [Prod.mk.injEq] at hl0
       rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -472,7 +471,25 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
   -- Unfold `timers` to match `s'` with `s2` (timers_loop2, RS window, next_due don't touch `owed_up_len`, `cache`, `own`, `own_len`, `now`, `retrans_ms`!)
   unfold discovery.Link.timers at htim
   rw [hl0, Std.bind_ok] at htim
-  simp only [uncurry_apply_pair, ← hs1_now, hl1, Std.bind_ok] at htim
+  have hs1_repack : ({
+      medium := s1.medium, address := s1.address, addresses := s1.addresses,
+      addresses_len := s1.addresses_len, ipv4_broadcasts := s1.ipv4_broadcasts,
+      neighbours := s1.neighbours, keep_ms := s1.keep_ms,
+      nd := {
+        own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
+        base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
+        retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
+        link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
+        loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
+        solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
+        dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
+        rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
+        dest_next := s1.nd.dest_next }
+      owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
+      owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
+      now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
+    cases s1 with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ => cases nd1; rfl
+  simp only [uncurry_apply_pair, hs1_repack, ← hs1_now, hl1, Std.bind_ok] at htim
   obtain ⟨n3, timers_loop2_pure_post⟩ :=
     timers_loop2_pure 2 s2.nd s1.now 0#usize (by decide) rfl
   have hl2 := timers_loop2_pure_post.run
@@ -512,7 +529,7 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         dest_next := n3.dest_next },
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
     (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
@@ -533,7 +550,7 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         dest_next := n3.dest_next },
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      now := s2.now, due := d', unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := d', arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
   rw [hs'_eq_d', ok.injEq] at htim
   subst htim
@@ -554,10 +571,10 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
   obtain ⟨s_r, es, q', resolve6_now_post⟩ := LinkLayerNdCore.resolve6_now_spec inv addr
   have hrn' := resolve6_now_post.run
   have hruns := resolve6_now_post.runs
-  have hf2 := resolve6_now_post.fields_kept
+  obtain ⟨-, -, -, -, -, -, -, -, -, keptShape, -⟩ := resolve6_now_post.fields_kept
   have inv' := resolve6_now_post.inv
   rw [hrn', ok.injEq] at hrn; subst hrn
-  have hs'_eq := hf2.2.2.2.2.2.2.2.2.2.2.1
+  have hs'_eq := keptShape
   rcases hhat with hup | ⟨j0, hj08, n0, hn0_get, hnz0, hlive0⟩ | ⟨i, hi, o, ho, ht⟩
   · exact Or.inl (by rw [hs'_eq]; exact hup)
   · right; left

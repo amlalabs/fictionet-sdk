@@ -179,15 +179,15 @@ theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.expire_anycast_owed_loop Mem st now size k = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.expire_anycast_owed_loop
     unfold discovery.Link.expire_anycast_owed_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -207,7 +207,7 @@ theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
@@ -216,15 +216,15 @@ private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U12
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.resolve_owed_na_loop Mem st now dst link size k = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     intro link size
     delta discovery.Link.resolve_owed_na_loop
     unfold discovery.Link.resolve_owed_na_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -259,7 +259,7 @@ private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U12
   · obtain ⟨sl, -, h⟩ := bind_ok_elim h
     obtain ⟨res, hlp, h⟩ := bind_ok_elim h
     have hn := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+    rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
     rw [← ok.injEq.mp h]
     exact Prod.mk.inj hn
 
@@ -453,16 +453,16 @@ private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Ne
 theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
-  have hloop0 : ∀ (st : ArrayLink) (at' : Usize) (res : LinkTuple39),
+  have hloop0 : ∀ (st : ArrayLink) (at' : Usize) (res : LinkTuple38),
       discovery.Link.timers_loop0 Mem st now at' = ok res →
-      tuple39NowRs res = (st.now, rsFields st.nd) := by
+      tuple38NowRs res = (st.now, rsFields st.nd) := by
     delta discovery.Link.timers_loop0
     unfold discovery.Link.timers_loop0.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple39) =>
-        ∀ st at' res, f st at' = ok res → tuple39NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple38) =>
+        ∀ st at' res, f st at' = ok res → tuple38NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple39 => tuple39NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple38 => tuple38NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st at' res hres
     dsimp only at hres
@@ -480,14 +480,14 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     · rw [ok.injEq] at hres; rw [← hres]; rfl
   have hloop1 : ∀ (st : ArrayLink) (pl : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.timers_loop1 Mem st now pl = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     delta discovery.Link.timers_loop1
     unfold discovery.Link.timers_loop1.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st pl res, f st pl = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st pl res, f st pl = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st pl res hres
     dsimp only at hres
@@ -646,10 +646,10 @@ theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
 theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.drop_oldest_unresolved Mem s addr = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size k res,
-      discovery.Link.drop_oldest_unresolved_loop Mem m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 addr size k = ok res →
+  have hloop : ∀ m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 i8 size k res,
+      discovery.Link.drop_oldest_unresolved_loop Mem m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 i8 addr size k = ok res →
       res.now = i6 ∧ rsFields res.nd = rsFields n := by
-    intro m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size
+    intro m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 i8 size
     delta discovery.Link.drop_oldest_unresolved_loop
     refine Lean.Order.fix_induct _
       (motive := fun (f : Usize → Result ArrayLink) =>
@@ -672,22 +672,22 @@ theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink} {addr : U128}
     · rw [ok.injEq] at hres; rw [← hres]; exact ⟨rfl, rfl⟩
   unfold discovery.Link.drop_oldest_unresolved at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
+  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
 
 theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
   have hloop0 : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.prune_owed_loop0 Mem st now size k = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.prune_owed_loop0
     unfold discovery.Link.prune_owed_loop0.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres

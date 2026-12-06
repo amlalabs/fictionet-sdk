@@ -896,14 +896,6 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     · intro n mem resolved live
       have keeps : n.kept ≠ .Empty := by rw [resolved]; intro same; cases same
       exact inv.nb_resolved_in_table n (oldMember n mem keeps) resolved live
-    · intro entry mem live
-      rcases inv.table_in_nb entry mem live with ⟨n, hn, resolved, eq, bounded, untilEq⟩ | withheld
-      · have different : n ≠ row := by
-          intro same
-          rw [same, run.due.1] at resolved
-          cases resolved
-        exact Or.inl ⟨n, newMember n hn different, resolved, eq, bounded, untilEq⟩
-      · exact Or.inr withheld
     · intro old mem
       rcases inv.asked_bound old mem with ⟨n, hn, kept, addr, a, hasked, htime⟩ | expired
       · by_cases same : n = row

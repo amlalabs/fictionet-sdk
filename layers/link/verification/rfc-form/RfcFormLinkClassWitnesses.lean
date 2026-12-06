@@ -136,7 +136,7 @@ theorem nd_exhaustion_starts_cooldown :
 private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned xLl = true)
     (enabled : q.nd.ipv6Disabled = false)
     (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
-    ¬ SendRefusable Checks.x.station.timeout q yLl.toList 64 .localNetwork := by
+    ¬ SendRefusable q yLl.toList 64 .localNetwork := by
   rintro (⟨impossible, _⟩ | ⟨_, length, _⟩ | ⟨_, _, disabled⟩ | ⟨_, hop, eq, _, noSend⟩)
   · cases impossible
   · have size : yLl.toList.length = 16 := by simp
@@ -155,7 +155,7 @@ private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned
 admitted while the deadline is live. -/
 theorem nd_cooldown_expires (missed : Bool) :
     (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 5999 yLl) q') ∧
-    ¬ SendRefusable Checks.x.station.timeout ((ndAfterExhaustion missed).at 6000)
+    ¬ SendRefusable ((ndAfterExhaustion missed).at 6000)
       yLl.toList 64 .localNetwork := by
   obtain ⟨-, deadline, -, assigned⟩ := nd_exhaustion_facts missed
   refine ⟨?_, nd_refusal_requires_cooldown _ assigned rfl ?_⟩
@@ -180,7 +180,7 @@ neighbor and ends the refusal even before the deadline. -/
 theorem nd_confirmation_clears_cooldown (missed : Bool) :
     ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3001 ⟨yLl.toList⟩) q' ∧
       q'.nd.failedUntil yLl = none ∧
-      ¬ SendRefusable Checks.x.station.timeout q' yLl.toList 64 .localNetwork := by
+      ¬ SendRefusable q' yLl.toList 64 .localNetwork := by
   let q := ndAfterExhaustion missed
   obtain ⟨cache, _, _, assigned⟩ := nd_exhaustion_facts missed
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3001
@@ -644,9 +644,8 @@ theorem arp_failure_reports_and_refuses :
   refine ⟨⟨_, ⟨[], [], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
   apply Or.inr
   apply Or.inl
-  exact ⟨rfl, rfl, by decide, by decide,
-    Or.inl ⟨by simp [arpCooling, arpProbing, State.initial],
-      Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩⟩
+  exact ⟨rfl, rfl, by decide, by decide, by simp [arpCooling, arpProbing, State.initial],
+    Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩
 
 open Link.Examples in
 /-- A fresh link cannot fabricate a failure for a next hop it never requested. -/
@@ -667,7 +666,7 @@ theorem arp_failure_before_retry_deadline (q' : State) :
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/
 theorem arp_failure_refusal_expires :
-    ¬ SendRefusable Checks.y.station.timeout (arpCooling.at 6000) xIp 64 .localNetwork := by
+    ¬ SendRefusable (arpCooling.at 6000) xIp 64 .localNetwork := by
   have expired : ¬ (arpCooling.at 6000).ArpCoolingDown xIp := by
     rintro ⟨expiry, stored, active⟩
     change (xIp, expiry) ∈ [(xIp, 6000)] at stored
@@ -675,11 +674,10 @@ theorem arp_failure_refusal_expires :
     rw [stored.2] at active
     exact (Nat.lt_irrefl 6000) active
   intro allowed
-  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨_, absent | cooling⟩ | ⟨cooling, _⟩⟩ |
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, _, absent | cooling⟩ |
     ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
   · cases wrong
   · simp [State.at, arpCooling, arpProbing, State.initial, Checks.y, Station.Checks.y, Station.Checks.yStation] at absent
-  · exact expired cooling
   · exact expired cooling
   · simp [xIp] at wrong
   · have length := congrArg List.length wrong
@@ -691,55 +689,20 @@ private def arpEntryDuringCooldown (clock expiry : Nat) : State :=
     failed4 := [(xIp, expiry)]
     arp := { arpCooling.arp with
       clock
-      heldBack := some 3000
       table := [(⟨etherTypeIPv4, xIp, Link.Examples.xMac.toList⟩, clock)] } }
 
 open Link.Examples in
-/-- A matching table entry can be suppressed only with both active timers. -/
-theorem arp_refuses_during_cooldown_and_hold_back :
-    Step Checks.y (arpEntryDuringCooldown 3000 6000) (.sendRefused xIp 64 .localNetwork)
-      (arpEntryDuringCooldown 3000 6000) := by
-  refine ⟨Or.inr (Or.inl ⟨rfl, rfl, by decide, by decide, Or.inr ?_⟩), rfl⟩
-  exact ⟨⟨6000, by simp [arpEntryDuringCooldown], by decide⟩, 3000, rfl, by decide⟩
-
-open Link.Examples in
-/-- A present pair is not refused solely because the link is holding back. -/
-theorem arp_hold_back_alone_cannot_refuse :
-    ¬ SendRefusable Checks.y.station.timeout (arpEntryDuringCooldown 6000 6000) xIp 64 .localNetwork := by
-  have present : ∃ ea ∈ (arpEntryDuringCooldown 6000 6000).arp.table,
-      ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
-    exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
-  have expired : ¬ (arpEntryDuringCooldown 6000 6000).ArpCoolingDown xIp := by
-    rintro ⟨expiry, stored, active⟩
-    change (xIp, expiry) ∈ [(xIp, 6000)] at stored
-    simp only [List.mem_singleton, Prod.mk.injEq] at stored
-    rw [stored.2] at active
-    exact (Nat.lt_irrefl 6000) active
-  intro allowed
-  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨missing, _⟩ | ⟨cooling, _⟩⟩ |
-    ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
-  · cases wrong
-  · exact missing present
-  · exact expired cooling
-  · simp [xIp] at wrong
-  · have length := congrArg List.length wrong
-    simp [xIp] at length
-
-open Link.Examples in
-/-- The clock ending hold-back removes the permission even with cooldown. -/
-theorem arp_expired_hold_back_cannot_refuse :
-    ¬ SendRefusable Checks.y.station.timeout (arpEntryDuringCooldown 63000 64000) xIp 64 .localNetwork := by
-  have present : ∃ ea ∈ (arpEntryDuringCooldown 63000 64000).arp.table,
+/-- A next hop whose pair the table holds is never refused, its resolution
+cooling down or not (call 6: the pair can be dropped first). -/
+theorem arp_present_pair_cannot_refuse :
+    ¬ SendRefusable (arpEntryDuringCooldown 3000 6000) xIp 64 .localNetwork := by
+  have present : ∃ ea ∈ (arpEntryDuringCooldown 3000 6000).arp.table,
       ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
     exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
   intro allowed
-  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨missing, _⟩ | ⟨_, since, holdBack, active⟩⟩ |
-    ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, missing, _⟩ | ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
   · cases wrong
   · exact missing present
-  · change some 3000 = some since at holdBack
-    obtain rfl := Option.some.inj holdBack
-    exact (Nat.lt_irrefl 63000) active
   · simp [xIp] at wrong
   · have length := congrArg List.length wrong
     simp [xIp] at length
@@ -844,7 +807,7 @@ theorem ordinary_unicast_not_broadcast :
 
 /-- Without a learned mapping an ordinary next hop cannot send the broadcast frame. -/
 theorem ordinary_unicast_send_refused (next : State) :
-    ¬ Step { Checks.y with ipv4Broadcasts := [xIp] } ⟨[], [], [], 0, none⟩
+    ¬ Step { Checks.y with ipv4Broadcasts := [xIp] } ⟨[], [], [], 0⟩
       (.send ⟨xIp, broadcastDatagram, 0⟩ broadcastWire) next := by
   rintro ⟨⟨_, _, _, _, resolved, _⟩, _⟩
   rcases resolved with ⟨e, he, _⟩ | ⟨broadcasted, _⟩ | ⟨a, b, d, last, address, group, _⟩

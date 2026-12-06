@@ -6,7 +6,6 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Unheld
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -299,13 +298,6 @@ theorem note_ns_evicted_fields {s s' : ArrayLink} {w : When}
     s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧ s'.owed_len = s.owed_len := by
   rw [note_ns_evicted_spec, ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
-theorem unheld_fields {s s' : ArrayLink} {now : U64}
-    (h : Link.unheld Mem s now = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
-  rw [LinkEffect.unheld_eq] at h
-  cases Result.ok_injective h
-  exact ⟨rfl, rfl, rfl⟩
-
 theorem ask_at_fields {s s' : ArrayLink} {t : U64}
     (h : Link.ask_at Mem s t = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
@@ -422,7 +414,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
       discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len := by
     intro m; induction m with
     | zero =>
@@ -455,7 +447,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
   unfold discovery.Link.drop_owed_na_to at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩
+  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -467,7 +459,7 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
       discovery.Link.resolve_owed_na_loop Mem x now dst link sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧ y.owed_len.val ≤ x.owed_len.val := by
     intro m; induction m with
     | zero =>
@@ -525,7 +517,7 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
   · rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, le_refl _⟩
   · obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩
+    rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -537,7 +529,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
       discovery.Link.expire_anycast_owed_loop Mem x now sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len := by
     intro m; induction m with
     | zero =>
@@ -570,7 +562,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.expire_anycast_owed at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩
+  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -581,7 +573,7 @@ theorem drop_oldest_unresolved_fields {s s' : ArrayLink} {addr : U128}
       s.owed_len.val - k.val ≤ m →
       discovery.Link.drop_oldest_unresolved_loop Mem s.medium s.address s.addresses s.addresses_len
         s.ipv4_broadcasts s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len
-        s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.unheld_since s.arp_due addr sz k = ok s' →
+        s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.arp_due addr sz k = ok s' →
       s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
     intro m; induction m with
     | zero =>

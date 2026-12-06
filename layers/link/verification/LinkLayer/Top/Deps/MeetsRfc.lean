@@ -248,7 +248,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
         LinkEffect.PrepareTimers Mem s1 s2 ∧
         StateInv c s2 q2 ∧ s2.now = now1 ∧ deps.rank s2 ≤ deps.rank s1 := by
       by_cases hge : s1.now >= s1.due
-      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, -, hrk2⟩ :=
+      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, hrk2⟩ :=
           deps.timers_spec inv1 hge
         exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
       · exact ⟨s1, q.at now1.val, .early hge, inv1, rfl, le_refl _⟩
@@ -259,7 +259,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
           out.target_link = .Resolve) → deps.rank s3 ≤ deps.rank s2) := by
       by_cases hpos : s2.owed_len > 0#usize
       · have : s1.now = s2.now := hs2_now.symm; rw [this]
-        obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, -, -, -, -, -, -, -, hrk3, -⟩ :=
+        obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, -, -, -, -, -, -, hrk3, -⟩ :=
           deps.prune_owed_spec inv2
         exact ⟨s3, q3, .owed hpos hpr, inv3, hrk3⟩
       · exact ⟨s2, q2, .empty hpos, inv2, fun _ => le_refl _⟩

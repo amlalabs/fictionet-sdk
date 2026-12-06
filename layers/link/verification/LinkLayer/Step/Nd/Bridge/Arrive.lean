@@ -110,7 +110,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
     cases s with
-    | mk medium _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    | mk medium _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
       have hm := inv.medium; simp only at hm; subst hm; rfl
   obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
   let q1 : _root_.Link.Calls.State := { q.at now1.val with nd := { q.nd with missedDeadline := m_tick } }

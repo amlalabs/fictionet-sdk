@@ -16,7 +16,7 @@ namespace LinkRecord
 /-- One field of `Link.Calls.State` (with `arp` and `nd` split into their
 fields). -/
 inductive SpecPart where
-  | arpTable | arpOwed | arpAsked | arpClock | arpHeldBack
+  | arpTable | arpOwed | arpAsked | arpClock
   | addrs4 | dups | failed4
   | ndCache | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
   | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndRs | ndRas
@@ -30,7 +30,6 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .arpOwed, q, q' => q'.arp.owed = q.arp.owed
   | .arpAsked, q, q' => q'.arp.asked = q.arp.asked
   | .arpClock, q, q' => q'.arp.clock = q.arp.clock
-  | .arpHeldBack, q, q' => q'.arp.heldBack = q.arp.heldBack
   | .addrs4, q, q' => q'.addrs4 = q.addrs4
   | .dups, q, q' => q'.dups = q.dups
   | .failed4, q, q' => q'.failed4 = q.failed4

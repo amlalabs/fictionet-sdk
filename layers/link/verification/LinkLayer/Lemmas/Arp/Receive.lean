@@ -378,40 +378,18 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           rw [inv1.clock_eq, inv1.station_timeout] at fresh
           omega
         let q1_tbl1 : _root_.Link.Calls.State :=
-          { q1 with arp := { q1.arp with table := table1, clock := s.now.val, heldBack := heldOf s2.unheld_since } }
-        have hw2 : s2.unheld_since = s.unheld_since ∨
-            (s2.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now ∧ ∃ ea ∈ table1, ea.2 = s.now.val) := by
-          cases hm_b : merged with
-          | false =>
-            left
-            show s1.unheld_since = _
-            rw [(hmerge_f hm_b).1]
-          | true =>
-            obtain ⟨idx, hidx8, n, hn_get, hnr, hnaddr, hnlt, -, hovf_gt, hovf_le⟩ := hmerge_t hm_b
-            by_cases hgt : s.now.val + s.keep_ms.val > U64.max
-            · obtain ⟨t0, ht0_mem, -⟩ := inv1.nb_resolved_in_table n (List.mem_of_getElem? hn_get) hnr hnlt
-              refine Or.inr ⟨hovf_gt hgt, ?_⟩
-              rw [htable1_eq]
-              exact ⟨_, List.mem_map_of_mem ht0_mem, by simp [hnaddr]⟩
-            · exact Or.inl (hovf_le (by omega))
+          { q1 with arp := { q1.arp with table := table1, clock := s.now.val } }
         have hinv_s2 : StateInv c s2 q1_tbl1 := by
-          have hs2_f : s2 = { s with neighbours := s2.neighbours, unheld_since := s2.unheld_since } := hs1_f
+          have hs2_f : s2 = { s with neighbours := s2.neighbours} := hs1_f
           have hnb_len_eq : s2.neighbours.val.length = 8 := nb_len_8 s2
           cases hm_b : merged with
           | true =>
-            obtain ⟨idx, hidx8, n, hn_get, hnr, hnaddr, hnlt, hs1_nb, hovf_gt, hovf_le⟩ := hmerge_t hm_b
+            obtain ⟨idx, hidx8, n, hn_get, hnr, hnaddr, hnlt, hs1_nb⟩ := hmerge_t hm_b
             have hs2_eq_s1 : s2 = s1 := rfl
             let n_upd : Neighbour := { n with link := sender_link, «until» := core.num.U64.saturating_add s.now s.keep_ms }
             have hs2_nb_val : s2.neighbours.val = s.neighbours.val.set idx n_upd := by
               rw [hs2_nb, hs1_nb]
-            have hunh_le' : ∀ u : U64, s2.unheld_since = .At u → u.val ≤ s.now.val := by
-              intro u hu
-              rw [hs2_eq_s1] at hu
-              by_cases hgt : s.now.val + s.keep_ms.val > U64.max
-              · rw [hovf_gt hgt] at hu
-                exact unheldFrom_le inv1.unheld_le.1 hu
-              · rw [hovf_le (by omega)] at hu; exact inv1.unheld_le.1 u hu
-            -- Check `nb_resolved_in_table` and `table_in_nb`
+            -- Check `nb_resolved_in_table`
             have hnb_in_tbl : ∀ m ∈ s2.neighbours.val, m.kept = .Resolved → s.now.val < m.until.val →
                 ∃ t, (⟨0x0800, bytes4 m.address, m.link.val.map _root_.Link.ofWire⟩, t) ∈ table1 ∧
                   m.until.val = min U64.max (t + s.keep_ms.val) := by
@@ -440,50 +418,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 refine ⟨(⟨0x0800, bytes4 (s.neighbours.val[j]).address, (s.neighbours.val[j]).link.val.map _root_.Link.ofWire⟩, t0), ht0_mem, ?_⟩
                 have hne_b : bytes4 (s.neighbours.val[j]).address ≠ bytes4 sender := fun e => haddr_ne (bytes4_inj e)
                 simp [hne_b]
-            have htbl_in_nb : ∀ ea ∈ table1, s.now.val < ea.2 + s.keep_ms.val →
-                (∃ m ∈ s2.neighbours.val, m.kept = .Resolved ∧
-                  ea.1 = ⟨0x0800, bytes4 m.address, m.link.val.map _root_.Link.ofWire⟩ ∧
-                  ea.2 + s.keep_ms.val ≤ U64.max ∧
-                  m.until.val = ea.2 + s.keep_ms.val) ∨
-                (∃ u : U64, s2.unheld_since = .At u) := by
-              intro ea hea hlt
-              rw [htable1_eq, List.mem_map] at hea
-              obtain ⟨ea0, hea0_mem, rfl⟩ := hea
-              by_cases hm0 : ea0.1.pro == 0x0800 && ea0.1.spa == bytes4 sender
-              · simp only [hm0, ↓reduceIte] at hlt ⊢
-                have ⟨hpro0, hspa0⟩ : ea0.1.pro = 0x0800 ∧ ea0.1.spa = bytes4 sender := by
-                  simp only [Bool.and_eq_true, beq_iff_eq] at hm0; exact hm0
-                by_cases hgt : s.now.val + s.keep_ms.val > U64.max
-                · right
-                  rw [hs2_eq_s1, hovf_gt hgt]
-                  exact unheldFrom_at _ _ _
-                · left
-                  refine ⟨{ n with link := sender_link, «until» := core.num.U64.saturating_add s.now s.keep_ms }, ?_, hnr, ?_, by omega, ?_⟩
-                  · rw [hs2_nb_val]
-                    have hmem' : (s.neighbours.val.set idx { n with link := sender_link, «until» := core.num.U64.saturating_add s.now s.keep_ms })[idx]'(by rw [List.length_set, nb_len_8]; exact hidx8) ∈ _ := List.getElem_mem _
-                    rwa [List.getElem_set_self] at hmem'
-                  · cases e0 : ea0.1; simp only [e0] at hpro0 hspa0 ⊢; rw [hpro0, hspa0, hnaddr, hsha_eq]
-                  · rw [Library.u64_saturating_add_val]; omega
-              · simp only [hm0, Bool.false_eq_true, ↓reduceIte] at hlt ⊢
-                rcases inv1.table_in_nb ea0 hea0_mem hlt with ⟨m, hm_mem, hmr, hmea, hle_m, hmu⟩ | ⟨u, hu⟩
-                · left
-                  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-                  have hji : j ≠ idx := by
-                    intro heq; subst heq
-                    have hmj : s.neighbours.val[j] = n := by
-                      rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-                    apply hm0; rw [hmea, hmj, hnaddr]; simp
-                  refine ⟨s.neighbours.val[j], ?_, hmr, hmea, hle_m, hmu⟩
-                  rw [hs2_nb_val]
-                  have hmem' : (s.neighbours.val.set idx n_upd)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
-                  rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-                · right
-                  rw [hs2_eq_s1]
-                  by_cases hgt : s.now.val + s.keep_ms.val > U64.max
-                  · rw [hovf_gt hgt]; exact unheldFrom_at _ _ _
-                  · rw [hovf_le (by omega)]; exact ⟨u, hu⟩
             exact
-              (LinkStateFrame.inv_frame inv1 [.neighbours, .unheldSince] [.arpTable, .arpHeldBack]
+              (LinkStateFrame.inv_frame inv1 [.neighbours] [.arpTable]
                 (by frame_same [hs2_f, hs2_now, hs2_addrs.2, hs2_addrs.1, hs2_nb_val, hs2_keep, hsha_eq, hs2_eq_s1])
                 (by frame_same [hq1_clk])
                 (by
@@ -503,8 +439,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 ▸ hne1) (hk2 ▸ hne2)
                   case nbResolvedInTable =>
                     rw [hs2_now, hs2_keep]; exact hnb_in_tbl
-                  case tableInNb =>
-                    rw [hs2_now, hs2_keep]; exact htbl_in_nb
                   case tablePro =>
                     exact fun ea hea => by
                         dsimp only [q1_tbl1] at hea
@@ -547,8 +481,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                           exact inv1.nb_asked_le n (List.mem_of_getElem? hn_get) a hma
                         · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                           exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-                  case unheldLe =>
-                    exact ⟨by rw [hs2_now]; exact hunh_le', rfl⟩
                   case arpDueBound =>
                     exact fun hp m hm hmk hmw => by
                         rw [hs2_nb_val] at hm
@@ -558,13 +490,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                           have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
                           have hb := inv1.arp_due_bound (by rw [← hs2_addrs.2]; exact hp) _ (List.getElem_mem hj0) hmk hmw
-                          have hunh_mono : whenReady s.unheld_since s.keep_ms.val ≤ whenReady s2.unheld_since s2.keep_ms.val := by
-                            rw [hs2_keep, hs2_eq_s1]
-                            by_cases hgt : s.now.val + s.keep_ms.val > U64.max
-                            · rw [hovf_gt hgt]; exact whenReady_unheldFrom_ge _ inv1.unheld_le.1
-                            · rw [hovf_le (by omega)]
                           have hdue_eq : s2.arp_due = s.arp_due := by rw [hs2_f]
-                          rw [hdue_eq]; unfold activeAt at hb ⊢; omega
+                          rw [hdue_eq]; exact hb
                   case nbWantUnicast =>
                     exact fun m hm hmk hmw => by
                         rw [hs2_nb_val] at hm
@@ -616,8 +543,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           | false =>
             obtain ⟨hs1_eq, hnot_held⟩ := hmerge_f hm_b
             subst s1
-            have hunh_le' : ∀ u : U64, s2.unheld_since = .At u → u.val ≤ s.now.val :=
-              inv1.unheld_le.1
             have hnb_in_tbl : ∀ m ∈ s2.neighbours.val, m.kept = .Resolved → s.now.val < m.until.val →
                 ∃ t, (⟨0x0800, bytes4 m.address, m.link.val.map _root_.Link.ofWire⟩, t) ∈ table1 ∧
                   m.until.val = min U64.max (t + s.keep_ms.val) := by
@@ -630,40 +555,14 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               refine ⟨(⟨0x0800, bytes4 m.address, m.link.val.map _root_.Link.ofWire⟩, t0), ht0_mem, ?_⟩
               have hne_b : bytes4 m.address ≠ bytes4 sender := fun e => hne_s (bytes4_inj e)
               simp [hne_b]
-            have htbl_in_nb : ∀ ea ∈ table1, s.now.val < ea.2 + s.keep_ms.val →
-                (∃ m ∈ s2.neighbours.val, m.kept = .Resolved ∧
-                  ea.1 = ⟨0x0800, bytes4 m.address, m.link.val.map _root_.Link.ofWire⟩ ∧
-                  ea.2 + s.keep_ms.val ≤ U64.max ∧
-                  m.until.val = ea.2 + s.keep_ms.val) ∨
-                (∃ u : U64, s2.unheld_since = .At u) := by
-              intro ea hea hlt
-              rw [htable1_eq, List.mem_map] at hea
-              obtain ⟨ea0, hea0_mem, rfl⟩ := hea
-              have hlt0 : s.now.val < ea0.2 + s.keep_ms.val := by
-                have := hfresh1 ea0 hea0_mem; rw [hq1_clk, inv1.station_timeout] at this; exact this
-              by_cases hm0 : ea0.1.pro == 0x0800 && ea0.1.spa == bytes4 sender
-              · simp only [hm0, ↓reduceIte] at hlt ⊢
-                have ⟨hpro0, hspa0⟩ : ea0.1.pro = 0x0800 ∧ ea0.1.spa = bytes4 sender := by
-                  simp only [Bool.and_eq_true, beq_iff_eq] at hm0; exact hm0
-                rcases inv1.table_in_nb ea0 hea0_mem hlt0 with ⟨m, hm_mem, hmr, hmea, hle_m, hmu⟩ | ⟨u, hu⟩
-                · exfalso
-                  have haddr : m.address = sender := bytes4_inj (by rw [← hspa0, hmea])
-                  exact hnot_held m hm_mem haddr ⟨hmr, by rw [hmu]; exact hlt0⟩
-                · right; exact ⟨u, hu⟩
-              · simp only [hm0, Bool.false_eq_true, ↓reduceIte] at hlt ⊢
-                rcases inv1.table_in_nb ea0 hea0_mem hlt with ⟨m, hm_mem, hmr, hmea, hle_m, hmu⟩ | ⟨u, hu⟩
-                · left; exact ⟨m, by rw [hs2_nb]; exact hm_mem, hmr, hmea, hle_m, hmu⟩
-                · right; exact ⟨u, hu⟩
             exact
-              (LinkStateFrame.inv_frame inv1 [] [.arpTable, .arpHeldBack]
+              (LinkStateFrame.inv_frame inv1 [] [.arpTable]
                 (by frame_same [hs2_f, hs2_nb, hs2_now, hs2_addrs.2, hs2_addrs.1, hs2_keep, hsha_eq])
                 (by frame_same [hq1_clk])
                 (by
                   state_frame_rest
                   case nbResolvedInTable =>
                     rw [hs2_now, hs2_keep]; exact hnb_in_tbl
-                  case tableInNb =>
-                    rw [hs2_now, hs2_keep]; exact htbl_in_nb
                   case tablePro =>
                     exact fun ea hea => by
                         dsimp only [q1_tbl1] at hea
@@ -679,8 +578,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                       apply List.map_congr_left
                       intro ea _; simp only [Function.comp_apply]; split <;> rfl
                     rw [hmap]; exact inv1.table_nodup
-                  case unheldLe =>
-                    exact ⟨by rw [hs2_now]; exact hunh_le', rfl⟩
                   case nbArpWaiting =>
                     exact fun row member unresolved => by
                         rw [hs2_nb] at member
@@ -710,13 +607,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have hs3_step : ∃ s3,
               LinkEffect.ArpAdd Mem s2 s.now sender sender_link merged s3 ∧
               s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len ∧
-              StateInv c s3 { q2_tbl with arp := { q2_tbl.arp with heldBack := heldOf s3.unheld_since } } ∧
-              (s3.unheld_since = s.unheld_since ∨
-                (s3.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now ∧ ∃ ea ∈ table2, ea.2 = s.now.val)) := by
+              StateInv c s3 q2_tbl := by
             cases hm_b : merged with
             | true =>
               -- Since `merged = true`, `sender` was held in `s`, so by `nb_resolved_in_table`, `mergeSpec = true`!
-              obtain ⟨idx, hidx8, n, hn_get, hnr, hnaddr, hnlt, -, -, -⟩ := hmerge_t hm_b
+              obtain ⟨idx, hidx8, n, hn_get, hnr, hnaddr, hnlt, -⟩ := hmerge_t hm_b
               obtain ⟨t0, ht0_mem, -⟩ := inv1.nb_resolved_in_table n (List.mem_of_getElem? hn_get) hnr hnlt
               have hms : mergeSpec = true := by
                 dsimp only [mergeSpec]
@@ -724,11 +619,10 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 refine ⟨⟨0x0800, bytes4 sender, n.link.val.map _root_.Link.ofWire⟩, ?_, by simp⟩
                 rw [_root_.Link.Station.State.tbl, List.mem_map]
                 exact ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0), ht0_mem, by rw [hnaddr]⟩
-              have hq2_eq : { q2_tbl with arp := { q2_tbl.arp with heldBack := heldOf s2.unheld_since } } = q1_tbl1 := by
+              have hq2_eq : q2_tbl = q1_tbl1 := by
                 dsimp only [q2_tbl, q1_tbl1]; rw [htable2_eq, hms]; rfl
-              have htbl21 : table2 = table1 := by rw [htable2_eq, hms]; rfl
-              exact ⟨s2, .merged, hs2_owed.1, hs2_owed.2.1, hs2_owed.2.2, by rw [hq2_eq]; exact hinv_s2,
-                by rw [htbl21]; exact hw2⟩
+              obtain ⟨owed2, owedStart2, owedLen2⟩ := hs2_owed
+              exact ⟨s2, .merged, owed2, owedStart2, owedLen2, by rw [hq2_eq]; exact hinv_s2⟩
             | false =>
               obtain ⟨hs1_eq, hnot_held⟩ := hmerge_f hm_b
               have hnot_held2 : ∀ m ∈ s2.neighbours.val, m.address = sender → ¬ (m.kept = .Resolved ∧ s2.now.val < m.until.val) := by
@@ -740,7 +634,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               obtain ⟨s3, hlearn2, hs3_f, hs3_cases⟩ := learn_yes_spec s2 sender sender_link ordinary2 hnot_held2
               have hadd : LinkEffect.ArpAdd Mem s2 s.now sender sender_link false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
-              have hs3_owed : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
+              obtain ⟨owed3, owedStart3, owedLen3⟩ : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
                 rw [hs3_f]; exact hs2_owed
               have htbl2_pro : ∀ ea ∈ table2, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2 ≤ s.now.val := by
                 intro ea hea
@@ -800,21 +694,12 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   · have value := List.mem_singleton.mp added
                     rw [value] at same
                     exact False.elim (different (bytes4_inj same.symm))
-              rcases hs3_cases with ⟨hs3_nb, hs3_unh, noSender⟩ | ⟨idx, hidx8, old, asked, hold_get, hold_ok, oldCooldown, hask_same, hask_new, hs3_nb_val, hovf_gt, hovf_le⟩
-              · -- No free place in `s2.neighbours`: `unheld_since := whenMax s2.unheld_since (.At s.now)`
-                have hunh_le3 : ∀ u : U64, s3.unheld_since = .At u → u.val ≤ s.now.val := by
-                  intro u hu; rw [hs3_unh] at hu
-                  have := unheldFrom_le hinv_s2.unheld_le.1 hu; rwa [hs2_now] at this
-                have hw3 : (s3.unheld_since = s.unheld_since ∨
-                (s3.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now ∧ ∃ ea ∈ table2, ea.2 = s.now.val)) := by
-                  refine Or.inr ⟨?_, _, hsender_in_tbl2, rfl⟩
-                  rw [hs3_unh]
-                  show unheldFrom s1.unheld_since s1.keep_ms s1.now = _
-                  rw [hs1_eq]
-                refine ⟨s3, hadd, hs3_owed.1, hs3_owed.2.1, hs3_owed.2.2, ?_, hw3⟩
+              rcases hs3_cases with ⟨hs3_nb, noSender⟩ | ⟨idx, hidx8, old, asked, origin, hold_get, hold_ok, oldCooldown, hask_same, hask_new, hs3_nb_val⟩
+              · -- No place for the sender: the cache stays as it was.
+                refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_⟩
                 exact
-                  (LinkStateFrame.inv_frame hinv_s2 [.unheldSince] [.arpTable, .arpHeldBack]
-                    (by frame_same [hs3_f, hs2_now, hs3_nb, hs3_now, hs3_keep, hs2_keep, hs3_unh])
+                  (LinkStateFrame.inv_frame hinv_s2 [] [.arpTable]
+                    (by frame_same [hs3_f, hs2_now, hs3_nb, hs2_keep])
                     (by frame_same)
                     (by
                       state_frame_rest
@@ -830,44 +715,12 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             by_cases hms : mergeSpec
                             · simp only [hms, ↓reduceIte]; exact ht0_mem
                             · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.mem_append]; exact Or.inl ht0_mem
-                      case tableInNb =>
-                        exact fun ea hea hlt => by
-                            have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
-                            have hs3_keep : s3.keep_ms = s.keep_ms := by rw [hs3_f, hs2_keep]
-                            rw [hs3_now, hs3_keep] at hlt
-                            dsimp only [q2_tbl] at hea; rw [htable2_eq] at hea
-                            by_cases hms : mergeSpec
-                            · simp only [hms, ↓reduceIte] at hea
-                              rcases hinv_s2.table_in_nb ea hea (by rw [hs2_now, hs2_keep]; exact hlt) with ⟨m, hm, hmr, hmea, hlem, hmu⟩ | -
-                              · left; exact ⟨m, by rw [hs3_nb]; exact hm, hmr, hmea, by rw [hs3_keep]; exact by rw [← hs2_keep]; exact hlem, by rw [hs3_keep]; exact by rw [← hs2_keep]; exact hmu⟩
-                              · right
-                                rw [hs3_unh]; exact unheldFrom_at _ _ _
-                            · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hea
-                              rcases hea with h1 | rfl
-                              · rcases hinv_s2.table_in_nb ea h1 (by rw [hs2_now, hs2_keep]; exact hlt) with ⟨m, hm, hmr, hmea, hlem, hmu⟩ | -
-                                · left; exact ⟨m, by rw [hs3_nb]; exact hm, hmr, hmea, by rw [hs3_keep, ← hs2_keep]; exact hlem, by rw [hs3_keep, ← hs2_keep]; exact hmu⟩
-                                · right
-                                  rw [hs3_unh]; exact unheldFrom_at _ _ _
-                              · right
-                                rw [hs3_unh]; exact unheldFrom_at _ _ _
                       case tablePro =>
                         exact fun ea hea => by
                             have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
                             rw [hs3_now]; exact htbl2_pro ea hea
                       case tableNodup =>
                         exact htbl2_nodup
-                      case unheldLe =>
-                        exact ⟨by rw [hs3_f, hs2_now]; exact hunh_le3, rfl⟩
-                      case arpDueBound =>
-                        exact fun hp m hm hmk hmw => by
-                            have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
-                            have hs3_keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                            rw [hs3_nb] at hm
-                            have hb := hinv_s2.arp_due_bound (by rw [hs3_f] at hp; exact hp) m hm hmk hmw
-                            have hunh_mono : whenReady s2.unheld_since s2.keep_ms.val ≤ whenReady s3.unheld_since s3.keep_ms.val := by
-                              rw [hs3_keep, hs3_unh]; exact whenReady_unheldFrom_ge _ hinv_s2.unheld_le.1
-                            have hdue_eq : s3.arp_due = s2.arp_due := by rw [hs3_f]
-                            rw [hdue_eq]; unfold activeAt at hb ⊢; omega
                       case nbArpWaiting =>
                         exact fun row member unresolved => by
                             rw [hs3_nb] at member
@@ -879,36 +732,21 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             rw [clock, keep]
                             exact table2Waiting row member unresolved (noSender row member room)))
               · -- Inserted at slot `idx` in `s3.neighbours`
-                let n_ins : Neighbour := ⟨.Resolved, sender, sender_link, core.num.U64.saturating_add s2.now s2.keep_ms, 0#u8, .No, asked⟩
+                let n_ins : Neighbour := ⟨.Resolved, sender, sender_link, core.num.U64.saturating_add s2.now s2.keep_ms, 0#u8, .No, asked, origin⟩
                 have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
                 have hs3_keep : s3.keep_ms = s.keep_ms := by rw [hs3_f, hs2_keep]
-                have hunh_le3 : ∀ u : U64, s3.unheld_since = .At u → u.val ≤ s.now.val := by
-                  intro u hu
-                  by_cases hgt : s2.now.val + s2.keep_ms.val > U64.max
-                  · rw [hovf_gt hgt] at hu
-                    have := unheldFrom_le hinv_s2.unheld_le.1 hu; rwa [hs2_now] at this
-                  · rw [hovf_le (by omega)] at hu; have := hinv_s2.unheld_le.1 u hu; rwa [hs2_now] at this
                 have hask_le : ∀ a : U64, asked = .At a → a.val ≤ s.now.val := by
                   intro a ha
                   by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
-                  · rw [hask_same hsame] at ha
+                  · obtain ⟨askedOld, -⟩ := hask_same hsame
+                    rw [askedOld] at ha
                     have := hinv_s2.nb_asked_le old (List.mem_of_getElem? hold_get) a ha
                     rwa [hs2_now] at this
-                  · rw [(hask_new hsame).1] at ha; cases ha
-                have hw3 : (s3.unheld_since = s.unheld_since ∨
-                (s3.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now ∧ ∃ ea ∈ table2, ea.2 = s.now.val)) := by
-                  by_cases hgt : s2.now.val + s2.keep_ms.val > U64.max
-                  · refine Or.inr ⟨?_, _, hsender_in_tbl2, rfl⟩
-                    rw [hovf_gt hgt]
-                    show unheldFrom s1.unheld_since s1.keep_ms s1.now = _
-                    rw [hs1_eq]
-                  · left
-                    rw [hovf_le (by omega)]
-                    show s1.unheld_since = _
-                    rw [hs1_eq]
-                refine ⟨s3, hadd, hs3_owed.1, hs3_owed.2.1, hs3_owed.2.2, ?_, hw3⟩
+                  · obtain ⟨askedNever, -⟩ := hask_new hsame
+                    rw [askedNever] at ha; cases ha
+                refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_⟩
                 exact
-                  (LinkStateFrame.inv_frame hinv_s2 [.neighbours, .unheldSince] [.arpTable, .arpHeldBack]
+                  (LinkStateFrame.inv_frame hinv_s2 [.neighbours] [.arpTable]
                     (by frame_same [hs3_f, hs3_now, hs3_nb_val, hsha_eq, hs2_now, hs2_keep, hs3_keep])
                     (by frame_same)
                     (by
@@ -923,7 +761,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                               by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                               · rw [← hsame.2]
                                 exact hinv_s2.nb_nodup i j hi hj hij old m2 hold_get hm2 hsame.1 hne2
-                              · exact ((hask_new hsame).2 m2 (List.mem_of_getElem? hm2) hne2).symm
+                              · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
+                                exact (othersDiffer m2 (List.mem_of_getElem? hm2) hne2).symm
                             · by_cases hj_eq : j = idx
                               · subst hj_eq
                                 rw [List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)] at hm2; cases hm2
@@ -931,7 +770,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                                 by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                                 · rw [← hsame.2]
                                   exact hinv_s2.nb_nodup i j hi hj hij m1 old hm1 hold_get hne1 hsame.1
-                                · exact (hask_new hsame).2 m1 (List.mem_of_getElem? hm1) hne1
+                                · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
+                                  exact othersDiffer m1 (List.mem_of_getElem? hm1) hne1
                               · rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
                                 rw [List.getElem?_set_ne (Ne.symm hj_eq)] at hm2
                                 exact hinv_s2.nb_nodup i j hi hj hij m1 m2 hm1 hm2 hne1 hne2
@@ -951,58 +791,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                               by_cases hms : mergeSpec
                               · rw [ite_eq_left_of_eq_true _ _ (eq_true hms)]; exact ht0_mem
                               · rw [ite_eq_right_of_eq_false _ _ (eq_false hms)]; exact List.mem_append_left _ ht0_mem
-                      case tableInNb =>
-                        exact fun ea hea hlt => by
-                            dsimp only [q2_tbl] at hea
-                            rw [hs3_now, hs3_keep] at hlt
-                            by_cases hsender_ea : ea.1.pro = 0x0800 ∧ ea.1.spa = bytes4 sender
-                            · -- `ea` is the sender entry, which in `table2` has `sha = pkt.sha` and `time = s.now.val`
-                              have hea_eq : ea = (⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val) := by
-                                obtain ⟨i1, hi1, he1⟩ := List.getElem_of_mem hea
-                                obtain ⟨i2, hi2, he2⟩ := List.getElem_of_mem hsender_in_tbl2
-                                have hsp : (table2.map (·.1.spa))[i1]'(by rw [List.length_map]; exact hi1) =
-                                    (table2.map (·.1.spa))[i2]'(by rw [List.length_map]; exact hi2) := by
-                                  simp only [List.getElem_map, he1, he2, hsender_ea.2]
-                                have hi_eq : i1 = i2 := (List.Nodup.getElem_inj_iff htbl2_nodup).mp hsp
-                                subst hi_eq; rw [← he1, he2]
-                              subst hea_eq
-                              by_cases hgt : s2.now.val + s2.keep_ms.val > U64.max
-                              · right; rw [hovf_gt hgt]; exact unheldFrom_at _ _ _
-                              · left
-                                refine ⟨n_ins, ?_, rfl, by simp [n_ins, hsha_eq], by rw [hs3_keep, ← hs2_keep, ← hs2_now]; omega, ?_⟩
-                                · rw [hs3_nb_val]
-                                  have hmem' : (s2.neighbours.val.set idx n_ins)[idx]'(by rw [List.length_set, nb_len_8]; exact hidx8) ∈ _ := List.getElem_mem _
-                                  rwa [List.getElem_set_self] at hmem'
-                                · simp only [n_ins, Library.u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
-                                  rw [hs2_now, hs2_keep] at hgt; omega
-                            · -- `ea` is not the sender entry, so it came from `table1`
-                              have hea1 : ea ∈ table1 := by
-                                rw [htable2_eq] at hea
-                                by_cases hms : mergeSpec
-                                · simp only [hms, ↓reduceIte] at hea; exact hea
-                                · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hea
-                                  rcases hea with h1 | h2
-                                  · exact h1
-                                  · exfalso; apply hsender_ea; rw [h2]; exact ⟨rfl, rfl⟩
-                              rcases hinv_s2.table_in_nb ea hea1 (by rw [hs2_now, hs2_keep]; exact hlt) with ⟨m, hm_mem, hmr, hmea, hlem, hmu⟩ | ⟨u, hu⟩
-                              · left
-                                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-                                have hji : j ≠ idx := by
-                                  intro heq; subst heq
-                                  have hmj : s2.neighbours.val[j] = old := by rw [List.getElem?_eq_getElem hj] at hold_get; exact Option.some.inj hold_get
-                                  rw [hmj] at hmr hmea hmu
-                                  rcases hold_ok with hke | haddr | ⟨hnot_r, -⟩
-                                  · rw [hke] at hmr; cases hmr
-                                  · apply hsender_ea; rw [hmea, haddr]; exact ⟨rfl, rfl⟩
-                                  · exact hnot_r ⟨hmr, by rw [hmu, hs2_now, hs2_keep]; exact hlt⟩
-                                refine ⟨s2.neighbours.val[j], ?_, hmr, hmea, by rw [hs3_keep, ← hs2_keep]; exact hlem, by rw [hs3_keep, ← hs2_keep]; exact hmu⟩
-                                rw [hs3_nb_val]
-                                have hmem' : (s2.neighbours.val.set idx n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
-                                rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-                              · right
-                                by_cases hgt : s2.now.val + s2.keep_ms.val > U64.max
-                                · rw [hovf_gt hgt]; exact unheldFrom_at _ _ _
-                                · rw [hovf_le (by omega)]; exact ⟨u, hu⟩
                       case tablePro =>
                         exact fun ea hea => by rw [hs3_now]; exact htbl2_pro ea hea
                       case tableNodup =>
@@ -1019,7 +807,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                                 rcases hold_ok with hke | haddr | ⟨-, hsp⟩
                                 · exact absurd hke hmk
                                 · left
-                                  have hask_eq : asked = old.asked := hask_same ⟨hmk, haddr⟩
+                                  obtain ⟨hask_eq, -⟩ := hask_same ⟨hmk, haddr⟩
                                   refine ⟨n_ins, ?_, by simp [n_ins], by dsimp [n_ins]; rw [← haddr]; exact hma, a, by dsimp [n_ins]; rw [hask_eq]; exact hmask, hpa⟩
                                   rw [hs3_nb_val]
                                   have hmem' : (s2.neighbours.val.set j n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
@@ -1041,8 +829,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                               have := hinv_s2.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
                               rwa [hs2_now] at this
-                      case unheldLe =>
-                        exact ⟨by rw [hs3_now]; exact hunh_le3, rfl⟩
                       case arpDueBound =>
                         exact fun hp m hm hmk hmw => by
                             rw [hs3_nb_val] at hm
@@ -1052,13 +838,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                               have hj0 : j < s2.neighbours.val.length := by rw [List.length_set] at hj; exact hj
                               have hb := hinv_s2.arp_due_bound (by rw [hs3_f] at hp; exact hp) _ (List.getElem_mem hj0) hmk hmw
-                              have hunh_mono : whenReady s2.unheld_since s2.keep_ms.val ≤ whenReady s3.unheld_since s3.keep_ms.val := by
-                                rw [hs3_keep, ← hs2_keep]
-                                by_cases hgt : s2.now.val + s2.keep_ms.val > U64.max
-                                · rw [hovf_gt hgt]; exact whenReady_unheldFrom_ge _ hinv_s2.unheld_le.1
-                                · rw [hovf_le (by omega)]
                               have hdue_eq : s3.arp_due = s2.arp_due := by rw [hs3_f]
-                              rw [hdue_eq]; unfold activeAt at hb ⊢; omega
+                              rw [hdue_eq]; exact hb
                       case nbWantUnicast =>
                         exact fun m hm hmk hmw => by
                             rw [hs3_nb_val] at hm
@@ -1098,7 +879,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                                   have j8 : j < 8 := by rwa [nb_len_8] at oldInside
                                   exact hinv_s2.nb_nodup j idx j8 hidx8 sameIndex prior old
                                     (List.getElem?_eq_getElem oldInside) hold_get notEmpty same.1
-                                · exact (hask_new same).2 prior member notEmpty
+                                · obtain ⟨-, -, othersDiffer⟩ := hask_new same
+                                  exact othersDiffer prior member notEmpty
                               have oldWaiting := (hinv_s2.nb_arp_waiting prior member unresolved).1
                               have clock : s3.now = s2.now := by rw [hs3_f]
                               have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
@@ -1115,7 +897,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         rw [hold_get] at read
                         obtain rfl := Option.some.inj read
                         exact oldCooldown empty))
-          obtain ⟨s3, hs3_run, hs3_ow, hs3_st, hs3_len, hinv3, hw3⟩ := hs3_step
+          obtain ⟨s3, hs3_run, hs3_ow, hs3_st, hs3_len, hinv3⟩ := hs3_step
           by_cases hop1 : core.num.U16.from_be_bytes decoded.header.operation = 1#u16
           · have hpkt_op1 : pkt.op = 1 := by simp [pkt, hop1]
             let arpOut : ArpOut := { operation := 2#u16, target_link := sender_link, target := sender, sender := target }
@@ -1141,7 +923,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hrel_item : ArpOwedRel (s3.address.val.map _root_.Link.ofWire) arpOut owedItem := by
               refine ⟨rfl, inv1.station_hrd, hinv3.station_hw, hsha_eq, ?_, hwf, hrecv_eq⟩
               simp [owedItem, rp, arpOut, hgood.1, hgood.2.1, hsha_eq, hinv3.station_hw, _root_.Link.Calls.State.station]
-            let qfin : _root_.Link.Calls.State := { q' with arp := { q'.arp with heldBack := heldOf s3.unheld_since } }
+            let qfin : _root_.Link.Calls.State := q'
             have hinv4 : StateInv c s4 qfin :=
               (LinkStateFrame.inv_frame hinv3 [.owed, .owedLen] [.arpOwed, .ndMissedDeadline]
                 (by frame_same [hs4_f, hs4_st, hs4_len, hs3_len, hs4_ring])
@@ -1171,8 +953,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     rcases h2 x hx with hmd | hrest
                     · exact Or.inl (hm.mpr (Or.inl hmd))
                     · exact Or.inr hrest))
-            obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := q') (w' := s3.unheld_since)
-              inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw3
+            obtain ⟨es2, hruns2, hsil2⟩ : ∃ es2, Machines.Rfc.Runs (fun x => x = q') (_root_.Link.Calls.Step c) es2 q' ∧
+                ∀ e ∈ es2, LinkSilentUntimed c e := ⟨[], .nil rfl, by simp⟩
             have sides := arp_runs_sides (es1 := es1) (es2 := es2)
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
@@ -1186,8 +968,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl' := by
               refine LinkStep.station_iff.mpr ⟨q2_tbl.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
               rw [hrecv_eq]; simp [q2_tbl, table2]
-            obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := q2_tbl') (w' := s3.unheld_since)
-              inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw3
+            obtain ⟨es2, hruns2, hsil2⟩ : ∃ es2, Machines.Rfc.Runs (fun x => x = q2_tbl') (_root_.Link.Calls.Step c) es2 q2_tbl' ∧
+                ∀ e ∈ es2, LinkSilentUntimed c e := ⟨[], .nil rfl, by simp⟩
             have sides := arp_runs_sides (es1 := es1) (es2 := es2)
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
@@ -1205,8 +987,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) qa := by
             refine LinkStep.station_iff.mpr ⟨qa.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
             rw [hrecv_unfold]; simp [hnot_cont, qa, table1, tbl1]
-          obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := qa) (w' := s2.unheld_since)
-            inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw2
+          obtain ⟨es2, hruns2, hsil2⟩ : ∃ es2, Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es2 qa ∧
+              ∀ e ∈ es2, LinkSilentUntimed c e := ⟨[], .nil rfl, by simp⟩
           have sides := arp_runs_sides (es1 := es1) (es2 := es2)
             (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
             (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })

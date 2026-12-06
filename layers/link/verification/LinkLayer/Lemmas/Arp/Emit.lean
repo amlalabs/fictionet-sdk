@@ -599,7 +599,7 @@ structure ArpRunsSidesPost (c : _root_.Link.Calls.Config) (es1 es2 : List _root_
     (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now
 
 /-- What the events of an ARP reception show at the sides: the flushes
-before it, the reception itself, and the hold-back after it. -/
+before it, the reception itself, and the silent events after it. -/
 theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Link.Calls.Ev}
     {ev : _root_.Link.Calls.Ev} {now : Nat} {b : _root_.Link.Bytes}
     (h1 : ∀ e ∈ es1,
@@ -678,80 +678,54 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (eligible : (∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
       row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
-      (s.addresses_len = 0#usize ∧ ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)) :
+      s.addresses_len = 0#usize) :
     ∃ es q', Header4NetworkRefusalPost c s q rq a es q' := by
   have ha4 : a.val.length = 4 := a.property
   have hbytes_a := bytes4_from_be_bytes a
-  by_cases heldBack : ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val
-  · obtain ⟨u, held, active⟩ := heldBack
-    have cooled : q.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
+  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0⟩ := inv.flush_expired
+  obtain ⟨esU, q1, hrunsU, hsilU, -, -, -, inv1, -, hnone⟩ :=
+    inv0.forget_unkept (core.num.U32.from_be_bytes a)
+      (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh0
+  let es1 := es0 ++ esU
+  have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
+    runs_append hruns0 hrunsU
+  have hsil1 : ∀ e ∈ es1,
+      LinkSilentAt c q.arp.clock e := by
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · exact (hsil0 e h).silentAt
+    · exact (hsilU e h).silentAt _
+  have hno_tbl : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = a.val.map _root_.Link.ofWire := by
+    rintro ⟨ea, hea, -, hspa⟩
+    exact hnone ea hea (by rw [hspa, hbytes_a])
+  have permitted : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
+    rcases eligible with live | noLocal
+    · right
       rw [← hbytes_a]
-      rcases eligible with live | ⟨-, passed⟩
-      · exact (inv.arp_coolingDown_iff _).mpr live
-      · exact False.elim ((Nat.not_le_of_lt active) (passed u held))
-    have stamp : q.arp.heldBack = some u.val := by
-      rw [inv.unheld_le.2, held]
-      rfl
-    have active' : q.arp.clock < u.val + c.station.timeout := by
-      simpa only [inv.clock_eq, inv.station_timeout] using active
-    let event : _root_.Link.Calls.Ev := .sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork
-    have step : _root_.Link.Calls.Step c q event q := by
-      exact ⟨Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr,
-        Or.inr ⟨cooled, u.val, stamp, active'⟩⟩), rfl⟩
-    exact ⟨[event], q, { runs := .snoc (log := []) (.nil rfl) step,
-                         below_out := rfl,
-                         above_out := rfl,
-                         up_out := rfl,
-                         down_out := rfl,
-                         time_ok := fun e member => by simp only [List.mem_singleton] at member; subst e; exact Or.inl rfl,
-                         inv := inv }⟩
-  · have hnot_live : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
-      intro u held
-      exact Nat.le_of_not_gt (fun live => heldBack ⟨u, held, live⟩)
-    obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0⟩ := inv.flush_expired
-    obtain ⟨esU, q1, hrunsU, hsilU, -, -, -, inv1, -, hnone⟩ :=
-      inv0.forget_unkept (core.num.U32.from_be_bytes a) hnot_live
-        (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh0
-    let es1 := es0 ++ esU
-    have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
-      runs_append hruns0 hrunsU
-    have hsil1 : ∀ e ∈ es1,
-        LinkSilentAt c q.arp.clock e := by
-      intro e he
-      rcases List.mem_append.mp he with h | h
-      · exact (hsil0 e h).silentAt
-      · exact (hsilU e h).silentAt _
-    have hno_tbl : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = a.val.map _root_.Link.ofWire := by
-      rintro ⟨ea, hea, -, hspa⟩
-      exact hnone ea hea (by rw [hspa, hbytes_a])
-    have permitted : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
-      rcases eligible with live | noLocal
-      · right
-        rw [← hbytes_a]
-        exact (inv1.arp_coolingDown_iff _).mpr live
-      · left
-        simp [inv1.addrs4_eq, noLocal.1]
-    have href : _root_.Link.Calls.SendRefusable c.station.timeout q1 (a.val.map _root_.Link.ofWire)
-        rq.bytes.val .localNetwork :=
-      Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr, Or.inl ⟨hno_tbl, permitted⟩⟩)
-    have hstep : _root_.Link.Calls.Step c q1 (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork) q1 :=
-      ⟨href, rfl⟩
-    refine ⟨es1 ++ [.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork], q1, { runs := .snoc hruns1 hstep,
-                                                                                                   below_out := ?_,
-                                                                                                   above_out := ?_,
-                                                                                                   up_out := ?_,
-                                                                                                   down_out := ?_,
-                                                                                                   time_ok := ?_,
-                                                                                                   inv := inv1 }⟩
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).below_nil)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).above_nil)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).up_nil)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).down_nil)]; rfl
-    · intro ev hev
-      rcases List.mem_append.mp hev with h1 | h2
-      · rcases (hsil1 ev h1).time_eq with h | h
-        · exact Or.inl h
-        · exact Or.inr (by rw [h, inv.clock_eq])
-      · simp at h2; subst h2; exact Or.inl rfl
+      exact (inv1.arp_coolingDown_iff _).mpr live
+    · left
+      simp [inv1.addrs4_eq, noLocal]
+  have href : _root_.Link.Calls.SendRefusable q1 (a.val.map _root_.Link.ofWire)
+      rq.bytes.val .localNetwork :=
+    Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr, hno_tbl, permitted⟩)
+  have hstep : _root_.Link.Calls.Step c q1 (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork) q1 :=
+    ⟨href, rfl⟩
+  refine ⟨es1 ++ [.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork], q1, { runs := .snoc hruns1 hstep,
+                                                                                                 below_out := ?_,
+                                                                                                 above_out := ?_,
+                                                                                                 up_out := ?_,
+                                                                                                 down_out := ?_,
+                                                                                                 time_ok := ?_,
+                                                                                                 inv := inv1 }⟩
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).below_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).above_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).up_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).down_nil)]; rfl
+  · intro ev hev
+    rcases List.mem_append.mp hev with h1 | h2
+    · rcases (hsil1 ev h1).time_eq with h | h
+      · exact Or.inl h
+      · exact Or.inr (by rw [h, inv.clock_eq])
+    · simp at h2; subst h2; exact Or.inl rfl
 
 end LinkLayerArp

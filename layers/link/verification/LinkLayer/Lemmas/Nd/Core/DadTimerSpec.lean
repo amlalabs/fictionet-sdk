@@ -341,8 +341,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
-       s'.unheld_since, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -469,7 +468,7 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
 abbrev LinkStateFields :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × ArrayNd × Std.Array Owed 8#usize ×
-    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × When × U64
+    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × U64
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let addresses := fields.2.2
@@ -493,8 +492,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     owed_up_len := owedUp.2.2.1
     now := clocks.1
     due := clocks.2.1
-    unheld_since := clocks.2.2.1
-    arp_due := clocks.2.2.2 }
+    arp_due := clocks.2.2 }
 
 /-- What `timers_loop2_spec` gives about `n'`, `es`, `q'`. -/
 structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (r : Usize) (n' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

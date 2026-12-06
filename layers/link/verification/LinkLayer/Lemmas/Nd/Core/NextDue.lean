@@ -125,7 +125,7 @@ structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : 
       s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at
       s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next
       s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-      s.owed_up_len s.now s.due s.unheld_since s.arp_due due s.nd.cache.to_slice place = ok d
+      s.owed_up_len s.now s.due s.arp_due due s.nd.cache.to_slice place = ok d
   d_le : d.val ≤ due.val
   cache_ge : (∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
       d.val ≤ n.deadline.val ∧

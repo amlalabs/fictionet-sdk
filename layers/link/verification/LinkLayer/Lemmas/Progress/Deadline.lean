@@ -62,7 +62,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     cases se with
     | arp _ _ t _ _ | request t _ _ _ _ | flush t _ _ =>
       exact hmiss.mpr (Or.inl hm)
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | forget _ _ =>
       simpa [hmiss] using hm
   | ipv6DisabledDrop _ _ =>
     replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep
@@ -289,7 +289,7 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   cases e with
   | station se =>
     cases se with
-    | reply _ _ | holdBack | forget _ _ =>
+    | reply _ _ | forget _ _ =>
       replace hstep := LinkStep.station_iff.mp hstep
       obtain ⟨arp', m, hstep⟩ := hstep
       obtain rfl := hstep.missed
@@ -364,7 +364,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
       have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
       subst ht
       exact hmiss.mpr (Or.inr hod)
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | forget _ _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
   | tick t =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime

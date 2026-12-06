@@ -40,7 +40,7 @@ private theorem prune_owed_loop0_preserves_hasActiveOrTentative {c : _root_.Link
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-         s'.now, s'.due, s'.unheld_since, s'.arp_due) →
+         s'.now, s'.due, s'.arp_due) →
       HasActiveOrTentative s → HasActiveOrTentative s' := by
   intro m; induction m with
   | zero =>
@@ -123,7 +123,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   have hs3_owed := prune_owed_loop0_post.owed_eq
   have hs3_os := prune_owed_loop0_post.owed_start_eq
   have hs3_ol := prune_owed_loop0_post.owed_len_eq
-  have hloop0_f := prune_owed_loop0_post.fields_kept
+  obtain ⟨-, -, -, -, -, -, -, -, atMax⟩ := prune_owed_loop0_post.fields_kept
   have inv3 := prune_owed_loop0_post.inv
   have hhat3 := prune_owed_loop0_preserves_hasActiveOrTentative s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp) hloop0 hhat2
   obtain ⟨s4, -, -, hloop1, -, -, hs4_eq, _, _, _, _, _⟩ :=
@@ -132,7 +132,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
         rw [hs3_now, hs2_now, ← hs1_now]
         exact hnoexp2 out (by rwa [← hs3_owed, ← hs3_os, ← hs3_ol]) t0 ht0)
       (fun hmax quiet out hout hne => by
-        obtain ⟨hs3_s2, hcache3⟩ := hloop0_f.2.2.2.2.2.2.2.2.2 hmax
+        obtain ⟨hs3_s2, hcache3⟩ := atMax hmax
         rw [hs3_s2] at hout ⊢
         exact hcache3 quiet out (by simpa using hout) hne)
       (fun _ h => by simp at h)
@@ -148,7 +148,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
       neighbours := s3.neighbours, keep_ms := s3.keep_ms,
       nd := s3.nd, owed := s4.owed, owed_start := s3.owed_start, owed_len := s3.owed_len,
       owed_up := s3.owed_up, owed_up_start := s3.owed_up_start, owed_up_len := s3.owed_up_len,
-      now := s3.now, due := s3.due, unheld_since := s3.unheld_since, arp_due := s3.arp_due } : ArrayLink) = s4 := by
+      now := s3.now, due := s3.due, arp_due := s3.arp_due } : ArrayLink) = s4 := by
     rw [hs4_eq]
   rw [hs4_repack] at hpr; subst hpr
   have hnow4 : s4.now = s3.now := by rw [hs4_eq]
@@ -363,7 +363,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       ∀ (y : ArrayLink), discovery.Link.timers_loop1 Mem x x.now pl =
         ok (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
             y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-            y.now, y.due, y.unheld_since, y.arp_due) →
+            y.now, y.due, y.arp_due) →
       ∃ nb1, y.nd.cache.val[k]? = some nb1 ∧ nb1.address = nb.address ∧ nb1.failed = false ∧
         (nb1.entry.reach = .Stale ∨ nb1.entry.reach = .Reachable) := by
     intro m; induction m with
@@ -489,7 +489,25 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     ⟨nb, hs0_cache ▸ hnb, rfl, hn_live, hstale⟩ s2 hl1
   unfold discovery.Link.timers at htim
   rw [hl0, Std.bind_ok] at htim
-  simp only [uncurry_apply_pair, ← hs0_now, hl1, Std.bind_ok] at htim
+  have hs0_repack : ({
+      medium := s0.medium, address := s0.address, addresses := s0.addresses,
+      addresses_len := s0.addresses_len, ipv4_broadcasts := s0.ipv4_broadcasts,
+      neighbours := s0.neighbours, keep_ms := s0.keep_ms,
+      nd := {
+        own := s0.nd.own, own_len := s0.nd.own_len, cache := s0.nd.cache, routers := s0.nd.routers,
+        base_reachable_ms := s0.nd.base_reachable_ms, reachable_ms := s0.nd.reachable_ms,
+        retrans_ms := s0.nd.retrans_ms, cur_hop_limit := s0.nd.cur_hop_limit,
+        link_mtu := s0.nd.link_mtu, dad_transmits := s0.nd.dad_transmits,
+        loopback := s0.nd.loopback, solicitations := s0.nd.solicitations,
+        solicit_at := s0.nd.solicit_at, random := s0.nd.random, generation := s0.nd.generation,
+        dests := s0.nd.dests, enabled := s0.nd.enabled, enabled_at := s0.nd.enabled_at,
+        rs_delay := s0.nd.rs_delay, last_rs := s0.nd.last_rs, ns_unheld := s0.nd.ns_unheld,
+        dest_next := s0.nd.dest_next }
+      owed := s0.owed, owed_start := s0.owed_start, owed_len := s0.owed_len,
+      owed_up := s0.owed_up, owed_up_start := s0.owed_up_start, owed_up_len := s0.owed_up_len,
+      now := s0.now, due := s0.due, arp_due := s0.arp_due } : ArrayLink) = s0 := by
+    cases s0 with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+  simp only [uncurry_apply_pair, hs0_repack, ← hs0_now, hl1, Std.bind_ok] at htim
   obtain ⟨n3, timers_loop2_pure_post⟩ :=
     timers_loop2_pure 2 s2.nd s0.now 0#usize (by decide) rfl
   have hl2 := timers_loop2_pure_post.run
@@ -527,7 +545,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
         dest_next := n3.dest_next },
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
     (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
@@ -548,7 +566,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
         dest_next := n3.dest_next },
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      now := s2.now, due := d', unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := d', arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
   rw [hs1_eq_d', ok.injEq] at htim; subst htim
   obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ := hs2_k
@@ -608,7 +626,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
       discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
     intro m; induction m with
     | zero =>
@@ -642,7 +660,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   unfold discovery.Link.drop_owed_na_to at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩
+  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -654,7 +672,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
       discovery.Link.resolve_owed_na_loop Mem x now dst link sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
     intro m; induction m with
     | zero =>
@@ -713,7 +731,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   · simp only [hskip] at h
     obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩
+    rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 

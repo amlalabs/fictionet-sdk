@@ -309,7 +309,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · have hs2_n : s1.now = s2.now := hs2_now.symm
       rw [hs2_n]
       obtain ⟨s3, es3, q3, hpr, hrun3, hb3, ha3, hu3, hd3, ht3, inv3, hcl3,
-        hs3n, -, -, -, -, -, -, -, hpr_post⟩ := deps.prune_owed_spec inv2
+        hs3n, -, -, -, -, -, -, hpr_post⟩ := deps.prune_owed_spec inv2
       exact ⟨s3, es3, q3, .owed hpos_o hpr, hrun3, hb3, ha3, hu3, hd3, by simpa [hs2_now] using ht3,
         inv3, (prune_owed_now_solicit hpr).2 hsol2, by simpa [hs2_now] using hcl3, hs3n.trans hs2_now,
         hpr_post, fun hge_d hnd_max => Or.inr (prune_owed_due_max_of_next_due_max inv2 hpr hge_d hnd_max)⟩

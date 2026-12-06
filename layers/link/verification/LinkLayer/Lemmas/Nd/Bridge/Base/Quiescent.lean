@@ -166,8 +166,7 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
-       s'.unheld_since, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
@@ -315,7 +314,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
               s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-              s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+              s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val := by
   intro m; induction m with

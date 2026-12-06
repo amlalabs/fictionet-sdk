@@ -107,7 +107,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address source = ok (some s₀)) :
     BareIpRel (_root_.Link.Calls.linkLayerConfig address source true
       fictionet_layer_link.nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS) s₀ [] [] := by
-  obtain ⟨hmed, ha4l, host, hol, houst, houl, hnow, hdue, harpd, hunh, hkm,
+  obtain ⟨hmed, ha4l, host, hol, houst, houl, hnow, hdue, harpd, hkm,
     hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr⟩ :=
     new_ok_bare_ip config arenas address source s₀ hnew
   refine ⟨_root_.Link.Calls.State.initial _, .nil rfl,
@@ -128,7 +128,6 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       addrs4_nodup := by rw [ha4l]; simp
       addrs4_eq := by rw [ha4l]; rfl
       nb_empty := fun n hn => by simp [hnb n hn, NO_NEIGHBOUR]
-      unheld_never := hunh
       arp_due_max := harpd
       keep_ms_pos := by rw [hkm]; simp [KEEP_MS]
       nd_cache_none := fun _ => rfl

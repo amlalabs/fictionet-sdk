@@ -593,8 +593,7 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
-       s'.unheld_since, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with

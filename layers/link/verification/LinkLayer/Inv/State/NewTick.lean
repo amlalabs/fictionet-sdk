@@ -185,7 +185,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [hno_nb_kept] at hres
-              table_in_nb := by intro ea hea; simp [_root_.Link.Calls.State.initial] at hea
               table_pro := by intro ea hea; simp [_root_.Link.Calls.State.initial] at hea
               table_nodup := by simp [_root_.Link.Calls.State.initial]
               asked_bound := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
@@ -196,7 +195,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [NO_NEIGHBOUR] at ha
-              unheld_le := ⟨fun u hu => (by cases hu), rfl⟩
               arp_due_bound := by intro h0; simp at h0
               nb_want_unicast := by
                 intro n hn hu
@@ -365,7 +363,6 @@ structure NewOkBareIpPost (s₀ : ArrayLink) : Prop where
   now : s₀.now = 0#u64
   due : s₀.due = core.num.U64.MAX
   arp_due : s₀.arp_due = core.num.U64.MAX
-  unheld_since : s₀.unheld_since = .Never
   keep_ms : s₀.keep_ms = KEEP_MS
   own_len : s₀.nd.own_len = 0#usize
   link_mtu : s₀.nd.link_mtu = 1500#u32
@@ -415,7 +412,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
         have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
           rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
-        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
           rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
@@ -462,9 +459,6 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
-        case tableInNb =>
-          exact fun ea hea hlt =>
-              inv.table_in_nb ea hea (Nat.lt_of_le_of_lt hle hlt)
         case tablePro =>
           exact fun ea hea =>
               let ⟨h1, h2, h3, h4⟩ := inv.table_pro ea hea
@@ -476,8 +470,6 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               · exact Or.inr (Nat.le_trans h hle)
         case nbAskedLe =>
           exact fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
-        case unheldLe =>
-          exact ⟨fun u hu => Nat.le_trans (inv.unheld_le.1 u hu) hle, inv.unheld_le.2⟩
         case nbArpWaiting =>
           exact fun row member unresolved => by
               obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
@@ -592,9 +584,6 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
               have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
               have hclk : q.arp.clock = s.now.val := inv.clock_eq
               omega
-        case tableInNb =>
-          exact fun ea hea hlt =>
-              inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
         case tablePro =>
           exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
         case tableNodup =>
@@ -730,12 +719,11 @@ structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   spa_ne : (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x)
 
-/-- With every entry within its timeout and the hold-back over, the pair of
-an address `x` the cache does not hold is dropped (`Station.Ev.forget`, the
-bounded-memory relaxation), so RFC 826's table holds no pair for `x`. -/
+/-- With every entry within its timeout, the pair of an address `x` the
+cache does not hold is dropped (`Station.Ev.forget`, the bounded-memory
+relaxation), so RFC 826's table holds no pair for `x`. -/
 theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
-    (hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x)
     (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     ∃ es q', ForgetUnkeptPost c s q x es q' := by
@@ -750,25 +738,10 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     fresh := hfresh,
                     spa_ne := fun ea hea h => hex ⟨ea, hea, h⟩ }⟩
   obtain ⟨⟨e, a⟩, hmem, hspa⟩ := hex
-  have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
-  have hclk : q.arp.clock = s.now.val := inv.clock_eq
-  have hlive : s.now.val < a + s.keep_ms.val := by
-    have := hfresh _ hmem; rw [hclk, hkeq] at this; exact this
-  have hover' : _root_.Link.Station.HoldBackOver c.station.timeout q.arp.heldBack q.arp.clock := by
-    rcases inv.table_in_nb _ hmem hlive with ⟨n, hn, hnr, hne, -, hnu⟩ | ⟨u, hu⟩
-    · exfalso
-      apply hnot n hn hnr (by rw [hnu]; exact hlive)
-      apply bytes4_inj
-      rw [← hspa]
-      simp only at hne
-      rw [hne]
-    · refine ⟨u.val, ?_, ?_⟩
-      · rw [inv.unheld_le.2, hu]; rfl
-      · rw [hkeq, hclk]; exact hover u hu
   let q' : _root_.Link.Calls.State :=
     { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
   have hstep : _root_.Link.Calls.Step c q (.station (.forget e a)) q' :=
-    LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, { station := ⟨hmem, hover', rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
+    LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, { station := ⟨hmem, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
   have hnodup : q.arp.table.Nodup := List.Nodup.of_map _ inv.table_nodup
   have hmem_erase : ∀ ea, ea.1.spa ≠ bytes4 x →
       (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
@@ -787,9 +760,6 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
               refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
               intro h
               exact hnot n hn hr hlt (bytes4_inj h)
-        case tableInNb =>
-          exact fun ea hea hlt =>
-              inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
         case tablePro =>
           exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
         case tableNodup =>

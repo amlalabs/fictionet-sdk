@@ -136,7 +136,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have hidx' := wanted_spec_post.run
   have hok := wanted_spec_post.found
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
-  obtain ⟨hpos, hunh, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
+  obtain ⟨hpos, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
   have hne8 : idx ≠ 8#usize := fun e => by rw [e] at hidx_lt; simp at hidx_lt
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
   obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
@@ -212,7 +212,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       ok ({ s1 with arp_due := i2 }, out1)) = ok (s', out')
     rw [hwa, Std.bind_ok, hdue1, Std.bind_ok]
   -- Flush expired ARP table entries first, then the target's pair the cache
-  -- did not keep (the hold-back is over)
+  -- did not keep
   have hnb8' : s.neighbours.val.length = 8 := nb_len_8 s
   have hnot_cached : ∀ m ∈ s.neighbours.val, m.kept = .Resolved → s.now.val < m.until.val →
       m.address ≠ n0.address := by
@@ -226,8 +226,6 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       rw [hmj, hku] at hmk; cases hmk
     · exact inv.nb_nodup j idx.val hj8 hidx_lt hji _ _ (List.getElem?_eq_getElem hj) hn_get
         (by rw [hmk]; decide) (by rw [hku]; decide) haddr
-  have hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
-    intro u hu; rw [hu] at hunh; exact hunh
   obtain ⟨es0, q0, flush_expired_with_nd_post⟩ := inv.flush_expired_with_nd
   have hruns0 := flush_expired_with_nd_post.runs
   have hsil0 := flush_expired_with_nd_post.silent
@@ -236,7 +234,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have hfresh0 := flush_expired_with_nd_post.fresh
   have ndFlush := flush_expired_with_nd_post.nd_kept
   obtain ⟨esU, q1, forget_unkept_post⟩ :=
-    inv0.forget_unkept n0.address hover hnot_cached hfresh0
+    inv0.forget_unkept n0.address hnot_cached hfresh0
   have hrunsU := forget_unkept_post.runs
   have hsilU := forget_unkept_post.quiet
   have hclkU := forget_unkept_post.clock_eq
@@ -415,22 +413,6 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
                 have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
                 exact inv1.nb_resolved_in_table _ (List.getElem_mem hj0) hmr hmu
-        case tableInNb =>
-          exact fun ea hea hlt => by
-              rcases inv1.table_in_nb ea hea hlt with ⟨m, hm_mem, hmk, hmea, hle_m, hmu⟩ | hun
-              · left
-                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-                have hji : j ≠ idx.val := by
-                  intro heq; subst heq
-                  have hmj : s.neighbours.val[idx.val] = n0 := by
-                    rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-                  rw [hmj, hku] at hmk; cases hmk
-                refine ⟨s.neighbours.val[j], ?_, hmk, hmea, hle_m, hmu⟩
-                rw [hs1_nb_val]
-                have hmem' : (s.neighbours.val.set idx.val n_new)[j]'(by rw [List.length_set]; exact hj) ∈
-                    s.neighbours.val.set idx.val n_new := List.getElem_mem _
-                rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-              · exact Or.inr hun
         case askedBound =>
           exact fun p hp => by
               rcases List.mem_append.mp hp with hp_old | hp_new
@@ -478,7 +460,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
         case arpDueBound =>
           exact fun hp n member kept want =>
-              ((hdue1_pos hp).1 n member kept want).trans (active_arpRetryAt_le s1 n)
+              (hdue1_pos hp).below n member kept want
         case nbWantUnicast =>
           exact fun m hm hmk hmw => by
               rw [hs1_nb_val] at hm

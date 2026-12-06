@@ -57,7 +57,6 @@ structure LinkNewFields
   owedUpLenEq : link.owed_up_len = 0#usize
   nowEq : link.now = 0#u64
   dueEq : link.due = core.num.U64.MAX
-  unheldSinceEq : link.unheld_since = When.Never
   arpDueEq : link.arp_due = core.num.U64.MAX
 
 /-- The `Link` that `LinkNewFields` describes: `Link::new`'s result, field by field. -/
@@ -81,7 +80,6 @@ def newLink
     owed_up_len := 0#usize
     now := 0#u64
     due := core.num.U64.MAX
-    unheld_since := When.Never
     arp_due := core.num.U64.MAX }
 
 /-- `LinkNewFields` names every field, so the link it describes is `newLink`. -/
@@ -171,7 +169,7 @@ theorem link_new_to_run
         ok (some (Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
           (as_mut_back s1) KEEP_MS n arenas.owed 0#usize 0#usize
           (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
-          When.Never core.num.U64.MAX))) = ok res := by
+          core.num.U64.MAX))) = ok res := by
         have hbad' := hbad
         cases medium <;>
           simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
@@ -198,7 +196,6 @@ theorem link_new_to_run
         owedUpLenEq := rfl
         nowEq := rfl
         dueEq := rfl
-        unheldSinceEq := rfl
         arpDueEq := rfl
       }
 
@@ -229,16 +226,16 @@ theorem link_new_of_run
     have hlinkEq : Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
         (nbBack nbFilled) KEEP_MS ndState arenas.owed 0#usize 0#usize
         (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
-        When.Never core.num.U64.MAX = link := by
+        core.num.U64.MAX = link := by
       cases link
       have e1 := hf.mediumEq; have e2 := hf.addressEq; have e3 := hf.addressesEq
       have e4 := hf.addressesLenEq; have e5 := hf.ipv4BroadcastsEq; have e6 := hf.neighboursEq
       have e7 := hf.keepMsEq; have e8 := hf.ndEq; have e9 := hf.owedEq
       have e10 := hf.owedStartEq; have e11 := hf.owedLenEq; have e12 := hf.owedUpEq
       have e13 := hf.owedUpStartEq; have e14 := hf.owedUpLenEq; have e15 := hf.nowEq
-      have e16 := hf.dueEq; have e17 := hf.unheldSinceEq; have e18 := hf.arpDueEq
-      dsimp only at e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18
-      subst e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18
+      have e16 := hf.dueEq; have e18 := hf.arpDueEq
+      dsimp only at e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e18
+      subst e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e18
       rfl
     simp only [hlay, hfit, ↓reduceIte, Std.bind_ok]
     cases medium <;>

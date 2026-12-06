@@ -5,15 +5,16 @@ import Library
 /-! # `Link::resolve4`, the one place proofs read it
 
 `resolve4` resolves the IPv4 neighbour `address` at `now` (RFC 826, "Packet
-Generation"). An IPv4 group address, or one whose resolution failed and is
-cooling down, changes nothing. With no IPv4 address to ask from, the link
-only wakes when the period counted from `unheld_since` ends. Otherwise a
-held address changes nothing; an address with no place takes a free one
-(`Link::free_place`), and with none the link wakes when one frees
+Generation"). An IPv4 group address, one whose resolution failed and is
+cooling down, or any address while the link has no IPv4 address to ask
+from, changes nothing. Otherwise a held address changes nothing; an address
+with no place takes the one `Link::place_for` gives a lookup of this host's
+(a free one, else a peer's, else one of its own, least recently updated
+first; call 6), and with none the link wakes when one frees
 (`Link::freed_at`). The place then holds the address unresolved with a
-request wanted, unless a new round would exceed the resolution credit
-(`Link::has_resolution_credit`), and the link wakes when the request may go
-(`Link::ready_at`, `Link::ask_at`).
+request wanted, made by this host, unless a new round would exceed the
+resolution credit (`Link::has_resolution_credit`), and the link wakes when
+the request may go (`Link::ready_at`, `Link::ask_at`).
 
 `resolve4_effect` states a run as `Resolve4Run`; the part the translation
 repeats for each place is `Resolve4Tail`. It is the only proof that unfolds
@@ -48,9 +49,11 @@ def startRow (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbour
   else if pending then n
   else { n with sent := 0#u8 }
 
-/-- The row a lookup writes: unresolved, with a request wanted. -/
+/-- The row a lookup writes: unresolved, with a request wanted, made by this
+host. -/
 def lookupRow (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbour) : Neighbour :=
-  { startRow at_ count pending address n with kept := Kept.Unresolved, want := Want.Yes }
+  { startRow at_ count pending address n with
+    kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
 
 /-- The credit a new round needs: none while the place resolves already. -/
 inductive Resolve4Credit (s : Link M A N O N6 R6 Ow) : Bool → Prop
@@ -84,12 +87,12 @@ inductive Resolve4Tail (s : Link M A N O N6 R6 Ow) (address : U32) (at_ count p 
       (credit : Link.has_resolution_credit mem s false = ok false) :
       Resolve4Tail s address at_ count p s
 
-/-- The place a lookup takes: a free one for an address with no place, else
-the address's own while it is not held. -/
+/-- The place a lookup takes: the one `place_for` gives this host for an
+address with no place, else the address's own while it is not held. -/
 inductive Resolve4Spot (s : Link M A N O N6 R6 Ow) (now : U64) (at_ count : Usize) : Usize → Prop
-  | fresh {p : Usize} (lacks : at_ = count) (free : Link.free_place mem s now = ok p)
+  | fresh {p : Usize} (lacks : at_ = count) (offered : Link.place_for mem s now .Ours = ok p)
       (room : p ≠ count) : Resolve4Spot s now at_ count p
-  | own (has : at_ ≠ count) (unheld : Link.held mem s at_ now = ok false) :
+  | own (has : at_ ≠ count) (notHeld : Link.held mem s at_ now = ok false) :
       Resolve4Spot s now at_ count at_
 
 /-- The effect relation of `Link::resolve4`, one constructor per outcome. -/
@@ -100,20 +103,10 @@ inductive Resolve4Run (s : Link M A N O N6 R6 Ow) (now : U64) (address : U32) :
   /-- Its resolution failed and cools down: nothing. -/
   | failed (group : Link.arp_group4 mem s address = ok false)
       (failed : Link.failed4 mem s now address = ok true) : Resolve4Run s now address s
-  /-- No IPv4 address, while the period counted from `unheld_since` runs:
-  the link wakes when it ends. -/
-  | heldBack {s' : Link M A N O N6 R6 Ow}
-      (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok false)
-      (unaddressed : s.addresses_len = 0#usize)
-      (unheld : Link.unheld_live mem s now = ok true)
-      (ask : Link.ask_at mem s (whenReadyAt s.unheld_since s.keep_ms) = ok s') :
-      Resolve4Run s now address s'
-  /-- No IPv4 address, and no such period: nothing. -/
+  /-- No IPv4 address to ask from: nothing. -/
   | unaddressed (group : Link.arp_group4 mem s address = ok false)
       (failed : Link.failed4 mem s now address = ok false)
-      (unaddressed : s.addresses_len = 0#usize)
-      (unheld : Link.unheld_live mem s now = ok false) : Resolve4Run s now address s
+      (unaddressed : s.addresses_len = 0#usize) : Resolve4Run s now address s
   /-- The address is held: nothing. -/
   | held {count at_ : Usize}
       (group : Link.arp_group4 mem s address = ok false)
@@ -131,7 +124,7 @@ inductive Resolve4Run (s : Link M A N O N6 R6 Ow) (now : U64) (address : U32) :
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (lacks : at_ = count)
-      (free : Link.free_place mem s now = ok count)
+      (none : Link.place_for mem s now .Ours = ok count)
       (freedAt : Link.freed_at mem s = ok freed)
       (nextArp : Link.next_arp mem s = ok next)
       (ask : Link.ask_at mem { s with arp_due := next } freed = ok s') :
@@ -171,7 +164,8 @@ private theorem write_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ cou
       let n1 ←
         if at_ = count then ok { NO_NEIGHBOUR with address }
         else if pending then ok n else ok { n with sent := 0#u8 }
-      let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+      let s2 := index_mut_back
+        { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
       let t := as_mut_back s2
       let ready ← Link.ready_at mem { s with neighbours := t } p
       Link.ask_at mem { s with neighbours := t } ready) = ok s') :
@@ -209,7 +203,8 @@ private theorem of_write {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ cou
       let n1 ←
         if at_ = count then ok { NO_NEIGHBOUR with address }
         else if pending then ok n else ok { n with sent := 0#u8 }
-      let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+      let s2 := index_mut_back
+        { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
       let t := as_mut_back s2
       let ready ← Link.ready_at mem { s with neighbours := t } p
       Link.ask_at mem { s with neighbours := t } ready) = ok s' := by
@@ -218,7 +213,7 @@ private theorem of_write {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ cou
   refine Library.bind_eq_ok.mpr ⟨_, start_eq at_ count pending address n, ?_⟩
   exact Library.bind_eq_ok.mpr ⟨_, readyAt, ask⟩
 
-/-- The tail, from its run in the translation (the place's test given as
+/-- The tail, from its run in the translation (the place's test offered as
 `flagOf`). -/
 private theorem tail_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ count p : Usize}
     (flagOf : Neighbour → Result Bool)
@@ -234,7 +229,8 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
         let n1 ←
           if at_ = count then ok { NO_NEIGHBOUR with address }
           else if unresolved then ok n else ok { n with sent := 0#u8 }
-        let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+        let s2 := index_mut_back
+          { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
         let t := as_mut_back s2
         let ready ← Link.ready_at mem { s with neighbours := t } p
         Link.ask_at mem { s with neighbours := t } ready
@@ -247,7 +243,8 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
           let n1 ←
             if at_ = count then ok { NO_NEIGHBOUR with address }
             else if unresolved then ok n else ok { n with sent := 0#u8 }
-          let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+          let s2 := index_mut_back
+            { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
           let t := as_mut_back s2
           let ready ← Link.ready_at mem { s with neighbours := t } p
           Link.ask_at mem { s with neighbours := t } ready
@@ -288,7 +285,8 @@ private theorem of_tail {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
         let n1 ←
           if at_ = count then ok { NO_NEIGHBOUR with address }
           else if unresolved then ok n else ok { n with sent := 0#u8 }
-        let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+        let s2 := index_mut_back
+          { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
         let t := as_mut_back s2
         let ready ← Link.ready_at mem { s with neighbours := t } p
         Link.ask_at mem { s with neighbours := t } ready
@@ -301,7 +299,8 @@ private theorem of_tail {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
           let n1 ←
             if at_ = count then ok { NO_NEIGHBOUR with address }
             else if unresolved then ok n else ok { n with sent := 0#u8 }
-          let s2 := index_mut_back { n1 with kept := Kept.Unresolved, want := Want.Yes }
+          let s2 := index_mut_back
+            { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
           let t := as_mut_back s2
           let ready ← Link.ready_at mem { s with neighbours := t } p
           Link.ask_at mem { s with neighbours := t } ready
@@ -345,29 +344,22 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address
   rw [ite_eq_right Bool.false_ne_true] at h
   by_cases unaddressed : s.addresses_len = 0#usize
   · rw [ite_eq_left unaddressed] at h
-    obtain ⟨live, unheld, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    cases live with
-    | true =>
-      rw [ite_eq_left rfl, when_ready_at_eq, Std.bind_ok] at h
-      exact .heldBack group failed unaddressed unheld h
-    | false =>
-      rw [ite_eq_right Bool.false_ne_true] at h
-      cases Result.ok_injective h
-      exact .unaddressed group failed unaddressed unheld
+    cases Result.ok_injective h
+    exact .unaddressed group failed unaddressed
   rw [ite_eq_right unaddressed] at h
   obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain ⟨at_, place, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   by_cases lacks : at_ = count
   · rw [ite_eq_left lacks, ite_eq_left lacks] at h
-    obtain ⟨p, free, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨p, offered, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     by_cases none : p = count
     · rw [ite_eq_left none] at h
       obtain ⟨freed, freedAt, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨next, nextArp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      rw [none] at free
-      exact .full group failed unaddressed len place lacks free freedAt nextArp h
+      rw [none] at offered
+      exact .full group failed unaddressed len place lacks offered freedAt nextArp h
     · rw [ite_eq_right none] at h
-      exact .taken group failed unaddressed len place (.fresh lacks free none)
+      exact .taken group failed unaddressed len place (.fresh lacks offered none)
         (tail_of mem _ (fun before => by unfold pendingAt; rw [ite_eq_left lacks, ite_eq_left lacks]) h)
   · rw [ite_eq_right lacks] at h
     obtain ⟨isHeld, held, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -390,28 +382,25 @@ private theorem resolve4_of_run (s : Link M A N O N6 R6 Ow) (now : U64) (address
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
   | failed group failed =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_left rfl]
-  | heldBack group failed unaddressed unheld ask =>
+  | unaddressed group failed unaddressed =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
-      ite_eq_left unaddressed, unheld, Std.bind_ok, ite_eq_left rfl, when_ready_at_eq, Std.bind_ok, ask]
-  | unaddressed group failed unaddressed unheld =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
-      ite_eq_left unaddressed, unheld, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+      ite_eq_left unaddressed]
   | held group failed addressed len place has held =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_right has, held, Std.bind_ok, ite_eq_left rfl]
-  | full group failed addressed len place lacks free freedAt nextArp ask =>
+  | full group failed addressed len place lacks none freedAt nextArp ask =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
-      ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_left lacks, ite_eq_left lacks, free,
+      ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_left lacks, ite_eq_left lacks, none,
       Std.bind_ok, ite_eq_left rfl, freedAt, Std.bind_ok, nextArp, Std.bind_ok, ask]
   | taken group failed addressed len place spot tail =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok]
     cases spot with
-    | fresh lacks free room =>
-      rw [ite_eq_left lacks, ite_eq_left lacks, free, Std.bind_ok, ite_eq_right room]
+    | fresh lacks offered room =>
+      rw [ite_eq_left lacks, ite_eq_left lacks, offered, Std.bind_ok, ite_eq_right room]
       exact of_tail mem _ (fun before => by unfold pendingAt; rw [ite_eq_left lacks, ite_eq_left lacks]) tail
-    | own has unheld =>
-      rw [ite_eq_right has, unheld, Std.bind_ok, ite_eq_right Bool.false_ne_true, ite_eq_right has]
+    | own has notHeld =>
+      rw [ite_eq_right has, notHeld, Std.bind_ok, ite_eq_right Bool.false_ne_true, ite_eq_right has]
       exact of_tail mem _ (fun before => by
         unfold pendingAt; rw [ite_eq_right has, ite_eq_right has]; cases before.kept <;> rfl) tail
 

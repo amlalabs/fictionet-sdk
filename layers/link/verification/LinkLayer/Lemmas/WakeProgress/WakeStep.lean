@@ -45,10 +45,9 @@ theorem wakeRank_next_due_le {s : ArrayLink} {d : U64}
   have hd_eq : d.val = pureNextDue s := next_due_eq_pureNextDue s hown hd
   rw [wakeRank_eq_core, wakeRank_eq_core]
   have hcore : coreWakeRank { s with due := d } = coreWakeRank s := rfl
-  have huz : unheldZeroLive { s with due := d } = unheldZeroLive s := rfl
   have hnd : pureNextDue { s with due := d } = pureNextDue s := rfl
   have harp : pureExactArpDue { s with due := d } = pureExactArpDue s := rfl
-  rw [hcore, huz, hnd, harp]
+  rw [hcore, hnd, harp]
   dsimp only
   rw [hd_eq]
   have h0 : (if pureNextDue s < pureNextDue s then 1 else 0) = 0 := by simp
@@ -341,7 +340,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
       have htm := timers_post.run
       have hinv2 := timers_post.inv
-      obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, hsol2, qo2, qc2, qr2, qrs2, -, -, hc2, -⟩ := timers_rank_post inv1 hge htm
+      obtain ⟨hnow2, -, -, -, -, hup2, -, -, hsol2, qo2, qc2, qr2, qrs2, -, -, hc2, -⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, .due hge htm, hnow2, hup2, hsol2 hsol1,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega, fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2, qrs2⟩, hinv2, hc2⟩
     · exact ⟨s1, q.at now1.val, .early hge, rfl, le_refl _, hsol1, fun _ => rfl,
@@ -372,7 +371,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
       have hpr := prune_owed_post.run
       have inv3 := prune_owed_post.inv
-      obtain ⟨hnow3, -, -, -, -, -, hup3, -, hsol3, -, hlt3, hge3, hc3, -⟩ := prune_owed_rank_post inv2 hpr
+      obtain ⟨hnow3, -, -, -, -, hup3, -, hsol3, -, hlt3, hge3, hc3, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hnow3.trans hs2_now, hup3, hsol3 hsol2, ?_, inv3, hc3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
       · obtain ⟨qo, qc, qr, qrs⟩ := hge3 hd2
@@ -629,8 +628,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         LinkEffect.PrepareTimers Mem t1 t2 ∧
         t2.now = w ∧ wakeRank t2 ≤ wakeRank t1 ∧ SolicitAtInv t2 ∧
         t2.addresses_len = t1.addresses_len ∧ t2.neighbours = t1.neighbours ∧
-        t2.keep_ms = t1.keep_ms ∧ t2.unheld_since = t1.unheld_since ∧
-        t2.arp_due = t1.arp_due ∧
+        t2.keep_ms = t1.keep_ms ∧ t2.arp_due = t1.arp_due ∧
         (t1.due.val ≤ w.val → t2.due.val = pureNextDue t2) ∧
         (t1.due.val ≤ w.val → t1.due.val < pureNextDue t1 → t2.owed_up_len.val = 0 → wakeRank t2 < wakeRank t1) ∧
         (t1.due.val ≤ w.val → wakeRank t2 = wakeRank t1 →
@@ -656,28 +654,27 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1 hge
         have htm := timers_post.run
         have inv_t2 := timers_post.inv
-        obtain ⟨hnow2, ha2, hnb2, hkm2, huh2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, qrs2, hstr2, heq2, hc2, -⟩ :=
+        obtain ⟨hnow2, ha2, hnb2, hkm2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, qrs2, hstr2, heq2, hc2, -⟩ :=
           timers_rank_post inv_t1 hge htm
         refine ⟨t2, qt2, .due hge htm, hnow2, hrk2, hsol2 hsol_t1,
-          ha2, hnb2, hkm2, huh2, had2, fun _ => hdue2, fun _ hlt empty => hstr2 empty (Or.inl hlt),
+          ha2, hnb2, hkm2, had2, fun _ => hdue2, fun _ hlt empty => hstr2 empty (Or.inl hlt),
           fun _ hwk => let ⟨f1, f2, f3, f4, f5, f6, _, f8, _, _, _, _⟩ := heq2 hwk; ⟨f1, f2, f3, f4, f5, f6, f8⟩,
           fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2, qrs2⟩, inv_t2, hc2⟩
       · exact ⟨t1, qPrepared.at w.val, .early hge, rfl, le_refl _, hsol_t1,
-          rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl,
           fun hle => by exfalso; exact hge hle,
           fun hle => by exfalso; exact hge hle,
           fun hle => by exfalso; exact hge hle,
           fun hle => by exfalso; exact hge hle, inv_t1,
           cooldownFuture_of_due_future inv_t1 (Nat.lt_of_not_ge hge)⟩
-    obtain ⟨t2, qt2, ht2_exec, ht2_now, hrk_t2, hsol_t2, ha_t2, hnb_t2, hkm_t2, huh_t2, had_t2,
+    obtain ⟨t2, qt2, ht2_exec, ht2_now, hrk_t2, hsol_t2, ha_t2, hnb_t2, hkm_t2, had_t2,
       hdue_t2, hstr_t2, heq_t2, hq_t2, inv_t2, hc2⟩ := ht2_ex
     -- Step B2: `prune_owed` on `t2`
     have ht3_ex : ∃ t3 qt3,
         LinkEffect.PreparePrune Mem t2 t1.now t3 ∧
         t3.now = w ∧ wakeRank t3 ≤ wakeRank t2 ∧ SolicitAtInv t3 ∧
         t3.addresses_len = t2.addresses_len ∧ t3.neighbours = t2.neighbours ∧
-        t3.keep_ms = t2.keep_ms ∧ t3.unheld_since = t2.unheld_since ∧
-        t3.arp_due = t2.arp_due ∧
+        t3.keep_ms = t2.keep_ms ∧ t3.arp_due = t2.arp_due ∧
         t2.owed_up_len.val ≤ t3.owed_up_len.val ∧
         (wakeRank t3 = wakeRank t2 →
           t3.nd.own = t2.nd.own ∧ t3.nd.own_len = t2.nd.own_len ∧
@@ -702,17 +699,17 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · obtain ⟨t3, _, qt3, prune_owed_post⟩ := prune_owed_spec inv_t2
         have hpr := prune_owed_post.run
         have inv_t3 := prune_owed_post.inv
-        obtain ⟨hnow3, ha3, hnb3, hkm3, huh3, had3, hup3, hrk3, hsol3, heq3, -, hq3, hc3, -⟩ :=
+        obtain ⟨hnow3, ha3, hnb3, hkm3, had3, hup3, hrk3, hsol3, heq3, -, hq3, hc3, -⟩ :=
           prune_owed_rank_post inv_t2 hpr
         refine ⟨t3, qt3, .owed hpos (by change discovery.Link.prune_owed Mem t2 w = _; rw [← ht2_now]; exact hpr),
-          hnow3.trans ht2_now, hrk3, hsol3 hsol_t2, ha3, hnb3, hkm3, huh3, had3, hup3,
+          hnow3.trans ht2_now, hrk3, hsol3 hsol_t2, ha3, hnb3, hkm3, had3, hup3,
           fun hwk => let ⟨f1, f2, f3, f4, f5, f6, _, f8, _, _, _, _, _⟩ := heq3 hwk; ⟨f1, f2, f3, f4, f5, f6, f8⟩,
           fun hle => by
             obtain ⟨qo, qc, qr, qrs⟩ := hq3 (by rw [ht2_now]; exact hle)
             exact ⟨qo, fun n hn hnz empty => qc n hn hnz (Or.inl empty), qr, qrs⟩,
           inv_t3, hc3⟩
       · exact ⟨t2, qt2, .empty hpos, ht2_now, le_refl _, hsol_t2,
-          rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          rfl, rfl, rfl, rfl, le_refl _, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
           fun hle2 => by
             by_cases hle1 : t1.due.val ≤ w.val
             · exact hq_t2 hle1
@@ -724,7 +721,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 | early _ => rfl
               rw [ht2_t1] at hle2
               omega, inv_t2, hc2⟩
-    obtain ⟨t3, qt3, ht3_exec, ht3_now, hrk_t3, hsol_t3, ha_t3, hnb_t3, hkm_t3, huh_t3, had_t3, hup_t3,
+    obtain ⟨t3, qt3, ht3_exec, ht3_now, hrk_t3, hsol_t3, ha_t3, hnb_t3, hkm_t3, had_t3, hup_t3,
       heq_t3, hq_t3, inv_t3, hc3⟩ := ht3_ex
     -- Step B3: `ready_owed_offset` on `t3`
     obtain ⟨rdy3, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec t3 inv_t3.owed_start_lt inv_t3.owed_len_le

@@ -18,8 +18,8 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ArpFld where
-  | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable | tableInNb
-  | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | unheldLe | arpDueBound
+  | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable
+  | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
   deriving DecidableEq, Repr
 
@@ -31,14 +31,12 @@ def ArpFld.reads : ArpFld → List Part
   | .addrs4Eq => [.addresses, .addressesLen]
   | .nbNodup => [.neighbours]
   | .nbResolvedInTable => [.neighbours, .now, .keepMs]
-  | .tableInNb => [.now, .keepMs, .neighbours, .unheldSince]
   | .tablePro => [.now]
   | .tableNodup => []
   | .askedBound => [.neighbours, .now]
   | .askedSpacing => []
   | .nbAskedLe => [.neighbours, .now]
-  | .unheldLe => [.unheldSince, .now]
-  | .arpDueBound => [.addressesLen, .neighbours, .arpDue, .unheldSince, .keepMs]
+  | .arpDueBound => [.addressesLen, .neighbours, .arpDue]
   | .nbWantUnicast => [.neighbours]
   | .nbArpUnresolvedWanted => [.neighbours]
   | .nbArpAttempts => [.neighbours]
@@ -53,13 +51,11 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .addrs4Eq => [.addrs4]
   | .nbNodup => []
   | .nbResolvedInTable => [.arpTable]
-  | .tableInNb => [.arpTable]
   | .tablePro => [.arpTable]
   | .tableNodup => [.arpTable]
   | .askedBound => [.arpAsked]
   | .askedSpacing => [.arpAsked]
   | .nbAskedLe => []
-  | .unheldLe => [.arpHeldBack]
   | .arpDueBound => []
   | .nbWantUnicast => []
   | .nbArpUnresolvedWanted => []
@@ -85,12 +81,6 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
         ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
           n.until.val = min U64.max (t + s.keep_ms.val)
-  | .tableInNb => ∀ ea ∈ q.arp.table, s.now.val < ea.2 + s.keep_ms.val →
-        (∃ n ∈ s.neighbours.val, n.kept = .Resolved ∧
-          ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
-          ea.2 + s.keep_ms.val ≤ U64.max ∧
-          n.until.val = ea.2 + s.keep_ms.val) ∨
-        (∃ u : U64, s.unheld_since = .At u)
   | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
         ea.2 ≤ s.now.val
   | .tableNodup => (q.arp.table.map (fun ea => ea.1.spa)).Nodup
@@ -100,10 +90,9 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
         p.2 + 1000 ≤ s.now.val
   | .askedSpacing => ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   | .nbAskedLe => ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
-  | .unheldLe => UnheldRel s.unheld_since s.now.val q.arp.heldBack
   | .arpDueBound => s.addresses_len.val > 0 →
         ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
-          s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
+          s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
   | .nbWantUnicast => ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
         n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
@@ -129,13 +118,11 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | addrs4Eq => exact h.addrs4_eq
   | nbNodup => exact h.nb_nodup
   | nbResolvedInTable => exact h.nb_resolved_in_table
-  | tableInNb => exact h.table_in_nb
   | tablePro => exact h.table_pro
   | tableNodup => exact h.table_nodup
   | askedBound => exact h.asked_bound
   | askedSpacing => exact h.asked_spacing
   | nbAskedLe => exact h.nb_asked_le
-  | unheldLe => exact h.unheld_le
   | arpDueBound => exact h.arp_due_bound
   | nbWantUnicast => exact h.nb_want_unicast
   | nbArpUnresolvedWanted => exact h.nb_arp_unresolved_wanted
@@ -186,15 +173,6 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0, e1, e2, g0]
     exact h
-  | tableInNb =>
-    have e0 : s'.now = s.now := ha .now (by decide)
-    have e1 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
-    have e2 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
-    have e3 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
-    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
-    simp only [ArpFld.holds] at h ⊢
-    simp only [e0, e1, e2, e3, g0]
-    exact h
   | tablePro =>
     have e0 : s'.now = s.now := ha .now (by decide)
     have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
@@ -224,21 +202,12 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0, e1]
     exact h
-  | unheldLe =>
-    have e0 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
-    have e1 : s'.now = s.now := ha .now (by decide)
-    have g0 : q'.arp.heldBack = q.arp.heldBack := hq .arpHeldBack (by decide)
-    simp only [ArpFld.holds] at h ⊢
-    simp only [e0, e1, g0]
-    exact h
   | arpDueBound =>
     have e0 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
     have e1 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have e2 : s'.arp_due = s.arp_due := ha .arpDue (by decide)
-    have e3 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
-    have e4 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
     simp only [ArpFld.holds] at h ⊢
-    simp only [e0, e1, e2, e3, e4]
+    simp only [e0, e1, e2]
     exact h
   | nbWantUnicast =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)

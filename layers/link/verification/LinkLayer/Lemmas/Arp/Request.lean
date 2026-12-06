@@ -157,16 +157,14 @@ theorem request_header_preserves_resolution_capacity {c : _root_.Link.Calls.Conf
 /-- What `learn_no_spec` gives about `merged`, `s'`. -/
 structure LearnNoSpecPost (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize) (merged : Bool) (s' : ArrayLink) : Prop where
   run : fictionet_layer_link.Link.learn Mem s addr link s.now .No = ok (merged, s')
-  frame : s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since }
+  frame : s' = { s with neighbours := s'.neighbours}
   merge_false : (merged = false → s' = s ∧
       ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
   merge_true : (merged = true →
       ∃ idx < 8, ∃ n, s.neighbours.val[idx]? = some n ∧
         n.kept = .Resolved ∧ n.address = addr ∧ s.now.val < n.until.val ∧
         s'.neighbours.val = s.neighbours.val.set idx
-          { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms } ∧
-        (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
-        (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since))
+          { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms })
 
 theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
@@ -195,10 +193,6 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hlt8)] at hn_get
         exact hn1v.trans (Option.some.inj hn_get)
       subst hn1_eq
-      obtain ⟨lim, hlim, hlimv⟩ := LinkStationSend.ok_of_spec
-        (U64.sub_spec (x := core.num.U64.MAX) (y := s.keep_ms) (by
-          have := u64_max_val; have := u64_max_nat; have := s.keep_ms.hBounds; simp [UScalarTy.numBits] at *; omega))
-      have hlim_nat : lim.val = U64.max - s.keep_ms.val := by rw [u64_max_val] at hlimv; omega
       let n_new : Neighbour := { n1 with link := link, «until» := learnUntil s.now s.keep_ms }
       let t_nb := arrayMutBack s.neighbours (put n_new)
       have ht_val : t_nb.val = s.neighbours.val.set idx.val n_new := by
@@ -208,25 +202,11 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
       have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
           ok (s.neighbours.to_slice, arrayMutBack s.neighbours) := by
         rw [mem_nb_mut, array_as_mut_eq]
-      by_cases hovf : s.now > lim
-      · have hgt : s.now.val + s.keep_ms.val > U64.max := by
-          have : s.now.val > lim.val := by scalar_tac
-          have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-        let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }
-        exact ⟨true, s', { run := ((learn_effect Mem s addr link s.now .No true s').mpr
-                              (.merged ordinary hlen hidx held asMut hmut (.late hlim hovf (unheld_eq Mem _ s.now)))),
-                            frame := rfl, merge_false := (fun h => by cases h),
-                            merge_true := fun _ => ⟨idx.val, hlt8, n1, hn_get, heldResolved, haddr, heldLive, ht_val,
-                              fun _ => rfl, fun hle => by omega⟩ }⟩
-      · have hle : s.now.val + s.keep_ms.val ≤ U64.max := by
-          have : ¬ (s.now.val > lim.val) := fun hc => hovf (by scalar_tac)
-          have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-        let s' : ArrayLink := { s with neighbours := t_nb }
-        exact ⟨true, s', { run := ((learn_effect Mem s addr link s.now .No true s').mpr
-                              (.merged ordinary hlen hidx held asMut hmut (.early hlim hovf))),
-                            frame := rfl, merge_false := (fun h => by cases h),
-                            merge_true := fun _ => ⟨idx.val, hlt8, n1, hn_get, heldResolved, haddr, heldLive, ht_val,
-                              fun hgt => by omega, fun _ => rfl⟩ }⟩
+      let s' : ArrayLink := { s with neighbours := t_nb }
+      exact ⟨true, s', { run := ((learn_effect Mem s addr link s.now .No true s').mpr
+                            (.merged ordinary hlen hidx held asMut hmut)),
+                          frame := rfl, merge_false := (fun h => by cases h),
+                          merge_true := fun _ => ⟨idx.val, hlt8, n1, hn_get, heldResolved, haddr, heldLive, ht_val⟩ }⟩
     · have held : fictionet_layer_link.Link.held Mem s idx s.now = ok false := by
         rw [held_eq_spec, hn_get]
         simp [hheld]

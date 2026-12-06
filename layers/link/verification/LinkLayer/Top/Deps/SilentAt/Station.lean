@@ -43,7 +43,7 @@ theorem silentAt_step_preserves_not_overdue_station {c : _root_.Link.Calls.Confi
     exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
   | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _ | reply _ _ | send _ _ | request _ _ _ _ _ | taken =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
-  | holdBack | forget _ _ =>
+  | forget _ _ =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep
     have hm := hstep.missed

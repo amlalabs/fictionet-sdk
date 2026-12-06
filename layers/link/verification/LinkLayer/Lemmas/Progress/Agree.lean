@@ -91,7 +91,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hm : m₁ = m₂ := by
       cases se with
       | arp _ _ t _ _ | request t _ _ _ _ | flush t _ _ => exact h.missedAt_eq t hm1 hm2
-      | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
+      | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | forget _ _ =>
         rw [hm1, hm2, h.missedDeadline_eq]
     exact { h with arp_eq := harp, missedDeadline_eq := hm }
   | ipv6DisabledDrop _ _ =>
@@ -525,8 +525,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     | send _ _ => rw [hs.2]
     | flush t _ _ => rw [hs.2.2.2]
     | taken => rw [hs]
-    | holdBack => rw [hs.2]
-    | forget _ _ => rw [hs.2.2]
+    | forget _ _ => obtain ⟨-, next⟩ := hs; rw [next]
   | ipv6DisabledDrop _ _ => replace h := LinkStep.ipv6DisabledDrop_iff.mp h; obtain rfl := h.next; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
   | arpResolutionFailed _ => replace h := LinkStep.arpResolutionFailed_iff.mp h; obtain rfl := h.next; rfl

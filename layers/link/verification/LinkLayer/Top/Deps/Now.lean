@@ -446,7 +446,7 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
   have hidx' := wanted_post.run
   have hok := wanted_post.found
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
-  obtain ⟨-, -, n, hn_get, hku, hwy, htries, -⟩ := hok hidx_lt
+  obtain ⟨-, n, hn_get, hku, hwy, htries, -⟩ := hok hidx_lt
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
   unfold fictionet_layer_link.Link.write_request at hwr
   rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
@@ -564,12 +564,10 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
     {s' : ArrayLink}
     (harp_lt : s.arp_due.val < U64.max)
     (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
-    (hcond :
-      (s.addresses_len.val = 0 ∧ ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val) ∨
-      (s.addresses_len.val > 0 ∧
-        ((∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
-          (s.now.val ≥ U64.max - 1 ∧
-            fictionet_layer_link.Link.free_place Mem s s.now = ok 8#usize)))) :
+    (hcond : s.addresses_len.val > 0 ∧
+      ((∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+        (s.now.val ≥ U64.max - 1 ∧
+          fictionet_layer_link.Link.free_place Mem s s.now = ok 8#usize))) :
     s'.arp_due.val < U64.max ∨ 0 < s'.owed_up_len.val := by
   by_cases queued : 0 < s'.owed_up_len.val
   · exact Or.inr queued
@@ -585,17 +583,14 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
   have sameScan := Result.ok_injective fail
   subst s1
   cases scan with
-  | @idle index count count' next live place wanted len missing nextArp unheld free len' =>
+  | @idle index count next place wanted len missing nextArp free =>
   obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
   rw [hdue] at nextArp
   have sameNext := Result.ok_injective nextArp
   subst next
-  rw [LinkEffect.unheld_live_eq] at unheld
-  have sameLive := Result.ok_injective unheld
-  subst live
-  rw [neighbours_len_eq] at len'
-  have sameCount := Result.ok_injective len'
-  subst count'
+  rw [neighbours_len_eq] at len
+  have sameCount := Result.ok_injective len
+  subst sameCount
   have hmax := u64_max_val; have hnat := u64_max_nat
   have below := LinkEffect.beforeNever_val
   change (LinkEffect.idleDue _ s.now place 8#usize).val < U64.max
@@ -603,19 +598,10 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
   split
   · rw [below]; omega
   rename_i hnc
-  rcases hcond with ⟨h0, u, hu, hlive⟩ | ⟨hpos, ⟨n, hn, hku, hwy⟩ | ⟨hge_m1, hfp8⟩⟩
-  · have h0u : s.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
-    have live : LinkEffect.unheldLive s.unheld_since s.keep_ms s.now = true := by
-      simp [LinkEffect.unheldLive, hu, hlive]
-    rw [live]
-    exact LinkEffect.idleWake_held_lt s due h0u
-  · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
-    rw [LinkEffect.idleWake_addressed s due _ hne0]
-    have hb := (hduepos hpos).below n hn hku hwy
+  obtain ⟨hpos, ⟨n, hn, hku, hwy⟩ | ⟨hge_m1, hfp8⟩⟩ := hcond
+  · have hb := (hduepos hpos).below n hn hku hwy
     unfold activeAt at hb; omega
-  · have hne0 : s.addresses_len ≠ 0#usize := fun e => by rw [e] at hpos; simp at hpos
-    rw [LinkEffect.idleWake_addressed s due _ hne0] at hnc ⊢
-    rw [hfp8] at free
+  · rw [hfp8] at free
     have samePlace := Result.ok_injective free
     subst place
     have hne_max : due ≠ core.num.U64.MAX := by
@@ -630,20 +616,20 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
 
 /-! ### Unconditional `now`, `rsFields`, and `SolicitAtInv` preservation across all `Link` operations -/
 
-abbrev LinkTuple39 :=
+abbrev LinkTuple38 :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × nd.Loopback × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
-    Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × When × U64
+    Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × U64
 
-def tuple18NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, n, _, _, _, _, _, _, now_v, _, _, _) := r
+def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
+  let (_, _, _, _, _, _, _, n, _, _, _, _, _, _, now_v, _, _) := r
   (now_v, rsFields n)
 
-def tuple39NowRs (r : LinkTuple39) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, i20, _, _, _) := r
+def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, i20, _, _) := r
   (i20, (i9, i10, i13, i14, w))
 
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}
@@ -825,15 +811,15 @@ theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.drop_owed_na_to_loop Mem st dst size k = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.drop_owed_na_to_loop
     unfold discovery.Link.drop_owed_na_to_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -853,7 +839,7 @@ theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
@@ -861,15 +847,15 @@ theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.drop_owed_na Mem s addr = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.drop_owed_na_loop Mem st addr size k = ok res →
-      tuple18NowRs res = (st.now, rsFields st.nd) := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.drop_owed_na_loop
     unfold discovery.Link.drop_owed_na_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
+        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple18NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple17NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -889,7 +875,7 @@ theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 

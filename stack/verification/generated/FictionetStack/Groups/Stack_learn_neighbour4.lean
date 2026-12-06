@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.Stack
 @[expose] public section

@@ -41,7 +41,7 @@ structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
       (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+       s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -49,7 +49,7 @@ structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   owed_start_eq : s'.owed_start = s.owed_start
   owed_len_eq : s'.owed_len = s.owed_len
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
       RsFieldsUnchangedOrCleared s s' ∧
       s'.due.val ≤ s.due.val ∧
@@ -95,7 +95,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-         s'.now, s'.due, s'.unheld_since, s'.arp_due) →
+         s'.now, s'.due, s'.arp_due) →
       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by
   intro m; induction m with
@@ -158,7 +158,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-         s'.now, s'.due, s'.unheld_since, s'.arp_due) := by
+         s'.now, s'.due, s'.arp_due) := by
       have htmp : (do
           let self1 ←
             match item with
@@ -481,7 +481,7 @@ structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
         out.target_link = .Resolve →
         ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       s'.nd.own_len = s.nd.own_len ∧
       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
@@ -508,7 +508,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       (∀ e ∈ es1, SilentAt c s.now.val e) ∧
       s1.now = s.now ∧
       (s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
-       s1.unheld_since = s.unheld_since ∧ s1.keep_ms = s.keep_ms ∧
+       s1.keep_ms = s.keep_ms ∧
        s1.arp_due = s.arp_due ∧ s1.nd.own_len = s.nd.own_len ∧
        (s.now.val < s.due.val → s1.nd.own = s.nd.own) ∧
        (s.now.val < s.due.val → s1 = s) ∧
@@ -520,17 +520,17 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       have hr := timers_post.runs
       have hs := timers_post.silent
       have hnow1 := timers_post.now_eq
-      obtain ⟨ha1, hnb1, huh1, hkm1, had1, hownl1, _, hrs1⟩ := timers_post.fields_kept
+      obtain ⟨ha1, hnb1, hkm1, had1, hownl1, _, hrs1⟩ := timers_post.fields_kept
       have hinv1 := timers_post.inv
       exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow1,
-        ⟨ha1, hnb1, huh1, hkm1, had1, hownl1,
+        ⟨ha1, hnb1, hkm1, had1, hownl1,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, hrs1⟩,
         hinv1⟩
     · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv⟩
   obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now,
-    ⟨ha1, hnb1, huh1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1⟩ := htm
+    ⟨ha1, hnb1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1⟩ := htm
   obtain ⟨s2, es2, q2, expire_anycast_owed_post⟩ :=
     expire_anycast_owed_spec hinv1
   have hexp_exec := expire_anycast_owed_post.run
@@ -552,7 +552,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   have hs3_ow := prune_owed_loop0_with_up_post.owed_eq
   have hs3_ost := prune_owed_loop0_with_up_post.owed_start_eq
   have hs3_olen := prune_owed_loop0_with_up_post.owed_len_eq
-  obtain ⟨ha3, hnb3, huh3, hkm3, had3, hown3, hownl3, hrs3, _, hmax3⟩ := prune_owed_loop0_with_up_post.fields_kept
+  obtain ⟨ha3, hnb3, hkm3, had3, hown3, hownl3, hrs3, _, hmax3⟩ := prune_owed_loop0_with_up_post.fields_kept
   have hinv3 := prune_owed_loop0_with_up_post.inv
   have hup3 := prune_owed_loop0_with_up_post.owed_up_len_eq
   have hnoexp3 : ∀ out ∈ owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8),
@@ -600,26 +600,25 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       rw [this] at hnm; cases hnm
     exact hmax_cache' hmax quiet out hout_nd hne_all
   have hs'_fields : s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       s'.nd.own_len = s.nd.own_len ∧
       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
       RsFieldsUnchangedOrCleared s s' := by
-    have ⟨ha2, hnb2, huh2, hkm2, had2, hownl2, hown2, hrs2⟩ :
+    have ⟨ha2, hnb2, hkm2, had2, hownl2, hown2, hrs2⟩ :
         s2.addresses_len = s1.addresses_len ∧ s2.neighbours = s1.neighbours ∧
-        s2.unheld_since = s1.unheld_since ∧ s2.keep_ms = s1.keep_ms ∧
+        s2.keep_ms = s1.keep_ms ∧
         s2.arp_due = s1.arp_due ∧ s2.nd.own_len = s1.nd.own_len ∧ s2.nd.own = s1.nd.own ∧
         RsFieldsUnchangedOrCleared s1 s2 := by
-      rw [hs2_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s1⟩
-    have ⟨ha4, hnb4, huh4, hkm4, had4, hownl4, hown4, hrs4⟩ :
+      rw [hs2_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s1⟩
+    have ⟨ha4, hnb4, hkm4, had4, hownl4, hown4, hrs4⟩ :
         s'.addresses_len = s3.addresses_len ∧ s'.neighbours = s3.neighbours ∧
-        s'.unheld_since = s3.unheld_since ∧ s'.keep_ms = s3.keep_ms ∧
+        s'.keep_ms = s3.keep_ms ∧
         s'.arp_due = s3.arp_due ∧ s'.nd.own_len = s3.nd.own_len ∧ s'.nd.own = s3.nd.own ∧
         RsFieldsUnchangedOrCleared s3 s' := by
-      rw [hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s3⟩
+      rw [hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s3⟩
     exact ⟨ha4.trans (ha3.trans (ha2.trans ha1)),
       hnb4.trans (hnb3.trans (hnb2.trans hnb1)),
-      huh4.trans (huh3.trans (huh2.trans huh1)),
       hkm4.trans (hkm3.trans (hkm2.trans hkm1)),
       had4.trans (had3.trans (had2.trans had1)),
       owed_up_len_le_of_silent_runs inv hinv' hruns_all hsil_all,
@@ -665,7 +664,7 @@ structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
         out.target_link = .Resolve →
         ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       s'.nd.own_len = s.nd.own_len ∧
       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
@@ -753,7 +752,7 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
             rwa [clockVal]) prune
         obtain ⟨s', _, _, prune_owed_post⟩ := prune_owed_spec advancedInv
         have hpr := prune_owed_post.run
-        obtain ⟨-, -, -, -, had, -⟩ := prune_owed_post.fields_kept
+        obtain ⟨-, -, -, had, -⟩ := prune_owed_post.fields_kept
         rw [hpr] at prune
         obtain rfl := Result.ok_injective prune
         exact ⟨retained, had, readRun⟩
@@ -872,10 +871,10 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have silent := timers_post.silent
     have clock := timers_post.now_eq
     have routers := timers_post.routers_live
-    have frame := timers_post.fields_kept
+    obtain ⟨-, -, -, -, -, keptOwnLen, -⟩ := timers_post.fields_kept
     have valid := timers_post.inv
     rw [ite_eq_left due]
-    exact ⟨swept, read, StateInv.owed_up_start_lt valid, StateInv.owed_up_len_le valid, frame.2.2.2.2.2.2.1⟩
+    exact ⟨swept, read, StateInv.owed_up_start_lt valid, StateInv.owed_up_len_le valid, keptOwnLen⟩
   · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _⟩
 
 /-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/

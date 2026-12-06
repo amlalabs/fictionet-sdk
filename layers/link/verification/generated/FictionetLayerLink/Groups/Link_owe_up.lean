@@ -126,7 +126,7 @@ def discovery.Link.timers_loop0
     × Std.U64 × (Array nd.Dest6 8#usize) × nd.Enabled × Std.U64 × Std.U64
     × When × When × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize ×
     (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    When × Std.U64)
+    Std.U64)
   := do
   if «at» < self.nd.own_len
   then
@@ -155,7 +155,7 @@ def discovery.Link.timers_loop0
       self.nd.enabled_at, self.nd.rs_delay, self.nd.last_rs, self.nd.ns_unheld,
       self.nd.dest_next, self.owed, self.owed_start, self.owed_len,
       self.owed_up, self.owed_up_start, self.owed_up_len, self.now, self.due,
-      self.unheld_since, self.arp_due)
+      self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::timers]: loop 1:
@@ -176,7 +176,7 @@ def discovery.Link.timers_loop1
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
     (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    When × Std.U64)
+    Std.U64)
   := do
   let i ← nd.Nd.cache_len memoryMemoryInst self.nd
   if place < i
@@ -249,7 +249,7 @@ def discovery.Link.timers_loop1
     ok (self.medium, self.address, self.addresses, self.addresses_len,
       self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
       self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.now, self.due, self.unheld_since, self.arp_due)
+      self.owed_up_len, self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::timers]: loop 2:
@@ -346,10 +346,10 @@ def discovery.Link.timers
   := do
   let (m, a, t, i, a1, t1, i1, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
     i10, s, i11, a2, e, i12, i13, w, w1, i14, t5, i15, i16, a3, i17, i18, i19,
-    i20, w2, i21) ←
+    i20, i21) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
   let (m1, a4, t6, i22, a5, t7, i23, n, t8, i24, i25, a6, i26, i27, i28, i29,
-    w3, i30) ←
+    i30) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -392,7 +392,6 @@ def discovery.Link.timers
         owed_up_len := i18,
         now := i19,
         due := i20,
-        unheld_since := w2,
         arp_due := i21
       } now 0#usize
   let n1 ← discovery.Link.timers_loop2 memoryMemoryInst n now 0#usize
@@ -421,7 +420,6 @@ def discovery.Link.timers
         owed_up_len := i27,
         now := i28,
         due := i29,
-        unheld_since := w3,
         arp_due := i30
       }
   ok
@@ -442,7 +440,6 @@ def discovery.Link.timers
       owed_up_len := i27,
       now := i28,
       due := i33,
-      unheld_since := w3,
       arp_due := i30
     }
 

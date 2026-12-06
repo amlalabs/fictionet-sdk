@@ -195,43 +195,22 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     ResCapInv s' := by
   cases (LinkEffect.learn_effect Mem s addr link now ins b s').mp h with
   | group _ => exact hr
-  | @merged count at_ rows back n put s2 group len place held asMut write late =>
+  | @merged count at_ rows back n put group len place held asMut write =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
     obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
-    have hcap1 : ∀ (nb' : Neighbour), nb'.kept = n.kept →
-        ResCapInv { s with neighbours := arrayMutBack s.neighbours (put nb') } := by
-      intro nb' hkp
-      obtain ⟨cap, nodup⟩ := hr
-      refine ⟨cap.replace_arp hread (hback nb') rfl ?_, nodup⟩
-      have hpeq : isPendingArp nb' = isPendingArp n := by unfold isPendingArp; rw [hkp]
-      rw [hpeq]
-    cases late with
-    | late _ _ unheld =>
-      obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
-      exact resCapInv_frame (hcap1 { n with link, «until» := LinkEffect.learnUntil now s.keep_ms } rfl)
-        keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
-    | early _ _ => exact hcap1 { n with link, «until» := LinkEffect.learnUntil now s.keep_ms } rfl
+    obtain ⟨cap, nodup⟩ := hr
+    exact ⟨cap.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), nodup⟩
   | refused _ _ _ _ _ => exact hr
-  | full _ _ _ _ _ _ _ unheld =>
-    obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
-    exact resCapInv_frame hr keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
-  | @added count at_ at1 asked rows back old put s2 group len place held add spacing taken room asMut
-      write late =>
+  | full _ _ _ _ _ _ _ => exact hr
+  | @added count at_ at1 before rows rows' back group len place held add kept taken room asMut
+      write =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at1 old put write
-    have hcap1 : ∀ (nb' : Neighbour), nb'.kept = .Resolved →
-        ResCapInv { s with neighbours := arrayMutBack s.neighbours (put nb') } :=
-      fun nb' hkp => by
-        obtain ⟨cap, nodup⟩ := hr
-        exact ⟨cap.replace_arp hread (hback nb') rfl (by simp [isPendingArp, hkp]), nodup⟩
-    cases late with
-    | late _ _ unheld =>
-      obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := unheld_fields unheld
-      exact resCapInv_frame (hcap1 (LinkEffect.learnedRow addr link (LinkEffect.learnUntil now s.keep_ms) asked) rfl)
-        keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
-    | early _ _ => exact hcap1 (LinkEffect.learnedRow addr link (LinkEffect.learnUntil now s.keep_ms) asked) rfl
+    obtain ⟨inside, hset⟩ := slice_update_ok_bounds s.neighbours at1 _ rows' write
+    obtain ⟨cap, nodup⟩ := hr
+    exact ⟨cap.replace_arp (List.getElem?_eq_getElem inside) hset rfl
+      (by simp [isPendingArp, LinkEffect.learnedRow]), nodup⟩
 
 private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp Mem s now p = ok s') :
@@ -292,10 +271,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
   cases (LinkEffect.resolve4_effect Mem s now addr s').mp h with
   | group _ => exact cap
   | failed _ _ => exact cap
-  | heldBack _ _ _ _ ask =>
-    obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
-    exact cap.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
-  | unaddressed _ _ _ _ => exact cap
+  | unaddressed _ _ _ => exact cap
   | held _ _ _ _ _ _ _ => exact cap
   | full _ _ _ _ _ _ _ _ _ ask =>
     obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask

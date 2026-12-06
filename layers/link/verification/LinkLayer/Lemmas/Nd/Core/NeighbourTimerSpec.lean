@@ -642,7 +642,7 @@ structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
       (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+       s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -790,7 +790,7 @@ structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   now_eq : s'.now = s.now
   routers_live : (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧
+      s'.keep_ms = s.keep_ms ∧
       s'.arp_due = s.arp_due ∧ s'.nd.own_len = s.nd.own_len ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       RsFieldsUnchangedOrCleared s s')
@@ -887,7 +887,6 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
           exact hd4_bound))
   refine ⟨s', es0 ++ (es1 ++ es2), q3, ht_exec, hruns_all, hsil_all, hs2_now, hs'_live,
     ⟨by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
-     by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
      by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
      by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
      by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],

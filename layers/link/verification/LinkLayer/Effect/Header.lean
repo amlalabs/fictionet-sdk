@@ -10,8 +10,8 @@ refused for good (RFC 894, RFC 2464 section 2). A link carrying bare IP
 packets needs no header. Otherwise, for a hop with a link address the
 header goes now, or later while the cache is too full to keep it fresh; for
 a hop without one, a resolution that failed and cools down refuses it, an
-IPv4 hop the link cannot ask for (no IPv4 address, and the period counted
-from `unheld_since` over) is refused, an IPv6 hop of the unspecified or
+IPv4 hop the link cannot ask for (no IPv4 address) is refused, an IPv6 hop
+of the unspecified or
 loopback address, or with no address to solicit from, is refused, and any
 other waits for its resolution.
 
@@ -56,18 +56,15 @@ inductive HeaderV4 (s : Link M A N O N6 R6 Ow) (a : Std.Array U8 4#usize) : Send
   | failed (dest : Link.destination mem s (.V4 a) = ok none)
       (failed : Link.resolution_failed mem s (.V4 a) = ok true) :
       HeaderV4 s a (.Never .LocalNetwork)
-  /-- Not resolved, no IPv4 address to ask from, and the period counted from
-  `unheld_since` over: refused. -/
+  /-- Not resolved, and no IPv4 address to ask from: refused. -/
   | unaddressed (dest : Link.destination mem s (.V4 a) = ok none)
       (failed : Link.resolution_failed mem s (.V4 a) = ok false)
-      (unheld : Link.unheld_live mem s s.now = ok false)
       (unaddressed : s.addresses_len = 0#usize) :
       HeaderV4 s a (.Never .LocalNetwork)
   /-- Not resolved, and the link can ask: later. -/
-  | waiting {live : Bool} (dest : Link.destination mem s (.V4 a) = ok none)
+  | waiting (dest : Link.destination mem s (.V4 a) = ok none)
       (failed : Link.resolution_failed mem s (.V4 a) = ok false)
-      (unheld : Link.unheld_live mem s s.now = ok live)
-      (asks : ¬ (s.addresses_len = 0#usize ∧ live = false)) :
+      (addressed : s.addresses_len ≠ 0#usize) :
       HeaderV4 s a .Later
 
 /-- `header` to the IPv6 hop `a` on an Ethernet link, the datagram within
@@ -172,10 +169,9 @@ private theorem header_v4_read (s : Link M A N O N6 R6 Ow) (rq : fictionet_inter
         else do
           let failed ← Link.resolution_failed mem s (.V4 a)
           if failed then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else do
-            let live ← Link.unheld_live mem s s.now
-            if (s.addresses_len = 0#usize) && (¬ live) then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-            else ok fictionet_core.layer.Sending.Later) := by
+          else if s.addresses_len = 0#usize then
+            ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later) := by
   cases s
   simp only at eth
   subst eth
@@ -219,10 +215,9 @@ private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
         else do
           let failed ← Link.resolution_failed mem s (.V4 a)
           if failed then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else do
-            let live ← Link.unheld_live mem s s.now
-            if (s.addresses_len = 0#usize) && (¬ live) then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-            else ok fictionet_core.layer.Sending.Later) = ok o) :
+          else if s.addresses_len = 0#usize then
+            ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later) = ok o) :
     HeaderV4 mem s a o := by
   obtain ⟨dst, dest, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   cases dst with
@@ -244,18 +239,13 @@ private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
       exact .failed dest failed
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨live, unheld, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      by_cases refuse : s.addresses_len = 0#usize ∧ live = false
-      · obtain ⟨unaddressed, over⟩ := refuse
-        subst over
-        simp [unaddressed] at h
-        subst h
-        exact .unaddressed dest failed unheld unaddressed
-      · have cond : ((s.addresses_len = 0#usize) && (¬ live)) = false := by
-          cases live <;> simp_all
-        rw [cond, ite_eq_right Bool.false_ne_true] at h
+      by_cases unaddressed : s.addresses_len = 0#usize
+      · rw [ite_eq_left unaddressed] at h
         cases Result.ok_injective h
-        exact .waiting dest failed unheld refuse
+        exact .unaddressed dest failed unaddressed
+      · rw [ite_eq_right unaddressed] at h
+        cases Result.ok_injective h
+        exact .waiting dest failed unaddressed
 
 private theorem v4_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize} {o : Sending}
     (run : HeaderV4 mem s a o) :
@@ -267,10 +257,9 @@ private theorem v4_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
         else do
           let failed ← Link.resolution_failed mem s (.V4 a)
           if failed then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else do
-            let live ← Link.unheld_live mem s s.now
-            if (s.addresses_len = 0#usize) && (¬ live) then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-            else ok fictionet_core.layer.Sending.Later) = ok o := by
+          else if s.addresses_len = 0#usize then
+            ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later) = ok o := by
   cases run with
   | resolved dest fresh =>
     rw [dest, Std.bind_ok]
@@ -278,16 +267,12 @@ private theorem v4_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
   | failed dest failed =>
     rw [dest, Std.bind_ok]
     simp [core.option.Option.is_some, failed]
-  | unaddressed dest failed unheld unaddressed =>
+  | unaddressed dest failed unaddressed =>
     rw [dest, Std.bind_ok]
-    simp [core.option.Option.is_some, failed, unheld, unaddressed]
-  | @waiting live dest failed unheld asks =>
+    simp [core.option.Option.is_some, failed, unaddressed]
+  | waiting dest failed addressed =>
     rw [dest, Std.bind_ok]
-    cases live with
-    | true => simp [core.option.Option.is_some, failed, unheld]
-    | false =>
-      have addressed : s.addresses_len ≠ 0#usize := fun e => asks ⟨e, rfl⟩
-      simp [core.option.Option.is_some, failed, unheld, addressed]
+    simp [core.option.Option.is_some, failed, addressed]
 
 private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize} {o : Sending}
     (h : (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then

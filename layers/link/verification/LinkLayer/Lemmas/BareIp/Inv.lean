@@ -210,7 +210,6 @@ private theorem bare_station_step_clock {sc : _root_.Link.Station.Config}
     obtain ⟨hle, -, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | taken => subst hs; rfl
-  | holdBack => obtain ⟨-, rfl⟩ := hs; rfl
   | forget _ _ => obtain ⟨-, -, rfl⟩ := hs; rfl
 
 private theorem bare_step_clock {c : _root_.Link.Calls.Config}
@@ -420,7 +419,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
          s.nd.random, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
-         s.now, s.due, s.unheld_since, s.arp_due) := by
+         s.now, s.due, s.arp_due) := by
     intro k; induction k with
     | zero =>
       intro i hi hm
@@ -443,7 +442,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       discovery.Link.timers_loop1 Mem s s.now i = ok
         (s.medium, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.neighbours, s.keep_ms,
          s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
-         s.now, s.due, s.unheld_since, s.arp_due) := by
+         s.now, s.due, s.arp_due) := by
     intro k; induction k with
     | zero =>
       intro i hi hm
@@ -509,11 +508,11 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       dest_next := s.nd.dest_next },
     owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
     owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    now := s.now, due := s.due, unheld_since := s.unheld_since, arp_due := s.arp_due } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
+    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
   have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
-    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
       cases nd0; simp only at hsol_max; subst hsol_max; rfl
   have hs_due_re : { s with due := core.num.U64.MAX } = s := by
     have hd := inv.due_max; cases s; simp only at hd; subst hd; rfl
@@ -533,7 +532,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     medium := s.medium, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-    now := s.now, due := s.due, unheld_since := s.unheld_since, arp_due := s.arp_due } : ArrayLink) = s := by
+    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
     cases s; rfl
   rw [hre2, bare_next_due_max inv, Std.bind_ok]
   exact congrArg ok hs_due_re
@@ -607,7 +606,7 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     apply UScalar.eq_of_val_eq; by_contra hne
     have h8v : (8#usize).val = 8 := rfl
     have hlt : w.val < 8 := by omega
-    obtain ⟨-, -, n, hn_get, hku, -, -⟩ := hwlt hlt
+    obtain ⟨-, n, hn_get, hku, -, -⟩ := hwlt hlt
     have := (inv.nb_empty n (List.mem_of_getElem? hn_get)).1; rw [this] at hku; cases hku
   rw [hw8] at hw
   obtain ⟨fp, hfp, hfple, -, hfpeq⟩ := LinkLayerArp.free_place_spec s s.now
@@ -628,9 +627,6 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
       scalar_tac
     · rw [asked]
       trivial
-  have hunh_f : Link.unheld_live Mem s s.now = ok false := by
-    rw [LinkEffect.unheld_live_eq, inv.unheld_never]
-    rfl
   by_cases hlt : s.now < s.arp_due
   · exact (LinkEffect.request_header_effect Mem s none s).mpr (.early hlt)
   · have endClock : s.now = core.num.U64.MAX := by
@@ -639,9 +635,6 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
       have le : core.num.U64.MAX.val ≤ s.now.val := Nat.le_of_not_gt hlt
       rw [u64_max_val] at le ⊢
       scalar_tac
-    have wake : LinkEffect.idleWake s core.num.U64.MAX false = core.num.U64.MAX := by
-      unfold LinkEffect.idleWake
-      simp
     have due : LinkEffect.idleDue core.num.U64.MAX s.now fp 8#usize = core.num.U64.MAX := by
       unfold LinkEffect.idleDue
       simp [hfp_ne8 endClock]
@@ -649,9 +642,8 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
       have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl
     have run := (LinkEffect.request_header_effect Mem s none _).mpr
       (.scanned hlt (fail_due_arp_empty s s.now (fun n member => by obtain ⟨empty, -⟩ := inv.nb_empty n member; exact empty))
-        (.idle hw (LinkLayerArp.neighbours_len_eq s) rfl (bare_next_arp_max inv) hunh_f hfp
-          (LinkLayerArp.neighbours_len_eq s)))
-    rwa [wake, due, hs_eq] at run
+        (.idle hw (LinkLayerArp.neighbours_len_eq s) rfl (bare_next_arp_max inv) hfp))
+    rwa [due, hs_eq] at run
 
 theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (now : U64) :

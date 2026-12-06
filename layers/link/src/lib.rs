@@ -96,6 +96,17 @@ pub enum Kept {
     Resolved,
 }
 
+/// Who made an IPv4 neighbour place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// This host, resolving an address it sends to: kept from peers'
+    /// traffic, taken back only by another lookup of this host's.
+    Ours,
+    /// A peer's ARP packet naming this host: given up, least recently
+    /// updated first, for a lookup of this host's or another peer.
+    Peer,
+}
+
 /// Whether an ARP request is to go for a place's address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Want {
@@ -172,6 +183,8 @@ pub struct Neighbour {
     pub want: Want,
     /// When an ARP request last went for it.
     pub asked: When,
+    /// Who made the place.
+    pub origin: Origin,
 }
 
 /// An ARP packet this host owes.
@@ -265,14 +278,17 @@ pub struct Link<M: Memory> {
     /// The earliest time a timer of Neighbor Discovery runs out;
     /// `u64::MAX` for none.
     pub due: u64,
-    /// When the cache last had no room for a pair RFC 826's table holds,
-    /// counted from the first while one may be live: no ARP request goes
-    /// until `keep_ms` after it, as one could ask for an address RFC 826's
-    /// table still holds.
-    pub unheld_since: When,
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
     pub arp_due: u64,
+}
+
+/// Whether two origins are the same.
+const fn same_origin(a: Origin, b: Origin) -> bool {
+    matches!(
+        (a, b),
+        (Origin::Ours, Origin::Ours) | (Origin::Peer, Origin::Peer)
+    )
 }
 
 /// Big-endian 32 bits at `at`.
@@ -297,6 +313,7 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     sent: 0,
     want: Want::No,
     asked: When::Never,
+    origin: Origin::Peer,
 };
 
 /// When an ARP request may go again after one at `asked`: a second later;
@@ -379,7 +396,6 @@ impl<M: Memory> Link<M> {
             owed_up_len: 0,
             now: 0,
             due: u64::MAX,
-            unheld_since: When::Never,
             arp_due: u64::MAX,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
@@ -585,10 +601,8 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// The place a new address takes at `now`: an empty one, else a free
-    /// one; `neighbours_len()` when none is. A held address is never
-    /// forgotten for another: RFC 826's table drops nothing for lack of
-    /// room.
+    /// The place a new address takes at `now` without forgetting a held
+    /// one: an empty one, else a free one; `neighbours_len()` when none is.
     #[must_use]
     pub fn free_place(&self, now: u64) -> usize {
         let empty = self.first_empty();
@@ -627,7 +641,56 @@ impl<M: Memory> Link<M> {
         count
     }
 
-    /// The earliest time a place frees, when none is free now.
+    /// The held place made by `origin` whose link address was updated
+    /// longest ago, among those no ARP request went for within the last
+    /// second (so forgetting the address breaks no spacing); the first of
+    /// equals; `neighbours_len()` for none. An unresolved place or a failed
+    /// resolution's is never one.
+    #[must_use]
+    pub fn oldest_of(&self, now: u64, origin: Origin) -> usize {
+        let neighbours = self.neighbours.as_ref();
+        let count = neighbours.len();
+        let mut best = count;
+        let mut best_until = u64::MAX;
+        let mut at = 0;
+        while at < count {
+            let n = neighbours[at];
+            let kept = n.kept;
+            let made = n.origin;
+            let fits =
+                matches!(kept, Kept::Resolved) & same_origin(made, origin) & spaced(n.asked, now);
+            if fits & ((best == count) | (n.until < best_until)) {
+                best = at;
+                best_until = n.until;
+            }
+            at += 1;
+        }
+        best
+    }
+
+    /// The place a new address made by `origin` takes at `now`: an empty or
+    /// free one; else a peer's, the least recently updated first (as
+    /// Linux's forced garbage collection, `neigh_forced_gc`, takes the
+    /// oldest of its list); and, for a lookup of this host's, one of its
+    /// own the same way. A peer's packet never takes this host's place.
+    /// `neighbours_len()` when none is.
+    #[must_use]
+    pub fn place_for(&self, now: u64, origin: Origin) -> usize {
+        let count = self.neighbours_len();
+        let free = self.free_place(now);
+        if free < count {
+            return free;
+        }
+        let peer = self.oldest_of(now, Origin::Peer);
+        if (peer < count) | matches!(origin, Origin::Peer) {
+            return peer;
+        }
+        self.oldest_of(now, Origin::Ours)
+    }
+
+    /// The earliest time a place frees for a lookup of this host's, when
+    /// none is free now: a held place once spaced, a failed resolution's
+    /// once its hold ends, an unresolved one once it fails and that ends.
     #[must_use]
     pub fn freed_at(&self) -> u64 {
         let neighbours = self.neighbours.as_ref();
@@ -641,7 +704,7 @@ impl<M: Memory> Link<M> {
                 free_at = self.ready_at(at).saturating_add(
                     u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS + UNREACHABLE_MS,
                 );
-            } else if n.until > free_at {
+            } else if matches!(kept, Kept::Empty) & (n.until > free_at) {
                 free_at = n.until;
             }
             if free_at < earliest {
@@ -669,9 +732,10 @@ impl<M: Memory> Link<M> {
     /// RFC 826's merge at `now`: when `address` is held, its link address
     /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1);
     /// otherwise, when `insert`, the triplet is added, in the address's own
-    /// place or a free one. Answers whether it was held (the merge flag).
-    /// With no place free the triplet is not kept here, though RFC 826's
-    /// table holds it: no ARP request goes until it is out of date.
+    /// place, a free one, or a peer's least recently updated
+    /// ([`Link::place_for`]). Answers whether it was held (the merge flag).
+    /// With no such place the triplet is not kept: a peer's packet never
+    /// takes the place of an address this host resolves.
     pub fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
         if self.arp_group4(address) {
             return false;
@@ -683,24 +747,21 @@ impl<M: Memory> Link<M> {
             let n = &mut self.neighbours.as_mut()[at];
             n.link = link;
             n.until = until;
-            if now > u64::MAX - self.keep_ms {
-                self.unheld(now);
-            }
             return true;
         }
         if matches!(insert, Insert::No) {
             return false;
         }
-        let asked = if at < count {
-            self.neighbours.as_ref()[at].asked
+        let (asked, origin) = if at < count {
+            let before = self.neighbours.as_ref()[at];
+            (before.asked, before.origin)
         } else {
-            When::Never
+            (When::Never, Origin::Peer)
         };
         if at == count {
-            at = self.free_place(now);
+            at = self.place_for(now, Origin::Peer);
         }
         if at == count {
-            self.unheld(now);
             return false;
         }
         self.neighbours.as_mut()[at] = Neighbour {
@@ -711,27 +772,9 @@ impl<M: Memory> Link<M> {
             sent: 0,
             want: Want::No,
             asked,
+            origin,
         };
-        if now > u64::MAX - self.keep_ms {
-            self.unheld(now);
-        }
         false
-    }
-
-    /// RFC 826's table may hold a pair the cache does not, from `now`. The
-    /// period no request goes in is counted from the first such pair: a
-    /// later one while it runs does not stretch it, so requests are held
-    /// back at most `keep_ms` on a link that keeps carrying new senders.
-    pub const fn unheld(&mut self, now: u64) {
-        if !self.unheld_live(now) {
-            self.unheld_since = When::At(now);
-        }
-    }
-
-    /// Whether an unheld RFC 826 entry may still be live at `now`.
-    #[must_use]
-    pub const fn unheld_live(&self, now: u64) -> bool {
-        !when_elapsed(self.unheld_since, now, self.keep_ms)
     }
 
     /// Queues a frame of the link's own, unless the queue is full; answers
@@ -825,7 +868,9 @@ impl<M: Memory> Link<M> {
     /// went for the same address within the last second (RFC 1122 section
     /// 2.3.2.1). The unit that waits for it stays in the layer above, so
     /// the latest packet for the address is kept (RFC 1122 section
-    /// 2.3.2.2). With no place free, the link wakes when one frees.
+    /// 2.3.2.2). The address takes a free place, a peer's, or one of this
+    /// host's own least recently updated ([`Link::place_for`]); with none,
+    /// the link wakes when one frees.
     #[cold]
     #[inline(never)]
     pub fn resolve4(&mut self, now: u64, address: u32) {
@@ -836,9 +881,6 @@ impl<M: Memory> Link<M> {
             return;
         }
         if self.addresses_len == 0 {
-            if self.unheld_live(now) {
-                self.ask_at(when_ready_at(self.unheld_since, self.keep_ms));
-            }
             return;
         }
         let count = self.neighbours_len();
@@ -848,7 +890,7 @@ impl<M: Memory> Link<M> {
             return;
         }
         if fresh {
-            at = self.free_place(now);
+            at = self.place_for(now, Origin::Ours);
             if at == count {
                 let freed = self.freed_at();
                 self.arp_due = self.next_arp();
@@ -870,6 +912,7 @@ impl<M: Memory> Link<M> {
         }
         n.kept = Kept::Unresolved;
         n.want = Want::Yes;
+        n.origin = Origin::Ours;
         let ready = self.ready_at(at);
         self.ask_at(ready);
     }
@@ -885,13 +928,10 @@ impl<M: Memory> Link<M> {
     }
 
     /// When a request for the address of the place `at` may go: a second
-    /// after the last (RFC 1122 section 2.3.2.1), and not before RFC 826's
-    /// table holds no pair the cache does not.
+    /// after the last (RFC 1122 section 2.3.2.1).
     #[must_use]
     pub fn ready_at(&self, at: usize) -> u64 {
-        let ready = spaced_from(self.neighbours.as_ref()[at].asked);
-        let unheld = when_ready_at(self.unheld_since, self.keep_ms);
-        if unheld > ready { unheld } else { ready }
+        spaced_from(self.neighbours.as_ref()[at].asked)
     }
 
     /// The place whose ARP request goes at `now`: the first that wants one
@@ -900,7 +940,7 @@ impl<M: Memory> Link<M> {
     #[must_use]
     pub fn wanted(&self, now: u64) -> usize {
         let count = self.neighbours_len();
-        if (self.addresses_len == 0) | self.unheld_live(now) {
+        if self.addresses_len == 0 {
             return count;
         }
         let mut at = 0;
@@ -1283,17 +1323,6 @@ impl<M: Memory> Link<M> {
         self.fail_due_arp(now);
         if self.wanted(now) == self.neighbours_len() {
             let mut due = self.next_arp();
-            if (self.addresses_len == 0) & self.unheld_live(now) {
-                let unheld = when_ready_at(self.unheld_since, self.keep_ms);
-                let unheld = if unheld == u64::MAX {
-                    u64::MAX - 1
-                } else {
-                    unheld
-                };
-                if unheld < due {
-                    due = unheld;
-                }
-            }
             if (due == u64::MAX)
                 & (now >= u64::MAX - 1)
                 & (self.free_place(now) == self.neighbours_len())
@@ -1570,7 +1599,7 @@ impl<M: Memory> Layer for Link<M> {
         }
         match request.next_hop {
             Address::V4(_) => {
-                if (self.addresses_len == 0) & !self.unheld_live(self.now) {
+                if self.addresses_len == 0 {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }

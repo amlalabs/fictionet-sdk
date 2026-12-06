@@ -106,8 +106,10 @@ theorem station_step_det {sc : _root_.Link.Station.Config} {arp arp₁ arp₂ : 
   | send _ _ => rw [h1.2, h2.2]
   | flush _ _ _ => rw [h1.2.2.2, h2.2.2.2]
   | taken => rw [h1, h2]
-  | holdBack => rw [h1.2, h2.2]
-  | forget _ _ => rw [h1.2.2, h2.2.2]
+  | forget _ _ =>
+    obtain ⟨-, next1⟩ := h1
+    obtain ⟨-, next2⟩ := h2
+    rw [next1, next2]
 
 theorem perm_remove_middle {α : Type} {l₁ l₂ pre₁ post₁ pre₂ post₂ : List α} {x : α}
     (hperm : l₁.Perm l₂) (h1 : l₁ = pre₁ ++ x :: post₁) (h2 : l₂ = pre₂ ++ x :: post₂) :

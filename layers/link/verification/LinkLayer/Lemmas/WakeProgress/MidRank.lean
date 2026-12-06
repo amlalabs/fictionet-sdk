@@ -58,7 +58,7 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
      s'.owed_up_len = s.owed_up_len ∧
      s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-     s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+     s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
      s'.nd.routers = s.nd.routers ∧
      s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
@@ -459,7 +459,7 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
           rw [hret_s']
         right
         refine ⟨hmid_drop, by rw [hsfin_eq, hs3_eq], hs'_ow.1, hs'_ow.2.1, hs'_ow.2.2,
-          by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq],
+          by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq],
           by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq],
           by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq],
           by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq], by rw [hsfin_eq, hs3_eq],
@@ -480,7 +480,7 @@ structure PruneOwedLoop0MidRankPostPost (c : _root_.Link.Calls.Config) (s : Arra
        s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+       s'.now, s'.due, s'.arp_due)
   rank : (s' = s ∨ midRank s' + 24 ≤ midRank s)
   now_eq : s'.now = s.now
   owed_eq : s'.owed = s.owed
@@ -489,7 +489,6 @@ structure PruneOwedLoop0MidRankPostPost (c : _root_.Link.Calls.Config) (s : Arra
   owed_up_len_eq : s'.owed_up_len = s.owed_up_len
   addresses_len_eq : s'.addresses_len = s.addresses_len
   neighbours_eq : s'.neighbours = s.neighbours
-  unheld_since_eq : s'.unheld_since = s.unheld_since
   keep_ms_eq : s'.keep_ms = s.keep_ms
   arp_due_eq : s'.arp_due = s.arp_due
   nd_own_eq : s'.nd.own = s.nd.own
@@ -521,7 +520,7 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
   | zero =>
     intro s q inv k hk hm
     have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
-    refine ⟨s, q, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨s, q, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       le_refl _, fun _ h _ => Or.inl h, fun _ => le_refl _, inv, id⟩
     rw [discovery.Link.prune_owed_loop0, ite_eq_right hge]
   | succ m ih =>
@@ -556,7 +555,7 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
         s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len ∧
         s1.owed_up_len = s.owed_up_len ∧
         s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
-        s1.unheld_since = s.unheld_since ∧ s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
+        s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
         s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
         s1.nd.routers = s.nd.routers ∧
         s1.nd.solicit_at = s.nd.solicit_at ∧ s1.nd.solicitations = s.nd.solicitations ∧
@@ -572,7 +571,7 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
         StateInv c s1 q1 ∧ (ResolutionCapacity s → ResolutionCapacity s1) := by
       cases hitem_c : item with
       | Arp a =>
-        exact ⟨s, q, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        exact ⟨s, q, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           le_refl _, fun _ h _ => Or.inl h, fun _ => le_refl _, inv, id⟩
       | Nd out =>
         obtain ⟨oen, hoen_exec, hoen_eq⟩ := entry_eq_cache inv out.destination
@@ -588,12 +587,12 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
           have hr6 := resolve6_now_post.run
           have hinv1 := resolve6_now_post.inv
           have hmr := resolve6_now_miss_midRank_post inv out.destination hne_all hq_none ⟨out, hitem_c ▸ hitem_mem, rfl⟩ hr6
-          rcases hmr with hs1_s | ⟨hdrop, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, hdue1, hcm1, hnsm1, cap1⟩
+          rcases hmr with hs1_s | ⟨hdrop, h1, h2, h3, h4, h5, h6, h7, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, hdue1, hcm1, hnsm1, cap1⟩
           · rw [hs1_s] at hr6 hinv1
-            refine ⟨s, q1, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            refine ⟨s, q1, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               le_refl _, fun _ h _ => Or.inl h, fun _ => le_refl _, hinv1, id⟩
             simp only [hoen_exec, Std.bind_ok, hcond_t, ↓reduceIte]; exact hr6
-          · refine ⟨s1, q1, ?_, Or.inr hdrop, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20,
+          · refine ⟨s1, q1, ?_, Or.inr hdrop, h1, h2, h3, h4, h5, h6, h7, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20,
               hdue1, hcm1, hnsm1, hinv1, fun _ => cap1⟩
             simp only [hoen_exec, Std.bind_ok, hcond_t, ↓reduceIte]; exact hr6
         · have hcond_f : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oen) = false := by
@@ -604,15 +603,15 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
                 · rfl
                 · exact absurd ⟨h1, h⟩ hcond
               simp [core.option.Option.is_none, h2]
-          refine ⟨s, q, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          refine ⟨s, q, ?_, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             le_refl _, fun _ h _ => Or.inl h, fun _ => le_refl _, inv, id⟩
           simp only [hoen_exec, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨s1, q1, hs1_exec, hmr1, hnow1, how1, host1, holen1, hup1, ha1, hnb1, huh1, hkm1, had1,
+    obtain ⟨s1, q1, hs1_exec, hmr1, hnow1, how1, host1, holen1, hup1, ha1, hnb1, hkm1, had1,
       hown1, hownl1, hrtr1, hsa1, hsols1, hea1, hrsd1, hlrs1, hret1, hrch1, hdue1, hcm1, hnsm1, hinv1, cap1⟩ := hstep1
     obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
     have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-    obtain ⟨s', q', hloop, hmr2, hnow2, how2, host2, holen2, hup2, ha2, hnb2, huh2, hkm2, had2,
+    obtain ⟨s', q', hloop, hmr2, hnow2, how2, host2, holen2, hup2, ha2, hnb2, hkm2, had2,
       hown2, hownl2, hrtr2, hsa2, hsols2, hea2, hrsd2, hlrs2, hret2, hrch2, hdue2, hcm2, hnsm2, hinv', cap2⟩ :=
       ih hinv1 k1 (by rw [holen1]; omega) (by rw [holen1]; omega)
     have hmr_all : s' = s ∨ midRank s' + 24 ≤ midRank s := by
@@ -637,7 +636,7 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
         whenReady l s'.nd.retrans_ms.val :=
       fun l => Nat.le_trans (hnsm1 l) (hnsm2 l)
     refine ⟨s', q', ?_, hmr_all, hnow2.trans hnow1, how2.trans how1, host2.trans host1, holen2.trans holen1,
-      hup2.trans hup1, ha2.trans ha1, hnb2.trans hnb1, huh2.trans huh1, hkm2.trans hkm1, had2.trans had1,
+      hup2.trans hup1, ha2.trans ha1, hnb2.trans hnb1, hkm2.trans hkm1, had2.trans had1,
       hown2.trans hown1, hownl2.trans hownl1, hrtr2.trans hrtr1, hsa2.trans hsa1, hsols2.trans hsols1,
       hea2.trans hea1, hrsd2.trans hrsd1, hlrs2.trans hlrs1, hret2.trans hret1, hrch2.trans hrch1,
       Nat.le_trans hdue2 hdue1, hcm_all, hnsm_all, hinv', fun cap => cap2 (cap1 cap)⟩

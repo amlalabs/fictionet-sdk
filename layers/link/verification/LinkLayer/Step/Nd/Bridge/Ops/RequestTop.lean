@@ -155,7 +155,6 @@ structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
   now_eq : s'.now = s.now
   addresses_len_eq : s'.addresses_len = s.addresses_len
   neighbours_eq : s'.neighbours = s.neighbours
-  unheld_since_eq : s'.unheld_since = s.unheld_since
   keep_ms_eq : s'.keep_ms = s.keep_ms
   arp_due_eq : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
@@ -170,7 +169,7 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
   have hruns := timers_post.runs
   have hsil := timers_post.silent
   have hnow' := timers_post.now_eq
-  obtain ⟨halen, hnb, hunh, hkm, had, _, hup_mono, _⟩ := timers_post.fields_kept
+  obtain ⟨halen, hnb, hkm, had, _, hup_mono, _⟩ := timers_post.fields_kept
   have inv' := timers_post.inv
   refine ⟨s', es, q', { run := htim,
                         runs := hruns,
@@ -184,7 +183,6 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
                         now_eq := hnow',
                         addresses_len_eq := halen,
                         neighbours_eq := hnb,
-                        unheld_since_eq := hunh,
                         keep_ms_eq := hkm,
                         arp_due_eq := had,
                         owed_up_len_le := hup_mono }⟩
@@ -207,7 +205,6 @@ structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   now_eq : s'.now = s.now
   addresses_len_eq : s'.addresses_len = s.addresses_len
   neighbours_eq : s'.neighbours = s.neighbours
-  unheld_since_eq : s'.unheld_since = s.unheld_since
   keep_ms_eq : s'.keep_ms = s.keep_ms
   arp_due_eq : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
@@ -232,7 +229,7 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
   have hnoexp := prune_owed_post.anycast_fresh
   have hknown := prune_owed_post.known
   have hmax_res := prune_owed_post.max_resolved
-  obtain ⟨halen, hnb, hunh, hkm, had, hup_mono, _, _, _⟩ := prune_owed_post.fields_kept
+  obtain ⟨halen, hnb, hkm, had, hup_mono, _, _, _⟩ := prune_owed_post.fields_kept
   have inv' := prune_owed_post.inv
   refine ⟨s', es, q', { run := hpr,
                         runs := hruns,
@@ -246,7 +243,6 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
                         now_eq := hnow',
                         addresses_len_eq := halen,
                         neighbours_eq := hnb,
-                        unheld_since_eq := hunh,
                         keep_ms_eq := hkm,
                         arp_due_eq := had,
                         owed_up_len_le := hup_mono,

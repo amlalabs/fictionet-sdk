@@ -42,7 +42,6 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   addrs4_eq : q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
     fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
   nb_empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty ∧ n.want = .No ∧ n.asked = .Never
-  unheld_never : s.unheld_since = .Never
   arp_due_max : s.arp_due = core.num.U64.MAX
   keep_ms_pos : 0 < s.keep_ms.val
   nd_cache_none : ∀ a, q.nd.cache a = none

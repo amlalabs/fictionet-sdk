@@ -53,7 +53,6 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | reply _ _ => replace hse := LinkStationStep.reply_iff.mp hse; obtain ⟨_, _, hse⟩ := hse; obtain rfl := hse.next; exact hclk
     | send _ _ => obtain ⟨-, rfl⟩ := hse; exact hclk
     | taken => subst hse; exact hclk
-    | holdBack => obtain ⟨-, rfl⟩ := hse; exact hclk
     | forget _ _ => obtain ⟨-, -, rfl⟩ := hse; exact hclk
   | ipv6DisabledDrop _ _ => replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact hclk
   | tick t' => have ht' := hte t' rfl; obtain ⟨-, _, _, rfl⟩ := hstep; exact ht'

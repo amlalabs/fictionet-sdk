@@ -674,17 +674,15 @@ def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
 2.5.3, and RFC 4861 section 7.2.2. -/
-def SendRefusable (arpTimeout : Nat) (q : State) (nextHop : List UInt8) (bytes : Nat)
+def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
     ((nextHop.length = 4 ∧ maxClientData < bytes) ∨
      (nextHop.length = 16 ∧ q.nd.vars.linkMtu < bytes))) ∨
   (f = .localNetwork ∧ nextHop.length = 4 ∧ nextHop ≠ [255, 255, 255, 255] ∧
     byteAt nextHop 0 / 16 ≠ 14 ∧
-    (((¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
+    (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
       (q.addrs4 = [] ∨ q.ArpCoolingDown nextHop)) ∨
-      (q.ArpCoolingDown nextHop ∧ ∃ since, q.arp.heldBack = some since ∧
-        q.arp.clock < since + arpTimeout))) ∨
   (f = .localNetwork ∧ nextHop.length = 16 ∧ q.nd.ipv6Disabled = true) ∨
   (f = .localNetwork ∧ ∃ hop : Ip6, hop.toList = nextHop ∧ isMulticast hop = false ∧
     (hop = unspecified ∨ hop = loopback ∨
@@ -1204,7 +1202,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
        ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }))
   | .queryReport a rep, q' => rep = q.reportOf a ∧ q' = q
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
-  | .sendRefused nextHop bytes f, q' => SendRefusable c.station.timeout q nextHop bytes f ∧ q' = q
+  | .sendRefused nextHop bytes f, q' => SendRefusable q nextHop bytes f ∧ q' = q
   | .deviceRefusedSend _ _ _, q' => q' = q
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
@@ -1237,7 +1235,7 @@ def Done (c : Config) (q : State) : Prop :=
 /-- The state the host starts in: nothing learned, no address, the
 configured variables. -/
 def State.initial (c : Config) : State where
-  arp := ⟨[], [], [], 0, none⟩
+  arp := ⟨[], [], [], 0⟩
   addrs4 := c.station.st.addrs
   dups := []
   nd :=
@@ -1444,7 +1442,7 @@ theorem took_not_finished : ¬ (rfc y).Finished [.station Station.Checks.took] :
 /-- Sending the reply finishes it. -/
 theorem answered_finished :
     (rfc y).Finished [.station Station.Checks.took, .station Station.Checks.answered] := by
-  refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0, none⟩ },
+  refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, false, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl,
         rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩, ?_⟩
@@ -1559,10 +1557,10 @@ theorem na_in_ethernet : EncodesInEthernet (n1.sender x) (.answers nsIp nsWire) 
 
 /-- X's state once the advertisement went at 1. -/
 def answered : State :=
-  { State.at ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1, []⟩ 1 with nd := { n1 with owedNa := [] } }
+  { State.at ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1, []⟩ 1 with nd := { n1 with owedNa := [] } }
 
 /-- Sending the advertisement is a step of the reading. -/
-theorem step_na : Step x ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1, []⟩
+theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1, []⟩
     (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩

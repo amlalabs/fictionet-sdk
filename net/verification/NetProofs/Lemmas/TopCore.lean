@@ -286,7 +286,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.medium link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.nd link.owed link.owed_start link.owed_len link.owed_up
-        link.owed_up_start link.owed_up_len link.now link.due link.unheld_since
+        link.owed_up_start link.owed_up_len link.now link.due
         link.arp_due idx = ok link.neighbours := by
     intro rem
     induction rem with
@@ -328,7 +328,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.medium link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.nd link.owed link.owed_start link.owed_len link.owed_up
-        link.owed_up_start link.owed_up_len link.now link.due link.unheld_since
+        link.owed_up_start link.owed_up_len link.now link.due
         link.arp_due 8#usize core.num.U64.MAX idx = ok core.num.U64.MAX := by
     intro rem
     induction rem with
@@ -867,10 +867,10 @@ theorem stack_new_parts
           (link.medium, link.address, link.addresses, link.addresses_len,
            link.ipv4_broadcasts, link.neighbours, link.keep_ms, link.nd, link.owed,
            link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
-           link.owed_up_len, link.now, link.due, link.unheld_since, link.arp_due) := by
+           link.owed_up_len, link.now, link.due, link.arp_due) := by
         rw [Stack.configure_loop0]
         simp [hl_alen]
-      obtain ⟨⟨m0, a0, a1, i0, a2, a3, i1, n0, a4, i2, i3, a5, i4, i5, i6, i7, w0, i8⟩, hc0_call, hconf⟩ :=
+      obtain ⟨⟨m0, a0, a1, i0, a2, a3, i1, n0, a4, i2, i3, a5, i4, i5, i6, i7, i8⟩, hc0_call, hconf⟩ :=
         bind_eq_ok_elim hconf
       have hc1 : Stack.configure_loop1
           (Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR4) 0#usize
@@ -880,7 +880,7 @@ theorem stack_new_parts
         simp
       obtain ⟨⟨host0, link0, bcast1⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
       rw [hc0, Result.ok.injEq] at hc0_call
-      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rw [host_v4_zero_id ip.host hip_v4, hc1, Result.ok.injEq] at hc1_call
       rcases hc1_call with ⟨rfl, rfl, rfl⟩
       obtain ⟨link1, hbcast_call, hconf⟩ := bind_eq_ok_elim hconf
@@ -906,12 +906,12 @@ theorem stack_new_parts
            link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld,
            link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
            link.owed_up, link.owed_up_start, link.owed_up_len, link.now, link.due,
-           link.unheld_since, link.arp_due) := by
+           link.arp_due) := by
         rw [Stack.configure_loop3]
         simp [hl_own]
       obtain ⟨⟨m1, a6, a7, i9, a8, a9, i10, a10, i11, a11, a12, i12, i13, i14, i15,
                i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
-               i26, a15, i27, i28, i29, i30, w3, i31⟩, hc3_call, hconf⟩ :=
+               i26, a15, i27, i28, i29, i30, i31⟩, hc3_call, hconf⟩ :=
         bind_eq_ok_elim hconf
       have hip_gw4_id :
           ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
@@ -938,7 +938,7 @@ theorem stack_new_parts
       rw [hc3, Result.ok.injEq] at hc3_call
       rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       have hip_cfg_props :
           ip_cfg.host.v6_len = 0#usize ∧
           ip_cfg.host.icmp.len = 0#usize ∧

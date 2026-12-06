@@ -6,17 +6,19 @@ import LinkLayer.Effect.SpacedFrom
 /-! # `Link::freed_at`, the one place proofs read it
 
 `freed_at` answers the earliest time a place of the ARP cache frees, when
-none is free now: the least, over the places, of the time each frees. An
-unresolved place frees once its remaining requests have gone, a second
-apart from when the next may go (`Link::ready_at`), and the failed
-resolution's hold has ended; any other place once a second has passed since
-the last request for its address and its link address or failed
-resolution's hold has run out.
+none is free now, for a lookup of this host's: the least, over the places,
+of the time each frees. An unresolved place frees once its remaining
+requests have gone, a second apart from when the next may go
+(`Link::ready_at`), and the failed resolution's hold has ended; a failed
+resolution's place once a second has passed since the last request for its
+address and its hold has run out; a place with a link address once a second
+has passed since the last request for its address (a lookup of this host's
+may then take it, call 6).
 
 `freed_at_effect` states a run as `FreedAtRun`, the fold of `FreedAtStep`
 over the places (`Loop.LoopFold`). It is the only proof that unfolds
-`Link.freed_at` or names its loop. `heldUntil` is the time a place that is
-not unresolved frees, and `lower` the fold's minimum. -/
+`Link.freed_at` or names its loop. `heldUntil` is the time a failed
+resolution's place frees, and `lower` the fold's minimum. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -32,8 +34,8 @@ variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
 /-- The earlier of `free` and `earliest`, `earliest` on a tie. -/
 def lower (free earliest : U64) : U64 := if free < earliest then free else earliest
 
-/-- When a place that is not unresolved frees: a second after the last
-request for its address, and not before `n.until`. -/
+/-- When a failed resolution's place frees: a second after the last request
+for its address, and not before `n.until`. -/
 def heldUntil (n : Neighbour) : U64 :=
   if n.until > whenReadyAt n.asked RETRY_MS then n.until else whenReadyAt n.asked RETRY_MS
 
@@ -42,8 +44,8 @@ def attemptsLeft (n : Neighbour) : U64 :=
   core.convert.num.FromU64U8.from (core.num.U8.saturating_sub ARP_ATTEMPTS n.sent)
 
 /-- What one place does to the earliest time: an unresolved place frees
-`attemptsLeft n` seconds and the hold after it may next be asked for, any
-other at `heldUntil n`. -/
+`attemptsLeft n` seconds and the hold after it may next be asked for, a
+failed resolution's at `heldUntil n`, a held one once spaced. -/
 inductive FreedAtStep (s : Link M A N O N6 R6 Ow) (rows : Slice Neighbour) :
     Usize → U64 → U64 → Prop
   | unresolved {at_ : Usize} {earliest ready retries delay : U64} {n : Neighbour}
@@ -57,7 +59,7 @@ inductive FreedAtStep (s : Link M A N O N6 R6 Ow) (rows : Slice Neighbour) :
       FreedAtStep s rows at_ earliest (lower (heldUntil n) earliest)
   | resolved {at_ : Usize} {earliest : U64} {n : Neighbour}
       (read : Slice.index_usize rows at_ = ok n) (kept : n.kept = .Resolved) :
-      FreedAtStep s rows at_ earliest (lower (heldUntil n) earliest)
+      FreedAtStep s rows at_ earliest (lower (whenReadyAt n.asked RETRY_MS) earliest)
 
 /-- The effect relation of `Link::freed_at`: the places read, and the fold
 of `FreedAtStep` over them from `u64::MAX`. -/
@@ -71,7 +73,7 @@ private abbrev freedLoop (s : Link M A N O N6 R6 Ow) (rows : Slice Neighbour) (e
     (at_ : Usize) : Result U64 :=
   Link.freed_at_loop mem s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts
     s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-    s.owed_up_len s.now s.due s.unheld_since s.arp_due rows earliest at_
+    s.owed_up_len s.now s.due s.arp_due rows earliest at_
 
 private theorem lower_eq (free earliest : U64) :
     (if free < earliest then ok free else ok earliest : Result U64) = ok (lower free earliest) := by
@@ -79,10 +81,17 @@ private theorem lower_eq (free earliest : U64) :
   split <;> rfl
 
 private theorem held_eq (n : Neighbour) :
-    (if n.until > whenReadyAt n.asked RETRY_MS then ok n.until
+    (if (true && decide (n.until > whenReadyAt n.asked RETRY_MS)) = true then ok n.until
       else ok (whenReadyAt n.asked RETRY_MS) : Result U64) = ok (heldUntil n) := by
   unfold heldUntil
-  split <;> rfl
+  by_cases later : n.until > whenReadyAt n.asked RETRY_MS
+  · rw [ite_eq_left (by simp [later]), ite_eq_left later]
+  · rw [ite_eq_right (by simp [later]), ite_eq_right later]
+
+private theorem spaced_ite (n : Neighbour) :
+    (if (false && decide (n.until > whenReadyAt n.asked RETRY_MS)) = true then ok n.until
+      else ok (whenReadyAt n.asked RETRY_MS) : Result U64) = ok (whenReadyAt n.asked RETRY_MS) := by
+  rw [ite_eq_right (by simp)]
 
 /-- One iteration of the loop: below the bound, one `FreedAtStep` and on
 from the next place. -/
@@ -101,7 +110,7 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 Ow) (rows : Slice Neighb
     rw [LinkLayerArp.spaced_from_eq, Std.bind_ok] at h
     cases kept : n.kept with
     | Unresolved =>
-      simp only [kept, Std.bind_ok, ↓reduceIte] at h
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at h
       obtain ⟨free, timed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨ready, readyAt, timed⟩ := ReceiveBufferProofs.bind_ok_inv timed
       simp only [lift, Std.bind_ok] at timed
@@ -111,18 +120,18 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 Ow) (rows : Slice Neighb
       rw [lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .unresolved read kept readyAt retry hold, h⟩
     | Empty =>
-      simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
       rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .empty read kept, h⟩
     | Resolved =>
-      simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-      rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      rw [spaced_ite, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .resolved read kept, h⟩
   · rintro ⟨earliest', step, rest⟩
     cases step with
     | unresolved read kept readyAt retry hold =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, ↓reduceIte]
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
       erw [readyAt, Std.bind_ok]
       simp only [lift, Std.bind_ok]
       unfold attemptsLeft at retry
@@ -130,13 +139,13 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 Ow) (rows : Slice Neighb
       exact rest
     | empty read kept =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
       exact rest
     | resolved read kept =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
+      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [spaced_ite, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
       exact rest
 
 private theorem freed_loop_done (s : Link M A N O N6 R6 Ow) (rows : Slice Neighbour)

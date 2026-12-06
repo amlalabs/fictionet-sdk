@@ -83,7 +83,6 @@ def baseLink : ArrayLink :=
     owed_up_len := 0#usize
     now := 1000#u64
     due := core.num.U64.MAX
-    unheld_since := .Never
     arp_due := core.num.U64.MAX }
 
 def baseIp : ArrayIp :=

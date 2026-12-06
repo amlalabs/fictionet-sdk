@@ -303,7 +303,6 @@ theorem station_step_clock {sc : _root_.Link.Station.Config}
     obtain ⟨hle, -, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | taken => subst hs; rfl
-  | holdBack => obtain ⟨-, rfl⟩ := hs; rfl
   | forget _ _ => obtain ⟨-, -, rfl⟩ := hs; rfl
 
 /-- Exact clock tracking for one `Link.Calls.Step`. -/
@@ -722,7 +721,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       | reply _ _ =>
         simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht
       | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
-      | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
+      | send _ _ | flush _ _ _ | taken | forget _ _ =>
         simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
     | na t0 sol reply opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht

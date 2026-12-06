@@ -70,7 +70,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
       have htm := timers_post.run
       have hinv2 := timers_post.inv
-      obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
+      obtain ⟨hnow2, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, .due hge htm, hnow2, hup2,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega,
         fun _ => ⟨qo2, fun n hn hnz => qc2 n hn hnz (Or.inr capacity1), qr2⟩, hinv2,
@@ -97,7 +97,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
       have hpr := prune_owed_post.run
       have inv3 := prune_owed_post.inv
-      obtain ⟨hnow3, -, -, -, -, -, hup3, -, -, -, hlt3, hge3, -, -⟩ := prune_owed_rank_post inv2 hpr
+      obtain ⟨hnow3, -, -, -, -, hup3, -, -, -, hlt3, hge3, -, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hnow3.trans hs2_now, hup3, ?_, inv3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
       · obtain ⟨qo, qc, qr, -⟩ := hge3 hd2
@@ -403,11 +403,10 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     have h9 := timers_top_post.now_eq
     have h10 := timers_top_post.addresses_len_eq
     have h11 := timers_top_post.neighbours_eq
-    have h12 := timers_top_post.unheld_since_eq
     have h13 := timers_top_post.keep_ms_eq
     have h14 := timers_top_post.arp_due_eq
     have h15 := timers_top_post.owed_up_len_le
-    exact ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    exact ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
       LinkLayerWakeProgress.timers_rank_le inv hdue htm⟩
   prune_owed_spec := fun {s q} inv => by
     obtain ⟨s', es, q', prune_owed_top_post⟩ := prune_owed_top_spec inv
@@ -423,12 +422,11 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     have h9 := prune_owed_top_post.now_eq
     have h10 := prune_owed_top_post.addresses_len_eq
     have h11 := prune_owed_top_post.neighbours_eq
-    have h12 := prune_owed_top_post.unheld_since_eq
     have h13 := prune_owed_top_post.keep_ms_eq
     have h14 := prune_owed_top_post.arp_due_eq
     have h15 := prune_owed_top_post.owed_up_len_le
     have hpost := prune_owed_top_post.owed_post
-    exact ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    exact ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
       fun _ => LinkLayerWakeProgress.prune_owed_rank_le inv hpr, hpost⟩
   resolve6_spec := fun inv addr => resolve6_top_spec inv addr
   arrive_dispatch_spec := fun inv now below => arrive_dispatch_top_spec inv now below

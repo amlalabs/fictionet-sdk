@@ -1,0 +1,160 @@
+import LinkLayer.Effect.OldestOf
+import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Effect.PlaceFor
+
+/-! # The place a new address takes in the ARP cache
+
+`oldest_of_spec` reads `Link::oldest_of` over the eight places: the place it
+answers gives way to an address made by `origin` (`givesWay`), and when it
+answers none, no place does. `place_for_spec` reads `Link::place_for` the
+same way: the place it answers is free (`Link::free_place`), gives way to a
+peer's address, or, for a lookup of this host's, gives way to one of its
+own; when it answers none, no place is any of these. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_link
+open LinkEffect
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace LinkLayerArp
+
+/-- What `oldest_of_spec` gives about `r`. -/
+structure OldestOfPost (s : ArrayLink) (now : U64) (origin : Origin) (r : Usize) : Prop where
+  run : fictionet_layer_link.Link.oldest_of Mem s now origin = ok r
+  le : r.val ≤ 8
+  found : r.val < 8 → ∃ n, s.neighbours.val[r.val]? = some n ∧ givesWay n origin now = true
+  none : r.val = 8 → ∀ n ∈ s.neighbours.val, givesWay n origin now = false
+
+private theorem slice_len_8 (s : ArrayLink) : (Slice.len s.neighbours.to_slice).val = 8 := by
+  simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+
+/-- `oldest_of`'s fold from place `i`: the place it answers is the one it
+started with or gives way, and it answers none only from none with no place
+from `i` giving way. -/
+private theorem oldest_fold (s : ArrayLink) (now : U64) (origin : Origin) :
+    ∀ (k : Nat) (i : Usize) (acc : Usize × U64), 8 - i.val = k → i.val ≤ 8 →
+      ∃ last, Loop.LoopFold (Slice.len s.neighbours.to_slice)
+          (OldestStep s.neighbours.to_slice now origin (Slice.len s.neighbours.to_slice)) i acc last ∧
+        (last.1 = acc.1 ∨ ∃ n, s.neighbours.val[last.1.val]? = some n ∧ givesWay n origin now = true) ∧
+        (last.1.val = 8 → acc.1.val = 8 ∧
+          ∀ j, i.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n → givesWay n origin now = false) := by
+  have hlen8 := slice_len_8 s
+  intro k
+  induction k with
+  | zero =>
+    intro i acc hk hle
+    exact ⟨acc, .done (by omega), Or.inl rfl, fun h => ⟨h, fun j h1 h2 => by omega⟩⟩
+  | succ k ih =>
+    intro i acc hk hle
+    obtain ⟨best, bestUntil⟩ := acc
+    have hlt : i.val < 8 := by omega
+    have hat8 : i.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
+    obtain ⟨n, read, hnv⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s.neighbours.to_slice i
+        (by simp [Slice.length, Array.val_to_slice]; exact hlt))
+    have hget : s.neighbours.val[i.val]? = some n := by
+      rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+    obtain ⟨i1, inc, i1v⟩ := Loop.loopIndex_next i (Slice.len s.neighbours.to_slice) (by omega)
+    cases replaces : replacesBest n origin now (Slice.len s.neighbours.to_slice) best bestUntil with
+    | true =>
+      obtain ⟨last, fold, found, none⟩ := ih i1 (i, n.until) (by omega) (by omega)
+      have gives : givesWay n origin now = true := by
+        simp only [replacesBest, Bool.and_eq_true] at replaces
+        obtain ⟨givesNow, -⟩ := replaces
+        exact givesNow
+      refine ⟨last, .step (by omega) (.take read replaces) inc fold, Or.inr ?_, fun h => ?_⟩
+      · rcases found with same | other
+        · rw [same]; exact ⟨n, hget, gives⟩
+        · exact other
+      · obtain ⟨startNone, -⟩ := none h
+        exact absurd startNone (by show ¬ i.val = 8; omega)
+    | false =>
+      obtain ⟨last, fold, found, none⟩ := ih i1 (best, bestUntil) (by omega) (by omega)
+      refine ⟨last, .step (by omega) (.keep read replaces) inc fold, found, fun h => ?_⟩
+      obtain ⟨empty, rest⟩ := none h
+      refine ⟨empty, fun j hj1 hj2 m hm => ?_⟩
+      by_cases here : j = i.val
+      · subst here
+        rw [hget] at hm
+        cases hm
+        have isCount : best = Slice.len s.neighbours.to_slice :=
+          UScalar.eq_of_val_eq (by rw [hlen8]; exact empty)
+        simpa [replacesBest, isCount] using replaces
+      · exact rest j (by omega) hj2 m hm
+
+theorem oldest_of_spec (s : ArrayLink) (now : U64) (origin : Origin) :
+    ∃ r, OldestOfPost s now origin r := by
+  have hlen8 := slice_len_8 s
+  obtain ⟨last, fold, found, none⟩ := oldest_fold s now origin 8 0#usize
+    (Slice.len s.neighbours.to_slice, core.num.U64.MAX) (by decide) (by decide)
+  have within : last.1.val ≤ 8 := by
+    rcases found with same | ⟨n, hn, -⟩
+    · rw [same]; exact hlen8.le
+    · by_contra outside
+      rw [List.getElem?_eq_none (by rw [nb_len_8]; omega)] at hn
+      cases hn
+  refine ⟨last.1, { run := (oldest_of_effect Mem s now origin _).mpr
+                      (.scan (mem_nb_ref s.neighbours) fold),
+                    le := within, found := fun lt => ?_, none := fun eq n mem => ?_ }⟩
+  · rcases found with same | gives
+    · rw [same] at lt
+      change (Slice.len s.neighbours.to_slice).val < 8 at lt
+      omega
+    · exact gives
+  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem mem
+    have hj8 : j < 8 := by rw [nb_len_8] at hj; exact hj
+    obtain ⟨-, noneGives⟩ := none eq
+    exact noneGives j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj)
+
+/-- What `place_for_spec` gives about `r`. -/
+structure PlaceForPost (s : ArrayLink) (now : U64) (origin : Origin) (r : Usize) : Prop where
+  run : fictionet_layer_link.Link.place_for Mem s now origin = ok r
+  le : r.val ≤ 8
+  found : r.val < 8 → ∃ n, s.neighbours.val[r.val]? = some n ∧
+    ((n.kept = .Empty ∧ n.until = 0#u64 ∨ ArpSlotReusable n now) ∨
+      givesWay n .Peer now = true ∨ (origin = .Ours ∧ givesWay n .Ours now = true))
+  none : r.val = 8 → ∀ n ∈ s.neighbours.val,
+    ¬ (n.kept = .Empty ∧ n.until = 0#u64) ∧ ¬ ArpSlotReusable n now ∧
+      givesWay n .Peer now = false ∧ (origin = .Ours → givesWay n .Ours now = false)
+
+theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
+    ∃ r, PlaceForPost s now origin r := by
+  have count := neighbours_len_eq s
+  obtain ⟨p, free⟩ := free_arp_place_read s now
+  obtain ⟨peer, oldest⟩ := oldest_of_spec s now .Peer
+  obtain ⟨own, owned⟩ := oldest_of_spec s now .Ours
+  by_cases inside : p < 8#usize
+  · refine ⟨p, { run := (place_for_effect Mem s now origin p).mpr (.free count free.run inside),
+                 le := free.le, found := fun lt => ?_, none := fun eq => absurd eq (by scalar_tac) }⟩
+    obtain ⟨n, hn, h⟩ := free.found lt
+    exact ⟨n, hn, Or.inl h⟩
+  · have full : p.val = 8 := by have := free.le; scalar_tac
+    by_cases taken : peer < 8#usize ∨ origin = .Peer
+    · refine ⟨peer, { run := (place_for_effect Mem s now origin peer).mpr
+                          (.peer count free.run inside oldest.run taken),
+                      le := oldest.le, found := fun lt => ?_, none := fun eq n mem => ?_ }⟩
+      · obtain ⟨n, hn, gives⟩ := oldest.found lt
+        exact ⟨n, hn, Or.inr (Or.inl gives)⟩
+      · obtain ⟨notFresh, notReusable⟩ := free.full full n mem
+        refine ⟨notFresh, notReusable, oldest.none eq n mem, fun ours => ?_⟩
+        rcases taken with lt | peerOrigin
+        · exact absurd eq (by scalar_tac)
+        · rw [peerOrigin] at ours
+          cases ours
+    · have noPeer : ¬ peer < 8#usize := fun h => taken (Or.inl h)
+      have lookup : origin = .Ours := by
+        cases origin with
+        | Ours => rfl
+        | Peer => exact absurd (Or.inr rfl) taken
+      have peerNone : peer.val = 8 := by have := oldest.le; scalar_tac
+      refine ⟨own, { run := (place_for_effect Mem s now origin own).mpr
+                         (.ours count free.run inside oldest.run noPeer lookup owned.run),
+                     le := owned.le, found := fun lt => ?_, none := fun eq n mem => ?_ }⟩
+      · obtain ⟨n, hn, gives⟩ := owned.found lt
+        exact ⟨n, hn, Or.inr (Or.inr ⟨lookup, gives⟩)⟩
+      · obtain ⟨notFresh, notReusable⟩ := free.full full n mem
+        exact ⟨notFresh, notReusable, oldest.none peerNone n mem, fun _ => owned.none eq n mem⟩
+
+end LinkLayerArp

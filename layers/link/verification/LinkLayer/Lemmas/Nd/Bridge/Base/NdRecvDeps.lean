@@ -62,7 +62,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · simp only [h, decide_true, Bool.true_or]
       · simp only [h, decide_true, Bool.or_true, Bool.true_or]
       · simp only [h, decide_true, Bool.or_true]
-    refine ⟨s, [], q, ?_, by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+    refine ⟨s, [], q, ?_, by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
       Or.inl rfl, .nil rfl, by simp, hall_inc, inv⟩
     unfold discovery.Link.resolve6; rw [hmcast, Std.bind_ok, ite_eq_left hcond]
   · push Not at hskip
@@ -87,7 +87,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         obtain ⟨hs1_eq, inv1_q⟩ := hquiet1 (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
         exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hrs1.solicit_at, inv1_q⟩
       · exact ⟨s, by rw [ite_eq_right hdue],
-          by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, Or.inl rfl, inv⟩
+          by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl, Or.inl rfl, inv⟩
     obtain ⟨s1, hs1_exec, hs1_eq, hsol1, inv1⟩ := hphase1
     have hs1_now : s1.now = s.now := by rw [hs1_eq]
     obtain ⟨s', es, q', resolve6_now_post⟩ :=
@@ -95,10 +95,10 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hrn := resolve6_now_post.run
     have hruns := resolve6_now_post.runs
     have hall_none := resolve6_now_post.cache_incomplete
-    have hf2 := resolve6_now_post.fields_kept
+    obtain ⟨-, -, -, -, -, -, -, -, -, keptShape, keptEvents⟩ := resolve6_now_post.fields_kept
     have inv' := resolve6_now_post.inv
-    have hs'_eq_s1 := hf2.2.2.2.2.2.2.2.2.2.2.1
-    have hes_kind := hf2.2.2.2.2.2.2.2.2.2.2.2 hass
+    have hs'_eq_s1 := keptShape
+    have hes_kind := keptEvents hass
     have hs'_eq : s' = { s with
         nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }
         due := s'.due } := by

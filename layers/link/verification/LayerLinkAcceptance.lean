@@ -75,7 +75,6 @@ def x : ArrayLink :=
     owed_up_len := 0#usize
     now := 0#u64
     due := core.num.U64.MAX
-    unheld_since := .Never
     arp_due := core.num.U64.MAX }
 
 /-- The cache station X's neighbour arena holds. -/
@@ -301,7 +300,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 10596278040866893038)
+  (pin := 5048408520431700349)
 
 /--
 info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted

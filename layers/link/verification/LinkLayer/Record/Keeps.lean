@@ -84,9 +84,6 @@ theorem Keeps.now (h : Keeps cs s s') (hp : Part.now ∉ cs := by decide) :
 theorem Keeps.due (h : Keeps cs s s') (hp : Part.due ∉ cs := by decide) :
     s'.due = s.due := h _ hp
 
-theorem Keeps.unheld_since (h : Keeps cs s s') (hp : Part.unheldSince ∉ cs := by decide) :
-    s'.unheld_since = s.unheld_since := h _ hp
-
 theorem Keeps.arp_due (h : Keeps cs s s') (hp : Part.arpDue ∉ cs := by decide) :
     s'.arp_due = s.arp_due := h _ hp
 

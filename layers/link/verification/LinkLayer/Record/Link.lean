@@ -21,7 +21,7 @@ fields). -/
 inductive Part where
   | medium | address | addresses | addressesLen | ipv4Broadcasts | neighbours
   | keepMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen
-  | now | due | unheldSince | arpDue
+  | now | due | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits | ndLoopback
   | ndSolicitations | ndSolicitAt | ndRandom | ndGeneration | ndDests | ndEnabled
@@ -49,7 +49,6 @@ def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
   | .owedUpLen, s, s' => s'.owed_up_len = s.owed_up_len
   | .now, s, s' => s'.now = s.now
   | .due, s, s' => s'.due = s.due
-  | .unheldSince, s, s' => s'.unheld_since = s.unheld_since
   | .arpDue, s, s' => s'.arp_due = s.arp_due
   | .ndOwn, s, s' => s'.nd.own = s.nd.own
   | .ndOwnLen, s, s' => s'.nd.own_len = s.nd.own_len

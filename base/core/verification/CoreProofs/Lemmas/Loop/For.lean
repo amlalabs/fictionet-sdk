@@ -14,7 +14,8 @@ shapes occur:
   `[from, n)` that hits with every index before it skipped, or the default
   when every index skips;
 * a fold, which carries a value through every index: `loopFold_iff` states
-  its run as `LoopFold`, the relation of its rounds.
+  its run as `LoopFold`, the relation of its rounds, and
+  `loopFoldOut_iff` the same for a loop that answers part of the value.
 
 An effect file proves one round of its loop (`done` past the bound, `step`
 below it) and gets the run of the whole loop from these lemmas, so no
@@ -136,6 +137,43 @@ theorem loopFold_iff {α : Type _} (loop : α → Usize → Result α) (n : Usiz
         rw [hi1] at inc
         cases Library.ok_inj inc
         exact ⟨_, st, (ih i1 _ (by omega)).mpr rest⟩
+
+/-- A fold loop that answers `out` of its value rather than the value
+itself (it carries more than it answers): past the bound it answers `out`
+of its value; below it, it takes one `Step` and goes on from the next index. -/
+theorem loopFoldOut_iff {α β : Type _} (loop : α → Usize → Result β) (n : Usize)
+    (Step : Usize → α → α → Prop) (out : α → β)
+    (done : ∀ acc i r, ¬ i.val < n.val → (loop acc i = ok r ↔ r = out acc))
+    (step : ∀ acc i i1 r, i.val < n.val → i + 1#usize = ok i1 →
+      (loop acc i = ok r ↔ ∃ acc', Step i acc acc' ∧ loop acc' i1 = ok r)) :
+    ∀ i acc r, loop acc i = ok r ↔ ∃ last, LoopFold n Step i acc last ∧ r = out last := by
+  intro i acc r
+  generalize hk : n.val - i.val = k
+  induction k generalizing i acc with
+  | zero =>
+    have hge : ¬ i.val < n.val := by omega
+    rw [done acc i r hge]
+    constructor
+    · intro h; exact ⟨acc, .done hge, h⟩
+    · rintro ⟨last, run, rfl⟩
+      cases run with
+      | done => rfl
+      | step below => exact absurd below hge
+  | succ k ih =>
+    have hlt : i.val < n.val := by omega
+    obtain ⟨i1, hi1, hv⟩ := loopIndex_next i n hlt
+    rw [step acc i i1 r hlt hi1]
+    constructor
+    · rintro ⟨acc', st, rest⟩
+      obtain ⟨last, run, hr⟩ := (ih i1 acc' (by omega)).mp rest
+      exact ⟨last, .step hlt st hi1 run, hr⟩
+    · rintro ⟨last, run, hr⟩
+      cases run with
+      | done past => exact absurd hlt past
+      | step below st inc rest =>
+        rw [hi1] at inc
+        cases Library.ok_inj inc
+        exact ⟨_, st, (ih i1 _ (by omega)).mpr ⟨last, rest, hr⟩⟩
 
 /-- An index that reads is below the array's length. -/
 theorem loopIndex_lt {α : Type _} {N : Usize} {a : Std.Array α N} {i : Usize} {x : α}

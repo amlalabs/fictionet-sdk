@@ -6,7 +6,7 @@
 
 use fictionet_core::layer::{Layer, Takes};
 use fictionet_interface_frames::Wire;
-use fictionet_layer_link::{Arenas, Arrays, BROADCAST, Config, Link, MIN_FRAME, Medium, When};
+use fictionet_layer_link::{Arenas, Arrays, BROADCAST, Config, Link, MIN_FRAME, Medium};
 
 const FAR: u64 = u64::MAX;
 
@@ -82,11 +82,12 @@ fn an_arp_sender_learned_at_far_is_recorded_at_far_minus_one() {
     let mut l = link();
     let req = padded(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
     let _ = l.arrive(FAR, Wire { bytes: &req });
-    let below_far = match l.unheld_since {
-        When::Never => true,
-        When::At(t) => t < FAR,
-    };
-    assert!(below_far);
+    assert_eq!(l.now, FAR - 1);
+    assert_eq!(
+        l.lookup(YOU, l.now),
+        Some(PEER),
+        "learned at the link's time"
+    );
 }
 
 #[test]

@@ -51,7 +51,7 @@ structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   owed_len_eq : s'.owed_len = s.owed_len
   cache_incomplete : (q.nd.cache (ip6Of address) = none → (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
       RsFieldsUnchangedOrCleared s s' ∧
       s'.due.val ≤ s.due.val ∧
@@ -90,10 +90,10 @@ theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by
   obtain ⟨s'', _, _, resolve6_now_spec_full_post⟩ := resolve6_now_spec_full inv address
   have hrun' := resolve6_now_spec_full_post.run
-  have hf := resolve6_now_spec_full_post.fields_kept
+  obtain ⟨-, -, -, -, -, -, -, -, -, keptShape, -⟩ := resolve6_now_spec_full_post.fields_kept
   have hfresh := resolve6_now_spec_full_post.fresh
   rw [hrun, ok.injEq] at hrun'; subst hrun'
-  exact ⟨hf.2.2.2.2.2.2.2.2.2.2.1, hfresh⟩
+  exact ⟨keptShape, hfresh⟩
 
 /-- What `resolve6_spec` gives about `s'`, `es`, `q'`. -/
 structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -137,9 +137,9 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hr := timers_post.runs
         have hs := timers_post.silent
         have hnow1 := timers_post.now_eq
-        have hf1 := timers_post.fields_kept
+        obtain ⟨-, -, -, -, -, -, keptRs⟩ := timers_post.fields_kept
         have hinv1 := timers_post.inv
-        exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow1, hf1.2.2.2.2.2.2.2, hinv1⟩
+        exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow1, keptRs, hinv1⟩
       · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl, rsFieldsUnchangedOrCleared_refl s, inv⟩
     obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now, hrs1, hinv1⟩ := htm
     obtain ⟨s', es2, q', resolve6_now_post⟩ := resolve6_now_spec hinv1 address
@@ -147,11 +147,11 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hruns2 := resolve6_now_post.runs
     have hsil2 := resolve6_now_post.silent
     have hs'_now := resolve6_now_post.now_eq
-    have hf2 := resolve6_now_post.fields_kept
+    obtain ⟨-, -, -, -, -, -, keptRs, -⟩ := resolve6_now_post.fields_kept
     have hinv' := resolve6_now_post.inv
     refine ⟨s', es1 ++ es2, q', ?_, runs_append hruns1 hruns2,
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
-      hs'_now.trans hs1_now, rsFieldsUnchangedOrCleared_trans hrs1 hf2.2.2.2.2.2.2.2.1, hinv'⟩
+      hs'_now.trans hs1_now, rsFieldsUnchangedOrCleared_trans hrs1 keptRs, hinv'⟩
     unfold discovery.Link.resolve6
     rw [hmcast, Std.bind_ok]; simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
     rw [← hs1_now]; exact hrn

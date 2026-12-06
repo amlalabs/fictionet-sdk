@@ -213,17 +213,6 @@ def dadDeadlineVal (o : nd.Own) (retrans_ms : U64) : Nat :=
   | .At t => activeAt (t.val + retrans_ms.val)
   | .Never => if o.dad.sent.val = 0 then o.deadline.val else activeAt (o.last.val + retrans_ms.val)
 
-/-- The hold-back start of the RFC model (`Station.State.heldBack`) a
-`When` stands for. -/
-def heldOf : When → Option Nat
-  | .Never => none
-  | .At u => some u.val
-
-/-- `unheld_since` is at or before `now` and is the model's hold-back start
-`heldBack`. -/
-def UnheldRel (w : When) (now : Nat) (heldBack : Option Nat) : Prop :=
-  (∀ u : U64, w = .At u → u.val ≤ now) ∧ heldBack = heldOf w
-
 /-- The later of two `When`s. -/
 def whenMax : When → When → When
   | .Never, y => y
@@ -503,12 +492,6 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_resolved_in_table : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
     ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
       n.until.val = min U64.max (t + s.keep_ms.val)
-  table_in_nb : ∀ ea ∈ q.arp.table, s.now.val < ea.2 + s.keep_ms.val →
-    (∃ n ∈ s.neighbours.val, n.kept = .Resolved ∧
-      ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
-      ea.2 + s.keep_ms.val ≤ U64.max ∧
-      n.until.val = ea.2 + s.keep_ms.val) ∨
-    (∃ u : U64, s.unheld_since = .At u)
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
     ea.2 ≤ s.now.val
   table_nodup : (q.arp.table.map (fun ea => ea.1.spa)).Nodup
@@ -518,10 +501,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     p.2 + 1000 ≤ s.now.val
   asked_spacing : ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   nb_asked_le : ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
-  unheld_le : UnheldRel s.unheld_since s.now.val q.arp.heldBack
   arp_due_bound : s.addresses_len.val > 0 →
     ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
-      s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
+      s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
   nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes

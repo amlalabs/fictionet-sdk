@@ -240,8 +240,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       StateInv c s' q' ∧
       (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) ∧
       s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
-      s'.neighbours = s.neighbours ∧ s'.unheld_since = s.unheld_since ∧
-      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.neighbours = s.neighbours ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       rank s' ≤ rank s
   prune_owed_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
@@ -258,8 +257,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       StateInv c s' q' ∧
       (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) ∧
       s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
-      s'.neighbours = s.neighbours ∧ s'.unheld_since = s.unheld_since ∧
-      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.neighbours = s.neighbours ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       ((∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
         out.target_link = .Resolve) → rank s' ≤ rank s) ∧
@@ -527,7 +525,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     by_cases hge : s1.now >= s1.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
       obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, hcl2,
-        hs2n, -, -, -, -, -, -, hrk2⟩ := deps.timers_spec inv1 hge
+        hs2n, -, -, -, -, -, hrk2⟩ := deps.timers_spec inv1 hge
       exact ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv,
         (timers_now_solicit htm).2 hsol1, hcl2, hs2n, hrk2⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]

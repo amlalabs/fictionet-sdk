@@ -288,8 +288,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits, y.nd.loopback,
          y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
-         y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.now, y.due,
-         y.unheld_since, y.arp_due) →
+         y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.now, y.due, y.arp_due) →
       ResCapInv y := by
     intro m; induction m with
     | zero =>
@@ -323,7 +322,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       discovery.Link.timers_loop1 Mem x now k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       ResCapInv y := by
     intro m; induction m with
     | zero =>
@@ -409,7 +408,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
   rcases r0 with ⟨m, a, t, i, a1, t1, i1, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
-    i10, i11, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, i20, i21, w2, i22⟩
+    i10, i11, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, i20, i21, i22⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
     reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
@@ -420,16 +419,16 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     medium := m, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
     neighbours := t1, keep_ms := i1, nd := nd0,
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a3, owed_up_start := i18,
-    owed_up_len := i19, now := i20, due := i21, unheld_since := w2, arp_due := i22 }
+    owed_up_len := i19, now := i20, due := i21, arp_due := i22 }
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, a4, t6, i23, a5, t7, i24, n, t8, i25, i26, a6, i27, i28, i29, i30, w3, i31⟩
+  rcases r1 with ⟨m1, a4, t6, i23, a5, t7, i24, n, t8, i25, i26, a6, i27, i28, i29, i30, i31⟩
   let s1 : ArrayLink := {
     medium := m1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
     neighbours := t7, keep_ms := i24, nd := n, owed := t8, owed_start := i25, owed_len := i26,
     owed_up := a6, owed_up_start := i27, owed_up_len := i28, now := i29, due := i30,
-    unheld_since := w3, arp_due := i31 }
+    arp_due := i31 }
   have hrs1 : ResCapInv s1 := hloop1 8 s0 s1 0#usize (by decide) rfl hrs0 hr1
   simp only [uncurry_apply_pair] at h
   obtain ⟨n1, hn1, h⟩ := result_bind_eq_ok h
@@ -562,7 +561,7 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       discovery.Link.prune_owed_loop0 Mem x now sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.now, y.due, y.unheld_since, y.arp_due) →
+         y.now, y.due, y.arp_due) →
       ResCapInv y := by
     intro m; induction m with
     | zero =>
@@ -610,12 +609,12 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hr2 : ResCapInv s2 := resCapInv_frame hr1 he2.1 (congrArg nd.Nd.cache he2.2.1) (by rw [he2.2.2])
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr0, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, w, i8⟩
+  rcases r with ⟨m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, i8⟩
   let s3 : ArrayLink := {
     medium := m, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
     neighbours := t1, keep_ms := i1, nd := n, owed := t2, owed_start := i2, owed_len := i3,
     owed_up := a2, owed_up_start := i4, owed_up_len := i5, now := i6, due := i7,
-    unheld_since := w, arp_due := i8 }
+    arp_due := i8 }
   have hr3 : ResCapInv s3 := hloop0 s2.owed_len.val s2 s3 sl.len 0#usize (by simp) hr2 hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨t3, -, h⟩ := result_bind_eq_ok h

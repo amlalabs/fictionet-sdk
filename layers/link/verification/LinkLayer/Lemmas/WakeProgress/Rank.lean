@@ -49,7 +49,7 @@ def wakeRank (s : ArrayLink) : Nat :=
 def isTentative (o : nd.Own) : Bool :=
   match o.state with | .Tentative => true | _ => false
 
-/-- Core rank terms before `unheldZeroLive`, `due < pureNextDue`, `arp_due < pureExactArpDue`,
+/-- Core rank terms before `due < pureNextDue`, `arp_due < pureExactArpDue`,
 and `now < U64.max / 2`. -/
 def coreWakeRank (s : ArrayLink) : Nat :=
   (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
@@ -61,7 +61,6 @@ def coreWakeRank (s : ArrayLink) : Nat :=
 
 theorem wakeRank_eq_core (s : ArrayLink) :
     wakeRank s = coreWakeRank s +
-      (if unheldZeroLive s then 4 else 0) +
       (if s.due.val < pureNextDue s then 1 else 0) +
       (if s.arp_due.val < pureExactArpDue s ∧ s.now.val < U64.max / 2 then 1 else 0) +
       (if s.now.val < U64.max / 2 then 1 else 0) := by
@@ -402,7 +401,7 @@ structure ResolveOwedNaLoopRankPost (dst : U128) (link : Std.Array U8 6#usize) (
         s'.ipv4_broadcasts,
         s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
         s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-        s'.now, s'.due, s'.unheld_since, s'.arp_due)
+        s'.now, s'.due, s'.arp_due)
   frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
