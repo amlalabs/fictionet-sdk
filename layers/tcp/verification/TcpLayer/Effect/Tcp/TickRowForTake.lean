@@ -1,7 +1,6 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Reached
-import ReceiveBufferProofs
 
 /-! # `Tcp::tick_row_for_take`, the one place proofs read it
 

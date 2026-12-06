@@ -1,5 +1,5 @@
+import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 
 /-! # `Conn::plan_ack`, the one place proofs read it
 
@@ -17,7 +17,7 @@ unfolds `output.Conn.plan_ack`. Build a run with
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open ReceiveBufferProofs (bind_ok_inv)
+open Library (bind_ok_inv)
 
 set_option autoImplicit false
 

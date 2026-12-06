@@ -1,6 +1,5 @@
 import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 import TcpLayer.Effect.Arrive.Has
 
 /-! # `Tcp::row_would_owe_reset`, the one place proofs read it

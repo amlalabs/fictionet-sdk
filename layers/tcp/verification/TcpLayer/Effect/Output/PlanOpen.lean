@@ -1,5 +1,5 @@
+import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.SegmentOrNothing
 
@@ -17,7 +17,7 @@ the only proof that unfolds `output.Conn.plan_open`. Build a run with
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open ReceiveBufferProofs (bind_ok_inv)
+open Library (bind_ok_inv)
 
 set_option autoImplicit false
 

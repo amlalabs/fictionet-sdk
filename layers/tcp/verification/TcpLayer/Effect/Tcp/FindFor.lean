@@ -1,6 +1,5 @@
 import FictionetLayerTcp
 import Library
-import ReceiveBufferProofs
 import StorageLaws
 
 /-! # `Tcp::find_for`, the one place proofs read it

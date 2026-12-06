@@ -1,6 +1,5 @@
+import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
-import TcpLayer.Effect.Alive.UserTimeoutDeadline
 
 /-! # `Conn::idle_due`, the one place proofs read it
 
@@ -27,7 +26,7 @@ name the two conditions the body tests inline.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open ReceiveBufferProofs (bind_ok_inv)
+open Library (bind_ok_inv)
 
 set_option autoImplicit false
 

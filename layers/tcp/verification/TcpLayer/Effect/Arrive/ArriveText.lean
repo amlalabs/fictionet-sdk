@@ -1,6 +1,5 @@
 import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 
 /-! # `Conn::arrive_text`, the one place proofs read it
 

@@ -1,5 +1,5 @@
+import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 
 /-! # `Conn::open_active`, the one place proofs read it
 
@@ -21,7 +21,7 @@ that unfolds `user.Conn.open_active`. Read a run with
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open ReceiveBufferProofs (bind_ok_inv)
+open Library (bind_ok_inv)
 
 set_option autoImplicit false
 

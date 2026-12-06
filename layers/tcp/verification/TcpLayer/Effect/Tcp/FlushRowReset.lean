@@ -1,7 +1,6 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.TickRowForTake
-import ReceiveBufferProofs
 
 /-! # `Tcp::flush_row_reset`, the one place proofs read it
 

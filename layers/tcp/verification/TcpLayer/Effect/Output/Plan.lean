@@ -1,5 +1,5 @@
+import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 
 /-! # `Conn::plan`, the one place proofs read it
 
@@ -18,7 +18,7 @@ For a row whose state is known, `plan_of_ackOnly`, `plan_of_synSent`,
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open ReceiveBufferProofs (bind_ok_inv)
+open Library (bind_ok_inv)
 
 set_option autoImplicit false
 

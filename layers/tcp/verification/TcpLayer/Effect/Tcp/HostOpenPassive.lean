@@ -1,6 +1,5 @@
 import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 
 /-! # `Tcp::host_open_passive`, the one place proofs read it
 
