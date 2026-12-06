@@ -185,18 +185,18 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hm
-    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
   have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
       (row.cold_mask.val &&& conn.COLD_IW.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hm
-    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
-  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -209,34 +209,39 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rowI.ecn = row.ecn ∧ rowI.challenge = row.challenge ∧
       rowI.probe_answered = row.probe_answered ∧ rowI.recv = row.recv ∧
       rowI.recv_cold = row.recv_cold ∧ rowI.sacked = row.sacked ∧
-      rowI.timers.ack = row.timers.ack ∧ rowI.opened = row.opened ∧ rowI.ack_owed = row.ack_owed ∧
+      rowI.opened = row.opened ∧
       rowI.last_ack_sent = row.last_ack_sent ∧
       rowI.offer_timestamps = row.offer_timestamps := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨i_st, i_reop, i_now, i_send, i_cong, i_sc, i_ret, i_karn, i_rtt, i_ls,
-    i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tack,
-    i_open, i_ack, i_la, i_ot⟩ := hI_fields
+    i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack,
+    i_open, i_la, i_ot⟩ := hI_fields
+  have i_da : TcpEffect.DelayedAck row rowI :=
+    match (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).delayed_ack with
+    | .kept (ack_owed := a) (timer := t) => .kept a t
+    | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+        (ack_owed := a) (timer := t) => .owedNow e f d a t
   have i_buf : rowI.send_buffer = row.send_buffer := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have i_early : rowI.early = row.early := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have i_isn : rowI.isn = row.isn := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have i_res : rowI.incarnation.resend = row.incarnation.resend := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have g_res : row1.incarnation.resend = row.incarnation.resend := by rw [hrow1, hr2eq]; exact i_res
   have g_isn : row1.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
   have g_st : row1.state = row.state := by rw [hrow1, hr2eq]; exact i_st
@@ -268,8 +273,12 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_la : row1.last_ack_sent = row.last_ack_sent := by rw [hrow1, hr2eq]; exact i_la
   have g_buf : row1.send_buffer = row.send_buffer := by rw [hrow1, hr2eq]; exact i_buf
   have g_early : row1.early = row.early := by rw [hrow1, hr2eq]; exact i_early
-  have g_ackm : row.ack_owed = true → row1.ack_owed = true :=
-    TcpLayerTopRowReads.tickAck_mono (by rw [hr2eq]; exact i_ack) hack_s (by rw [hrow1])
+  have g_ackm : row.ack_owed = true → row1.ack_owed = true := by
+    intro ho
+    rw [hrow1]
+    split at hack_s
+    · exact hack_s.1
+    · exact hack_s.1.trans (by rw [hr2eq]; exact i_da.owed_mono ho)
   have g_offer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
     unfold TcpLayerUser.connSynTimestampOffer; rw [g_sc]; rw [hrow1, hr2eq]; dsimp only; rw [i_ot]
   have g_fao : FinAckOwed row → FinAckOwed row1 := fun old => by
@@ -278,17 +287,23 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       apply TcpLayerTopRowReads.finAckOwed_of_owed
       rw [hrow1]; exact hack_s.1
     · rw [ite_eq_right hd] at hack_s
-      have hr2_tack : r2.timers.ack = row.timers.ack := by rw [hr2eq]; exact i_tack
-      have hr2_ack : r2.ack_owed = row.ack_owed := by rw [hr2eq]; exact i_ack
-      refine TcpLayerTopRowReads.finAckOwed_of_same old g_st (congrArg (·.fin) g_recv) ?_ ?_
-      · rw [hrow1]; exact hack_s.2.trans hr2_tack
-      · intro ho; rw [hrow1]; exact hack_s.1.trans (hr2_ack.trans ho)
+      match i_da with
+      | .kept (ack_owed := ha) (timer := ht) =>
+        have hr2_tack : r2.timers.ack = row.timers.ack := by rw [hr2eq]; exact ht
+        have hr2_ack : r2.ack_owed = row.ack_owed := by rw [hr2eq]; exact ha
+        refine TcpLayerTopRowReads.finAckOwed_of_same old g_st (congrArg (·.fin) g_recv) ?_ ?_
+        · rw [hrow1]; exact hack_s.2.trans hr2_tack
+        · intro ho; rw [hrow1]; exact hack_s.1.trans (hr2_ack.trans ho)
+      | .owedNow (ack_owed := ha) .. =>
+        apply TcpLayerTopRowReads.finAckOwed_of_owed
+        rw [hrow1]; exact hack_s.1.trans (by rw [hr2eq]; exact ha)
   have g_ack_ss : ∀ inc, RowRecords (runsLaw laws) row inc →
       row1.state = .SynSent → row1.timers.ack = seq.FAR := by
     intro inc hr0 hss
     have hss0 : row.state = .SynSent := g_st ▸ hss
     have hr2_ack : r2.timers.ack = seq.FAR := by
-      rw [hr2eq]; exact i_tack.trans (hr0.2.1.syn_sent hss0).ack_far
+      rw [hr2eq]
+      exact i_da.timer_cases.elim id (fun ht => ht.trans (hr0.2.1.syn_sent hss0).ack_far)
     have hnd : ¬ (r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val) := by
       rw [hr2_ack]; exact fun h0 => Nat.lt_irrefl _ h0.2
     rw [ite_eq_right hnd] at hack_s

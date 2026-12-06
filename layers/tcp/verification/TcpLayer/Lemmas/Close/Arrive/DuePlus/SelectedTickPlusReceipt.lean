@@ -329,12 +329,25 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
     RowRecords lwE row1 inc := by
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-  have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 :=
-    fun hfa => finAckOwed_of_tick_ack hfa (by rw [hrow1]; exact keptIdleFields.state)
-      (by rw [hrow1]; exact congrArg (·.fin) keptIdleFields.recv) keptIdleFields.timers_ack keptIdleFields.ack_owed hack_s
-      (by rw [hrow1]) (by rw [hrow1])
-  have hackm : row.ack_owed = true → row1.ack_owed = true :=
-    TcpLayerTopRowReads.tickAck_mono keptIdleFields.ack_owed hack_s (by rw [hrow1])
+  have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 := by
+    intro hfa
+    match keptIdleFields.delayed_ack with
+    | .kept (ack_owed := ha) (timer := ht) =>
+      exact finAckOwed_of_tick_ack hfa (by rw [hrow1]; exact keptIdleFields.state)
+        (by rw [hrow1]; exact congrArg (·.fin) keptIdleFields.recv) ht ha hack_s
+        (by rw [hrow1]) (by rw [hrow1])
+    | .owedNow (ack_owed := ha) .. =>
+      apply TcpLayerTopRowReads.finAckOwed_of_owed
+      rw [hrow1]
+      split at hack_s
+      · exact hack_s.1
+      · exact hack_s.1.trans ha
+  have hackm : row.ack_owed = true → row1.ack_owed = true := by
+    intro ho
+    rw [hrow1]
+    split at hack_s
+    · exact hack_s.1
+    · exact hack_s.1.trans (keptIdleFields.delayed_ack.owed_mono ho)
   subst hrow1
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
@@ -348,7 +361,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
       (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
         (synTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨hco.ne_synSent, hco.ne_synReceived⟩)
         old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -437,7 +450,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       rowI.now = now := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hstate : row1.state = row.state := by rw [hrow1, hr2]; exact keptIdleFields.state
   have hsend : row1.send = row.send := by rw [hrow1, hr2]; exact keptIdleFields.send
@@ -474,7 +487,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
         (by rw [hag])
         (fun hl => hl.of_bit (by rw [hsc]) (by
-          obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+          obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
           rw [hrow1, hr2]
           refine hmaskLim.trans ?_
           rw [hrI]))
@@ -485,7 +498,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       TcpLayerTopRowRecovery.specRound_of_rto (t := now.val) (es := []) hagreed hentries
         (fun _ impossible => nomatch impossible),
       (by
-        obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
             (row.cold_mask.val &&& conn.COLD_IW.val) := by
           rw [hrow1, hr2]
@@ -565,7 +578,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         rw [hrow1, hr2]
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
       exact fun h => by
         rw [hearly]
         exact old.2.1.closing_tw_early (by rw [hstate] at h; exact h)
@@ -627,9 +640,17 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (congrArg (·.probe_seen) hretrans) hpa
         (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
     case fin_ack_owed =>
-      exact finAckOwed_of_tick_ack old.2.1.fin_ack_owed hstate
-        (congrArg (·.fin) hrecv) (by rw [hr2]; exact keptIdleFields.timers_ack) (by rw [hr2]; exact keptIdleFields.ack_owed)
-        hack_s (by rw [hrow1]) (by rw [hrow1])
+      match keptIdleFields.delayed_ack with
+      | .kept (ack_owed := ha) (timer := ht) =>
+        exact finAckOwed_of_tick_ack old.2.1.fin_ack_owed hstate
+          (congrArg (·.fin) hrecv) (by rw [hr2]; exact ht) (by rw [hr2]; exact ha)
+          hack_s (by rw [hrow1]) (by rw [hrow1])
+      | .owedNow (ack_owed := ha) .. =>
+        apply TcpLayerTopRowReads.finAckOwed_of_owed
+        rw [hrow1]
+        split at hack_s
+        · exact hack_s.1
+        · exact hack_s.1.trans (by rw [hr2]; exact ha)
     case syn_unseen =>
       exact TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate
         (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hretrans)
@@ -644,12 +665,16 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           rw [hrow1, hr2]
           rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
           · rfl
-          · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+          · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
     case synack_ack =>
       exact TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hproto] at h; exact h)
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend)
-        (TcpLayerTopRowReads.tickAck_mono (by rw [hr2]; exact keptIdleFields.ack_owed) hack_s (by rw [hrow1]))
+        (fun ho => by
+          rw [hrow1]
+          split at hack_s
+          · exact hack_s.1
+          · exact hack_s.1.trans (by rw [hr2]; exact keptIdleFields.delayed_ack.owed_mono ho))
         (congrArg (·.una) hsend)
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend]; exact huna)

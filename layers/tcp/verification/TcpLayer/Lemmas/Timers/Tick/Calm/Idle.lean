@@ -127,10 +127,9 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   send : row'.send = row.send
   recv : row'.recv = row.recv
   ecn : row'.ecn = row.ecn
-  ack_owed : row'.ack_owed = row.ack_owed
+  delayed_ack : TcpEffect.DelayedAck row row'
   now : row'.now = row.now
   timers_retransmit : row'.timers.retransmit = row.timers.retransmit
-  timers_ack : row'.timers.ack = row.timers.ack
   timers_persist : row'.timers.persist = row.timers.persist
   timers_time_wait : row'.timers.time_wait = row.timers.time_wait
   congestion : row'.congestion = row.congestion
@@ -154,9 +153,15 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
 theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
     IdleKeptFields row row' := by
+  have delayed : TcpEffect.DelayedAck row row' := by
+    rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
+    · exact .kept rfl rfl
+    rcases rearmed.row_change with rfl | ⟨_, _, run⟩
+    · exact .kept rfl rfl
+    · exact run.delayed_ack.trans_same rfl rfl
   rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   swap
-  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
   all_goals
     exact
       { state := rfl
@@ -171,10 +176,9 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         send := rfl
         recv := rfl
         ecn := rfl
-        ack_owed := rfl
+        delayed_ack := delayed
         now := rfl
         timers_retransmit := rfl
-        timers_ack := rfl
         timers_persist := rfl
         timers_time_wait := rfl
         congestion := rfl
@@ -213,13 +217,9 @@ theorem rmi_idle_kept {Bf Rn : Type}
   · have hr1 := rearmed.row_change
     rcases deadlines with ⟨ka, ut, it, wt⟩
     refine Or.inr ⟨r1, ka, ut, it, wt, ?_, rfl⟩
-    rcases hr1 with rfl | ⟨_, _, ⟨eligible, _, rfl⟩ | rfl⟩
+    rcases hr1 with rfl | ⟨_, _, run⟩
     · exact Or.inl rfl
-    · refine Or.inr (Or.inl ⟨?_, rfl⟩)
-      intro timeWait
-      rw [timeWait] at eligible
-      rcases eligible with impossible | impossible | impossible <;> cases impossible
-    · exact Or.inr (Or.inr rfl)
+    · exact Or.inr run
 
 section
 
@@ -306,7 +306,7 @@ clock `now = row.now`. -/
 theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
-    (hnow : row.now = now) (hk : IdleKept row row' now) :
+    (hnow : row.now = now) (howes : row.owes = true) (hk : IdleKept row row' now) :
     SlotInv laws config key cs l clk ro ao i row' := by
   rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact h
@@ -326,21 +326,32 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have hkf : HasFourTuple row.state → r1.keep_alive_from.val ≤ row.now.val := by
     intro hf
     have bound := keepAliveFrom hf
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    rcases hr1 with rfl | ⟨_, _, run⟩
     · exact bound
-    · exact bound
-    · exact Nat.le_of_eq (congrArg UScalar.val hnow.symm)
+    · cases run with
+      | owed => exact bound
+      | owedAck => exact bound
+      | restart => exact Nat.le_of_eq (congrArg UScalar.val hnow.symm)
   have hown : r1.keep_alive_ms = seq.FAR → r1.keep_alive_owed = conn.KeepAlive.No := by
     intro hms
-    rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
+    rcases hr1 with rfl | ⟨hkr, hkr2, run⟩
     · exact h.idle_deadlines_exact.2.1 hms
-    · exfalso
-      have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
-      rw [hka_eq] at hkr2
-      unfold keepAliveDeadline at hkr2
-      have hms' : row.keep_alive_ms = seq.FAR := hms
-      simp [hms'] at hkr2
-    · exact h.idle_deadlines_exact.2.1 hms
+    · cases run with
+      | owed =>
+        exfalso
+        have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
+        rw [hka_eq] at hkr2
+        unfold keepAliveDeadline at hkr2
+        have hms' : row.keep_alive_ms = seq.FAR := hms
+        simp [hms'] at hkr2
+      | owedAck =>
+        exfalso
+        have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
+        rw [hka_eq] at hkr2
+        unfold keepAliveDeadline at hkr2
+        have hms' : row.keep_alive_ms = seq.FAR := hms
+        simp [hms'] at hkr2
+      | restart => exact h.idle_deadlines_exact.2.1 hms
   have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { r1 with
@@ -358,42 +369,68 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       1000 ≤ r1.rtt.rto.val := by
     intro hf
     have hf0 : HasFourTuple row.state := by
-      rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hf
+      rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact hf
     obtain ⟨_, a2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a19, _, _, _, a23, a24, _⟩ :=
       hfr hf0
     have hk := hkf hf0
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-    · exact ⟨a2, hk, a23, a24, a19⟩
-    · exact ⟨a2, hk, a23, a24, a19⟩
-    · exact ⟨a2, hk, a23, a24, a19⟩
+    rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨a2, hk, a23, a24, a19⟩
   have hon1 : r1.idle = conn.Idle.On := by
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hon
+    rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact hon
   have hms1 : r1.keep_alive_ms = seq.FAR ∨
       (1 ≤ r1.keep_alive_ms.val ∧ r1.keep_alive_ms.val ≤ seq.FAR.val / 4) := by
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact h11
+    rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact h11
   have hut1 : r1.user_timeout_ms = seq.FAR ∨
       (1 ≤ r1.user_timeout_ms.val ∧ r1.user_timeout_ms.val ≤ seq.FAR.val / 4) := by
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact h12
+    rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact h12
   have hdue1 : KaOwedDue r1 := by
     have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
-    rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
+    rcases hr1 with rfl | ⟨hkr, hkr2, run⟩
     · exact h.idle_deadlines_exact.2.2.2.2
-    · intro _ _
-      have hnv : now.val = row.now.val := congrArg UScalar.val hnow.symm
-      obtain ⟨k1, k2, k3⟩ := KaOwedDue.at_deadline (t := now.val)
-        (by rw [← hka_eq]; exact hkr) (by rw [← hka_eq]; exact hkr2)
-      show row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
-        row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
-        (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
-      exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
-    · intro ho _
-      exfalso
-      have hlt : keepAliveDeadline row < seq.FAR.val := by rw [← hka_eq]; exact hkr2
-      have ho' : row.keep_alive_owed = conn.KeepAlive.Owed := ho
-      unfold keepAliveDeadline at hlt
-      simp [ho'] at hlt
+    · cases run with
+      | owed | owedAck =>
+        intro _ _
+        have hnv : now.val = row.now.val := congrArg UScalar.val hnow.symm
+        obtain ⟨k1, k2, k3⟩ := KaOwedDue.at_deadline (t := now.val)
+          (by rw [← hka_eq]; exact hkr) (by rw [← hka_eq]; exact hkr2)
+        show row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
+          row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+          (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
+        exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+      | restart =>
+        intro ho _
+        exfalso
+        have hlt : keepAliveDeadline row < seq.FAR.val := by rw [← hka_eq]; exact hkr2
+        have ho' : row.keep_alive_owed = conn.KeepAlive.Owed := ho
+        unfold keepAliveDeadline at hlt
+        simp [ho'] at hlt
   have hnb := arm_idle_notBefore r1 _ ka ut it wt rfl hon1 hka hut hit hms1 hut1 hft_bounds
-  rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+  have hack_armed : ∀ inc idx rx,
+      ActiveAt laws cs l i
+        { r1 with
+          incarnation.timers := { r1.timers with idle := it, wake := wt },
+          incarnation.keep_alive_at := ka,
+          incarnation.user_timeout_at := ut } inc →
+      inc.proto[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
+      (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
+      r1.state ≠ .Closed ∧ r1.state ≠ .Listen ∧ r1.state ≠ .SynSent ∧
+      ((r1.ack_owed = true ∧ r1.owes = true) ∨
+       (r1.ack_owed = true ∧ (r1.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+         (AckDeferredBelow l (slotRecordId i r1) rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ clk.val)) ∨
+       (r1.timers.ack ≠ seq.FAR ∧ r1.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)) := by
+    intro inc idx rx ha hidx hneed hno
+    rcases hr1 with rfl | ⟨_, _, run⟩
+    · exact h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hidx hneed hno
+    · cases run with
+      | owed =>
+        exact h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hidx hneed hno
+      | owedAck =>
+        have hold := h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hidx hneed hno
+        exact ⟨hold.1, hold.2.1, hold.2.2.1, Or.inl ⟨rfl, howes⟩⟩
+      | restart =>
+        exact h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hidx hneed hno
+  rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
   all_goals
     exact
       { row_now_le := h.row_now_le
@@ -437,7 +474,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         timers_wake_eq := hwt
         owed_conn_replies := fun inc ha => h.owed_conn_replies inc (activeAt_back' h ha rfl rfl)
         active_open_syn_due := fun inc ha => h.active_open_syn_due inc (activeAt_back' h ha rfl rfl)
-        ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl)
+        ack_deadline_armed := hack_armed
         unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl)
         unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl)
         zwp_armed := fun inc b ha => h.zwp_armed inc b (activeAt_back' h ha rfl rfl)
@@ -461,6 +498,6 @@ theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : 
     (h : IdleKept row row' now) : row'.last_keep_alive = row.last_keep_alive := by
   rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 end TcpLayerTopTimersTickCalmIdle

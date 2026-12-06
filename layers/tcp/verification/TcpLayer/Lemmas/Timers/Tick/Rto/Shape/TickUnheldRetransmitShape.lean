@@ -181,21 +181,21 @@ theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : row'.isn = row.isn := by
   rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 theorem idleKept_isn_chosen_at {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
     row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
   rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 /-- `RtoR2Hit` reads only fields `idle_due` keeps. -/
 theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : RtoR2Hit row' now ↔ RtoR2Hit row now := by
   rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {now : U64}
     (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
@@ -205,12 +205,15 @@ theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {n
   intro part outside
   rcases step with rfl | ⟨prior, _, rfl, rearmed⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, empty, rfl⟩ | rfl⟩
+  rcases rearmed.row_change with rfl | ⟨_, _, run⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-  · have emptyFlight : row.send.max = row.send.una := empty
-    exact ((Nat.ne_of_lt outstanding) (congrArg UScalar.val emptyFlight.symm)).elim
-  · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-    exact False.elim (outside (by decide))
+  · match run with
+    | .owed (flight_empty := empty) .. | .owedAck (flight_empty := empty) .. =>
+      have emptyFlight : row.send.max = row.send.una := empty
+      exact ((Nat.ne_of_lt outstanding) (congrArg UScalar.val emptyFlight.symm)).elim
+    | .restart .. =>
+      cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
+      exact False.elim (outside (by decide))
 
 theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {now : U64}
     (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
@@ -219,7 +222,7 @@ theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {
       after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len := by
   rcases step with rfl | ⟨prior, _, rfl, rearmed⟩
   · exact ⟨rfl, rfl, rfl, rfl⟩
-  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 section
 
@@ -349,7 +352,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_left due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨fun _ => Or.inr due, fun _ => rfl⟩, ?_, wf, doubled, short, rearm⟩ <;>
@@ -364,7 +367,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_right due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨Or.inl, fun advice => advice.elim id (fun impossible => (due impossible).elim)⟩,

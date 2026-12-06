@@ -202,10 +202,12 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
     (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨
       row.incarnation.state = .FinWait2)
     (hmax : row.incarnation.send.max = row.incarnation.send.una) :
-    ∃ ka ut idle_t wake_t : U64,
+    ∃ (ackOwed : Bool) (ackAt ka ut idle_t wake_t : U64),
       alive.Conn.idle_due bR bM eR eM row now = ok (false,
-        { ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) with
-          incarnation.timers := { row.incarnation.timers with idle := idle_t, wake := wake_t },
+        { ({ row with
+            incarnation.keep_alive_owed := conn.KeepAlive.Owed,
+            incarnation.ack_owed := ackOwed } : conn.Conn B E) with
+          incarnation.timers := { row.incarnation.timers with ack := ackAt, idle := idle_t, wake := wake_t },
           incarnation.keep_alive_at := ka,
           incarnation.user_timeout_at := ut }) ∧
       ka.val = keepAliveDeadline
@@ -214,25 +216,37 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
         ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) ∧
       idle_t.val = min ka.val ut.val ∧
       wake_t.val = min row.incarnation.timers.retransmit.val
-        (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
+        (min ackAt.val (min row.incarnation.timers.time_wait.val
           (min row.incarnation.timers.persist.val idle_t.val))) := by
   have hidle_r : row.incarnation.timers.idle.val ≤ now.val ∧
       row.incarnation.timers.idle.val < seq.FAR.val := by
     have h1 := hidle_exact.1
     constructor <;> omega
   obtain ⟨gap, gapCall, gapVal⟩ := seq_sub0_spec now row.incarnation.outstanding_since
-  obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
-    arm_idle_spec bR bM eR eM
-      ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) hiss
   have userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false := by
     rw [TcpLayerTier1.seq_reached_eq, decide_eq_false (fun reached => hut_any (Or.inl reached))]
   have notAtFar : ¬ TcpEffect.UserTimeoutAtFar row now gap := fun far =>
     hut_any (Or.inr ((TcpLayerTopTimersTickRow.userTimeoutAtFar_iff row now gap gapVal).mp far))
-  refine ⟨ka, ut, idle_t, wake_t, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
-    (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
-      (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
-        (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hst hmax) harm)),
-    hka1, hut1, hidle1, hwake1⟩
+  by_cases hack : row.incarnation.timers.ack = seq.FAR
+  · obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
+      arm_idle_spec bR bM eR eM
+        ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) hiss
+    refine ⟨row.incarnation.ack_owed, row.incarnation.timers.ack, ka, ut, idle_t, wake_t,
+      (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
+        (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
+          (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
+            (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hst hmax hack) harm)),
+      hka1, hut1, hidle1, hwake1⟩
+  · have hsettle := TcpEffect.settle_eq { row.incarnation.timers with ack := seq.FAR }
+    obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
+      arm_idle_spec bR bM eR eM
+        (TcpEffect.owedAckRow row (TcpEffect.wakeOf { row.incarnation.timers with ack := seq.FAR })) hiss
+    refine ⟨true, seq.FAR, ka, ut, idle_t, wake_t,
+      (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
+        (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
+          (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
+            (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM row now hst hmax hack hsettle) harm)),
+      hka1, hut1, hidle1, hwake1⟩
 
 #print axioms idle_due_ka_owed
 
@@ -276,7 +290,7 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     have e9' : marked.incarnation.outstanding_since = X.incarnation.outstanding_since := e9
     rw [e5', e6', e7, e8', e9'] at h
     exact h
-  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, ka, ut, idl, wk, hko, harm, hrow⟩
+  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, _, _, ka, ut, idl, wk, hko, -, harm, hrow⟩
   · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_⟩
     · intro h; rw [← e3] at h; exact h
     · intro h hh

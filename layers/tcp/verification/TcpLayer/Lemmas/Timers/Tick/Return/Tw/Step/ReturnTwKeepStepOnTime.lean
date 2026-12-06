@@ -293,7 +293,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (cs' (slotRecordId at_ (twOf rowI saved mask))).getLast? = some (resumedNext prev inc)) ∧
     OnTime (tcpHostForm config.receive_bytes key) l
       (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
@@ -301,8 +301,9 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
     incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
+    incarnation.ack_owed := ackOwed,
     incarnation.timers := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
-      conn.Conn Bf Rn).timers with idle := it, wake := wt },
+      conn.Conn Bf Rn).timers with ack := ackAt, idle := it, wake := wt },
     incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } with hrI_def
   set fresh := r1Fresh rI with hfresh_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -447,7 +448,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept
       (TcpLayerTopTimersTickCalmIdle.slotInv_owes_true
         (TcpLayerTopTimersTickNow.slotInv_now_bump hold hle (by show now.val ≤ s.clock.val; rw [hnow]))
-        hft) hft rfl hk
+        hft) hft rfl rfl hk
   have hsvI : SavedTw laws config key rI inc prev saved := by
     exact TcpLayerTopTimersTickSlot.reopenBody_now_mono hsv hle
   have hprev_mem : prev ∈ cs nm := by rw [hcs]; simp

@@ -271,21 +271,26 @@ theorem tick_quiet_timers {B E : Type}
         have hidle_basic : self1.incarnation.state = row.incarnation.state ∧ self1.now = i_now ∧ self1.owes = true ∧
             self1.reset = row.reset ∧ self1.incarnation.send = row.incarnation.send ∧ self1.incarnation.rtt = row.incarnation.rtt ∧
             self1.incarnation.rtt_config = row.incarnation.rtt_config ∧ self1.incarnation.agreed = row.incarnation.agreed ∧
-            self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧ self1.incarnation.timers.ack = row.incarnation.timers.ack ∧
+            self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+            (self1.incarnation.timers.ack = seq.FAR ∨ self1.incarnation.timers.ack = row.incarnation.timers.ack) ∧
             self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧ self1.incarnation.timers.persist = row.incarnation.timers.persist ∧
             self1.reopen = row.reopen := by
           obtain ⟨_, hbr⟩ := hcl_f rfl
           rcases hbr with ⟨_, rfl⟩ | ⟨_, _, hr'_eq, rearmed⟩
-          · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
           · subst hr'_eq
-            rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-              exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rcases rearmed.row_change with rfl | ⟨_, _, run⟩
+            · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
+            · match run with
+              | .owed .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
+              | .owedAck .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
+              | .restart .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
         have idleBuffer : self1.send_buffer = row.send_buffer := by
           obtain ⟨_, outcome⟩ := hcl_f rfl
           rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
           · rfl
           · subst same
-            rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+            rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
         have hs2_struct :
             (self2.incarnation.timers = conn.Timers.NONE ∧ (self2.incarnation.state = .Closed ∨ (self2.incarnation.state = .Listen ∧ self2.reset = row.reset))) ∨
             (self2.incarnation.state = .TimeWait ∧ self2.reset = row.reset ∧
@@ -345,14 +350,15 @@ theorem tick_quiet_timers {B E : Type}
                   rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
                   · rfl
                   · subst same
-                    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+                    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
                 have hidle_basic : ready.incarnation.state = row.incarnation.state ∧ ready.now = i_now ∧
                     ready.owes = true ∧ ready.reset = row.reset ∧
                     ready.incarnation.send = row.incarnation.send ∧
                     ready.incarnation.rtt = row.incarnation.rtt ∧
                     ready.incarnation.rtt_config = row.incarnation.rtt_config ∧
                     ready.incarnation.agreed = row.incarnation.agreed ∧ True ∧
-                    ready.incarnation.timers.ack = row.incarnation.timers.ack ∧
+                    (ready.incarnation.timers.ack = seq.FAR ∨
+                      ready.incarnation.timers.ack = row.incarnation.timers.ack) ∧
                     ready.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
                     ready.incarnation.timers.persist = row.incarnation.timers.persist ∧
                     ready.reopen = row.reopen :=
@@ -496,7 +502,7 @@ theorem tick_quiet_timers {B E : Type}
                   rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
                     ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
                       _, _, _, _, shape, _⟩
-                  · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
+                  · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                     · rw [shape]
                       exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
                         fun _ h => by
@@ -524,8 +530,12 @@ theorem tick_quiet_timers {B E : Type}
                       have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
                       have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
-                        { marked with incarnation.congestion.recover := marked.incarnation.send.una, incarnation.ecn.reduced_until :=
-                            TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
+                        { marked with
+                            incarnation.congestion.recover := marked.incarnation.send.una,
+                            incarnation.ecn.reduced_until :=
+                              TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
+                            incarnation.ack_owed := ackOwed,
+                            incarnation.timers.ack := ackAt }
                         after rtt deadline now ko markedSender markedCached grows hko arm
                       have dueLater : now.val < seq.FAR.val → now.val < ready.timers.idle.val →
                           now.val < after.timers.idle.val := by
@@ -547,7 +557,7 @@ theorem tick_quiet_timers {B E : Type}
                 rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
                 · rfl
                 · subst same
-                  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+                  rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
               have sameSend : self1.send = row.send := hidle_basic.2.2.2.2.1
               have sameCongestion : self1.congestion = row.congestion := idleCong
               have sameConfig : self1.rtt_config = row.rtt_config := hidle_basic.2.2.2.2.2.2.1
@@ -679,7 +689,7 @@ theorem tick_quiet_timers {B E : Type}
                 rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
                   ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
                     _, _, _, _, shape, _⟩
-                · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
+                · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                   · rw [shape]
                     exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
                       fun _ h => by
@@ -707,8 +717,12 @@ theorem tick_quiet_timers {B E : Type}
                     have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
                     have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
-                      { marked with incarnation.congestion.recover := marked.incarnation.send.una, incarnation.ecn.reduced_until :=
-                          TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
+                      { marked with
+                          incarnation.congestion.recover := marked.incarnation.send.una,
+                          incarnation.ecn.reduced_until :=
+                            TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
+                          incarnation.ack_owed := ackOwed,
+                          incarnation.timers.ack := ackAt }
                       after rtt deadline now ko markedSender markedCached grows hko arm
                     have dueLater : now.val < seq.FAR.val → now.val < self1.timers.idle.val →
                         now.val < after.timers.idle.val := by

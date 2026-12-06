@@ -249,7 +249,9 @@ theorem idle_due_preserves_wf {B E : Type}
           updated.early = row.early ∧ updated.cold_mask = row.cold_mask ∧
           updated.congestion = row.congestion ∧ updated.reopen = row.reopen ∧
           updated.now = row.now ∧ updated.keep_alive_from.val ≤ now.val := by
-        rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+        rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, hka_le⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, hka_le⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -447,9 +449,10 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     change (RttProofs.tcp rtt).rto ≤ cap
     rw [rttNext, ceiling]
     exact min_le_of_right_le (min_le_left _ _)
-  have shape : ∃ (ko : conn.KeepAlive) (timers : conn.Timers) (ka ut : U64),
+  have shape : ∃ (ko : conn.KeepAlive) (ackOwed : Bool) (timers : conn.Timers) (ka ut : U64),
       after = { pending with
         incarnation.keep_alive_owed := ko
+        incarnation.ack_owed := ackOwed
         incarnation.timers := timers
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut } ∧
@@ -475,8 +478,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       obtain rfl := ok_inj run
       obtain ⟨kaFar, utFar⟩ := wf.idle_exact.2.1 off
       obtain ⟨kaOff, utOff⟩ := wf.idle_off_iff.1 off
-      refine ⟨conn.KeepAlive.No, pending.timers, pending.keep_alive_at, pending.user_timeout_at, rfl,
-        wf.idle_exact.1, (fun _ => ⟨kaFar, utFar, rfl⟩), ?_, ?_⟩
+      refine ⟨conn.KeepAlive.No, pending.ack_owed, pending.timers, pending.keep_alive_at,
+        pending.user_timeout_at, rfl, wf.idle_exact.1, (fun _ => ⟨kaFar, utFar, rfl⟩), ?_, ?_⟩
       · change row.keep_alive_at.val = _
         rw [kaFar]
         simp [keepAliveDeadline, pending, conn.Conn.keep_alive_ms, kaOff]
@@ -491,19 +494,23 @@ theorem waiting_backoff_preserves_wf {B E : Type}
         change (match row.idle with | .Off => ok false | .On => ok true) = _
         rw [on]
       rw [active, bind_ok] at run
-      obtain ⟨ko, -, armRun⟩ :=
+      obtain ⟨ko, ackOwed, ackAt, -, -, armRun⟩ :=
         TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM pending after now rfl run
       obtain ⟨ka, ut, idleClock, wake, result, kaRead, utRead, idleRead, _⟩ :=
         TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM
-          { pending with incarnation.keep_alive_owed := ko } (fun _ => iss)
+          { pending with
+            incarnation.keep_alive_owed := ko
+            incarnation.ack_owed := ackOwed
+            incarnation.timers := { pending.timers with ack := ackAt } } (fun _ => iss)
       have final := ok_inj (armRun.symm.trans result)
-      exact ⟨ko, { pending.timers with idle := idleClock, wake }, ka, ut,
+      exact ⟨ko, ackOwed, { pending.timers with ack := ackAt, idle := idleClock, wake }, ka, ut,
         final, idleRead, fun h => (off h).elim, kaRead, utRead⟩
-  obtain ⟨ko, timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
+  obtain ⟨ko, ackOwed, timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
   subst shape
   let armed : conn.Conn B E :=
     { pending with
       incarnation.keep_alive_owed := ko
+      incarnation.ack_owed := ackOwed
       incarnation.timers := timers
       incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut }

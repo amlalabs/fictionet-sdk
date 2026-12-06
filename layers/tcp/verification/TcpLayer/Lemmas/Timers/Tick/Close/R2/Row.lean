@@ -45,25 +45,41 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseR2Row
 
-/-- `idle_due` without a close changes only `keep_alive_owed`, `keep_alive_from`, the
-idle and wake deadlines and the keep-alive and user-timeout deadlines. -/
+/-- `idle_due` without a close changes only `keep_alive_owed`, `keep_alive_from`, the delayed
+ACK fields, the idle and wake deadlines and the keep-alive and user-timeout deadlines. -/
 theorem idle_kept_shape {Bf Rn : Type} {row rowI : conn.Conn Bf Rn} {now : U64}
     (h : (¬ (row.timers.idle.val ≤ now.val ∧ row.timers.idle.val < seq.FAR.val) ∧ rowI = row) ∨
       IdleRearmed row rowI now) :
-    ∃ (k : conn.KeepAlive) (f : U64) (deadlines : IdleRearmDeadlines),
+    ∃ (k : conn.KeepAlive) (f : U64) (ackOwed : Bool) (ackAt : U64)
+      (deadlines : IdleRearmDeadlines),
+      TcpEffect.DelayedAck row rowI ∧
       rowI = { row with
         incarnation.keep_alive_owed := k, incarnation.keep_alive_from := f,
-        incarnation.timers := { row.timers with idle := deadlines.idle_at, wake := deadlines.wake_at },
+        incarnation.ack_owed := ackOwed,
+        incarnation.timers :=
+          { row.timers with ack := ackAt, idle := deadlines.idle_at, wake := deadlines.wake_at },
         incarnation.keep_alive_at := deadlines.keep_alive_at,
         incarnation.user_timeout_at := deadlines.user_timeout_at } := by
   rcases h with ⟨_, hI⟩ | ⟨_, deadlines, hI, rearmed⟩
-  · exact ⟨row.keep_alive_owed, row.keep_alive_from,
+  · exact ⟨row.keep_alive_owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
       { keep_alive_at := row.keep_alive_at, user_timeout_at := row.user_timeout_at,
-        idle_at := row.timers.idle, wake_at := row.timers.wake }, hI⟩
-  · rcases rearmed.row_change with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> rw [h1] at hI
-    · exact ⟨row.keep_alive_owed, row.keep_alive_from, deadlines, hI⟩
-    · exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, deadlines, hI⟩
-    · exact ⟨row.keep_alive_owed, now, deadlines, hI⟩
+        idle_at := row.timers.idle, wake_at := row.timers.wake },
+      .kept (by rw [hI]) (by rw [hI]), hI⟩
+  · rcases rearmed.row_change with h1 | ⟨_, _, run⟩
+    · rw [h1] at hI
+      exact ⟨row.keep_alive_owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
+        deadlines, .kept (by rw [hI]) (by rw [hI]), hI⟩
+    · have hda : TcpEffect.DelayedAck row rowI := run.delayed_ack.trans_same (by rw [hI]) (by rw [hI])
+      match run with
+      | .owed .. =>
+        exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
+          deadlines, hda, hI⟩
+      | .owedAck .. =>
+        exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, true, seq.FAR,
+          deadlines, hda, hI⟩
+      | .restart .. =>
+        exact ⟨row.keep_alive_owed, now, row.ack_owed, row.timers.ack,
+          deadlines, hda, hI⟩
 
 private theorem or_rx_tx (x : Nat) : ((x ||| 2) &&& 1) = (x &&& 1) := by
   rw [Nat.and_or_distrib_right]

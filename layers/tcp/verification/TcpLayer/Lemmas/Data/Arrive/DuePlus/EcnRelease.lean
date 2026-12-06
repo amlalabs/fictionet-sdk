@@ -134,18 +134,23 @@ theorem rowRecords_open_ecn_release
   have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hmaskRun
-    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
   have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
       (row.cold_mask.val &&& conn.COLD_IW.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hmaskRun
-    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
-  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  obtain ⟨_, _, _, _, _, hdaI, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  have hdaR2 : TcpEffect.DelayedAck row r2 :=
+    match hdaI.trans_same (row' := r2) (by rw [hr2eq]) (by rw [hr2eq]) with
+    | .kept (ack_owed := a) (timer := t) => .kept a t
+    | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+        (ack_owed := a) (timer := t) => .owedNow e f d a t
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hentries : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] :=
     TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired clk.val)
@@ -160,22 +165,22 @@ theorem rowRecords_open_ecn_release
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact isOpenDataState_ne_synSent openRow
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact isOpenDataState_ne_synSent openRow
   have hres1 : row1.incarnation.resend = row.incarnation.resend := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hearly1 : row1.early = row.early := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hnotSr1 : row1.state ≠ .SynReceived := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact isOpenDataState_ne_synReceived openRow
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact isOpenDataState_ne_synReceived openRow
   have mk_of : ∀ (stEq : rowI.state = row.state) (sendEq : rowI.send = row.send)
       (congEq : rowI.congestion = row.congestion) (scEq : rowI.send_cold = row.send_cold)
       (retEq : rowI.retrans = row.retrans) (karnEq : rowI.karn = row.karn)
@@ -184,11 +189,10 @@ theorem rowRecords_open_ecn_release
       (paEq : rowI.probe_answered = row.probe_answered) (agEq : rowI.agreed = row.agreed)
       (ecnEq : rowI.ecn = row.ecn) (chEq : rowI.challenge = row.challenge)
       (enEq : rowI.ends.network = row.ends.network) (skEq : rowI.sacked = row.sacked)
-      (rfinEq : rowI.recv.fin = row.recv.fin)
-      (rackEq : rowI.timers.ack = row.timers.ack) (rowedEq : rowI.ack_owed = row.ack_owed),
+      (rfinEq : rowI.recv.fin = row.recv.fin),
       RowRecords (runsLaw laws) row1 inc' := by
     intro stEq sendEq congEq scEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
-      enEq skEq rfinEq rackEq rowedEq
+      enEq skEq rfinEq
     have hst1 : row1.state = row.state := by rw [hrow1, hr2eq]; exact stEq
     have hsend1 : row1.send = row.send := by rw [hrow1, hr2eq]; exact sendEq
     have hiss1 : row1.send.iss = row.send.iss := congrArg (·.iss) hsend1
@@ -312,10 +316,17 @@ theorem rowRecords_open_ecn_release
       case reopened_settled =>
         exact reopenedSettled_of_not_synRecv hnotSr1
       case fin_ack_owed =>
-        exact finAckOwed_of_tail old.2.1.fin_ack_owed
-          (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
-          (by rw [hr2eq]; exact rackEq) (by rw [hr2eq]; exact rowedEq) hack_s
-          (by rw [hrow1]) (by rw [hrow1])
+        by_cases hdue : r2.timers.ack.val ≤ clk.val ∧ r2.timers.ack.val < seq.FAR.val
+        · rw [ite_eq_left hdue] at hack_s
+          exact TcpLayerTopRowReads.finAckOwed_of_owed (by rw [hrow1, hack_s.1])
+        · rw [ite_eq_right hdue] at hack_s
+          match hdaR2 with
+          | .kept (ack_owed := ha) (timer := ht) =>
+            exact TcpLayerTopRowReads.finAckOwed_of_same old.2.1.fin_ack_owed hst1 hrfin1
+              (by rw [hrow1, hack_s.2]; exact ht)
+              (fun ho => by rw [hrow1, hack_s.1]; exact ha.trans ho)
+          | .owedNow (ack_owed := ha) .. =>
+            exact TcpLayerTopRowReads.finAckOwed_of_owed (by rw [hrow1, hack_s.1]; exact ha)
       case awaited_fresh =>
         exact awaitedFresh_of_not_synRecv hnotSr1
       case closing_no_text =>
@@ -323,7 +334,10 @@ theorem rowRecords_open_ecn_release
       case synack_ack =>
         exact synAckAck_of_step old.2.1.synack_ack hst1
           (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1
-          (tickAck_mono (by rw [hr2eq]; exact rowedEq) hack_s (by rw [hrow1])) huna1
+          (fun ho => by
+            split at hack_s
+            · rw [hrow1, hack_s.1]
+            · rw [hrow1, hack_s.1]; exact hdaR2.owed_mono ho) huna1
       case seat_reads =>
         exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       case isn_due_passive =>
@@ -365,9 +379,9 @@ theorem rowRecords_open_ecn_release
           exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
     exact ⟨hrec1, hreads1, hpath1, hsack1⟩
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-  · exact mk_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact mk_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · exact mk_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
+      exact mk_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 end OpenDueTickPlus
 

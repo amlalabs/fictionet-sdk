@@ -236,14 +236,22 @@ def WaitingBackoff {B E : Type}
       incarnation.congestion.recover := marked.incarnation.send.una,
       incarnation.keep_alive_owed := conn.KeepAlive.No }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
-    (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
+    (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ackOwed : Bool)
+      (ackAt ka ut idle wake : U64),
       (ko = conn.KeepAlive.Owed ↔
         (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val)) ∧
-      alive.Conn.arm_idle bR bM eR eM { backed with incarnation.keep_alive_owed := ko } = ok after ∧
+      TcpEffect.DelayedAck backed after ∧
+      alive.Conn.arm_idle bR bM eR eM
+        { backed with
+          incarnation.keep_alive_owed := ko
+          incarnation.ack_owed := ackOwed
+          incarnation.timers.ack := ackAt } = ok after ∧
       after = { backed with
         incarnation.keep_alive_owed := ko
+        incarnation.ack_owed := ackOwed
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut
+        incarnation.timers.ack := ackAt
         incarnation.timers.idle := idle
         incarnation.timers.wake := wake })
 
@@ -316,16 +324,22 @@ theorem retransmit_rto_waiting {B E : Type}
       · exact (off read).elim
       · rfl
     obtain ⟨after, tail⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok bR bM eR eM backed now
-    obtain ⟨ko, hko, arm⟩ :=
+    obtain ⟨ko, ackOwed, ackAt, hko, hda, arm⟩ :=
       TcpLayerTopTimersBackoffIdle.backoff_idle_tail bR bM eR eM backed after now rfl tail
     obtain ⟨ka, ut, idle, wake, arm', _, _, _, _, _⟩ :=
       TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
-        { backed with incarnation.keep_alive_owed := ko }
+        { backed with
+          incarnation.keep_alive_owed := ko
+          incarnation.ack_owed := ackOwed
+          incarnation.timers.ack := ackAt }
     have shape := ok_inj (arm.symm.trans arm')
+    have hdaAfter : TcpEffect.DelayedAck backed after :=
+      hda.trans_same (by rw [shape]) (by rw [shape])
     have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
       exact TcpLayerIdleOn.idle_on_of_on _ _ _ _ enabled
     refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
-      rttShort, deadlineValue, Or.inr ⟨enabled, ko, ka, ut, idle, wake, hko, arm, shape⟩⟩,
+      rttShort, deadlineValue, Or.inr ⟨enabled, ko, ackOwed, ackAt, ka, ut, idle, wake,
+        hko, hdaAfter, arm, shape⟩⟩,
       by rw [shape]; exact sameEstimate⟩
     rw [active, bind_ok]
     exact tail

@@ -185,7 +185,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   obtain rfl := TcpLayerScoreboard.ok_inj (run.symm.trans hok2)
   change row2.incarnation.state = rowI.incarnation.state
   rcases hBackoff notR2 with ⟨_, _, _, _, _, _, _, _, _, waitingShape⟩ | ⟨_, sent⟩
-  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, afterEq⟩ <;>
+  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
     rw [afterEq]
@@ -273,7 +273,7 @@ theorem closing_tick_closes_of_closed
         · exact noIdle.1 ⟨hle, hlt⟩
         · exact noIdle.2 hfar
     obtain ⟨_, hshape⟩ := hcf' hcf0
-    obtain ⟨_, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
+    obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
     obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
     have row2Closed : row2.state = .Closed := by
       have stEq : row'.state = row2.state := by rw [hrow']

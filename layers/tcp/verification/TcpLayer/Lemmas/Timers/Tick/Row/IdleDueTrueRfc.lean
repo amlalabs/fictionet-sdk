@@ -308,10 +308,7 @@ structure IdleRearmFacts {B E : Type} (row intermediate : conn.Conn B E) (now : 
   idle_on : row.idle = conn.Idle.On
   row_change : intermediate = row ∨
     (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
-      ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
-        row.send.max = row.send.una ∧
-        intermediate = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
-       intermediate = { row with incarnation.keep_alive_from := now }))
+      TcpEffect.KeepAliveDueRun row now intermediate)
   keep_alive_val : deadlines.keep_alive_at.val = keepAliveDeadline intermediate
   user_timeout_val : deadlines.user_timeout_at.val = userTimeoutDeadline intermediate
   idle_val : deadlines.idle_at.val = min deadlines.keep_alive_at.val deadlines.user_timeout_at.val
@@ -483,34 +480,40 @@ theorem idle_due_spec {B E : Type}
       by_cases hka_r : row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val
       · have kaTrue : seq.reached row.incarnation.keep_alive_at now = ok true := by
           rw [kaReached, decide_eq_true hka_r]
-        by_cases hcond : TcpEffect.KeepAliveEligible row.incarnation.state ∧
-            row.incarnation.send.max = row.incarnation.send.una
-        · obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
-            arm_idle_spec bR bM eR eM { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } hiss
-          refine ⟨false, _, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
+        have rearmOf : ∀ kept : conn.Conn B E, TcpEffect.KeepAliveDueRun row now kept →
+            (HasFourTuple kept.incarnation.state →
+              kept.incarnation.send.iss.val ≤ kept.incarnation.send.una.val) →
+            ∃ closed row', alive.Conn.idle_due bR bM eR eM row now = ok (closed, row') ∧
+              closed = false ∧ IdleRearmed row row' now := by
+          intro kept run keptIss
+          obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
+            arm_idle_spec bR bM eR eM kept keptIss
+          exact ⟨false, _, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
               (.rearm hel utFalse idleTrue notFar (.keepAlive kaTrue
-                (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hcond.1 hcond.2) harm)),
-            (fun h => by cases h),
-            (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨_, ⟨ka, ut, idle_t, wake_t⟩, rfl,
+                (TcpEffect.keep_alive_due_of_run bR bM eR eM run) harm)),
+            rfl, kept, ⟨ka, ut, idle_t, wake_t⟩, rfl,
               { idle_on := hidle_on
-                row_change := Or.inr ⟨hka_r.1, hka_r.2, Or.inl ⟨hcond.1, hcond.2, rfl⟩⟩
+                row_change := Or.inr ⟨hka_r.1, hka_r.2, run⟩
                 keep_alive_val := hka1
                 user_timeout_val := hut1
                 idle_val := hidle1
-                wake_val := hwake1 }⟩⟩)⟩
-        · obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
-            arm_idle_spec bR bM eR eM { row with incarnation.keep_alive_from := now } hiss
-          refine ⟨false, _, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
-              (.rearm hel utFalse idleTrue notFar (.keepAlive kaTrue
-                (TcpEffect.keep_alive_due_restart_eq bR bM eR eM row now hcond) harm)),
-            (fun h => by cases h),
-            (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨_, ⟨ka, ut, idle_t, wake_t⟩, rfl,
-              { idle_on := hidle_on
-                row_change := Or.inr ⟨hka_r.1, hka_r.2, Or.inr rfl⟩
-                keep_alive_val := hka1
-                user_timeout_val := hut1
-                idle_val := hidle1
-                wake_val := hwake1 }⟩⟩)⟩
+                wake_val := hwake1 }⟩
+        have run : ∃ kept, TcpEffect.KeepAliveDueRun row now kept := by
+          by_cases hcond : TcpEffect.KeepAliveEligible row.incarnation.state ∧
+              row.incarnation.send.max = row.incarnation.send.una
+          · by_cases hack : row.incarnation.timers.ack = seq.FAR
+            · exact ⟨_, .owed hcond.1 hcond.2 hack⟩
+            · exact ⟨_, .owedAck hcond.1 hcond.2 hack
+                (TcpEffect.settle_eq { row.incarnation.timers with ack := seq.FAR })⟩
+          · exact ⟨_, .restart hcond⟩
+        obtain ⟨keptRow, keptRun⟩ := run
+        have keptIss : HasFourTuple keptRow.incarnation.state →
+            keptRow.incarnation.send.iss.val ≤ keptRow.incarnation.send.una.val := by
+          cases keptRun <;> exact hiss
+        obtain ⟨closed, row', hrun, hclosed, hrearmed⟩ := rearmOf keptRow keptRun keptIss
+        subst hclosed
+        exact ⟨false, row', hrun, (fun h => by cases h),
+          (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr hrearmed⟩)⟩
       · have kaFalse : seq.reached row.incarnation.keep_alive_at now = ok false := by
           rw [kaReached, decide_eq_false hka_r]
         obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=

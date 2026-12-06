@@ -347,7 +347,7 @@ theorem retransmit_timeout_clears_sack_rfc
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, h2, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
+          obtain ⟨_, _, _, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
           obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
           rw [u3, u2, u1]
           exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)

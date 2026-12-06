@@ -95,7 +95,7 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
     have hlt : keepAliveDeadline R < seq.FAR.val := by
       rw [← (hidle_exact.2.2 hon).1]; exact hka.2
     obtain ⟨hst, hmax⟩ := keepAlive_eligible R hlt
-    obtain ⟨ka, ut, it, wt, hrun, hka1, hut1, hit1, -⟩ :=
+    obtain ⟨ackOwed, ackAt, ka, ut, it, wt, hrun, hka1, hut1, hit1, -⟩ :=
       idle_due_ka_owed bR bM eR eM R now hiss hidle_exact hka (fun h => h.elim hut0 hfar0) hst hmax
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle.symm.trans hrun))
     have hkaF : ka.val = seq.FAR.val := hka1.trans (keepAliveDeadline_owed R)

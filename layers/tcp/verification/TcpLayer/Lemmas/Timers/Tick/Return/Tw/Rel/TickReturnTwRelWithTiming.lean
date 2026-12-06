@@ -150,7 +150,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
     ⟨{ syn_received := hst, wake_due := hwake, idle_kept := hno,
         retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hftw, hact⟩ hrun
-  obtain ⟨kao, kaf, idleDeadlines, hrI⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, _, _, idleDeadlines, -, hrI⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   have fresh : TcpLayerTopTimersTickReturnRows.r1Fresh rowI =
       TcpLayerTopTimersTickReturnRows.r1Fresh row := by

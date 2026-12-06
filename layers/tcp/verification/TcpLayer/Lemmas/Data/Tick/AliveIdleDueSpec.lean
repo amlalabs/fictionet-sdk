@@ -175,12 +175,13 @@ structure IdleDueKept {B E : Type} (c c' : conn.Conn B E) : Prop where
   row_eq : c' = { c with
     incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed
     incarnation.keep_alive_from := c'.incarnation.keep_alive_from
+    incarnation.ack_owed := c'.incarnation.ack_owed
     incarnation.outstanding_since := c'.incarnation.outstanding_since
     incarnation.timers := c'.incarnation.timers
     incarnation.keep_alive_at := c'.incarnation.keep_alive_at
     incarnation.user_timeout_at := c'.incarnation.user_timeout_at }
+  delayed_ack : TcpEffect.DelayedAck c c'
   retransmit : c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit
-  ack : c'.incarnation.timers.ack = c.incarnation.timers.ack
   time_wait : c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait
   persist : c'.incarnation.timers.persist = c.incarnation.timers.persist
   wake : c'.incarnation.timers.wake.val =
@@ -204,18 +205,23 @@ theorem alive_idle_due_spec {B E : Type}
       c1 = { c with
         incarnation.keep_alive_owed := c1.incarnation.keep_alive_owed
         incarnation.keep_alive_from := c1.incarnation.keep_alive_from
+        incarnation.ack_owed := c1.incarnation.ack_owed
+        incarnation.timers := c1.incarnation.timers
         incarnation.outstanding_since := c1.incarnation.outstanding_since } →
+      TcpEffect.DelayedAck c c1 →
+      c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit →
+      c1.incarnation.timers.time_wait = c.incarnation.timers.time_wait →
+      c1.incarnation.timers.persist = c.incarnation.timers.persist →
       ∃ c2, alive.Conn.arm_idle bR bM eR eM c1 = ok c2 ∧ IdleDueKept c c2 := by
-    intro c1 hc1
+    intro c1 hc1 hda hret1 htw1 hpers1
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hpers, -, hwake, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM c1
-    have hc1_tm : c1.incarnation.timers = c.incarnation.timers := by rw [hc1]
     refine ⟨_, harm,
       { row_eq := by rw [hc1]
-        retransmit := by rw [hret, hc1_tm]
-        ack := by rw [hack, hc1_tm]
-        time_wait := by rw [htw, hc1_tm]
-        persist := by rw [hpers, hc1_tm]
+        delayed_ack := hda.trans_same rfl hack
+        retransmit := by rw [hret, hret1]
+        time_wait := by rw [htw, htw1]
+        persist := by rw [hpers, hpers1]
         wake := Or.inl ?_ }⟩
     show t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val)))
     rw [hret, hack, htw, hpers]; exact hwake
@@ -224,15 +230,33 @@ theorem alive_idle_due_spec {B E : Type}
       ∃ c2, TcpEffect.IdleDueRearm bR bM eR eM r0 now c2 ∧ IdleDueKept c c2 := by
     intro r0 hr0
     cases hk : ((r0.incarnation.keep_alive_at <= now) && (r0.incarnation.keep_alive_at < seq.FAR))
-    · obtain ⟨c2, harm, kept⟩ := armed r0 (by rw [hr0])
+    · obtain ⟨c2, harm, kept⟩ := armed r0 (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
+        (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
       exact ⟨c2, .noKeepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) harm, kept⟩
     · by_cases owed : TcpEffect.KeepAliveEligible r0.incarnation.state ∧
           r0.incarnation.send.max = r0.incarnation.send.una
-      · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
-          (by rw [hr0])
-        exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-          (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2) harm, kept⟩
-      · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now } (by rw [hr0])
+      · by_cases hack : r0.incarnation.timers.ack = seq.FAR
+        · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+            (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
+            (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
+          exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
+            (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2 hack) harm, kept⟩
+        · have hsettle := TcpEffect.settle_eq { r0.incarnation.timers with ack := seq.FAR }
+          have hst0 : r0.incarnation.state = c.incarnation.state := by rw [hr0]
+          have hsend0 : r0.incarnation.send = c.incarnation.send := by rw [hr0]
+          have hack0 : r0.incarnation.timers.ack = c.incarnation.timers.ack := by rw [hr0]
+          obtain ⟨c2, harm, kept⟩ := armed
+            (TcpEffect.owedAckRow r0 (TcpEffect.wakeOf { r0.incarnation.timers with ack := seq.FAR }))
+            (by unfold TcpEffect.owedAckRow; rw [hr0])
+            (.owedNow (hst0 ▸ owed.1) (hsend0 ▸ owed.2) (hack0 ▸ hack) rfl rfl)
+            (by unfold TcpEffect.owedAckRow; rw [hr0])
+            (by unfold TcpEffect.owedAckRow; rw [hr0])
+            (by unfold TcpEffect.owedAckRow; rw [hr0])
+          exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
+            (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM r0 now owed.1 owed.2 hack hsettle) harm, kept⟩
+      · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now }
+          (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
+          (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
         exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
           (TcpEffect.keep_alive_due_restart_eq bR bM eR eM r0 now owed) harm, kept⟩
   by_cases timedOut :
@@ -286,7 +310,7 @@ theorem alive_idle_due_spec {B E : Type}
     · exact ⟨false, c, TcpEffect.idle_due_quiet_eq bR bM eR eM c now gap gapCall utFalse
           (by rw [TcpLayerTier1.reached_eq_le_lt, hi]) notFar,
         fun h => absurd h (by decide),
-        fun _ => { row_eq := rfl, retransmit := rfl, ack := rfl, time_wait := rfl, persist := rfl,
+        fun _ => { row_eq := rfl, delayed_ack := .kept rfl rfl, retransmit := rfl, time_wait := rfl, persist := rfl,
                    wake := Or.inr rfl }⟩
     · obtain ⟨c2, rearm, kept⟩ := rearmed c rfl
       exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr

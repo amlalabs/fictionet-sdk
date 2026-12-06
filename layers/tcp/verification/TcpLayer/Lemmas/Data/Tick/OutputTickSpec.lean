@@ -84,7 +84,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          c'.early = c.early ∧
          c'.incarnation.agreed = c.incarnation.agreed ∧
          c'.owes = c.owes ∧
-         c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
+         TcpEffect.DelayedAck c c' ∧
          c'.reset = c.reset ∧
          (c.incarnation.send.max ≠ c.incarnation.send.una →
            (c'.incarnation.resend = .No ∨
@@ -118,7 +118,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          (0 < c.incarnation.congestion.mss.val → 0 < c.incarnation.congestion.cwnd.val →
            0 < c.incarnation.congestion.ssthresh.val →
            0 < c'.incarnation.congestion.cwnd.val ∧ 0 < c'.incarnation.congestion.ssthresh.val) ∧
-         c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
+         (c.incarnation.send.max ≠ c.incarnation.send.una →
+           c'.incarnation.timers.ack = c.incarnation.timers.ack) ∧
          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
          (c'.incarnation.timers.idle = c.incarnation.timers.idle ∨
            (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
@@ -228,7 +229,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           incarnation.rtt := t_rtt
           incarnation.congestion.recover := c.incarnation.send.una
           incarnation.keep_alive_owed := conn.KeepAlive.No }
-      have rearm : ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
+      have rearm : ∃ (ko : conn.KeepAlive) (ackOwed : Bool) (ackAt ka ut idle wake : U64),
           (do
             let active ← alive.Conn.idle_on bR bM eR eM backed
             if active then do
@@ -241,8 +242,19 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
             else ok backed) =
             ok { backed with
               incarnation.keep_alive_owed := ko
+              incarnation.ack_owed := ackOwed
               incarnation.keep_alive_at := ka
               incarnation.user_timeout_at := ut
+              incarnation.timers.ack := ackAt
+              incarnation.timers.idle := idle
+              incarnation.timers.wake := wake } ∧
+          TcpEffect.DelayedAck c
+            { backed with
+              incarnation.keep_alive_owed := ko
+              incarnation.ack_owed := ackOwed
+              incarnation.keep_alive_at := ka
+              incarnation.user_timeout_at := ut
+              incarnation.timers.ack := ackAt
               incarnation.timers.idle := idle
               incarnation.timers.wake := wake } ∧
           ((ka = c.incarnation.keep_alive_at ∧ ut = c.incarnation.user_timeout_at ∧
@@ -255,25 +267,34 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         rw [alive_idle_on_spec, bind_ok]
         cases mode : c.incarnation.idle with
         | Off =>
-          refine ⟨conn.KeepAlive.No, c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
-            c.incarnation.timers.idle, c.incarnation.timers.wake, ?_, Or.inl ⟨rfl, rfl, rfl⟩⟩
+          refine ⟨conn.KeepAlive.No, c.incarnation.ack_owed, c.incarnation.timers.ack,
+            c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
+            c.incarnation.timers.idle, c.incarnation.timers.wake, ?_, .kept rfl rfl,
+            Or.inl ⟨rfl, rfl, rfl⟩⟩
           rfl
         | On =>
           obtain ⟨after, tail⟩ :=
             TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok bR bM eR eM backed now
-          obtain ⟨ko, -, arm⟩ :=
+          obtain ⟨ko, ackOwed, ackAt, -, hda, arm⟩ :=
             TcpLayerTopTimersBackoffIdle.backoff_idle_tail bR bM eR eM backed after now rfl tail
           obtain ⟨ka, ut, idle, wake, arm', deadline, _, _, keepAlive, userTimeout⟩ :=
             TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
-              { backed with incarnation.keep_alive_owed := ko }
-          refine ⟨ko, ka, ut, idle, wake, ?_, Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
+              { backed with
+                incarnation.keep_alive_owed := ko,
+                incarnation.ack_owed := ackOwed,
+                incarnation.timers := { backed.incarnation.timers with ack := ackAt } }
+          refine ⟨ko, ackOwed, ackAt, ka, ut, idle, wake, ?_,
+            (.kept rfl rfl : TcpEffect.DelayedAck c backed).trans (hda.trans_same rfl rfl) rfl rfl,
+            Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
           exact (ite_eq_left rfl).trans (tail.trans (arm.symm.trans arm'))
-      obtain ⟨ko, ka, ut, idle, wake, arm, deadlines⟩ := rearm
+      obtain ⟨ko, ackOwed, ackAt, ka, ut, idle, wake, arm, hda, deadlines⟩ := rearm
       let after : conn.Conn B E :=
         { backed with
           incarnation.keep_alive_owed := ko
+          incarnation.ack_owed := ackOwed
           incarnation.keep_alive_at := ka
           incarnation.user_timeout_at := ut
+          incarnation.timers.ack := ackAt
           incarnation.timers.idle := idle
           incarnation.timers.wake := wake }
       have kaFrame : ka = c.incarnation.keep_alive_at ∨
@@ -298,9 +319,9 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         · exact Or.inr ⟨hmu, enabled, rearmed⟩
       refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
         Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hda, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
         kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
-        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, idleFrame,
+        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, fun h => absurd hmu h, rfl, idleFrame,
         fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
       rename_i hmu
@@ -400,11 +421,11 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], Or.inr ?_⟩
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
-        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
+        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], .kept (by rw [hs2eq]) (by rw [hs2eq]), by rw [hs2eq], fun _ => hr4,
         by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact Or.inl hcg_rec, by rw [hs2eq]; exact hcg_cw,
-        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
+        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, fun _ => by rw [hs2eq], by rw [hs2eq],
         Or.inl (by rw [hs2eq]), fun _ => rfl,
         fun h => absurd h hmu⟩
 
@@ -507,6 +528,7 @@ theorem output_tick_spec {B E : Type}
       cases closed
       · simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_le_lt, bind_ok]
         have hc1eq := (hcl_f rfl).row_eq
+        have hc1_da := (hcl_f rfl).delayed_ack
         have hc1_tw := (hcl_f rfl).time_wait
         refine bind_cont (P := fun c2 : conn.Conn B E =>
             RingWf lwB c2.send_buffer ∧ RingWf lwB c2.recv_buffer ∧
@@ -578,7 +600,7 @@ theorem output_tick_spec {B E : Type}
                     by rw [hrb3, hc2eq, hc1eq], by rw [hear3, hc2eq, hc1eq],
                     by rw [hag3, hc2eq, hc1eq], by rw [hrst3, hc2eq, hc1eq],
                     by rw [howes3, hc2eq, hc1eq],
-                    fun h => by rw [hack3, hc2eq, hc1eq]; exact h,
+                    fun h => hack3.owed_mono (by rw [hc2eq]; exact hc1_da.owed_mono h),
                     by rw [hdef3]; exact hdef2.trans (by rw [hc1eq]),
                     fun h => hrep3 (by rw [hc2eq, hc1eq]; exact h), by rw [hm3, hc2eq, hc1eq],
                     by rw [htw3, hc2eq]; exact hc1_tw⟩
@@ -590,7 +612,7 @@ theorem output_tick_spec {B E : Type}
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                    by rw [hc2eq, hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h,
+                    by rw [hc2eq, hc1eq], fun h => by rw [hc2eq]; exact hc1_da.owed_mono h,
                     hdef2.trans (by rw [hc1eq]),
                     fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
                     by rw [hc2eq]; exact hc1_tw⟩⟩
@@ -612,7 +634,7 @@ theorem output_tick_spec {B E : Type}
                   by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
                   by rw [hrecv2, hc1eq], by rw [hrb2, hc1eq], by rw [hear2, hc1eq],
                   by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
-                  fun h => by rw [hack2, hc1eq]; exact h, by rw [hdef2, hc1eq],
+                  fun h => hack2.owed_mono (hc1_da.owed_mono h), by rw [hdef2, hc1eq],
                   fun h => hrep2 (by rw [hc1eq]; exact h), by rw [hm2, hc1eq], by rw [htw2, hc1_tw]⟩
           · exact ⟨c1, rfl, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
               by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
@@ -620,7 +642,7 @@ theorem output_tick_spec {B E : Type}
               by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]; exact hnow'v,
               Or.inr ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
                 by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], fun h => by rw [hc1eq]; exact h,
+                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], fun h => hc1_da.owed_mono h,
                 by rw [hc1eq], fun h => by rw [hc1eq]; exact h, by rw [hc1eq], hc1_tw⟩⟩
         rintro c2 ⟨htx2, hrx2, htxst, hrxst, hest, hsst, hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, hdisj⟩
         refine bind_cont (P := fun p : Bool × U64 => c2.incarnation.ack_owed = true → p.1 = true) ?_ ?_

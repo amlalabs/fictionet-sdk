@@ -269,7 +269,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key) l (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
@@ -277,8 +277,9 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
     incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
+    incarnation.ack_owed := ackOwed,
     incarnation.timers := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
-      conn.Conn Bf Rn).timers with idle := it, wake := wt },
+      conn.Conn Bf Rn).timers with ack := ackAt, idle := it, wake := wt },
     incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } with hrI_def
   set fresh := r1Fresh rI with hfresh_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial

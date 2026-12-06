@@ -351,7 +351,11 @@ structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
   rtt : after.incarnation.rtt = row.incarnation.rtt
   rtt_config : after.incarnation.rtt_config = row.incarnation.rtt_config
   agreed : after.incarnation.agreed = row.incarnation.agreed
-  timers : after.incarnation.timers = row.incarnation.timers
+  timers_retransmit : after.incarnation.timers.retransmit = row.incarnation.timers.retransmit
+  timers_ack : after.incarnation.timers.ack = seq.FAR ∨
+    after.incarnation.timers.ack = row.incarnation.timers.ack
+  timers_time_wait : after.incarnation.timers.time_wait = row.incarnation.timers.time_wait
+  timers_persist : after.incarnation.timers.persist = row.incarnation.timers.persist
   reopen : after.reopen = row.reopen
   keep_alive_ms : after.settings.keep_alive_ms = row.settings.keep_alive_ms
   user_timeout_ms : after.settings.user_timeout_ms = row.settings.user_timeout_ms

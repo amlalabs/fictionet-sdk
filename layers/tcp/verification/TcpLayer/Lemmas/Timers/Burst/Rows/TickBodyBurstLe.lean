@@ -226,7 +226,7 @@ theorem tick_body_burst_le {B E : Type}
            (self2.reopen = row.reopen ∧ self2.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧
            self2.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
            timerReached self2.incarnation.timers.idle now = 0 ∧
-           self2.incarnation.timers.ack = row.incarnation.timers.ack ∧
+           timerReached self2.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
            timerReached self2.incarnation.timers.retransmit now ≤ timerReached row.incarnation.timers.retransmit now ∧
            (b2 = true → timerReached self2.incarnation.timers.retransmit now = 0 ∧ timerReached row.incarnation.timers.retransmit now = 1) ∧
            (b2 = false → self2 = self1)) := by
@@ -264,7 +264,7 @@ theorem tick_body_burst_le {B E : Type}
             · exact Or.inr (Or.inl ⟨hle, Or.inl ⟨hcm0, hcl0, htim0, hret1⟩⟩)
             · exact Or.inr (Or.inl ⟨hle, Or.inr ⟨s1_st.symm.trans hsr, hlsn, hcm0, htim0, hret1⟩⟩)
             · exact Or.inr (Or.inr ⟨rp, by rw [rcm, s1_cm]; exact hnodef, rst.trans s1_st, ⟨rreo.1.trans s1_reo.1, rreo.2.trans s1_reo.2⟩,
-                rtw.trans s1_tw, Nat.eq_zero_of_le_zero (s1_id0 ▸ rid), rack.trans s1_ack,
+                rtw.trans s1_tw, Nat.eq_zero_of_le_zero (s1_id0 ▸ rid), le_trans rack s1_ack,
                 by rw [rret0]; exact Nat.zero_le _, (fun _ => ⟨rret0, hret1⟩), (fun hc => by cases hc)⟩)
           · -- The hold release restores a retained deadline and runs it when due.
             simp only [held, ↓reduceIte] at hself2
@@ -335,7 +335,7 @@ theorem tick_body_burst_le {B E : Type}
                   rst.trans (hrs.trans s1_st),
                   ⟨rreo.1.trans (hrr.1.trans s1_reo.1), rreo.2.trans (hrr.2.trans s1_reo.2)⟩,
                   rtw.trans (hrtw.trans s1_tw), Nat.eq_zero_of_le_zero (by have bound := rid; rw [hrid, s1_id0] at bound; exact bound),
-                  rack.trans (hrack.trans s1_ack),
+                  le_trans rack (by rw [hrack]; exact s1_ack),
                   by rw [rret0]; exact Nat.zero_le _, (fun _ => ⟨rret0, hret1⟩), (fun hc => by cases hc)⟩)
       -- Combine `self2` and `ack` (`b3`)
       rcases hself2_props with hpa_lt | ⟨hpa_le, hcl2 | hlsn2⟩ |
@@ -379,12 +379,12 @@ theorem tick_body_burst_le {B E : Type}
             unfold tickingCount
             simp only [hnodef, hcm2, ne_eq, not_true_eq_false, ↓reduceIte,
               hs2_eq, hst2_eq, hreo2.2, ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htw2, hid2]
-            have ha_le : timerReached i1 now ≤ timerReached row.incarnation.timers.ack now := by
-              rw [← hack2]; exact hi1_le.1
+            have ha_le : timerReached i1 now ≤ timerReached row.incarnation.timers.ack now :=
+              le_trans hi1_le.1 hack2
             rcases hany with hid1 | hb2t | hb3t
             · omega
             · obtain ⟨hr0, hr1⟩ := hret2_t hb2t; omega
-            · obtain ⟨ha0, ha1⟩ := hi1_le.2.1 hb3t; rw [hack2] at ha1; omega
+            · obtain ⟨ha0, ha1⟩ := hi1_le.2.1 hb3t; omega
           exact Or.inr ⟨hp2.trans id_peq', Or.inl hlt_tc⟩
         · push Not at hany
           obtain ⟨hid_ne1, hb2f, hb3f⟩ := hany
@@ -401,7 +401,7 @@ theorem tick_body_burst_le {B E : Type}
           · unfold tickingCount
             simp only [hnodef, hcm2, ne_eq, not_true_eq_false, ↓reduceIte,
               hs2_eq, hst2_eq, hreo2.2, ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2,
-              htw2, hid2, hi1_eq, hack2, hs2_r, hs1_r, hid0]
+              htw2, hid2, hi1_eq, hs2_r, hs1_r, hid0]
           · unfold resetBit; rw [hs2_r, hs1_r]
           · simp only [rowSendProgress, synUnsentBit, resendRank, hs2_eq, hb4_eq, hs2_r, hs1_r]; exact le_refl _
 

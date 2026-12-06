@@ -191,13 +191,14 @@ theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow} {l : List (C
   obtain ⟨⟨hrel1, hat1, hown1, cs1, hR1, hRows1, hnb1, hdueBefore1, other1⟩, timing1⟩ :=
     TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno
     hk present hnoProbe hmask hcold (fun hb => absurd hclear hb) hrt hsyn_pa
-  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
     incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
+    incarnation.ack_owed := ackOwed,
     incarnation.timers := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
-      conn.Conn Bf Rn).timers with idle := it, wake := wt },
+      conn.Conn Bf Rn).timers with ack := ackAt, idle := it, wake := wt },
     incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } with hrI_def
   -- the host with the restored row written back
   have hup1 := slotUpdate_raise (laws := laws) (row1 := twOf rI saved mask) hmut

@@ -225,7 +225,7 @@ theorem deferred_backoff_branch
       have hdefReady : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         refine hready.deferred_bit.trans ?_
-        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rw [hrI]
       have hdefCleared : ((clearLimitedTransmit ready).cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
@@ -257,6 +257,22 @@ theorem deferred_backoff_branch
         limited_credit := marked.send_cold.limited_credit } := by
       dsimp only [marked, clearLimitedTransmit]
       by_cases h1 : r1Hit <;> simp only [h1, ↓reduceIte]
+    have hdaMarked : TcpEffect.DelayedAck row marked := by
+      by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
+        exact rr.delayed_ack.trans_same rfl rfl
+    have hdaRowRto : TcpEffect.DelayedAck row rowRto := by
+      have hmst : marked.incarnation.state = row.incarnation.state := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.state
+      have hmsnd : marked.incarnation.send = row.incarnation.send := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.send
+      rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, hdaWait, _, _⟩
+      · exact hdaMarked.trans_same rfl rfl
+      · exact hdaMarked.trans
+          (match hdaWait with
+            | .kept (ack_owed := a) (timer := t) => .kept a t
+            | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+                (ack_owed := a) (timer := t) => .owedNow e f d a t)
+          hmst hmsnd
     have hwf : WaitingRowFields row rowI row1 marked rtt' deadline now := by
       have hmarkedEq :
           marked.state = row.state ∧ marked.send = row.send ∧ marked.rtt_config = row.rtt_config ∧
@@ -279,8 +295,8 @@ theorem deferred_backoff_branch
           marked.has_rx_ack_window = row.has_rx_ack_window ∧
           marked.last_rx_ack_window = row.last_rx_ack_window ∧
           marked.ts_recent = row.ts_recent ∧ marked.last_ack_sent = row.last_ack_sent ∧
-          marked.timers.ack = row.timers.ack ∧ marked.timers.time_wait = row.timers.time_wait ∧
-          marked.timers.persist = row.timers.persist ∧ marked.ack_owed = row.ack_owed ∧
+          marked.timers.time_wait = row.timers.time_wait ∧
+          marked.timers.persist = row.timers.persist ∧
           marked.owes = true ∧ marked.keep_alive_from = rowI.keep_alive_from ∧
           marked.keep_alive_owed = rowI.keep_alive_owed := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
@@ -291,12 +307,12 @@ theorem deferred_backoff_branch
             rr.karn, rr.resend, hready.ecn_with_reduction, rr.probes_unanswered, rr.last_heard,
             rr.outstanding_since, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
             rr.tx_max_len, rr.tos, rr.hop_limit, rr.nagle, rr.has_rx_ack_window,
-            rr.last_rx_ack_window, rr.ts_recent, rr.last_ack_sent, rr.timers_ack,
-            rr.timers_time_wait, rr.timers_persist, rr.ack_owed, rr.owes,
+            rr.last_rx_ack_window, rr.ts_recent, rr.last_ack_sent,
+            rr.timers_time_wait, rr.timers_persist, rr.owes,
             rf.keep_alive_from, rf.keep_alive_owed⟩
       obtain ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18,
         m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36,
-        m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, _⟩ := hmarkedEq
+        m37, m38, m39, m40, m41, m42, m44, m45, m47, m48, _⟩ := hmarkedEq
       have mIsn : marked.isn = row.isn := by
         have hri := ready_isn hready
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hri
@@ -306,10 +322,8 @@ theorem deferred_backoff_branch
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
           exact congrArg (·.first_handoff) rr.retrans
-      have hackRowRto : rowRto.timers.ack = row.timers.ack ∧ rowRto.ack_owed = row.ack_owed ∧
-          rowRto.timers.persist = row.timers.persist := by
-        rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;>
-          exact ⟨m43, m46, m45⟩
+      have hpersRowRto : rowRto.timers.persist = row.timers.persist := by
+        rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> exact m45
       have hackFacts : (ackAt = seq.FAR ∨ ackAt = row.timers.ack) ∧
           (ack = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
           (row.ack_owed = true → ack = true) := by
@@ -317,11 +331,12 @@ theorem deferred_backoff_branch
         · rename_i hdueAck
           obtain ⟨rfl, rfl⟩ := hack
           refine ⟨Or.inl rfl, fun _ => Or.inr (fun hf => by
-            rw [hackRowRto.1] at hdueAck; rw [hf] at hdueAck; exact Nat.lt_irrefl _ hdueAck.2),
+            rcases hdaRowRto.timer_cases with hfar | hsame
+            · rw [hfar] at hdueAck; exact Nat.lt_irrefl _ hdueAck.2
+            · rw [hsame, hf] at hdueAck; exact Nat.lt_irrefl _ hdueAck.2),
             fun _ => rfl⟩
         · obtain ⟨rfl, rfl⟩ := hack
-          exact ⟨Or.inr hackRowRto.1, fun h0 => Or.inl (hackRowRto.2.1 ▸ h0),
-            fun h0 => hackRowRto.2.1.trans h0⟩
+          exact ⟨hdaRowRto.timer_cases, hdaRowRto.owed_origin, hdaRowRto.owed_mono⟩
       have hlkaM : marked.last_keep_alive = row.last_keep_alive := by
         have hm : marked.last_keep_alive = ready.last_keep_alive := by
           by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
@@ -332,14 +347,14 @@ theorem deferred_backoff_branch
           (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
           marked.send_cold.limited_credit = 0#u8 := by
         intro hl
-        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero ready (fun c => by
           rw [hready.limited_bit, hrI]
           exact hl (by rw [rr.send_cold] at c; exact c))
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz
       have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
           (row.cold_mask.val &&& conn.COLD_IW.val) := by
-        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
         have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
             (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
@@ -354,7 +369,7 @@ theorem deferred_backoff_branch
           · simp only [marked, h1, ha, ↓reduceIte]; exact hz.trans hr
           · simp only [marked, h1, ha, ↓reduceIte, Bool.false_eq_true]; rw [hrxiw]; exact hz.trans hr
         · simp only [marked, h1, ↓reduceIte]; exact hz.trans hr
-      rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
+      rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, _, _, hko, _, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
           cold_iw := hmiw,
@@ -376,18 +391,18 @@ theorem deferred_backoff_branch
           cold_mask := rfl, keep_alive_from := m48,
           last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hackFacts.1, ack_owed_imp := hackFacts.2.1,
           ack_owed_mono := hackFacts.2.2,
-          timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),
+          timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
           timers_wake_eq := hw, isn := mIsn, first_handoff := mFh, isn_chosen_at := mChosen }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
       · rw [hwf.cold_mask]
         exact hcmMarked.1.1 (by
           unfold coldTx at ht ⊢
-          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at ht <;> exact ht)
+          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at ht <;> exact ht)
       · rw [hwf.cold_mask]
         exact hcmMarked.1.2 (by
           unfold coldRx at hr ⊢
-          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at hr <;> exact hr)
+          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at hr <;> exact hr)
     set nm := slotRecordId at_ row
     set p := endsToPair row.ends
     let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
@@ -441,7 +456,8 @@ theorem deferred_backoff_branch
       rw [hwf.keep_alive_from]
       rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact le_refl _
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
+        · exact le_refl _
         · exact le_refl _
         · exact le_refl _
         · exact b21.trans hle
@@ -449,7 +465,8 @@ theorem deferred_backoff_branch
       rw [hwf.keep_alive_from]
       rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact b21.trans hle
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
+        · exact b21.trans hle
         · exact b21.trans hle
         · exact b21.trans hle
         · exact le_refl _
@@ -577,17 +594,17 @@ theorem deferred_backoff_branch
         TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept
           (TcpLayerTopTimersTickCalmIdle.slotInv_owes_true
             (TcpLayerTopTimersTickNow.slotInv_now_bump hS hle (by show now.val ≤ s.clock.val; rw [hnow]))
-            hft) hft rfl hready.idle
+            hft) hft rfl rfl hready.idle
       have hkaOff1 : row1.keep_alive_ms = seq.FAR → row1.keep_alive_owed = .No :=
         TcpLayerTopTimersBackoffIdle.owed_due_keep_alive_on (t := now.val)
           (hwf.keep_alive_owed.imp_right (fun h => ⟨h.1, h.2.2⟩))
-      rcases hidleCases with ⟨hoff, rfl⟩ | ⟨hon, ko, ka, ut, idleT, wakeT, hko, harm, rfl⟩
+      rcases hidleCases with ⟨hoff, rfl⟩ | ⟨hon, ko, ackOwed, ackAt, ka, ut, idleT, wakeT, hko, -, harm, rfl⟩
       · have hoffRow : row.idle = .Off := by
           have : marked.idle = row.idle := by
             by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.idle
           exact this.symm.trans hoff
         have hoffI : rowI.idle = .Off := by
-          obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; exact hoffRow
+          obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; exact hoffRow
         obtain ⟨hkaF, hutF, -⟩ := hI.idle_deadlines_exact.2.2.1 hoffI
         have hidleF : rowI.timers.idle = seq.FAR := by
           apply UScalar.eq_of_val_eq
@@ -620,7 +637,9 @@ theorem deferred_backoff_branch
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
           incarnation.congestion.recover := marked.incarnation.send.una,
           incarnation.timers.retransmit := deadline, incarnation.rtt := rtt',
-          incarnation.keep_alive_owed := ko }
+          incarnation.keep_alive_owed := ko,
+          incarnation.ack_owed := ackOwed,
+          incarnation.timers.ack := ackAt }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
           TcpLayerTopTimersTickRow.arm_idle_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -648,12 +667,12 @@ theorem deferred_backoff_branch
           (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
     have hisn1 : row1.isn = row.isn := by
       have hI : ready.incarnation.isn = row.incarnation.isn := by
-        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.isn = ready.incarnation.isn := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
-      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
+      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
     have hslot1 : SlotInv laws config key cs' (l ++ es) s.clock
         (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
@@ -781,12 +800,9 @@ theorem deferred_backoff_branch
             · have hackTrue : row1.ack_owed = true := by
                 split at hack
                 · rw [hafter]; exact hack.1
-                · exfalso
-                  have h1 : row1.timers.ack = row.timers.ack := by
-                    rw [hafter]; exact hack.2.trans (by
-                      rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;>
-                        (by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.timers_ack))
-                  exact hfinA (h1.symm.trans hfar)
+                · rw [hafter, hack.1]
+                  exact hdaRowRto.owed_of_cleared hfinA
+                    (by rw [hafter] at hfar; exact hack.2.symm.trans hfar)
               exact Or.inl ⟨hackTrue, hwf.owes⟩
             · exact Or.inr (Or.inr ⟨hsame.symm ▸ hfinA, hsame.symm ▸ hdeadA⟩)
         unacked_rto_armed := fun inc0 t0 ha heo => by
@@ -848,12 +864,12 @@ theorem deferred_backoff_branch
         p2 p3 p4 p5 p6 p7 p8 p9 hnoR2Ready hrto
     have hls : row1.incarnation.last_send = row.incarnation.last_send := by
       have hI : ready.incarnation.last_send = row.incarnation.last_send := by
-        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.last_send = ready.incarnation.last_send := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
-      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
+      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
     have hna1 : na = TcpLayerTopTimersTickRtoCond.rtoR1Hit row now := by
       apply Bool.eq_iff_iff.mpr
       rw [TcpLayerTopTimersTickRtoCond.rtoR1Hit_iff]

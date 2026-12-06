@@ -109,7 +109,7 @@ theorem idle_due_false_gt {B E : Type}
     self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
     self1.incarnation.agreed = row.incarnation.agreed ∧
     self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-    self1.incarnation.timers.ack = row.incarnation.timers.ack ∧
+    (self1.incarnation.timers.ack = seq.FAR ∨ self1.incarnation.timers.ack = row.incarnation.timers.ack) ∧
     self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
     self1.incarnation.timers.persist = row.incarnation.timers.persist ∧
     self1.reopen = row.reopen := by
@@ -118,13 +118,15 @@ theorem idle_due_false_gt {B E : Type}
       now.val < kaDeadline c1 → now.val < utDeadline c1 →
       c1.incarnation.state = row.incarnation.state → c1.now = row.now → c1.owes = row.owes → c1.reset = row.reset →
       c1.incarnation.send = row.incarnation.send → c1.incarnation.rtt = row.incarnation.rtt → c1.incarnation.rtt_config = row.incarnation.rtt_config → c1.incarnation.agreed = row.incarnation.agreed →
-      c1.incarnation.timers.retransmit = row.incarnation.timers.retransmit → c1.incarnation.timers.ack = row.incarnation.timers.ack →
+      c1.incarnation.timers.retransmit = row.incarnation.timers.retransmit →
+      (c1.incarnation.timers.ack = seq.FAR ∨ c1.incarnation.timers.ack = row.incarnation.timers.ack) →
       c1.incarnation.timers.time_wait = row.incarnation.timers.time_wait → c1.incarnation.timers.persist = row.incarnation.timers.persist →
       c1.reopen = row.reopen →
       now.val < c2.incarnation.timers.idle.val ∧ c2.incarnation.state = row.incarnation.state ∧ c2.now = row.now ∧
       c2.owes = row.owes ∧ c2.reset = row.reset ∧ c2.incarnation.send = row.incarnation.send ∧ c2.incarnation.rtt = row.incarnation.rtt ∧
       c2.incarnation.rtt_config = row.incarnation.rtt_config ∧ c2.incarnation.agreed = row.incarnation.agreed ∧
-      c2.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧ c2.incarnation.timers.ack = row.incarnation.timers.ack ∧
+      c2.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      (c2.incarnation.timers.ack = seq.FAR ∨ c2.incarnation.timers.ack = row.incarnation.timers.ack) ∧
       c2.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧ c2.incarnation.timers.persist = row.incarnation.timers.persist ∧
       c2.reopen = row.reopen := by
     intro c1 c2 harm hka_gt hut_gt hs hn ho hr hsn hrtt hrc hag htr hta htt htp hreo
@@ -175,14 +177,24 @@ theorem idle_due_false_gt {B E : Type}
         | Off =>
           unfold kaDeadline; simp [hidle_off hi, hnow_lt]
         | On => rw [← (hie.2.2 hi).1]; exact hgt_ka
-      exact ⟨hka_gt_c0, hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
+      exact ⟨hka_gt_c0, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
+        by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
+        hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
     | true =>
       simp only [↓reduceIte] at hc1
-      cases (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now c1).mp hc1 with
-      | owed _ _ =>
+      match (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now c1).mp hc1 with
+      | .owed .. =>
         refine ⟨by unfold kaDeadline; simp [hnow_lt],
-          hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
-      | restart _ =>
+          hs, hn, ho, hr, hsn, hrtt, hrc, hag,
+          by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
+          hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
+      | .owedAck .. =>
+        refine ⟨by unfold kaDeadline TcpEffect.owedAckRow; simp [hnow_lt],
+          hs, hn, ho, hr, hsn, hrtt, hrc, hag,
+          by unfold TcpEffect.owedAckRow; rw [htm], Or.inl rfl,
+          by unfold TcpEffect.owedAckRow; rw [htm], by unfold TcpEffect.owedAckRow; rw [htm],
+          hreo, hkm, hum, hpu, hpa, hlh, rfl, by unfold TcpEffect.owedAckRow; rw [hkf]⟩
+      | .restart .. =>
         have hka_gt : now.val < kaDeadline ({ c0 with incarnation.keep_alive_from := now } : conn.Conn B E) := by
           by_cases htw : row.incarnation.state = .TimeWait
           · unfold kaDeadline; dsimp only; rw [hs, htw]; simp [hnow_lt]
@@ -274,7 +286,9 @@ theorem idle_due_false_gt {B E : Type}
                   · rw [hke']; exact le_trans hbp (Nat.le_max_left _ _)
                 have := ht.1; have := ht.2; omega
             exact hcore _ _ hke
-        exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag, htm, hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
+        exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
+          by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
+          hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
   have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now c2 →
       ∃ b4 c1, seq.reached c0.incarnation.keep_alive_at now = ok b4 ∧
         (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok c0) = ok c1 ∧
@@ -293,7 +307,7 @@ theorem idle_due_false_gt {B E : Type}
       · omega
       · have hle : row.incarnation.timers.idle.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         omega
-    exact ⟨hgt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨hgt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
   | answered _ _ _ answered rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     have hka_p := hka_step_gt { row with incarnation.outstanding_since := now } c1 b4 hb4 hc1
@@ -313,12 +327,11 @@ theorem idle_due_false_gt {B E : Type}
             exact absurd answered hno_zw
     exact harm_gt c1 self1 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
       hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
-      (by rw [hka_p.timers]) (by rw [hka_p.timers])
-      (by rw [hka_p.timers]) (by rw [hka_p.timers])
+      hka_p.timers_retransmit hka_p.timers_ack hka_p.timers_time_wait hka_p.timers_persist
       hka_p.reopen
   | rearm _ hb2 hb3 _ rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
-    obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htm1, hreo1,
+    obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htr1, hta1, htt1, htp1, hreo1,
       hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
@@ -359,7 +372,7 @@ theorem idle_due_false_gt {B E : Type}
         have hue := (hie.2.2 hi).2
         omega
     exact harm_gt c1 self1 hc2 hka1 hut_gt hs1 hn1 ho1 hr1 hsn1 hrtt1 hrc1 hag1
-      (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) (by rw [htm1]) hreo1
+      htr1 hta1 htt1 htp1 hreo1
 
 section QuietHost
 

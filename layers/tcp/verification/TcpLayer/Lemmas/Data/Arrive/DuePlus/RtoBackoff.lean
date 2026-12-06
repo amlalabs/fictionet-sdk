@@ -141,7 +141,7 @@ private theorem open_rto_backoff_extra_fields
       rowI.recv = row.recv := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl⟩
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl⟩
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact hlt
   have flight : rowI.send.max ≠ rowI.send.una := fun same => by
     rw [same] at hltI; exact Nat.lt_irrefl _ hltI

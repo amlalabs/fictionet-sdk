@@ -617,7 +617,7 @@ theorem open_data_due_tick_plus
                   obtain ⟨hft', _, huna', _, ready, rowRto, _, _, _, _,
                     hready, hrto, _, _, _, hafter'⟩ :=
                     tick_deferred_heldExpiry_shape inv rfl ⟨hheld, hdead⟩ hrun0
-                  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
+                  obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
                   have hmaxR : ready.send.max = ready.send.una := by
                     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact huna'.symm
                   have hr2R : RtoR2Hit ready clocked.clock := by
@@ -713,7 +713,7 @@ theorem open_data_due_tick_plus
               obtain ⟨hft', _, huna', _, ready, rowRto, _, _, _, _,
                 hready, hrto, _, _, _, hafter'⟩ :=
                 tick_deferred_unheld_shape inv rfl hdefDue hrun0
-              obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
+              obtain ⟨_, _, _, _, _, -, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
               have hmaxR : ready.send.max = ready.send.una := by
                 rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact huna'.symm
               have hr2R : RtoR2Hit ready clocked.clock := by

@@ -109,7 +109,7 @@ theorem DeferredReady.ecn_with_reduction
     (prepared : DeferredReady row rowI ready now) (reduced : U64) :
     { ready.ecn with reduced_until := reduced } =
       { row.ecn with timer_hold := false, reduced_until := reduced } := by
-  obtain ⟨_, _, _, idle⟩ := idleKept_eq prepared.idle
+  obtain ⟨_, _, _, _, _, _, idle⟩ := idleKept_eq prepared.idle
   rcases prepared.fields_eq with rfl | ⟨_, _, rfl, _⟩
   · rw [idle]
     have clear : row.ecn.timer_hold = false := by
@@ -251,40 +251,72 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
   last_rx_ack_window : ready.last_rx_ack_window = row.last_rx_ack_window
   ts_recent : ready.ts_recent = row.ts_recent
   last_ack_sent : ready.last_ack_sent = row.last_ack_sent
-  timers_ack : ready.timers.ack = row.timers.ack
   timers_time_wait : ready.timers.time_wait = row.timers.time_wait
   timers_persist : ready.timers.persist = row.timers.persist
-  ack_owed : ready.ack_owed = row.ack_owed
+  delayed_ack : TcpEffect.DelayedAck row ready
   owes : ready.owes = true
 
 theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ReadyRowFields ready row now := by
-  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
-  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;>
-    exact {
-      state := rfl, send := rfl, retrans := rfl, rtt := rfl, rtt_config := rfl,
-      settings := rfl, reports := rfl, reopen := rfl, opened := rfl, probe_answered := rfl,
-      idle := rfl, keep_alive_ms := rfl, user_timeout_ms := rfl, now := rfl, generation := rfl,
-      ends := rfl, bound := rfl, reset := rfl, congestion := rfl, cc := rfl, agreed := rfl,
-      send_cold := rfl, recv := rfl, recv_cold := rfl, send_buffer := rfl, recv_buffer := rfl,
-      early := rfl, sacked := rfl, karn := rfl, resend := rfl, ecn_ece_owed := rfl,
-      ecn_cwr_owed := rfl, probes_unanswered := rfl, last_heard := rfl,
-      outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
-      tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
-      has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
-      timers_ack := rfl, timers_time_wait := rfl, timers_persist := rfl, ack_owed := rfl,
-      owes := rfl }
+  obtain ⟨_, _, _, _, _, hda, hrI⟩ := idleKept_eq h.idle
+  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩
+  · exact {
+      state := by rw [hrI], send := by rw [hrI], retrans := by rw [hrI], rtt := by rw [hrI],
+      rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
+      reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
+      idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
+      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],
+      reset := by rw [hrI], congestion := by rw [hrI], cc := by rw [hrI], agreed := by rw [hrI],
+      send_cold := by rw [hrI], recv := by rw [hrI], recv_cold := by rw [hrI],
+      send_buffer := by rw [hrI], recv_buffer := by rw [hrI], early := by rw [hrI],
+      sacked := by rw [hrI], karn := by rw [hrI], resend := by rw [hrI],
+      ecn_ece_owed := by rw [hrI], ecn_cwr_owed := by rw [hrI],
+      probes_unanswered := by rw [hrI], last_heard := by rw [hrI],
+      outstanding_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
+      challenge := by rw [hrI], tx_base_sum := by rw [hrI], tx_max_len := by rw [hrI],
+      tos := by rw [hrI], hop_limit := by rw [hrI], nagle := by rw [hrI],
+      has_rx_ack_window := by rw [hrI], last_rx_ack_window := by rw [hrI],
+      ts_recent := by rw [hrI], last_ack_sent := by rw [hrI],
+      timers_time_wait := by rw [hrI], timers_persist := by rw [hrI],
+      delayed_ack := match hda with
+        | .kept (ack_owed := a) (timer := t) => .kept a t
+        | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+            (ack_owed := a) (timer := t) => .owedNow e f d a t,
+      owes := by rw [hrI] }
+  · exact {
+      state := by rw [hrI], send := by rw [hrI], retrans := by rw [hrI], rtt := by rw [hrI],
+      rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
+      reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
+      idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
+      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],
+      reset := by rw [hrI], congestion := by rw [hrI], cc := by rw [hrI], agreed := by rw [hrI],
+      send_cold := by rw [hrI], recv := by rw [hrI], recv_cold := by rw [hrI],
+      send_buffer := by rw [hrI], recv_buffer := by rw [hrI], early := by rw [hrI],
+      sacked := by rw [hrI], karn := by rw [hrI], resend := by rw [hrI],
+      ecn_ece_owed := by rw [hrI]; rfl, ecn_cwr_owed := by rw [hrI]; rfl,
+      probes_unanswered := by rw [hrI], last_heard := by rw [hrI],
+      outstanding_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
+      challenge := by rw [hrI], tx_base_sum := by rw [hrI], tx_max_len := by rw [hrI],
+      tos := by rw [hrI], hop_limit := by rw [hrI], nagle := by rw [hrI],
+      has_rx_ack_window := by rw [hrI], last_rx_ack_window := by rw [hrI],
+      ts_recent := by rw [hrI], last_ack_sent := by rw [hrI],
+      timers_time_wait := by rw [hrI], timers_persist := by rw [hrI],
+      delayed_ack := match hda with
+        | .kept (ack_owed := a) (timer := t) => .kept a t
+        | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+            (ack_owed := a) (timer := t) => .owedNow e f d a t,
+      owes := by rw [hrI] }
 
 /-- The ready row keeps the ISS choice. -/
 theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ready.isn = row.isn := by
-  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
 theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) :
     ready.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
-  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
@@ -381,7 +413,7 @@ theorem tick_deferred_unheld_shape_exact
   rw [ite_eq_left hretI] at hrtoRun
   simp only [hnoHoldI, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hrtoRun
   have hsoundI : ColdMaskSound rowI := by
-    obtain ⟨_, _, _, rfl⟩ := idleKept_eq hk
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
   refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
     ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩

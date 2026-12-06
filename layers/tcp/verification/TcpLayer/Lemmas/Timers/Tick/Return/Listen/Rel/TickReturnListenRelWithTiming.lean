@@ -152,13 +152,14 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
     ⟨{ syn_received := hst, wake_due := hwake, idle_kept := hno,
         retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hnotw, hop⟩ hrun
-  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set rowI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
     incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
+    incarnation.ack_owed := ackOwed,
     incarnation.timers := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
-      conn.Conn Bf Rn).timers with idle := it, wake := wt },
+      conn.Conn Bf Rn).timers with ack := ackAt, idle := it, wake := wt },
     incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } with hrowI_def
   have hr1hit : R1Hit rowI now := r1Hit_of_r2Hit (row := row) hr2
   have hR1 := hmark.1 hr1hit

@@ -69,7 +69,7 @@ theorem idle_due_burst {B E : Type}
       (row'.reopen = row.reopen ∧ row'.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧
       row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
       row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-      row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
+      timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
       timerReached row'.incarnation.timers.idle now = 0 ∧
       (timerReached row.incarnation.timers.idle now = 0 → row' = row) ∧
       row'.timers.idle.val ≤ min (kaDeadline row') (utDeadline row')) := by
@@ -87,7 +87,7 @@ theorem idle_due_burst {B E : Type}
     have ht0 : timerReached row.incarnation.timers.idle now = 0 :=
       timerReached_of_not _ _ (fun ⟨h1, h2⟩ => by have := hb3_iff.2 ⟨h2, h1⟩; cases this)
     exact ⟨le_refl _, (fun hc => by cases hc),
-      (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, ht0, (fun _ => rfl),
+      (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, le_refl _, ht0, (fun _ => rfl),
         hidle.1 ▸ min_le_min hidle.2.1 hidle.2.2.1⟩)⟩
   | answered _ hb2 _ hzwp' rearm =>
     have hut_r : row.incarnation.user_timeout_at.val ≤ now.val ∧
@@ -99,7 +99,10 @@ theorem idle_due_burst {B E : Type}
     have hb4_iff := TcpLayerTier1.reached_iff row.incarnation.keep_alive_at now b4 hb4
     have hka_res : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
         (self1.reopen = row.reopen ∧ self1.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧ self1.incarnation.probe_answered = row.incarnation.probe_answered ∧
-        self1.incarnation.timers = row.incarnation.timers ∧ self1.incarnation.send = row.incarnation.send ∧
+        (self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+          self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+          timerReached self1.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now) ∧
+        self1.incarnation.send = row.incarnation.send ∧
         self1.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
         self1.incarnation.rtt = row.incarnation.rtt ∧ self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
         (b4 = true → kaDeadline self1 = seq.FAR.val) ∧
@@ -108,15 +111,19 @@ theorem idle_due_burst {B E : Type}
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hself1
         obtain rfl := ok_inj hself1
-        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => rfl)⟩
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, le_refl _⟩, rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => rfl)⟩
       | true =>
         simp only [↓reduceIte] at hself1
-        cases (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hself1 with
-        | owed _ _ =>
-          exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
+        match (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hself1 with
+        | .owed .. =>
+          exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, le_refl _⟩, rfl, rfl, rfl, rfl,
             (fun _ => by simp [kaDeadline]), (fun hc => by cases hc)⟩
-        | restart not_owed =>
-          refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => ?_), (fun hc => by cases hc)⟩
+        | .owedAck .. =>
+          exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl,
+            ⟨rfl, rfl, by change timerReached seq.FAR now ≤ _; rw [timerReached_far]; exact Nat.zero_le _⟩,
+            rfl, rfl, rfl, rfl, (fun _ => by simp [kaDeadline, TcpEffect.owedAckRow]), (fun hc => by cases hc)⟩
+        | .restart (not_owed := not_owed) =>
+          refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, le_refl _⟩, rfl, rfl, rfl, rfl, (fun _ => ?_), (fun hc => by cases hc)⟩
           unfold kaDeadline
           by_cases elig : TcpEffect.KeepAliveEligible row.incarnation.state
           · have flight : row.incarnation.send.max ≠ row.incarnation.send.una :=
@@ -155,8 +162,8 @@ theorem idle_due_burst {B E : Type}
     exact ⟨le_of_eq hpa_eq, (fun hc => by cases hc), (fun _ =>
       ⟨hpa_eq, a18.trans hka_res.2.2.2.2.2.2.2.1, a19.trans hka_res.2.2.2.2.2.2.2.2.1,
        a2.trans hka_res.2.1, a1.trans hka_res.1, ⟨a3.1.trans hka_res.2.2.1.1, a3.2.trans hka_res.2.2.1.2⟩,
-       a12.trans (by rw [hka_res.2.2.2.2.1]), a13.trans (by rw [hka_res.2.2.2.2.1]),
-       a14.trans (by rw [hka_res.2.2.2.2.1]), hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
+       a12.trans hka_res.2.2.2.2.1.1, a13.trans hka_res.2.2.2.2.1.2.1,
+       by rw [a14]; exact hka_res.2.2.2.2.1.2.2, hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
   | rearm _ hb2 hb3 _ rearm =>
     have hb3_iff := TcpLayerTier1.reached_iff row.incarnation.timers.idle now true hb3
     have hidle_reached : row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val :=
@@ -174,15 +181,23 @@ theorem idle_due_burst {B E : Type}
     simp only [↓reduceIte] at hka_due
     have hka1_props : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
         (self1.reopen = row.reopen ∧ self1.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧ self1.incarnation.probe_answered = row.incarnation.probe_answered ∧
-        self1.incarnation.timers = row.incarnation.timers ∧ self1.incarnation.rtt = row.incarnation.rtt ∧ self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
+        (self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+          self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+          timerReached self1.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now) ∧
+        self1.incarnation.rtt = row.incarnation.rtt ∧ self1.incarnation.rtt_config = row.incarnation.rtt_config ∧
         kaDeadline self1 = seq.FAR.val ∧
         utDeadline row ≤ utDeadline self1 := by
-      cases (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hka_due with
-      | owed _ _ =>
-        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, by simp [kaDeadline],
+      match (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp hka_due with
+      | .owed .. =>
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, le_refl _⟩, rfl, rfl, by simp [kaDeadline],
           by unfold utDeadline; exact le_refl _⟩
-      | restart not_owed =>
-        refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, ?_, ?_⟩
+      | .owedAck .. =>
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl,
+          ⟨rfl, rfl, by change timerReached seq.FAR now ≤ _; rw [timerReached_far]; exact Nat.zero_le _⟩,
+          rfl, rfl, by simp [kaDeadline, TcpEffect.owedAckRow],
+          by unfold utDeadline TcpEffect.owedAckRow; exact le_refl _⟩
+      | .restart (not_owed := not_owed) =>
+        refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, le_refl _⟩, rfl, rfl, ?_, ?_⟩
         · unfold kaDeadline
           by_cases elig : TcpEffect.KeepAliveEligible row.incarnation.state
           · have flight : row.incarnation.send.max ≠ row.incarnation.send.una :=
@@ -226,8 +241,8 @@ theorem idle_due_burst {B E : Type}
     exact ⟨le_of_eq hpa_eq, (fun hc => by cases hc), (fun _ =>
       ⟨hpa_eq, a18.trans hka1_props.2.2.2.2.2.1, a19.trans hka1_props.2.2.2.2.2.2.1,
        a2.trans hka1_props.2.1, a1.trans hka1_props.1, ⟨a3.1.trans hka1_props.2.2.1.1, a3.2.trans hka1_props.2.2.1.2⟩,
-       a12.trans (by rw [hka1_props.2.2.2.2.1]), a13.trans (by rw [hka1_props.2.2.2.2.1]),
-       a14.trans (by rw [hka1_props.2.2.2.2.1]), hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
+       a12.trans hka1_props.2.2.2.2.1.1, a13.trans hka1_props.2.2.2.2.1.2.1,
+       by rw [a14]; exact hka1_props.2.2.2.2.1.2.2, hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
   | close _ hb2 _ timedOut _ _ _ _ _ hclose =>
     obtain ⟨c1, c2, c3, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hclose
     have hdisj : timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed := by

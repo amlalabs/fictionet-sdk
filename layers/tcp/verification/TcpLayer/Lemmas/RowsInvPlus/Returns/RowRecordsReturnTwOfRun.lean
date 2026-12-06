@@ -693,7 +693,7 @@ theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hnowI : rowI.now = clk := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hnowR1 : rowR1.now = rowI.now := by
     by_cases h1 : R1Hit rowI clk
     · rw [hmark.1 h1]

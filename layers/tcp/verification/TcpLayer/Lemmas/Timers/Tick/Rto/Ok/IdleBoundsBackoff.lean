@@ -404,7 +404,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have kept := backoffRun.effects.preserved
   have bumped := TcpLayerTopTimersTickNow.slotInv_now_bump slot slot.row_now_le (le_refl clk.val)
   have ready := TcpLayerTopTimersTickCalmIdle.slotInv_owes_true bumped four
-  have before := TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept ready four rfl idle
+  have before := TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept ready four rfl rfl idle
   have idleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
   have priorState := idleFields.state
   have sendKept := idleFields.send
@@ -443,7 +443,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       rcases idle with same | ⟨middle, _, same, rearmed⟩
       · rw [same]
       · rw [same]
-        rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     exact (kept .probesUnanswered (by decide) : row.probes_unanswered = r.probes_unanswered).trans
       probeKept.symm
   have since : row.outstanding_since = backoffValues.idle_row.outstanding_since :=
@@ -513,7 +513,7 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     · rw [same]
       exact ⟨rfl, rfl⟩
     · rw [same]
-      rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+      rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
   have flight : backoffValues.idle_row.send.una.val < backoffValues.idle_row.send.max.val := by rw [keptIdleFields.send]; exact outstanding
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     _ _ _ _ backoffValues.idle_row clk (Nat.le_of_lt flight)

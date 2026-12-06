@@ -145,7 +145,7 @@ theorem slotInv_tick_calm
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  have hB := slotInv_idle_kept hA hft rfl hk
+  have hB := slotInv_idle_kept hA hft rfl rfl hk
   have keptIdleFields := idleKept_fields hk
   have g1 : rowI.state = row.state := keptIdleFields.state
   have g2 : rowI.generation = row.generation := keptIdleFields.generation
@@ -160,7 +160,6 @@ theorem slotInv_tick_calm
   have g11 : rowI.recv = row.recv := keptIdleFields.recv
   have g12 : rowI.ecn = row.ecn := keptIdleFields.ecn
   have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
-  have g16 : rowI.timers.ack = row.timers.ack := keptIdleFields.timers_ack
   have hftI : HasFourTuple rowI.state := by rw [g1]; exact hft
   have hrmiI : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) rowI inc := fun inc hm =>
@@ -241,7 +240,7 @@ theorem tick_calm_tw_keep
   have hfarI : rowI.tw_at_far = row.tw_at_far := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   subst hrow1

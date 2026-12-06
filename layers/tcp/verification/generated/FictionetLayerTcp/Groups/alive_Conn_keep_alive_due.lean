@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -56,17 +57,36 @@ def alive.Conn.keep_alive_due
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if eligible && (self.incarnation.send.max = self.incarnation.send.una)
   then
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                state := s, keep_alive_owed := conn.KeepAlive.Owed
-            }
-      }
+    if self.incarnation.timers.ack != seq.FAR
+    then
+      let t ←
+        conn.Timers.settle { self.incarnation.timers with ack := seq.FAR }
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  state := s,
+                  ack_owed := true,
+                  keep_alive_owed := conn.KeepAlive.Owed,
+                  timers := t
+              }
+        }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  state := s, keep_alive_owed := conn.KeepAlive.Owed
+              }
+        }
   else
     ok
       {

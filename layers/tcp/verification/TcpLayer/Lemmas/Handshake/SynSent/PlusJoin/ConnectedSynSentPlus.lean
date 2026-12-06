@@ -743,7 +743,7 @@ private theorem arrive_synSent_unsent_due_plus
       have idleKeep : rowI.settings = row.settings ∧ rowI.send_cold = row.send_cold := by
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · exact ⟨rfl, rfl⟩
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
       obtain ⟨row2, hstep, _, at', pt', _, hack_s, hpers_s, _, htail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact retry

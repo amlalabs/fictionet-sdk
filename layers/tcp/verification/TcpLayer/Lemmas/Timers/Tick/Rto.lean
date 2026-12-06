@@ -359,19 +359,19 @@ theorem output_tick_spec {B E : Type}
     have hrow1_send : row1.send = row.send := by
       rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have hrow1_cong : row1.congestion = row.congestion := by
       rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have hrow1_cfg : row1.rtt_config = row.rtt_config := by
       rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have hrow1_rtt : row1.rtt = row.rtt := by
       rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have hretry (wait : conn.Conn B E) (hs : wait.send = row1.send)
         (hc : wait.congestion = row1.congestion) (hf : wait.rtt_config = row1.rtt_config)
         (hr : wait.rtt = row1.rtt) :

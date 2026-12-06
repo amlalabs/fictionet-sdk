@@ -724,7 +724,7 @@ theorem idle_due_cached_deadline {B E : Type}
         incarnation.user_timeout_at := deadlines.user_timeout_at }
     have stable : watched.incarnation.state = row.incarnation.state ∧
         watched.incarnation.send = row.incarnation.send := by
-      rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+      rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
     have hsender : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := by
       intro tuple
       change HasFourTuple watched.incarnation.state at tuple

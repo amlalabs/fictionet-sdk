@@ -415,12 +415,12 @@ theorem deferred_return_listen_branch
     rw [toHostLog_append, hhost, awaitsAt_append_conns nm nm _ _ hxopen]; exact haw_l
   have hmRowI := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI
     (by rw [(idleKept_fields hready.idle).state]; exact hst)
-    (by obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; exact hop)
-    (by obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; exact htwFalse)
+    (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hop)
+    (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact htwFalse)
     rs cm hnames' (by
-      obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; exact hawait')
+      obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hawait')
     (tcpLocalConfigOf config.receive_bytes) key net rfl hv0
-    (by obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; exact hloc)
+    (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hloc)
   have hmR : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ retEvs at_ row now fresh) nm R
       (listenAfter inc) := rmi_listenOf_ready hready hmRowI
   let endedRecord := endInc inc (retEntries t fresh) t

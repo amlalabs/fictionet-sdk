@@ -290,7 +290,7 @@ theorem tick_row_r2_rel_with_timing_cs
       · exact hnut.1 ⟨hle, hlt⟩
       · exact hnut.2 hfar
   obtain ⟨_, hshape⟩ := hcf' hcf0
-  obtain ⟨k, f, idleDeadlines, hIeq⟩ := idle_kept_shape hshape
+  obtain ⟨k, f, _, _, idleDeadlines, -, hIeq⟩ := idle_kept_shape hshape
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   -- the retransmission timer is due with data outstanding: `retransmit_timeout`.
   obtain ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t', hack_s, hpers_s, hwakev,

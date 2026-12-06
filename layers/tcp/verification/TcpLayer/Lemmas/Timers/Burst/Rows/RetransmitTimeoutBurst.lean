@@ -71,7 +71,7 @@ theorem retransmit_timeout_burst {B E : Type}
      (row'.reopen = row.reopen ∧ row'.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧
      row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
      timerReached row'.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now ∧
-     row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
+     timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
      timerReached row'.incarnation.timers.retransmit now = 0) := by
   let before := TcpLayerTopTimersTickRto.clearLimitedTransmit row
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM row = ok before :=
@@ -268,19 +268,32 @@ theorem retransmit_timeout_burst {B E : Type}
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at finish
         obtain rfl := ok_inj finish
-        exact Or.inr (Or.inr ⟨rfl, hb1, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, rfl, retry⟩)
+        exact Or.inr (Or.inr ⟨rfl, hb1, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, le_refl _, retry⟩)
       | true =>
         simp only [↓reduceIte] at finish
-        obtain ⟨ko, hko, armed⟩ :=
+        obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ :=
           TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM backed row' now rfl finish
         have grows : marked.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
         have cached' : marked.timers.idle.val ≤ min (kaDeadline marked) (utDeadline marked) := cached
-        have idle := (waiting_idle_rearm_owed iR iM eR eM marked row' estimate deadline now ko
+        let marked' : conn.Conn B E :=
+          { marked with
+            incarnation.ack_owed := ackOwed,
+            incarnation.timers := { marked.incarnation.timers with ack := ackAt } }
+        have idle := (waiting_idle_rearm_owed iR iM eR eM marked' row' estimate deadline now ko
           cached' grows hko armed).2
         obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
           arm_idle_spec_with_far iR iM eR eM _ row' armed
+        have hackLe : timerReached row'.incarnation.timers.ack now ≤
+            timerReached row.incarnation.timers.ack now := by
+          rw [ack]
+          rcases hda.timer_cases with hfar | hsame
+          · change timerReached ackAt now ≤ _
+            rw [show ackAt = seq.FAR from hfar, timerReached_far]
+            exact Nat.zero_le _
+          · change timerReached ackAt now ≤ _
+            rw [show ackAt = row.incarnation.timers.ack from hsame]
         exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [reopen.1, probe], by rw [cold]; exact hb1,
-          state, reopen, tw, idle, ack, by rw [retransmit]; exact retry⟩)
+          state, reopen, tw, idle, hackLe, by rw [retransmit]; exact retry⟩)
     · obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨i1, i2⟩, _, h⟩ := bind_ok_inv h

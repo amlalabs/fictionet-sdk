@@ -724,7 +724,7 @@ private theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     rowI.now = now := by
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
@@ -737,7 +737,7 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
   · apply UScalar.eq_of_val_eq
     change deadlines.user_timeout_at.val = row.user_timeout_at.val
     rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> simp only [userTimeoutDeadline, hout, ↓reduceIte]
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> simp only [userTimeoutDeadline, TcpEffect.owedAckRow, hout, ↓reduceIte]
 
 private theorem r1Marked_now {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
     (hm : TcpLayerTopTimersTickReturnRun.R1Marked rowI rowR1 now) :

@@ -498,18 +498,23 @@ theorem restore_time_wait_at_state {B E : Type}
     rw [← ok_inj run, state, restoredTimeWaitState,
       ite_eq_right (fun deadline => elapsed (dueIff.mpr ⟨rfl, deadline⟩))]
 
-/-- `keep_alive_due` updates only the keep-alive flag and its clock. -/
+/-- `keep_alive_due` updates only the keep-alive flag and its clock, the ACK flag
+and the timers (a delayed ACK owed now). -/
 theorem keep_alive_due_update {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok after) :
-    ∃ owed kaFrom,
+    ∃ owed kaFrom ackOwed timers,
       after = { row with incarnation := { row.incarnation with
-        keep_alive_owed := owed, keep_alive_from := kaFrom } } := by
+        keep_alive_owed := owed, keep_alive_from := kaFrom, ack_owed := ackOwed,
+        timers := timers } } := by
   cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now after).mp run with
-  | owed _ _ => exact ⟨.Owed, row.incarnation.keep_alive_from, rfl⟩
-  | restart _ => exact ⟨row.incarnation.keep_alive_owed, now, rfl⟩
+  | owed => exact ⟨.Owed, row.incarnation.keep_alive_from, row.incarnation.ack_owed,
+      row.incarnation.timers, rfl⟩
+  | owedAck => exact ⟨.Owed, row.incarnation.keep_alive_from, true, _, rfl⟩
+  | restart => exact ⟨row.incarnation.keep_alive_owed, now, row.incarnation.ack_owed,
+      row.incarnation.timers, rfl⟩
 
 /-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
 theorem arm_idle_update {B E : Type}
@@ -812,7 +817,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨_, h2, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ h2
+            obtain ⟨_, _, _, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ h2
             obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ h
             rw [u3, u2, u1]
             exact ⟨rfl, rfl, rfl, rfl⟩

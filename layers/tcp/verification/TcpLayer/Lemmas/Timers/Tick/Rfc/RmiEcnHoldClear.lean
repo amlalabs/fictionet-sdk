@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.KeepAliveDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,10 +74,59 @@ theorem rmi_now_bump {Bf Rn : Type}
   refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
   cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, hle]
 
+/-- Tail of `output.Conn.tick`: updating `ack_owed`, `timers.ack`, `timers.persist`,
+and `timers.wake` preserves `RowMatchesInc` when the new ACK deadline is the old one or `FAR`. -/
+theorem rmi_ack_persist_settle {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hack_mono : row.ack_owed = true → ack_owed' = true)
+    (hack_imp : ack_owed' = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR)
+    (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
+    RowMatchesInc lwB lwE l nm
+      { row with
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
+  refine rowMatchesInc_row_step hrm [.ackOwed, .timersAck] (fun p untouched => ?_) ?_
+  · cases p <;> first
+    | exact absurd (by decide) untouched
+    | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+  frame_rest
+  case owed_sync =>
+    intro hft r hr
+    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao, hsend⟩ | ⟨rfl, hne⟩
+    · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
+    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao, hsend⟩)
+    · exact Or.inr (Or.inr ⟨rfl, hne⟩)
+  case ack_allowance_sync =>
+    intro hft hns
+    obtain ⟨hun, hzero, how⟩ := hrm.ack_allowance_sync hft hns
+    refine ⟨hun, hzero, fun hao => ?_⟩
+    rcases hack_imp hao with hold | hne
+    · exact how hold
+    · left
+      have hpos := hrm.ack_timer_unacked hft hns hne
+      omega
+  case ack_owed_read =>
+    intro hft hns hao h0 hno
+    rcases hack_imp hao with hold | hne
+    · exact hrm.ack_owed_read hft hns hold h0 hno
+    · have hpos := hrm.ack_timer_unacked hft hns hne
+      have hun := (hrm.ack_allowance_sync hft hns).1
+      omega
+  case ack_timer_unacked =>
+    intro hft hns hne
+    rcases hack_t with h | h
+    · exact absurd h hne
+    · exact hrm.ack_timer_unacked hft hns (h ▸ hne)
+
 /-- When `alive.Conn.idle_due` returns `closed = false` at `now ≥ row.now`,
-`RowMatchesInc` is preserved verbatim (only `keep_alive_owed`, `keep_alive_from`
-monotonically raised to `now`, `keep_alive_at`, `user_timeout_at`, `timers.idle`,
-and `timers.wake` change). -/
+`RowMatchesInc` is preserved: `keep_alive_due` changes only `keep_alive_owed`,
+`keep_alive_from` (raised to `now`) and a delayed ACK owed now; `arm_idle` changes
+`keep_alive_at`, `user_timeout_at`, `timers.idle` and `timers.wake`. -/
 theorem rmi_idle_false {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -89,9 +139,7 @@ theorem rmi_idle_false {Bf Rn : Type}
     (hshape :
       row1 = row ∨
       ∃ r1 ka ut idle_t wake_t,
-        (r1 = row ∨
-         (row.state ≠ .TimeWait ∧ r1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed }) ∨
-         r1 = { row with incarnation.keep_alive_from := now }) ∧
+        (r1 = row ∨ TcpEffect.KeepAliveDueRun row now r1) ∧
         row1 = { r1 with
           incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
           incarnation.keep_alive_at := ka,
@@ -99,16 +147,31 @@ theorem rmi_idle_false {Bf Rn : Type}
     RowMatchesInc lwB lwE l nm row1 inc := by
   rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
   · exact hrm
-  · rcases hr1 with rfl | ⟨notTimeWait, rfl⟩ | rfl
-    · refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
-      cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
-    · refine rowMatchesInc_row_step hrm [.keepAliveOwed] (fun p untouched => ?_) ?_
-      · cases p <;> first
-        | exact absurd (by decide) untouched
-        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
-      frame_rest
-      case tw_una_max => exact fun timeWait => (notTimeWait timeWait).elim
-    · refine rowMatchesInc_row_step hrm [.keepAliveFrom] (fun p untouched => ?_) ?_
+  have owedStep : TcpEffect.KeepAliveEligible row.incarnation.state →
+      RowMatchesInc lwB lwE l nm { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } inc := by
+    intro eligible
+    have notTimeWait : row.state ≠ .TimeWait := fun timeWait => by
+      have tw : row.incarnation.state = .TimeWait := timeWait
+      rcases eligible with h | h | h <;> rw [h] at tw <;> cases tw
+    refine rowMatchesInc_row_step hrm [.keepAliveOwed] (fun p untouched => ?_) ?_
+    · cases p <;> first
+      | exact absurd (by decide) untouched
+      | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+    frame_rest
+    case tw_una_max => exact fun timeWait => (notTimeWait timeWait).elim
+  have kept : RowMatchesInc lwB lwE l nm r1 inc := by
+    rcases hr1 with rfl | run
+    · exact hrm
+    match run with
+    | .owed (eligible := eligible) .. => exact owedStep eligible
+    | .owedAck (wake := wake) (eligible := eligible) (delayed_ack := delayed_ack) .. =>
+      have owed := owedStep eligible
+      have settled := rmi_ack_persist_settle (ack_owed' := true) (ack_t' := seq.FAR)
+        (persist_t' := row.timers.persist) (wake_t' := wake) owed (fun _ => rfl)
+        (fun _ => Or.inr delayed_ack) (Or.inl rfl)
+      exact settled
+    | .restart .. =>
+      refine rowMatchesInc_row_step hrm [.keepAliveFrom] (fun p untouched => ?_) ?_
       · cases p <;> first
         | exact absurd (by decide) untouched
         | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
@@ -121,6 +184,8 @@ theorem rmi_idle_false {Bf Rn : Type}
         obtain ⟨heard, retry, probe⟩ := alive enabled
         exact ⟨heard, fun r hr => le_trans (retry r hr) clock,
           fun t ht => le_trans (probe t ht) clock⟩
+  refine rowMatchesInc_row_step kept [] (fun p _ => ?_) (by frame_rest)
+  cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
 
 /-! ## 2. Pure-RFC snoc helpers & ECN timer-hold clear (`rmi_ecn_hold_clear`) -/
 

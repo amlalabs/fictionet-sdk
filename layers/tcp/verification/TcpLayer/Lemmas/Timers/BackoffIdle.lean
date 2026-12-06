@@ -67,10 +67,18 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
           let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1) = ok after) :
-    ∃ ko : conn.KeepAlive,
+    ∃ (ko : conn.KeepAlive) (ackOwed : Bool) (ackAt : U64),
       (ko = conn.KeepAlive.Owed ↔
         (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val)) ∧
-      alive.Conn.arm_idle iR iM eR eM { backed with incarnation.keep_alive_owed := ko } =
+      TcpEffect.DelayedAck backed
+        { backed with
+          incarnation.ack_owed := ackOwed,
+          incarnation.timers := { backed.incarnation.timers with ack := ackAt } } ∧
+      alive.Conn.arm_idle iR iM eR eM
+        { backed with
+          incarnation.keep_alive_owed := ko,
+          incarnation.ack_owed := ackOwed,
+          incarnation.timers := { backed.incarnation.timers with ack := ackAt } } =
         ok after := by
   have hka := TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline backed
   obtain ⟨i1, w1, h1, -, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM backed
@@ -88,22 +96,51 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
       exact ⟨by rw [UScalar.le_equiv, hka]; exact hr.1, by rw [UScalar.lt_equiv, hka]; exact hr.2⟩
     rw [hb, ite_eq_left (rfl : true = true)] at run
     obtain ⟨hst, hmax, -⟩ := keepAliveDeadline_lt_far hr.2
-    rw [TcpEffect.keep_alive_due_owed_eq iR iM eR eM _ now (by exact hst) (by exact hmax), bind_ok] at run
-    refine ⟨conn.KeepAlive.Owed, ⟨fun _ => hr, fun _ => rfl⟩, ?_⟩
-    obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
-      { backed with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
-    obtain ⟨i3, w3, h3, hi3, hw3⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
-      { backed with
-          incarnation.timers := { backed.incarnation.timers with idle := i1, wake := w1 },
-          incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal backed,
-          incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal backed,
-          incarnation.keep_alive_owed := conn.KeepAlive.Owed }
-    rw [h3] at run
-    rw [h2, ← run]
-    have hi : i2 = i3 := UScalar.eq_of_val_eq (by rw [hi2, hi3]; rfl)
-    have hw : w2 = w3 := UScalar.eq_of_val_eq (by rw [hw2, hw3, hi])
-    subst hi; subst hw
-    rfl
+    by_cases hack : backed.incarnation.timers.ack = seq.FAR
+    · rw [TcpEffect.keep_alive_due_owed_eq iR iM eR eM _ now (by exact hst) (by exact hmax) (by exact hack),
+        bind_ok] at run
+      refine ⟨conn.KeepAlive.Owed, backed.incarnation.ack_owed, backed.incarnation.timers.ack,
+        ⟨fun _ => hr, fun _ => rfl⟩, .kept rfl rfl, ?_⟩
+      obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
+        { backed with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+      obtain ⟨i3, w3, h3, hi3, hw3⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
+        { backed with
+            incarnation.timers := { backed.incarnation.timers with idle := i1, wake := w1 },
+            incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal backed,
+            incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal backed,
+            incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+      rw [h3] at run
+      rw [h2, ← run]
+      have hi : i2 = i3 := UScalar.eq_of_val_eq (by rw [hi2, hi3]; rfl)
+      have hw : w2 = w3 := UScalar.eq_of_val_eq (by rw [hw2, hw3, hi])
+      subst hi; subst hw
+      rfl
+    · have hsettle := TcpEffect.settle_eq
+        { ({ backed.incarnation.timers with idle := i1, wake := w1 } : conn.Timers) with ack := seq.FAR }
+      rw [TcpEffect.keep_alive_due_owed_ack_eq iR iM eR eM _ now (by exact hst) (by exact hmax)
+        (by exact hack) hsettle, bind_ok] at run
+      refine ⟨conn.KeepAlive.Owed, true, seq.FAR,
+        ⟨fun _ => hr, fun _ => rfl⟩, .owedNow hst hmax hack rfl rfl, ?_⟩
+      obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
+        { backed with
+            incarnation.keep_alive_owed := conn.KeepAlive.Owed,
+            incarnation.ack_owed := true,
+            incarnation.timers := { backed.incarnation.timers with ack := seq.FAR } }
+      obtain ⟨i3, w3, h3, hi3, hw3⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
+        (TcpEffect.owedAckRow
+          { backed with
+              incarnation.timers := { backed.incarnation.timers with idle := i1, wake := w1 },
+              incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal backed,
+              incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal backed }
+          (TcpEffect.wakeOf
+            { ({ backed.incarnation.timers with idle := i1, wake := w1 } : conn.Timers) with
+              ack := seq.FAR }))
+      rw [h3] at run
+      rw [h2, ← run]
+      have hi : i2 = i3 := UScalar.eq_of_val_eq (by rw [hi2, hi3]; rfl)
+      have hw : w2 = w3 := UScalar.eq_of_val_eq (by rw [hw2, hw3, hi]; rfl)
+      subst hi; subst hw
+      rfl
   · have hb : ((TcpLayerTopCloseArriveSpec.keepAliveVal backed <= now) &&
         (TcpLayerTopCloseArriveSpec.keepAliveVal backed < seq.FAR)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -113,7 +150,8 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
       exact hr hc
     rw [hb] at run
     simp only [Bool.false_eq_true, ite_false] at run
-    refine ⟨conn.KeepAlive.No, ⟨(fun h => by cases h), fun h => absurd h hr⟩, ?_⟩
+    refine ⟨conn.KeepAlive.No, backed.incarnation.ack_owed, backed.incarnation.timers.ack,
+      ⟨(fun h => by cases h), fun h => absurd h hr⟩, .kept rfl rfl, ?_⟩
     rw [hself, h1, run]
 
 /-- The idle tail of `backoff_waiting_first` always returns. -/
@@ -134,7 +172,10 @@ theorem backoff_idle_tail_ok (backed : conn.Conn B E) (now : U64) :
       intro s1
       by_cases owed : TcpEffect.KeepAliveEligible s1.incarnation.state ∧
           s1.incarnation.send.max = s1.incarnation.send.una
-      · exact ⟨_, TcpEffect.keep_alive_due_owed_eq iR iM eR eM s1 now owed.1 owed.2⟩
+      · by_cases hack : s1.incarnation.timers.ack = seq.FAR
+        · exact ⟨_, TcpEffect.keep_alive_due_owed_eq iR iM eR eM s1 now owed.1 owed.2 hack⟩
+        · exact ⟨_, TcpEffect.keep_alive_due_owed_ack_eq iR iM eR eM s1 now owed.1 owed.2 hack
+            (TcpEffect.settle_eq { s1.incarnation.timers with ack := seq.FAR })⟩
       · exact ⟨_, TcpEffect.keep_alive_due_restart_eq iR iM eR eM s1 now owed⟩
     rw [(total _).choose_spec, bind_ok]
     exact ⟨_, (TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM _).choose_spec.choose_spec.1⟩
@@ -153,13 +194,19 @@ theorem backoff_idle_tail_ineligible (backed : conn.Conn B E) (now : U64)
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1) = alive.Conn.arm_idle iR iM eR eM backed := by
   obtain ⟨after, tail⟩ := backoff_idle_tail_ok iR iM eR eM backed now
-  obtain ⟨ko, hko, arm⟩ := backoff_idle_tail iR iM eR eM backed after now hno tail
+  obtain ⟨ko, ackOwed, ackAt, hko, hda, arm⟩ := backoff_idle_tail iR iM eR eM backed after now hno tail
+  obtain ⟨ha, ht⟩ := hda.kept_of (fun h => hst h.1)
   cases ko with
   | Owed => exact absurd (keepAliveDeadline_lt_far (hko.mp rfl).2).1 hst
   | No =>
-    have hself : ({ backed with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+    have hself : ({ backed with
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.ack_owed := ackOwed,
+        incarnation.timers := { backed.incarnation.timers with ack := ackAt } } :
         conn.Conn B E) = backed := by
-      rw [← hno]
+      have ha' : ackOwed = backed.incarnation.ack_owed := ha
+      have ht' : ackAt = backed.incarnation.timers.ack := ht
+      rw [ha', ht', ← hno]
     rw [hself] at arm
     rw [tail, arm]
 

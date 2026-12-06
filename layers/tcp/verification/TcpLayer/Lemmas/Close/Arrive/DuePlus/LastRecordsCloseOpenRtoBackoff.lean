@@ -183,10 +183,12 @@ private theorem rto_backoff_extra_fields
       rowI.incarnation.last_send = row.incarnation.last_send := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl⟩
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact hlt
   have flight : rowI.send.max ≠ rowI.send.una := fun same => by
     rw [same] at hltI; exact Nat.lt_irrefl _ hltI
+  obtain ⟨idleAckOwed, idleAckTimer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
+    keptIdleFields.delayed_ack.kept_of (fun h => (Nat.ne_of_lt hlt) (congrArg UScalar.val h.2.symm))
   have noR2AfterIdle : ¬ RtoR2Hit rowI clk := fun reached =>
     noR2 ((rtoR2Hit_idleKept hk).mp reached)
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
@@ -207,7 +209,7 @@ private theorem rto_backoff_extra_fields
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) keptIdleFields.retrans, hI_eqs.2,
-      keptIdleFields.timers_ack, keptIdleFields.ack_owed,
+      idleAckTimer, idleAckOwed,
       congrArg (·.first_handoff) keptIdleFields.retrans,
       congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) keptIdleFields.retrans,
       congrArg (·.first_syn_ack) hI_eqs.1⟩

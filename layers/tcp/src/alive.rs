@@ -361,7 +361,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The keep-alive timer expired at `now`: a keep-alive is owed when
     /// the connection is synchronized and nothing is outstanding, its FIN
-    /// included; else the timer starts again.
+    /// included; else the timer starts again. A delayed ACK still waiting
+    /// is owed now: the peer drops a keep-alive's ACK field (RFC 9293
+    /// section 3.10.7.4, first check), so the ACK goes first at SND.NXT as
+    /// a normal ACK and the keep-alive after it (RFC 1122 4.2.3.2 lets an
+    /// ACK go earlier than its delay).
     pub(crate) const fn keep_alive_due(&mut self, now: u64) {
         let eligible = matches!(
             self.incarnation.state,
@@ -369,6 +373,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         );
         if eligible & (self.incarnation.send.max == self.incarnation.send.una) {
             self.incarnation.keep_alive_owed = KeepAlive::Owed;
+            if self.incarnation.timers.ack != FAR {
+                self.incarnation.ack_owed = true;
+                self.incarnation.timers.ack = FAR;
+                self.incarnation.timers.settle();
+            }
             return;
         }
         self.incarnation.keep_alive_from = now;

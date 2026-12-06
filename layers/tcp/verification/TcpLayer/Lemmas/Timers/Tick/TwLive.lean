@@ -135,7 +135,7 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
   · exfalso; apply hX
     rcases hkeep with ⟨_, hw⟩ | ⟨_, hrest⟩
     · obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := hw
-      rcases hb with ⟨_, hb⟩ | ⟨_, _, _, _, _, _, _, _, hb⟩ <;> rw [hb] at hY <;> dsimp only at hY <;>
+      rcases hb with ⟨_, hb⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hb⟩ <;> rw [hb] at hY <;> dsimp only at hY <;>
         (rw [ite_state X] at hY; exact hY; all_goals rfl)
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb, _⟩ := hrest
       rw [hb] at hY
@@ -156,7 +156,7 @@ private theorem idleKept_keep {B E : Type} {r r' : conn.Conn B E} {now : U64}
     r'.incarnation.rtt_config = r.incarnation.rtt_config := by
   rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The tick leaves no expired TIME-WAIT row.** -/
 theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises row)

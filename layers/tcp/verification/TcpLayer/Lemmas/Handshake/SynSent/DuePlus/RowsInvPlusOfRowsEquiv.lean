@@ -150,11 +150,16 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
     · rw [h]
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hackI_far : rowI.timers.ack = seq.FAR := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact hack_far
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hack_far
+    · rcases rearmed.row_change with rfl | ⟨_, _, run⟩
+      · exact hack_far
+      · match run with
+        | .owed .. => exact hack_far
+        | .owedAck (delayed_ack := hne) .. => exact absurd hack_far hne
+        | .restart .. => exact hack_far
   have hnot_due_ack : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
     rw [hackI_far]; exact fun h => Nat.lt_irrefl _ h.2
   rw [ite_eq_right hnot_due_ack] at hack_s
@@ -168,14 +173,24 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+  · rcases rearmed.row_change with rfl | ⟨_, _, run⟩
+    · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
+    · match run with
+      | .owedAck (delayed_ack := hne) .. => exact absurd hack_far hne
+      | .owed .. | .restart .. =>
+        exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+          rfl rfl rfl rfl rfl hle_now rfl
+          (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
+            rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
+            rfl rfl id id id (fun _ => id) st)
+          rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+          rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}

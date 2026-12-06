@@ -112,6 +112,7 @@ theorem output_tick_open_spec {B E : Type}
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_le_lt, bind_ok]
         have hc1eq := (hcl_f rfl).row_eq
+        have hc1_da := (hcl_f rfl).delayed_ack
         have hc1_rt := (hcl_f rfl).retransmit
         have hwf1 : OpenRowWf lwB lwE c1 :=
           { hwf with
@@ -239,7 +240,7 @@ theorem output_tick_open_spec {B E : Type}
                         unfold TxChecksumAndMtuOk at h ⊢
                         simp only [conn.Conn.ends, conn.Conn.tx_base_sum, conn.Conn.tx_max_len] at h ⊢
                         rw [hends2, htxb2, htxm2]; exact h }
-                  exact Or.inr ⟨hwf2, by rw [hdef2, hc1eq], fun h => by rw [hack2, hc1eq]; exact h⟩
+                  exact Or.inr ⟨hwf2, by rw [hdef2, hc1eq], fun h => hack2.owed_mono (hc1_da.owed_mono h)⟩
             · -- The hold release restores a retained deadline and runs the ordinary retry when due.
               simp only [hhold, ↓reduceIte, TcpLayerTier1.eceDataEnd_read, bind_ok]
               refine take_bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
@@ -370,17 +371,18 @@ theorem output_tick_open_spec {B E : Type}
                           unfold TxChecksumAndMtuOk at h ⊢
                           simp only [conn.Conn.ends, conn.Conn.tx_base_sum, conn.Conn.tx_max_len] at h ⊢
                           rw [hends2, htxb2, htxm2]; exact h }
-                    exact Or.inr ⟨hwf3, by rw [hdef3, hdef2, hc1eq], fun h => by rw [hack2, hc2eq, hc1eq]; exact h⟩
+                    exact Or.inr ⟨hwf3, by rw [hdef3, hdef2, hc1eq], fun h => hack2.owed_mono (by rw [hc2eq]; exact hc1_da.owed_mono h)⟩
               · exact ⟨c2, rfl, hwf2.wf_tx, hwf2.wf_rx, by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                 by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], hsync2, hwf2.rtt_cfg, hwf2.rtt_b,
                 by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h,
-                Or.inr ⟨hwf2, by rw [hdef2]; dsimp only; rw [hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h⟩,
+                Or.inr ⟨hwf2, by rw [hdef2]; dsimp only; rw [hc1eq],
+                  fun h => by rw [hc2eq]; exact hc1_da.owed_mono h⟩,
                 by rw [hc2eq, hc1eq]; exact hnow'v⟩
           · simp only [hr, Bool.false_eq_true, ↓reduceIte]
             exact ⟨c1, rfl, hwf1.wf_tx, hwf1.wf_rx, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
               by rw [hc1eq], hwf1.sack_sync, hwf1.rtt_cfg, hwf1.rtt_b, by rw [hc1eq], by rw [hc1eq],
               fun h => by rw [hc1eq]; exact h,
-              Or.inr ⟨hwf1, by rw [hc1eq], fun h => by rw [hc1eq]; exact h⟩,
+              Or.inr ⟨hwf1, by rw [hc1eq], fun h => hc1_da.owed_mono h⟩,
               by rw [hc1eq]; exact hnow'v⟩
         rintro c2 ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2,
           hgen2, hends2, hrep2, hdisj2, hnow2⟩

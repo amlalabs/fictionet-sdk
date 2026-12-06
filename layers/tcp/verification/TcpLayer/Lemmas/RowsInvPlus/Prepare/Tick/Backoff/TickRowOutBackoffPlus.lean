@@ -183,7 +183,7 @@ private theorem tick_rto_extra_preserved
       rowI.send_cold = r.send_cold ∧ rowI.retrans = r.retrans := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have noR2AfterIdle : ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit rowI now := fun reached =>
     noR2 ((TcpLayerTopTimersTickRtoShape.rtoR2Hit_idleKept hk).mp reached)

@@ -154,43 +154,48 @@ theorem rowRecords_tick_calm
         rowI.ecn = row.ecn ∧ rowI.challenge = row.challenge ∧
         rowI.probe_answered = row.probe_answered ∧ rowI.recv = row.recv ∧
         rowI.recv_cold = row.recv_cold ∧ rowI.sacked = row.sacked ∧
-        rowI.timers.retransmit = row.timers.retransmit ∧ rowI.timers.ack = row.timers.ack ∧
-        rowI.opened = row.opened ∧ rowI.ack_owed = row.ack_owed ∧
+        rowI.timers.retransmit = row.timers.retransmit ∧
+        rowI.opened = row.opened ∧
         rowI.last_ack_sent = row.last_ack_sent ∧
         rowI.offer_timestamps = row.offer_timestamps := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨i_st, i_reop, i_now, i_send, i_cong, i_sc, i_ret, i_karn, i_rtt, i_ls,
-      i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tret, i_tack,
-      i_open, i_ack, i_la, i_ot⟩ := hI_fields
+      i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tret,
+      i_open, i_la, i_ot⟩ := hI_fields
+    have i_da : TcpEffect.DelayedAck row rowI :=
+      match (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).delayed_ack with
+      | .kept (ack_owed := a) (timer := t) => .kept a t
+      | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
+          (ack_owed := a) (timer := t) => .owedNow e f d a t
     have i_buf : rowI.send_buffer = row.send_buffer := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have i_isn : rowI.isn = row.isn := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have i_per : rowI.timers.persist = row.timers.persist := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have i_res : rowI.incarnation.resend = row.incarnation.resend := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have i_mask : rowI.cold_mask = row.cold_mask := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have i_early : rowI.early = row.early := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
         rowI.timers.retransmit.val < seq.FAR.val) := by
       rw [i_tret]; exact hret
@@ -201,7 +206,7 @@ theorem rowRecords_tick_calm
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by
-        obtain ⟨_, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        obtain ⟨_, _, _, _, _, -, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         subst hI; rfl)
       (hlim := fun h h0 => h ((congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) i_mask).symm.trans h0))
       (hsynTimers := fun o st => by
@@ -210,7 +215,10 @@ theorem rowRecords_tick_calm
         refine ⟨?_, ?_, i_pu.trans q0⟩
         · by_cases hd : rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
           · rw [ite_eq_left hd] at hack_s; exact hack_s.2
-          · rw [ite_eq_right hd] at hack_s; exact hack_s.2.trans (i_tack.trans a0)
+          · rw [ite_eq_right hd] at hack_s
+            rcases i_da.timer_cases with hfar | hsame
+            · exact hack_s.2.trans hfar
+            · exact hack_s.2.trans (hsame.trans a0)
         · split at hpers_s
           · exact hpers_s
           · exact hpers_s.trans (i_per.trans p0))
@@ -223,8 +231,12 @@ theorem rowRecords_tick_calm
         · rw [ite_eq_left hd] at hack_s
           exact TcpLayerTopRowReads.finAckOwed_of_owed hack_s.1
         · rw [ite_eq_right hd] at hack_s
-          exact TcpLayerTopRowReads.finAckOwed_of_same old i_st (congrArg (·.fin) i_recv)
-            (hack_s.2.trans i_tack) (fun ho => hack_s.1.trans (i_ack.trans ho)))
+          match i_da with
+          | .kept (ack_owed := ha) (timer := ht) =>
+            exact TcpLayerTopRowReads.finAckOwed_of_same old i_st (congrArg (·.fin) i_recv)
+              (hack_s.2.trans ht) (fun ho => hack_s.1.trans (ha.trans ho))
+          | .owedNow (ack_owed := ha) .. =>
+            exact TcpLayerTopRowReads.finAckOwed_of_owed (hack_s.1.trans ha))
       i_la
       (by unfold TcpLayerUser.connSynTimestampOffer; rw [i_sc, i_ot]) i_buf
       (fun o => o.append_quiet (es := []) i_st i_send i_tret
@@ -232,13 +244,17 @@ theorem rowRecords_tick_calm
         (congrArg (·.probe_since) i_ret) rfl (by simp) (by simp))
       (fun u => u.of_same (fun f => i_st ▸ f) (by rw [i_send]) (by rw [i_send])
         (congrArg (·.first_handoff) i_ret) (congrArg (·.retry_since) i_ret) i_tret)
-      (TcpLayerTopRowReads.tickAck_mono i_ack hack_s rfl)
+      (fun ho => by
+        split at hack_s
+        · exact hack_s.1
+        · exact hack_s.1.trans (i_da.owed_mono ho))
       (congrArg (·.reduced_until) i_ecn) i_isn
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o i_st (congrArg (·.timer_hold) i_ecn)
         (congrArg (·.una) i_send) (congrArg (·.max) i_send) i_tret (congrArg (·.rto) i_rtt)
         (by rw [i_now]; exact hle))
     · have hss0 : row.state = .SynSent := i_st ▸ hss
-      have hfar0 : rowI.timers.ack = seq.FAR := i_tack.trans (hr0.2.1.syn_sent hss0).ack_far
+      have hfar0 : rowI.timers.ack = seq.FAR :=
+        i_da.timer_cases.elim id (fun ht => ht.trans (hr0.2.1.syn_sent hss0).ack_far)
       have hnd : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
         rw [hfar0]; exact fun h => Nat.lt_irrefl _ h.2
       rw [ite_eq_right hnd] at hack_s

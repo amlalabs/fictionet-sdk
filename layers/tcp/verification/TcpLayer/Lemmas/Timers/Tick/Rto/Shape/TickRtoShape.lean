@@ -365,7 +365,7 @@ theorem tick_rto_shape_with_estimate
       rtoExpiryCount rowI = rtoExpiryCount row ∧ rowI.settings = row.settings := by
     rcases hk with rfl | ⟨_, _, rfl, rearmed⟩
     · exact ⟨Iff.rfl, rfl, rfl⟩
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨Iff.rfl, rfl, rfl⟩
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨Iff.rfl, rfl, rfl⟩
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [keptIdleFields.timers_retransmit]; exact hrt
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact hlt
@@ -564,7 +564,7 @@ theorem tick_rto_shape_with_estimate
       rowI.reset = row.reset ∧ rowI.cold_mask = row.cold_mask ∧ rowI.reports = row.reports := by
     rcases hk with rfl | ⟨prior, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
   have reopenEq : rowI.reopen = row.reopen := keptIdleFields.reopen
   have idleIsn : rowI.isn = row.isn := by
@@ -590,10 +590,13 @@ theorem tick_rto_shape_with_estimate
     have priorBound := a21.trans hle
     rcases hk with rfl | ⟨prior, _, rfl, rearmed⟩
     · exact ⟨le_rfl, priorBound⟩
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
+    · exact ⟨le_rfl, priorBound⟩
     · exact ⟨le_rfl, priorBound⟩
     · exact ⟨le_rfl, priorBound⟩
     exact ⟨priorBound, le_rfl⟩
+  obtain ⟨idleAckOwed, idleAckTimer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
+    keptIdleFields.delayed_ack.kept_of (fun h => (Nat.ne_of_lt hlt) (congrArg UScalar.val h.2.symm))
   have idleFields : BackoffIdleFacts row rowI row1 now := by
     dsimp only at afterRto
     by_cases advice : RtoR1Due rowI now <;>
@@ -656,10 +659,10 @@ theorem tick_rto_shape_with_estimate
       · exact ⟨congrArg (·.una_since) keptIdleFields.retrans, congrArg (·.retry_since) keptIdleFields.retrans⟩
       · exact congrArg (·.probe_since) keptIdleFields.retrans
       · exact ⟨fun _ => Or.inr oldAdvice, fun _ => rfl⟩
-      · exact ackSettled.1.imp id (fun timer => timer.trans keptIdleFields.timers_ack)
-      · exact fun owed => ackSettled.2.1 (keptIdleFields.ack_owed.trans owed)
-      · exact fun owed => (ackSettled.2.2 owed).imp (fun old => keptIdleFields.ack_owed.symm.trans old)
-          (fun finite far => finite (keptIdleFields.timers_ack.trans far))
+      · exact ackSettled.1.imp id (fun timer => timer.trans idleAckTimer)
+      · exact fun owed => ackSettled.2.1 (idleAckOwed.trans owed)
+      · exact fun owed => (ackSettled.2.2 owed).imp (fun old => idleAckOwed.symm.trans old)
+          (fun finite far => finite (idleAckTimer.trans far))
       · simpa only [keptIdleFields.send, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) keptIdleFields.ecn, rfl, cwrAfter, redAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
@@ -705,7 +708,7 @@ theorem tick_rto_shape_with_estimate
             TcpLayerTopTimersTickReturnRows.r1Reports row
           exact reportsKept
         · simpa only [hrow1, rtoEq, afterRto] using wakeEq
-      · exact ackHandled.imp (fun timer => timer.trans keptIdleFields.timers_ack) id
+      · exact ackHandled.imp (fun timer => timer.trans idleAckTimer) id
       intro part outside
       cases part
       case repair => exact repairAfter
@@ -743,10 +746,10 @@ theorem tick_rto_shape_with_estimate
       · exact ⟨congrArg (·.una_since) keptIdleFields.retrans, congrArg (·.retry_since) keptIdleFields.retrans⟩
       · exact congrArg (·.probe_since) keptIdleFields.retrans
       · simp [keptIdleFields.retrans, oldAdvice]
-      · exact ackSettled.1.imp id (fun timer => timer.trans keptIdleFields.timers_ack)
-      · exact fun owed => ackSettled.2.1 (keptIdleFields.ack_owed.trans owed)
-      · exact fun owed => (ackSettled.2.2 owed).imp (fun old => keptIdleFields.ack_owed.symm.trans old)
-          (fun finite far => finite (keptIdleFields.timers_ack.trans far))
+      · exact ackSettled.1.imp id (fun timer => timer.trans idleAckTimer)
+      · exact fun owed => ackSettled.2.1 (idleAckOwed.trans owed)
+      · exact fun owed => (ackSettled.2.2 owed).imp (fun old => idleAckOwed.symm.trans old)
+          (fun finite far => finite (idleAckTimer.trans far))
       · simpa only [keptIdleFields.send, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) keptIdleFields.ecn, rfl, cwrAfter, redAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
@@ -786,7 +789,7 @@ theorem tick_rto_shape_with_estimate
             limited_zero := limitedZero
             iw_eq := iwKept
             iw_sent_eq := iwSent }
-      · exact ackHandled.imp (fun timer => timer.trans keptIdleFields.timers_ack) id
+      · exact ackHandled.imp (fun timer => timer.trans idleAckTimer) id
       intro part outside
       cases part
       case repair => exact repairAfter

@@ -54,21 +54,38 @@ theorem r1Hit_of_r2Hit {row : conn.Conn B E} {now : U64}
     (hit : R2Hit row now) : R1Hit row now :=
   ⟨hit.1, Nat.le_of_lt hit.2.1, hit.2.2.2.2⟩
 
-/-- The row `idle_due` keeps differs from its input only in the keep-alive fields, the idle
-deadlines and the idle and wake timers. -/
+/-- The row `idle_due` keeps differs from its input only in the keep-alive fields, the delayed
+ACK fields, the idle deadlines and the idle and wake timers. -/
 theorem idleKept_eq {row row' : conn.Conn B E} {now : U64} (h : IdleKept row row' now) :
-    ∃ (kao : conn.KeepAlive) (kaf : U64) (deadlines : IdleRearmDeadlines),
+    ∃ (kao : conn.KeepAlive) (kaf : U64) (ackOwed : Bool) (ackAt : U64)
+      (deadlines : IdleRearmDeadlines),
+      TcpEffect.DelayedAck row row' ∧
       row' = { row with
         incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
-        incarnation.timers := { row.timers with idle := deadlines.idle_at, wake := deadlines.wake_at },
+        incarnation.ack_owed := ackOwed,
+        incarnation.timers :=
+          { row.timers with ack := ackAt, idle := deadlines.idle_at, wake := deadlines.wake_at },
         incarnation.keep_alive_at := deadlines.keep_alive_at,
         incarnation.user_timeout_at := deadlines.user_timeout_at } := by
   rcases h with h0 | ⟨r1, deadlines, rfl, rearmed⟩
-  · exact ⟨row.keep_alive_owed, row.keep_alive_from,
+  · exact ⟨row.keep_alive_owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
       { keep_alive_at := row.keep_alive_at, user_timeout_at := row.user_timeout_at,
-        idle_at := row.timers.idle, wake_at := row.timers.wake }, h0⟩
-  · rcases rearmed.row_change with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> subst h1 <;>
-      exact ⟨_, _, deadlines, rfl⟩
+        idle_at := row.timers.idle, wake_at := row.timers.wake },
+      .kept (by rw [h0]) (by rw [h0]), h0⟩
+  · rcases rearmed.row_change with h1 | ⟨_, _, run⟩
+    · subst r1
+      exact ⟨row.keep_alive_owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
+        deadlines, .kept rfl rfl, rfl⟩
+    · match run with
+      | .owed .. =>
+        exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
+          deadlines, .kept rfl rfl, rfl⟩
+      | .owedAck (eligible := e) (flight_empty := f) (delayed_ack := d) .. =>
+        exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, true, seq.FAR,
+          deadlines, .owedNow e f d rfl rfl, rfl⟩
+      | .restart .. =>
+        exact ⟨row.keep_alive_owed, now, row.ack_owed, row.timers.ack,
+          deadlines, .kept rfl rfl, rfl⟩
 
 /-- The reports after `retransmit_timeout`'s R1 marks. -/
 def r1Reports (r : conn.Conn B E) : conn.Reports :=

@@ -89,20 +89,15 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     · rw [h]
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hstI : rowI.state = row.state := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
   have hst1 : row1.state = .SynReceived := by
     have : row1.state = rowI.state := by rw [hrow1]
     exact this.trans (hstI.trans hsr)
   have hnss : row1.state ≠ .SynSent := by rw [hst1]; exact conn.State.noConfusion
-  have hackI_owed : rowI.ack_owed = row.ack_owed := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-  have hackI_timer : rowI.timers.ack = row.timers.ack := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  obtain ⟨hackI_owed, hackI_timer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
+    (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).delayed_ack.kept_of (fun h => by
+      rcases h.1 with hs | hs | hs <;> (change row.state = _ at hs; rw [hsr] at hs; cases hs))
   have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 := by
     by_cases hdue_ack : rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
     · rw [ite_eq_left hdue_ack] at hack_s
@@ -112,7 +107,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
         rw [hrow1]
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
       exact fun hfo => TcpLayerTopRowReads.finAckOwed_of_same hfo (hst1.trans hsr.symm) hrecvFin
         (by rw [hrow1, hack_s.2, hackI_timer])
         (fun ho => by rw [hrow1, hack_s.1, hackI_owed]; exact ho)
@@ -125,18 +120,18 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
         rw [hrow1]
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
       (by
         rw [hrow1]
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
       hackm
       (by
         rw [hrow1]
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
   -- SYN-RECEIVED runs no delayed ACK timer either, so the tick's ACK arm is not due
   have hq := old.2.1.syn_timers_quiet (Or.inr hsr)
   have hatR : at' = row.timers.ack := by
@@ -148,13 +143,13 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
   have hprobesI : rowI.probes_unanswered = row.probes_unanswered := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hsynT : TcpLayerTopRowReads.SynTimersQuiet row1 := fun _ => by
     rw [hrow1]
     exact ⟨hatR.trans hq.1, hptR.trans hq.2.1, hprobesI.trans hq.2.2⟩
   subst hrow1
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-  all_goals try rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+  all_goals try rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
   all_goals apply rowRecords_of_append_finAckOwed (es := []) (synTimers := fun _ => hsynT) old
   all_goals first
     | exact fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)
@@ -197,12 +192,12 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     rw [hrow1]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have nowLe : row.now.val ≤ row1.now.val := by
     rw [hrow1]
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact hle_now
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hle_now
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact hle_now
   exact old.of_kept (ReopenKept.of_same hst hreop (now := nowLe))
     (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1 hpt)
 

@@ -104,7 +104,7 @@ theorem marked_restore_saved {row rowI rowR1 : conn.Conn B E} {now : U64}
   have idleSaved : rowI.reopen.saved = row.reopen.saved := by
     rcases idle with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   by_cases hit : R1Hit rowI now
   · rw [marked.1 hit]
     exact idleSaved
@@ -153,13 +153,13 @@ theorem idleKept_probe {r r' : conn.Conn B E} {now : U64} (h : IdleKept r r' now
     r'.incarnation.probe_answered = r.incarnation.probe_answered := by
   rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 private theorem idleKept_settings {r r' : conn.Conn B E} {now : U64} (h : IdleKept r r' now) :
     r'.settings = r.settings := by
   rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 /-- The tail of `Conn::tick` after `retransmit_timeout` on a row whose delayed-ACK and persist
 timers are stopped and whose wake is the earliest of its timers changes nothing. -/
@@ -337,11 +337,11 @@ theorem tick_return_listen_run
   have hreop : rowI.reopen = row.reopen := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hop : rowI.opened = row.opened := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hl := hla ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1,
     by rw [hop]; exact hdue.2.2⟩
   obtain ⟨rs, row', _, hla', hrow', _, hwk, _⟩ :=
@@ -393,7 +393,7 @@ theorem tick_return_tw_run
   have hreop : rowI.reopen = row.reopen := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   obtain ⟨self1, b4, hres, hdueb, hcl, hkeep⟩ :=
     htw ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1, by rw [hreop]; exact hdue.2.2⟩
   obtain ⟨b, hb, hbiff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec bR bM eR eM self1 now
