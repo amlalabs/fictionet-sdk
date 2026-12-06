@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Confirmed
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -19,7 +20,7 @@ import LinkLayer.Effect.Nd.NudStep
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
-This file: `readConfirmed`, `activeCount_set`, `apply6_spec`. -/
+This file: `activeCount_set`, `apply6_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -42,11 +43,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
-
-/-- Read `discovery.Confirmed` to `Bool`. -/
-def readConfirmed : discovery.Confirmed → Bool
-  | .No => false
-  | .Yes => true
 
 theorem activeCount_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6) (hi : i < l.length) :
     let isAct (n : nd.Neighbour6) : Bool :=
