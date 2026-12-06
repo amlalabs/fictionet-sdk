@@ -2338,13 +2338,8 @@ impl<'a> SocketSet<'a> {
         }
         let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
         while let Some(out) = s.next_outgoing(now, hardware, random, &mut wire) {
-            if out.length == 0 {
-                s.sent();
-                continue;
-            }
             let Some(bytes) = wire.get(..out.length) else {
-                s.sent();
-                continue;
+                break;
             };
             let to = crate::socket::udp::UdpMetadata {
                 endpoint: crate::wire::IpEndpoint::new(
