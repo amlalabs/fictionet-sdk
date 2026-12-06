@@ -46,8 +46,9 @@ pub const USAGE: &str = "cargo xtask land\n\
         every one of those stacked commits at the same time; moves both branches to the last\n\
         commit of the longest run of passes from the first; and fails the first request whose\n\
         verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
-        after it wait for the next round. A verify that gave no verdict ($XTASK_REMOTE exited 2,\n\
-        75 or 255: the build machine or its connection; or the checkout changed) answers no one:\n\
+        after it wait for the next round. A verify that gave no verdict (killed by a signal, or\n\
+        $XTASK_REMOTE exited 2, 75 or 255: the build machine or its connection; or the checkout\n\
+        changed) answers no one:\n\
         that request and those after it wait for the next round. A request for the same worktree and HEAD as an\n\
         earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
         waiting pid has exited are dropped; one that does not read as a request is set aside\n\
@@ -73,7 +74,8 @@ enum Verdict {
 
 /// The exit codes of `$XTASK_REMOTE` that mean verify gave no verdict: ssh's
 /// own failure (255), the wrapper's (2: the commit could not be sent or
-/// checked out; 75: the server could not be started).
+/// checked out; 75: the server could not be started). A verify killed by a
+/// signal gave none either.
 const NOT_RUN: [i32; 3] = [2, 75, 255];
 
 /// One worktree to land, and its answer once it has one.
@@ -609,18 +611,11 @@ fn rebase(request: &Request, base: &str) -> io::Result<Result<String, String>> {
 fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Verdict> {
     let remote = env::var_os("XTASK_REMOTE").filter(|value| !value.is_empty());
     let not_run = |status: std::process::ExitStatus| {
-        remote.is_some() && status.code().is_some_and(|code| NOT_RUN.contains(&code))
+        status
+            .code()
+            .is_none_or(|code| remote.is_some() && NOT_RUN.contains(&code))
     };
-    let mut command = if let Some(remote) = &remote {
-        let mut command = Command::new(remote);
-        command.arg(worktree).arg("cargo");
-        command
-    } else {
-        let mut command = Command::new("cargo");
-        command.current_dir(worktree);
-        command
-    };
-    command.args(["xtask", "verify"]).stdin(Stdio::null());
+    let mut command = verify_command(worktree, remote.as_deref());
     let Some(logs) = logs else {
         let status = command.status()?;
         return Ok(if status.success() {
@@ -676,6 +671,21 @@ fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Verdic
         path.display(),
         lines[lines.len().saturating_sub(LOG_TAIL)..].join("\n")
     )))
+}
+
+/// `cargo xtask verify` in `worktree`, here or through `remote`.
+fn verify_command(worktree: &Path, remote: Option<&std::ffi::OsStr>) -> Command {
+    let mut command = if let Some(remote) = remote {
+        let mut command = Command::new(remote);
+        command.arg(worktree).arg("cargo");
+        command
+    } else {
+        let mut command = Command::new("cargo");
+        command.current_dir(worktree);
+        command
+    };
+    command.args(["xtask", "verify"]).stdin(Stdio::null());
+    command
 }
 
 /// Moves both branches to `head` in one transaction, each only if it is
