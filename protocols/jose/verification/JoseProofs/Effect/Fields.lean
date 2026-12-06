@@ -79,9 +79,6 @@ private theorem literal_iat :
 private theorem literal_jti :
     (Array.to_slice (Array.make 3#usize [106#u8, 116#u8, 105#u8])).val = utf8 "jti" := by decide
 
--- Each claim step below runs on both outcomes of its projection, and each
--- outcome uses a different half of the simp set.
-set_option linter.unusedSimpArgs false in
 theorem parse_claims_effect {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
     (handle : Bytes → Option Usize) (range : Usize → json.Span)
@@ -135,41 +132,49 @@ theorem parse_claims_effect {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
   simp only [← found]
   unfold jwt.parse_claims
   simp only [lift, bind_ok, iss, sub, aud, exp, nbf, iat, jti]
-  rcases projectSpan_cases TextValue value range (handle (utf8 "iss")) with ⟨e1, c1⟩ | ⟨e1, c1⟩ <;>
-    rw [e1] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c1]]
-  rcases projectSpan_cases TextValue value range (handle (utf8 "sub")) with ⟨e2, c2⟩ | ⟨e2, c2⟩ <;>
-    rw [e2] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c2]]
-  rcases projectSpan_cases AudienceValue value range (handle (utf8 "aud")) with ⟨e3, c3⟩ | ⟨e3, c3⟩ <;>
-    rw [e3] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c3]]
-  rcases projectSpan_cases NumberValue value range (handle (utf8 "exp")) with ⟨e4, c4⟩ | ⟨e4, c4⟩ <;>
-    rw [e4] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c4]]
-  rcases projectSpan_cases NumberValue value range (handle (utf8 "nbf")) with ⟨e5, c5⟩ | ⟨e5, c5⟩ <;>
-    rw [e5] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c5]]
-  rcases projectSpan_cases NumberValue value range (handle (utf8 "iat")) with ⟨e6, c6⟩ | ⟨e6, c6⟩ <;>
-    rw [e6] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c6]]
-  rcases projectSpan_cases TextValue value range (handle (utf8 "jti")) with ⟨e7, c7⟩ | ⟨e7, c7⟩ <;>
-    rw [e7] <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-    [skip; simp [c7]]
+  rcases projectSpan_cases TextValue value range (handle (utf8 "iss")) with ⟨e1, c1⟩ | ⟨e1, c1⟩
+  swap
+  · rw [e1]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c1]
+  rw [e1]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  rcases projectSpan_cases TextValue value range (handle (utf8 "sub")) with ⟨e2, c2⟩ | ⟨e2, c2⟩
+  swap
+  · rw [e2]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c2]
+  rw [e2]
+  simp only [bind_ok]
+  rcases projectSpan_cases AudienceValue value range (handle (utf8 "aud")) with ⟨e3, c3⟩ | ⟨e3, c3⟩
+  swap
+  · rw [e3]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c3]
+  rw [e3]
+  simp only [bind_ok]
+  rcases projectSpan_cases NumberValue value range (handle (utf8 "exp")) with ⟨e4, c4⟩ | ⟨e4, c4⟩
+  swap
+  · rw [e4]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c4]
+  rw [e4]
+  simp only [bind_ok]
+  rcases projectSpan_cases NumberValue value range (handle (utf8 "nbf")) with ⟨e5, c5⟩ | ⟨e5, c5⟩
+  swap
+  · rw [e5]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c5]
+  rw [e5]
+  simp only [bind_ok]
+  rcases projectSpan_cases NumberValue value range (handle (utf8 "iat")) with ⟨e6, c6⟩ | ⟨e6, c6⟩
+  swap
+  · rw [e6]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c6]
+  rw [e6]
+  simp only [bind_ok]
+  rcases projectSpan_cases TextValue value range (handle (utf8 "jti")) with ⟨e7, c7⟩ | ⟨e7, c7⟩
+  swap
+  · rw [e7]
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, c7]
+  rw [e7]
+  simp only [bind_ok]
   simp only [ok.injEq, core.result.Result.Ok.injEq]
   constructor
   · intro h
