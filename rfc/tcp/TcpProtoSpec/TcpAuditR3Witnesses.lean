@@ -1022,8 +1022,6 @@ theorem r3_m2_fin_taken :
     peerFinSeq agreed (r3m2FinWait1 ++ [.received r3m2PeerFin]) = some 5001 := by
   decide +kernel
 
-#print axioms r3_m2_fin_taken
-
 /-- The ACK field a <SYN,ACK> after `tr` must carry (`SendRules`: `RcvNxtOk`),
 read from the receive state. -/
 private theorem rcvNxtOk_of_next {tr : List Event} {n : UInt32}
@@ -1063,8 +1061,6 @@ theorem r3_m2_synack_ack :
   refine ⟨⟨by decide +kernel, by decide +kernel, rcvNxtOk_of_next (by decide +kernel)⟩,
     ⟨by decide +kernel, by decide +kernel, rcvNxtOk_of_next (by decide +kernel)⟩,
     not_rcvNxtOk_of_next (n := 5002) (by decide +kernel) (by decide)⟩
-
-#print axioms r3_m2_synack_ack
 
 /-! ## `lastTsVal` Monotonic `TS.Recent` -/
 
@@ -2919,77 +2915,6 @@ theorem h2_c6_close_wait_receive_after_close :
     · revert hnone; decide +kernel
     · revert hlt; decide +kernel
 
-/-! ## Axiom Verification -/
-
-#print axioms h2_s1_receivePositions_syn_ack_trim
-#print axioms h2_wall2_isn_pos
-#print axioms h2_wall2_linear_passes_keyed_fails_prf
-#print axioms h2_f1_rtt_per_rtt_karn_pos
-#print axioms h2_f1_rtt_per_rtt_no_retx_neg
-#print axioms f1_partial_ack_no_sampling
-#print axioms f1_partial_ack_owes_none
-#print axioms f1_whole_ack_owes_one
-#print axioms h2_f1_rtt_per_rtt_ts_neg
-#print axioms f1_ts_echo_recent
-#print axioms h2_f1_ts_echo_unsent_exempt
-#print axioms h2_f1_ts_echo_old_exempt
-#print axioms h2_f3_rtt_samples_pure_ack_ts_pos
-#print axioms h2_f3_rtt_samples_unsent_echo_pos
-#print axioms h2_f3_rtt_samples_old_echo_neg
-#print axioms h2_f5_post_repair_idle_restart_pos
-#print axioms h2_f5_post_repair_big_jump_neg
-#print axioms h2_f7_retrans_backed_una_pos
-#print axioms h2_f7_retrans_unbacked_hole_neg
-#print axioms h2_c4_active_vs_passive_close
-#print axioms h2_c6_close_wait_receive_after_close
-#print axioms item29_loss_recovery_floor_pos
-#print axioms item29_loss_recovery_floor_neg_seg1
-#print axioms item29_loss_recovery_floor_neg_seg4
-#print axioms r2_rto_step_ecn_pacing_pos
-#print axioms r2_rto_step_outstanding_neg
-#print axioms m3_r1_split_pos
-#print axioms m3_r1_split_neg_no_second_advice
-#print axioms m3_r1_split_neg_no_report
-#print axioms m3_r1_split_neg_report_before_r1
-#print axioms stalled_since_partial_ack_pos
-#print axioms stalled_since_partial_ack_neg
-
-#print axioms r3_c1_pos
-#print axioms r3_c1_neg
-#print axioms r3_c2_pos
-#print axioms r3_c2_neg
-#print axioms r3_c3_pos
-#print axioms r3_c3_neg_fake_cwr
-#print axioms r3_c3_neg_skip_timer_cwr
-#print axioms r3_c4_pos
-#print axioms r3_c4_neg
-#print axioms r3_c5_pos
-#print axioms r3_c5_neg_new_data
-#print axioms r3_c5_neg_repeat
-#print axioms r3_c6_pos
-#print axioms r3_c6_neg
-#print axioms r3_c7_pos
-#print axioms r3_c7_neg_jump
-#print axioms r3_c7_neg_dup4
-#print axioms r3_c8_pos
-#print axioms r3_c8_neg
-#print axioms r3_m1_pos
-#print axioms r3_m1_neg
-#print axioms r3_m2_pos
-#print axioms r3_m2_neg
-#print axioms r3_m3_pos
-#print axioms r3_m3_neg
-#print axioms r3_m4_pos_soft_oof
-#print axioms r3_m4_pos_frag_needed
-#print axioms r3_m4_neg
-#print axioms r3_m5_pos
-#print axioms r3_m5_neg
-#print axioms r3_m6_pos
-#print axioms r3_m6_neg
-#print axioms r3_m7_pos_keepalive
-#print axioms r3_m7_pos_zwp
-#print axioms r3_m7_neg
-
 /-! ### `IcmpRecommendedOk` synchronized-state hard errors are reported, not aborted -/
 
 def i4HardInFlight : IcmpError Unit := mkIcmp false 3 3 (some 1001)
@@ -3044,9 +2969,6 @@ theorem established_hard_icmp_is_not_an_opening_close :
   rw [show established agreed (proj (tr.take 4)) = true from by decide +kernel] at rule
   simp only [Bool.true_eq_false, ↓reduceIte] at rule
   exact rule.2.2 15 false rfl
-
-#print axioms h2_i4_estab_hard_report_pos
-#print axioms h2_i4_estab_hard_abort_neg
 
 /-! ### `thresholds` enforces `R2 > R1` (RFC 9293 §3.8.3 (c)/(e)) -/
 
@@ -3441,9 +3363,6 @@ theorem negotiated_sack_loss_needs_sufficient_evidence :
   · exact absurd hsack (by decide +kernel)
   · exact absurd episode (by decide +kernel)
 
-#print axioms negotiated_sack_loss_on_changed_window_allowed
-#print axioms negotiated_sack_loss_needs_sufficient_evidence
-
 private def sackRoundFeedback : Rx :=
   mkRx 24 5001 1001 fAck 5001 (opts := [.sack [{ left := 1005, right := 1009 }]])
 
@@ -3468,9 +3387,6 @@ theorem recovery_third_send_before_feedback_rejected :
       [.sent lbR1 sMore, .sent lbR3 sMore, .sent lbR2 sMore]) := by
   unfold RecoveryRoundOk
   decide +kernel
-
-#print axioms recovery_sack_of_retransmission_releases_next_send
-#print axioms recovery_third_send_before_feedback_rejected
 
 private def elapsedRoundTail (t : Nat) : List (Entry Unit) :=
   [.sent lbR1 sMore, .sent lbR3 sMore,
@@ -3505,10 +3421,6 @@ theorem recovery_without_sack_elapsed_round_rejected :
     ¬ RecoveryRoundOk agreed (leadBSilentTr.take 14 ++ elapsedRoundTail 32) := by
   unfold RecoveryRoundOk
   decide +kernel
-
-#print axioms recovery_sack_elapsed_round_allowed
-#print axioms recovery_sack_zero_rtt_same_millisecond_rejected
-#print axioms recovery_without_sack_elapsed_round_rejected
 
 /-- **Negative:** Sending 4 segments in a silent burst at `t = 23`
 with `minRttSample = 9` and `e.segments = 4` (bound `2`) FAILS `LossRecoveryOk` Clause 7. -/
@@ -3925,10 +3837,6 @@ theorem v21_reply_ack_bad_seq_ack_neg :
     ¬ ReplyOk agreed v21EstabPre v22BareRstSeg (.ack 1001) := by
   decide +kernel
 
-#print axioms v21_start_action_pos
-#print axioms v21_start_action_neg
-#print axioms v21_owed_rst_out_of_order_pos
-#print axioms v21_owed_rst_unmatched_neg
 /-- A retransmitted SYN-ACK at ISS can answer the owed ACK during
 SYN-RECEIVED. The exception requires the original sequence number and
 does not apply to an established connection. -/
@@ -3940,40 +3848,6 @@ theorem reply_ack_syn_received_retransmission :
     ¬ ReplyOk agreed awaitingAck (mkTx 3 5001 1001 fSynAck).seg (.ack 1001) ∧
     ¬ ReplyOk agreed v21EstabPre synAck.seg (.ack 1001) := by
   decide +kernel
-
-#print axioms v21_reply_ack_piggyback_pos
-#print axioms v21_reply_ack_bad_seq_ack_neg
-#print axioms h2_u3_r2_clamped_above_r1_pos
-#print axioms h2_u3_r2_below_r1_early_close_neg
-#print axioms h2_r2_zw_ack_next_plus_1_pos
-#print axioms h2_r2_zw_ack_next_plus_2_neg
-#print axioms h2_r3_ce_oow_ignored_pos
-#print axioms h2_r3_ce_oow_honored_neg
-#print axioms h2_r4_scaled_retract_3_pos
-#print axioms h2_r4_scaled_retract_4_neg
-#print axioms h2_r6_bounded_run_table_evict_pos
-#print axioms h2_r6_bounded_run_table_drop_within_cap_neg
-#print axioms h2_o1_rejected_seg_no_ts_update_pos
-#print axioms h2_o1_bad_ack_advances_ts_neg
-#print axioms h2_o2_unprocessed_ignored_pos
-#print axioms h2_o2_forged_window_not_dupack_neg
-#print axioms h2_o5_per_conn_ts_offset_pos
-#print axioms h2_o5_raw_clock_fails_neg
-#print axioms h2_o7_tolerant_options_pos
-#print axioms h2_o7_strict_options_neg
-#print axioms h2_leadA_delivery_report_pos
-#print axioms h2_leadA_delivery_report_filler_neg
-#print axioms h2_leadB_silent_burst_neg
-#print axioms h2_leadB_newreno_three_rtt_pos
-#print axioms h2_t1_zwp_answered_resets_stalledSince_pos
-#print axioms h2_t1_zwp_unanswered_reaches_r2_neg
-#print axioms h2_t2_ece_repeated_same_window_pos
-#print axioms h2_t2_ece_fresh_window_early_expiry_neg
-#print axioms h2_lookup_dispatch_kept_syn_pos
-#print axioms h2_lookup_dispatch_discarded_syn_neg
-#print axioms h2_t5_toListenTimeout_passive_r2_pos
-#print axioms h2_t5_toListenTimeout_active_and_ut_neg
-
 
 /-! ## Causal congestion avoidance across a real loss and timeout -/
 
@@ -4200,21 +4074,7 @@ theorem negative_packets_encoded :
   · apply packets_encoded (.received finalAck rMore)
     exact List.mem_append_right _ (by simp)
 
-#print axioms positive_bound_exercised
-#print axioms peer_mss_agreed
-#print axioms negative_packets_encoded
-
-#print axioms packets_encoded
-#print axioms loss_detection_authorized
-#print axioms congestion_records_legal
-
-#print axioms loss_and_trigger_states
-#print axioms prior_sum_counts_timeout
-#print axioms excess_ack_growth_rejected
-#print axioms ordinary_ack_growth_accepted
-
 end CausalAvoidance
-
 
 namespace InitialRecovery
 
@@ -4275,7 +4135,6 @@ theorem fifth_without_recovery_rejected : ¬ CwndBoundOk agreed startupTrace := 
   revert impossible
   decide +kernel
 
-
 /-- The enabling loss record is independently justified by duplicate ACKs. -/
 theorem fast_loss_authorized : LossDetectedOk agreed fastTrace := by
   intro pe member
@@ -4309,7 +4168,6 @@ theorem fast_packets_encoded :
       cases member
     exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
 
-
 /-- The rejected fifth send has byte-window room; only the startup count
 is exhausted, and neither an ACK nor recovery has ended that count. -/
 theorem startup_fifth_has_byte_room :
@@ -4332,8 +4190,6 @@ theorem stale_ack_effective_zero_keeps_initial_count :
     dataOutstanding agreed staleZero = true ∧
     recoveryEntered agreed (staleZero ++ [.timerExpired 1000]) = false := by
   decide +kernel
-
-#print axioms stale_ack_effective_zero_keeps_initial_count
 
 /-- The probe answer is recorded at the effective zero window while the
 last literal offer is still positive. The octet is a window probe
@@ -4359,8 +4215,6 @@ theorem stale_window_probe_answer_observers :
   · exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
   · exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
 
-#print axioms stale_window_probe_answer_observers
-
 /-- If a fresh ACK reopens the window, the answered zero-window regime ends. -/
 theorem reopened_effective_window_clears_probe_answer :
     let before := proj staleZero
@@ -4369,8 +4223,6 @@ theorem reopened_effective_window_clears_probe_answer :
     let after := before ++ [.sent probe, .received answer]
     adoptedZero agreed after = false ∧ probesAnswered agreed after = false := by
   decide +kernel
-
-#print axioms reopened_effective_window_clears_probe_answer
 
 /-- SYN-loss and zero-window timeouts do not end the initial count. -/
 theorem non_data_timeouts_keep_initial_count :
@@ -4382,18 +4234,7 @@ theorem non_data_timeouts_keep_initial_count :
     recoveryEntered agreed (startup ++ [.timerExpired 1000]) = true := by
   decide +kernel
 
-#print axioms startup_fifth_has_byte_room
-#print axioms non_data_timeouts_keep_initial_count
-
-#print axioms fast_loss_authorized
-#print axioms fast_packets_encoded
-
-#print axioms fast_before_first_data_ack
-#print axioms fast_new_text_accepted
-#print axioms fifth_without_recovery_rejected
-
 end InitialRecovery
-
 
 /-! ## Named rule: an effective send MSS of zero (RFC 9293 §3.7.1)
 
@@ -4568,17 +4409,6 @@ theorem tw_reset_neg :
     ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 12 .replyRst true) := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-#print axioms listen_reset_pos
-#print axioms listen_reset_neg
-#print axioms synSent_reset_pos
-#print axioms synSent_reset_neg
-#print axioms abort_cause_pos
-#print axioms abort_cause_neg
-#print axioms abort_spoofed_neg
-#print axioms abort_late_neg
-#print axioms tw_reset_pos
-#print axioms tw_reset_neg
-
 end NoSendRoom
 
 /-- Changing the path MTU does not re-segment octets that are already in
@@ -4592,8 +4422,6 @@ theorem outstanding_budget_after_path_mtu_reduction :
     outstandingSegments agreed flight = 2 ∧ outstandingSegments agreed reduced = 2 ∧
       max (outstandingSegments agreed reduced / 2) 1 = 1 := by
   decide +kernel
-
-#print axioms outstanding_budget_after_path_mtu_reduction
 
 section RecoveryEntry
 
@@ -4683,9 +4511,6 @@ theorem cubic_partial_ack_unchanged_window_rejected :
   change 20 ≤ 20 - 8 + 4 at hbound
   omega
 
-#print axioms cubic_partial_ack_deflation_allowed
-#print axioms cubic_partial_ack_unchanged_window_rejected
-
 /-- A two-octet ACK deflates NewReno without adding back an SMSS. -/
 theorem sub_mss_partial_ack_deflation_allowed :
     let pre := partialRecoveryWith 1007 false
@@ -4723,11 +4548,6 @@ theorem sack_partial_ack_excess_growth_rejected :
   have hbound := h.2
   change 25 ≤ 20 + 4 at hbound
   omega
-
-#print axioms sub_mss_partial_ack_deflation_allowed
-#print axioms sub_mss_partial_ack_unchanged_window_rejected
-#print axioms sack_partial_ack_unchanged_window_allowed
-#print axioms sack_partial_ack_excess_growth_rejected
 
 private def sackAck (t : Nat) (ack : UInt32) : Rx :=
   received (mkRx t 5001 ack fAck 5001)
@@ -4836,8 +4656,6 @@ theorem consecutive_recovery_budgets_allowed :
     rcases repeatedRecovery_sent hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       exact absurd hsample (by decide +kernel)
 
-#print axioms consecutive_recovery_budgets_allowed
-
 end RecoveryEntry
 
 section RefusalReport
@@ -4927,15 +4745,6 @@ theorem passive_reset_short_report_rejected :
 
 end PassiveResetReport
 
-#print axioms blocked_third_duplicate_loss_allowed_with_sack
-#print axioms blocked_third_duplicate_loss_rejected_with_newreno
-#print axioms partial_ack_deflation_allowed
-#print axioms partial_ack_unchanged_window_rejected
-#print axioms active_syn_received_refusal_report_allowed
-#print axioms established_refusal_report_rejected
-#print axioms passive_reset_queued_send_report_allowed
-#print axioms passive_reset_nothing_queued_report_rejected
-#print axioms passive_reset_short_report_rejected
 private def pathFeedbackFlight : List (Entry Unit) :=
   [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
     .sent (mkTx 20 1001 5001 fAck (data := List.replicate 536 1)) sMore]
@@ -4987,9 +4796,6 @@ theorem fragmentation_needed_old_limit_rejected :
       exWireConfig from rfl, pathFeedbackRead] at missing
   subst trace
   cases missing
-
-#print axioms fragmentation_needed_updates_limit
-#print axioms fragmentation_needed_old_limit_rejected
 
 private def pathNoticeWithMtu (mtu : Nat) : IcmpError Unit :=
   { pathFeedbackNotice with
@@ -5098,12 +4904,6 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
     omega
   · cases below
 
-#print axioms nonreducing_ipv4_mtu_reports_are_ignored
-#print axioms nonreducing_ipv4_mtu_report_does_not_authorize_reduction
-#print axioms legacy_ipv4_mtu_allows_different_reductions
-#print axioms legacy_ipv4_mtu_rejects_unsafe_reductions
-
-
 /-! ### The TSval of a reset (RFC 7323 §5.2, §5.4)
 
 Inside a connection using Timestamps a reset carries the timestamp clock as
@@ -5204,11 +5004,6 @@ theorem rst_tsval_zero_no_timestamps_pos :
        exact ⟨Or.inr ⟨rfl, Or.inr (Or.inr (by decide +kernel)), rfl⟩,
          fun h => absurd h (by decide +kernel)⟩)
 
-#print axioms rst_tsval_zero_closing_pos
-#print axioms rst_tsval_zero_inside_neg
-#print axioms rst_tsval_clock_inside_pos
-#print axioms rst_tsval_zero_no_timestamps_pos
-
 /-! ## RFC 6298 §5.7: `lastSend` takes the re-initialised RTO
 
 The run of `layers/tcp/tests/suite/closing_syn_unacked.rs`
@@ -5264,8 +5059,5 @@ theorem s57_lastSend_no_reinit :
     synRtoReinit rtoStd agreed (s57Tr.take 11) (.received s57PeerDup (rMore)) = false ∧
     lastSend rtoStd agreed s57Tr 1001 = some (3500, 3000) := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-#print axioms s57_lastSend_reinit
-#print axioms s57_lastSend_no_reinit
 
 end TcpProtoSpec.TcpAuditR3Witnesses

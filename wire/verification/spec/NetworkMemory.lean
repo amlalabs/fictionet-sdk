@@ -65,8 +65,4 @@ theorem run_counters {c : Config} {history : List Entry} {last : State}
   unfold Accounted Counts.total at counted
   omega
 
-#print axioms run_packet_bytes
-#print axioms run_link_bytes
-#print axioms run_counters
-
 end NetworkSpec

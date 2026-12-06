@@ -480,7 +480,4 @@ theorem next_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=
   deliver_spec c m s inv r m.«at»
 
-#print axioms deliver_spec
-#print axioms next_spec
-
 end NetDeliver

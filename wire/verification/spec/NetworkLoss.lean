@@ -269,11 +269,4 @@ theorem witness_taken :
   rw [portPath, Path.takenAt_ofMoments]
   decide
 
-#print axioms port_path_counted
-#print axioms port_path_finiteLoss
-#print axioms fair_port_path
-#print axioms witness_finiteLoss
-#print axioms witness_given
-#print axioms witness_taken
-
 end NetworkSpec

@@ -377,7 +377,4 @@ theorem eventually_disposed (c : Config) (model : Nat → State) (actions : Nat 
   rw [config] at pulls
   exact disposed_due f clock pulls m
 
-#print axioms eventually_disposed
-#print axioms fair_of_unbounded_clock
-
 end NetworkSpec

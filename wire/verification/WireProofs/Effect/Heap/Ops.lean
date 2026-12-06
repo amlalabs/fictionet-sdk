@@ -371,12 +371,6 @@ theorem pop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool
     refine (List.perm_append_singleton _ _).trans ?_
     exact List.Perm.cons x h2.symm
 
-#print axioms swap_spec
-#print axioms earlier_spec
-#print axioms push_spec
-#print axioms smaller_spec
-#print axioms pop_spec
-
 end NetHeap
 
 namespace NetRanked
@@ -457,7 +451,5 @@ theorem vacate_spec {T : Type} (rows : Slice (Option T)) (count : Usize) :
     refine ⟨by simp; omega, hl, fun i => ?_⟩
     rw [hr i]
     simp
-
-#print axioms vacate_spec
 
 end NetRanked

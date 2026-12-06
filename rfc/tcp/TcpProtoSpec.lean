@@ -1245,7 +1245,6 @@ def paws (st : TsState) (s : Segment) (tsVal : Option UInt32) (inWindow : Bool) 
         (.accept, { st with tsRecent := v, tsRecentValid := true })
       else (.accept, st)
 
-
 /-- The sender's timestamp clock (RFC 7323 §5.4): `ticks t` is the number of
 ticks at time `t` (ms), and TSval at time `t` is `offset + ticks t` modulo
 2^32 (a per-connection offset is allowed, §5.4). -/
@@ -3222,7 +3221,6 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
   ((txs tr).filter fun t => t.seg.header.flags.ack && !t.seg.header.flags.rst).getLast?.map
     (·.seg.header.ack)
 
-
 /- RFC 9293 §3.10.7.4, verbatim:
 
   +  If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <-
@@ -3454,8 +3452,6 @@ theorem sndState_synAcked_false_of_ourSyns_nil (a : Agreed) (p : List Event)
       rw [h] at hmem; cases hmem
   | _ => trivial
 
-#print axioms sndState_synAcked_false_of_ourSyns_nil
-
 /-- The connection is established once the peer's SYN was processed and
 our SYN was acknowledged (§3.10.7.3, §3.10.7.4). That event is latched;
 comparing current SND.UNA against ISS would fail after half the sequence
@@ -3519,7 +3515,6 @@ deriving DecidableEq, Repr
 
   CLOSED -  represents no connection state at all.
 -/
-
 
 /- RFC 9293 §3.10.4, verbatim:
 
@@ -3663,9 +3658,6 @@ theorem crossingSynAck_false_of_synchronized (a : Agreed) (p : List Event) (x : 
   split
   · cases hA : (ourFinSeq p).isNone <;> cases hB : ourSynAcked p <;> simp_all
   · rfl
-
-#print axioms ourSynAcked_eq
-#print axioms crossingSynAck_false_of_synchronized
 
 /-- The states §3.10.7.4 covers ("Other States"). -/
 def synced (a : Agreed) (tr : List Event) : Bool :=
@@ -6626,10 +6618,6 @@ theorem offeredEdge_received_adopted (a : Agreed) (p : List Event) (r : Rx)
         peerWindow r.seg (sndShiftNow a p)) := by
   exact (offeredEdge_received_post_una a p r processed ack selected lower upper).2.2.resolve_left changed
 
-#print axioms offeredEdge_received_post_una
-#print axioms offeredEdge_received_scaled
-#print axioms offeredEdge_received_adopted
-
 /-- The larger of two edges in sequence order. -/
 def laterEdge (e : Option UInt32) (c : Option UInt32) : Option UInt32 :=
   match e, c with
@@ -8081,7 +8069,6 @@ def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
       CeInWindowOk a pe.1 x ∧ MissingTsDropOk a pe.1 x
     | _ => True
 
-
 /-! ## Sanity checks of the definitions against hand-built segments
 
 A SYN from 10.0.0.1:12345 to 10.0.0.2:80, seq 1000, window 64240, with
@@ -8562,9 +8549,6 @@ private theorem cancellingClock_rejected : ¬IsnKeyedOk exCancelCfgOf := by
   have heq : exWireOffset 0 exNet 12345 80 = exWireOffset 1 exNet 12345 80 := by omega
   exact exWireOffset_differ heq
 
-#print axioms cancellingClock_public
-#print axioms cancellingClock_rejected
-
 def exWireSend : Tx :=
   { t := 1, bytes := exSyn,
     seg := { header := parseHeader exSyn, options := [.mss 1460, .sackPermitted, .timestamps 1 0, .windowScale 7], data := [] },
@@ -8763,7 +8747,6 @@ example : InWindowOk { rcvNxt := 1045, rcvWnd := 128, sentAcks := [(1040, 256)] 
     exact ⟨(1040, 256), by simp, (1045, 251), by decide +kernel, by decide +kernel⟩
   · intro _
     rfl
-
 
 /-- RFC 3168 section 6.1.1, simultaneous open: our ECN-setup SYN crosses the
 peer's non-ECN-setup SYN, then the peer's ECN-setup SYN,ACK arrives. Both

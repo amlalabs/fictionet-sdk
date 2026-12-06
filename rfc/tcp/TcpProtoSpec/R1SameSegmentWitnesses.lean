@@ -14,10 +14,6 @@ Positive and negative witnesses for two readings of RFC 9293 §3.8.3 in `R1Ok`.
   with no new negative advice. A second <SYN,ACK> may not.
 -/
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-
 namespace TcpProtoSpec.R1SameSegmentWitnesses
 
 open TcpProtoSpec TcpProtoSpec.Decide TcpProtoSpec.TcpAuditR3Witnesses TcpProtoSpec.Progress
@@ -224,12 +220,5 @@ theorem second_synAck_without_advice_rejected :
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k later earlier => by omega)).1
   omega
-
-#print axioms held_data_count_carries
-#print axioms held_data_report_not_in_physical_stall
-#print axioms held_data_r1_report_survives_first_wire_send
-#print axioms crossed_synAck_at_r1_without_advice
-#print axioms first_synAck_is_not_the_syn
-#print axioms second_synAck_without_advice_rejected
 
 end TcpProtoSpec.R1SameSegmentWitnesses

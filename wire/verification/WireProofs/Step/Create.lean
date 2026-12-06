@@ -618,11 +618,4 @@ theorem small_room (c : NetworkSpec.Config) (small : c.Small) : Room c := by
       routes_fit := by omega
       holds_fit := fun l hl => by have := sh l hl; omega }
 
-#print axioms new_inv
-#print axioms buildOver_spec
-#print axioms build_spec
-#print axioms created
-#print axioms creates
-#print axioms small_room
-
 end NetCreate

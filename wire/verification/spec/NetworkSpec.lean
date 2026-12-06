@@ -575,15 +575,6 @@ theorem rejected_run :
     ⟨acceptedState, .next 1, .pulled (some ⟨1, ⟨0, 0, 0, sample⟩⟩), (next dueState 1).1⟩
     (List.mem_append_right _ (by simp))
 
-#print axioms ipv4_opaque
-#print axioms ipv6_opaque
-#print axioms positive_run
-#print axioms rejected_run
-#print axioms due_wake
-#print axioms wrong_port_rejected
-#print axioms duplicate_pull_rejected
-#print axioms full_counter_refuses
-
 /-! ## Conversion and implementation obligations
 
 These are obligations on externally supplied actual operations. Public packets

@@ -82,6 +82,4 @@ theorem new_spec (order : Slice Usize) (rows : Slice (Option Usize)) (times : Sl
       simp only [c, Bool.false_eq_true, ↓reduceIte, spec_ok]
       exact ⟨by simp; omega, fun _ e => by cases e⟩
 
-#print axioms new_spec
-
 end NetRanked

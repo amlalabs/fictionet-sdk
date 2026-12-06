@@ -117,12 +117,4 @@ theorem le32_classify (s t : UInt32) :
     simp [le32, same]
   · simp [le32, lt32, equal, he]
 
-
-#print axioms sub_toNat
-#print axioms lt32_eq
-#print axioms le32_eq
-#print axioms inRange32_eq
-#print axioms inRange32_inWindow
-#print axioms le32_classify
-
 end TcpProtoSpec.SerialEquivalence

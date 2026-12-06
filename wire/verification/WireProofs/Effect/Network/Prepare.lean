@@ -247,8 +247,4 @@ theorem size_of_spec (ports v4 v6 : Usize) (h4 : v4.val ≤ (Usize.max - 1) / 32
       v4_nodes_eq := by rw [hi6, hi5]
       v6_nodes_eq := by rw [hi8, hi7] }
 
-#print axioms prepare_spec
-#print axioms new_spec
-#print axioms size_of_spec
-
 end NetCreate

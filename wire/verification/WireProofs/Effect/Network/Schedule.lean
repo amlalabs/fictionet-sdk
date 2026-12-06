@@ -68,7 +68,4 @@ theorem schedule_spec (m : Net) (target : Usize) (row : fictionet_network.Due Pa
       delivered_eq := rfl
       drops_eq := rfl }
 
-#print axioms due_order
-#print axioms schedule_spec
-
 end NetBasics

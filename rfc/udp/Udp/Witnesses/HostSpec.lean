@@ -118,30 +118,6 @@ example : ¬ SourceOk (exFactsHostSpecEx false) (.v4 [0, 0, 0, 0] rfl) exBcast :
 /-- RFC 8085 5.1: a receive port on port zero is not the recommended bind. -/
 example : ¬ BindRecommended (.bound ⟨none, 0, none⟩) := fun h => h rfl
 
-#print axioms receiveBuffer_pos_oversize_lost
-#print axioms receiveBuffer_neg_fits_not_lost
-#print axioms receiveBuffer_neg_below_rfc_min_not_lost
-
-#print axioms dhcp_pre_address_send_pos
-#print axioms dhcp_pre_address_send_neg
-#print axioms bootstrap_unicast_send_neg
-#print axioms held_source_send_not_initializing
-#print axioms bootstrap_binding_pos
-#print axioms bootstrap_binding_shared_neg
-#print axioms bootstrap_binding_bound_neg
-#print axioms bootstrap_binding_remote_neg
-#print axioms acquired_offer_pos
-#print axioms acquired_offer_neg
-#print axioms permit_bootstrap_pos
-#print axioms permit_bootstrap_neg
-#print axioms dhcp_limited_broadcast_recv_pos
-#print axioms dhcp_limited_broadcast_recv_neg
-#print axioms bind_tableFull_pos
-#print axioms bind_tableFull_neg
-#print axioms receiveTooSmall_pos
-#print axioms receiveTooSmall_neg
-#print axioms send_bufferFull_and_options_witnesses
-
 end Udp.Host
 
 end
@@ -152,7 +128,6 @@ namespace Udp
 example : ruleSend { addrs := exampleAddrs } exampleDatagram =
     some (layout exampleDatagram 0x4A37) := by
   decide +kernel
-
 
 end Udp
 

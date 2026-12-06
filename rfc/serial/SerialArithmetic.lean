@@ -492,19 +492,6 @@ theorem sampleDecodingAllowed (largest : Option Nat) (octets truncated : Nat) :
   · rename_i invalid
     simp [Quic.decode, invalid]
 
-#print axioms twoBitExample
-#print axioms eightBitExample
-#print axioms dnsBoundaries
-#print axioms transportBoundaries
-#print axioms invalidSerialInputs
-#print axioms quicExamples
-#print axioms quicBoundaries
-#print axioms quicTieChoices
-#print axioms canonicalAllowed
-#print axioms appendixClosest
-#print axioms decodedClosest
-#print axioms sampleDecodingAllowed
-
 /-- INTERFACE: observations of actual operations after conversion of scalar
 arguments and results. An adapter must contain no arithmetic or protocol logic.
 The structure is a signature, not a second implementation. -/

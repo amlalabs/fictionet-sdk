@@ -26,8 +26,6 @@ and its order. Due timers come out in deadline order, and timers with the same
 deadline in ascending key order, so a run never depends on arming order.
 -/
 
-set_option linter.unusedSectionVars false
-
 namespace TimersSpec
 
 /-- A pending timer: whose it is and when it is due. -/
@@ -137,12 +135,14 @@ variable {K : Type} {cmp : K → K → Ordering} [Std.TransCmp cmp] [Std.LawfulE
 
 namespace Timer
 
+omit [Std.TransCmp cmp] in
 theorem before_irrefl (a : Timer K) : ¬ Timer.Before cmp a a := by
   intro h
   rcases h with h | ⟨_, h⟩
   · exact Nat.lt_irrefl _ h
   · rw [Std.ReflCmp.compare_self (cmp := cmp)] at h; cases h
 
+omit [Std.LawfulEqCmp cmp] in
 theorem before_trans {a b c : Timer K} (hab : Timer.Before cmp a b)
     (hbc : Timer.Before cmp b c) : Timer.Before cmp a c := by
   rcases hab with h1 | ⟨e1, h1⟩ <;> rcases hbc with h2 | ⟨e2, h2⟩
@@ -170,6 +170,7 @@ theorem before_total {a b : Timer K} (keys : a.key ≠ b.key)
       · rfl
     exact Std.OrientedCmp.gt_iff_lt.mp hgt
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem deadline_le_of_before {a b : Timer K} (h : Timer.Before cmp a b) :
     a.deadline ≤ b.deadline := by
   rcases h with h | ⟨h, _⟩
@@ -219,6 +220,7 @@ theorem length_withoutKey {k : K} {l : List (Timer K)} {d : Nat} (hm : ⟨k, d�
         simp [withoutKey, hk]
       rw [this, List.length_cons, ih hm' hn', List.length_cons]
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 theorem orderedInsert_perm (e : Timer K) (l : List (Timer K)) : (orderedInsert cmp e l).Perm (e :: l) := by
   induction l with
   | nil => exact List.Perm.refl _
@@ -228,10 +230,12 @@ theorem orderedInsert_perm (e : Timer K) (l : List (Timer K)) : (orderedInsert c
     · exact List.Perm.refl _
     · exact (List.Perm.cons x ih).trans (List.Perm.swap e x xs)
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 theorem mem_orderedInsert {e x : Timer K} {l : List (Timer K)} :
     x ∈ orderedInsert cmp e l ↔ x = e ∨ x ∈ l := by
   rw [(orderedInsert_perm e l).mem_iff]; simp
 
+omit [DecidableEq K] in
 theorem pairwise_orderedInsert {e : Timer K} {l : List (Timer K)}
     (hp : l.Pairwise (Timer.Before cmp)) (hk : e.key ∉ l.map (·.key)) :
     (orderedInsert cmp e l).Pairwise (Timer.Before cmp) := by
@@ -283,20 +287,24 @@ theorem find?_deadline_eq_some_iff {l : List (Timer K)} (hn : (l.map (·.key)).N
         · exact absurd (by rw [← h]) hk
         · exact h
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem deadline_eq_some_iff {t : TimerTable K} (hv : t.Valid cmp) (k : K) (d : Nat) :
     deadline t k = some d ↔ ⟨k, d⟩ ∈ t.timers :=
   find?_deadline_eq_some_iff hv.2.1 k d
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem mem_iff_deadline {t : TimerTable K} (hv : t.Valid cmp) (e : Timer K) :
     e ∈ t.timers ↔ deadline t e.key = some e.deadline := by
   rw [deadline_eq_some_iff hv]
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 theorem empty_valid (capacity : Nat) : (empty capacity : TimerTable K).Valid cmp := by
   simp [empty, TimerTable.Valid]
 
 theorem deadline_empty (capacity : Nat) (k : K) : deadline (empty capacity) k = none := by
   simp [deadline, empty]
 
+omit [DecidableEq K] in
 /-- Sorted lists with the same members are equal. -/
 theorem eq_of_sorted {l₁ l₂ : List (Timer K)} (h₁ : l₁.Pairwise (Timer.Before cmp))
     (h₂ : l₂.Pairwise (Timer.Before cmp)) (h : ∀ x, x ∈ l₁ ↔ x ∈ l₂) : l₁ = l₂ := by
@@ -339,15 +347,18 @@ theorem ext_of_valid {t u : TimerTable K} (ht : t.Valid cmp) (hu : u.Valid cmp)
     rw [mem_iff_deadline ht, mem_iff_deadline hu, hd]
   cases t; cases u; simp_all
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem withoutKey_sorted_nodup {k : K} {l : List (Timer K)} (hp : l.Pairwise (Timer.Before cmp))
     (hn : (l.map (·.key)).Nodup) :
     (withoutKey k l).Pairwise (Timer.Before cmp) ∧ ((withoutKey k l).map (·.key)).Nodup :=
   ⟨hp.sublist (withoutKey_sublist k l), hn.sublist ((withoutKey_sublist k l).map _)⟩
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem cancel_valid {t : TimerTable K} (hv : t.Valid cmp) (k : K) : (cancel t k).Valid cmp :=
   ⟨(withoutKey_sorted_nodup hv.1 hv.2.1).1, (withoutKey_sorted_nodup hv.1 hv.2.1).2,
     Nat.le_trans (withoutKey_sublist k t.timers).length_le hv.2.2⟩
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem arm_full_iff {t : TimerTable K} (k : K) (d : Nat) :
     (arm cmp t k d).2 = .full ↔ deadline t k = none ∧ t.capacity ≤ t.timers.length := by
   unfold arm
@@ -362,6 +373,7 @@ theorem arm_full_iff {t : TimerTable K} (k : K) (d : Nat) :
       Nat.not_lt] at h
     exact h
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem arm_full_unchanged {t : TimerTable K} {k : K} {d : Nat} (h : (arm cmp t k d).2 = .full) :
     (arm cmp t k d).1 = t := by
   unfold arm at h ⊢
@@ -413,6 +425,7 @@ theorem deadline_arm {t : TimerTable K} (hv : t.Valid cmp) {k : K} {d : Nat}
   · simp only [hj, ↓reduceIte]; rw [deadline_eq_some_iff hv]
     simp [hj]
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem deadline_cancel {t : TimerTable K} (hv : t.Valid cmp) (k j : K) :
     deadline (cancel t k) j = if j = k then none else deadline t j := by
   apply Option.ext
@@ -424,9 +437,11 @@ theorem deadline_cancel {t : TimerTable K} (hv : t.Valid cmp) (k j : K) :
   · simp [hj]
   · simp only [hj, ↓reduceIte]; rw [deadline_eq_some_iff hv]; simp [hj]
 
+omit [DecidableEq K] in
 theorem nextDeadline_eq_none_iff (t : TimerTable K) : nextDeadline t = none ↔ t.timers = [] := by
   unfold nextDeadline; cases t.timers <;> simp
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 /-- `nextDeadline` is the least pending deadline. -/
 theorem nextDeadline_eq_some_iff {t : TimerTable K} (hv : t.Valid cmp) (m : Nat) :
     nextDeadline t = some m ↔ (∃ e ∈ t.timers, e.deadline = m) ∧ ∀ e ∈ t.timers, m ≤ e.deadline := by
@@ -449,6 +464,7 @@ theorem nextDeadline_eq_some_iff {t : TimerTable K} (hv : t.Valid cmp) (m : Nat)
       · exact h
       · exact Nat.le_antisymm (h ▸ Timer.deadline_le_of_before (ha y hy)) hle
 
+omit [DecidableEq K] in
 theorem popDue_some {t t' : TimerTable K} {now : Nat} {e : Timer K}
     (h : popDue t now = (t', some e)) :
     t.timers = e :: t'.timers ∧ e.deadline ≤ now ∧ t'.capacity = t.capacity := by
@@ -462,6 +478,7 @@ theorem popDue_some {t t' : TimerTable K} {now : Nat} {e : Timer K}
     · cases h
   · cases h
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 /-- The timer `popDue` returns fires before every timer left. -/
 theorem popDue_first {t t' : TimerTable K} (hv : t.Valid cmp) {now : Nat} {e : Timer K}
     (h : popDue t now = (t', some e)) : ∀ e' ∈ t'.timers, Timer.Before cmp e e' := by
@@ -470,6 +487,7 @@ theorem popDue_first {t t' : TimerTable K} (hv : t.Valid cmp) {now : Nat} {e : T
   rw [hl] at hp
   exact (List.pairwise_cons.mp hp).1
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 theorem popDue_none {t t' : TimerTable K} (hv : t.Valid cmp) {now : Nat}
     (h : popDue t now = (t', none)) : t' = t ∧ ∀ e ∈ t.timers, now < e.deadline := by
   have hp := hv.1
@@ -490,6 +508,7 @@ theorem popDue_none {t t' : TimerTable K} (hv : t.Valid cmp) {now : Nat}
     cases h
     exact ⟨rfl, by simp [hl]⟩
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] [DecidableEq K] in
 theorem popDue_valid {t : TimerTable K} (hv : t.Valid cmp) (now : Nat) :
     (popDue t now).1.Valid cmp := by
   unfold popDue
@@ -505,6 +524,7 @@ theorem popDue_valid {t : TimerTable K} (hv : t.Valid cmp) (now : Nat) :
     · exact hv
   · exact hv
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 /-- The popped timer is gone, and every other deadline is unchanged. -/
 theorem deadline_popDue {t t' : TimerTable K} (hv : t.Valid cmp) {now : Nat} {e : Timer K}
     (h : popDue t now = (t', some e)) (j : K) :

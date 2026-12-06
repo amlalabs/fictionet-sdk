@@ -258,14 +258,4 @@ theorem config_port_for_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv c
   rw [← h.routes]
   exact port_for_route cfg.routing h.routing wanted
 
-#print axioms new_spec
-#print axioms attach_spec
-#print axioms attached_spec
-#print axioms route_spec
-#print axioms mark_gateway_spec
-#print axioms link_spec
-#print axioms is_gateway_spec
-#print axioms ports_spec
-#print axioms config_port_for_spec
-
 end NetSetup

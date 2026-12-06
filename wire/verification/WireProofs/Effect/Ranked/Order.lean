@@ -300,9 +300,4 @@ theorem up_down_spec (n : Nat) (r : Rk) (at' : Usize) (h : Links r n)
   intro z ⟨z1, z2, z3⟩
   exact ⟨z1, z2.trans hp.len_eq, fun j => (z3 j).trans (hp.keys_eq j)⟩
 
-#print axioms earlier_spec
-#print axioms exchange_spec
-#print axioms down_spec
-#print axioms up_down_spec
-
 end NetRanked

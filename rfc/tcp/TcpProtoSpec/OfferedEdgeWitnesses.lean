@@ -578,7 +578,6 @@ theorem crossing_zero :
     effectiveWindow agreed logZ = some (issZ + 201, 100) := by
   decide +kernel
 
-
 /-! ## The adopted edge after a shrink or a probe acknowledgment -/
 
 def probeBefore : List Event := ZeroWindow.opened ++ [.sent (ZeroWindow.probeAt 4000)]
@@ -616,9 +615,6 @@ theorem probe_ack_valid :
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     exact ⟨ev0, ZeroWindow.ev1, ZeroWindow.ev2, ZeroWindow.ev3, probe_ack_event⟩
 
-#print axioms probe_ack_edges
-#print axioms probe_ack_valid
-
 def acceptedZeroAck : Rx := rx 20 (wire rp lp 5001 1006 16 0 [] []) [] 5001
 def acceptedShrink : List Event :=
   [.sent openSyn, .received synAck20, .sent openAck, .sent data20, .received acceptedZeroAck]
@@ -654,10 +650,6 @@ theorem accepted_shrink_valid : ValidTrace exWireCfgOf 0 exNet 0 agreed accepted
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     exact ⟨ev0, ev1, ev2, evZ3, accepted_shrink_event⟩
 
-#print axioms accepted_shrink_state
-#print axioms accepted_shrink_valid
-
-
 /-! ## An initial SYN does not acknowledge our send sequence space -/
 
 /-- A simultaneous-open SYN carries no ACK, so its raw ACK field is zero. -/
@@ -679,31 +671,5 @@ theorem crossing_syn_window :
     effectiveWindow agreed beforeSynAck = some (1000, 20) ∧
     maxOfferedEdge agreed beforeSynAck = some 1020 := by
   decide +kernel
-
-#print axioms crossing_syn_event
-#print axioms crossing_syn_window
-
-#print axioms pre_state
-#print axioms buggy_valid
-#print axioms buggy_invalid
-#print axioms buggy_rejected
-#print axioms fixed_valid
-#print axioms at_edge_ok
-#print axioms past_edge_rejected
-#print axioms shrink_state
-#print axioms shrink_sent_ok
-#print axioms shrink_new_rejected
-#print axioms conn_offered_edge_ok
-#print axioms probe_offered_edge_ok
-#print axioms probe_is_eff_probe
-#print axioms preZ_state
-#print axioms unaByte_rules
-#print axioms unaByte_valid
-#print axioms twoBytes_rejected
-#print axioms unaByte_timing
-#print axioms probe_timing
-#print axioms laterEdge_exact
-#print axioms offer_past_2_30
-#print axioms crossing_zero
 
 end TcpProtoSpec.OfferedEdgeWitnesses

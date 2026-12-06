@@ -125,8 +125,5 @@ theorem every_schedule {cmp : K → K → Ordering} [Std.TransCmp cmp] [Std.Lawf
     run cmp (empty capacity) ops ≤ ops.length * (4 * capacity + 5) :=
   run_bound _ (empty_valid capacity) ops
 
-#print axioms dhcp_delay_agrees
-#print axioms every_schedule
-
 end Work
 end TimersSpec

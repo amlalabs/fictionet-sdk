@@ -1325,22 +1325,4 @@ theorem gateway_reachable :
     exact none ⟨outDue, .next 2, .pulled (some ⟨2, ⟨0, 0, 0, outbound⟩⟩), (next outDue 2).1⟩
       (by simp [gatewayHistory]) ⟨0, 0, 0, outbound⟩ 2 (by decide) ⟨rfl, rfl⟩
 
-#print axioms advance_spec
-#print axioms take_cons
-#print axioms take_full
-#print axioms chosen_min
-#print axioms chosen_none
-#print axioms run_provenance
-#print axioms run_contained
-#print axioms run_routes_fixed
-#print axioms run_counted
-#print axioms run_no_gateway
-#print axioms run_bounded
-#print axioms run_sorted
-#print axioms run_ordered
-#print axioms run_single
-#print axioms run_clock
-#print axioms no_route_to_gateway
-#print axioms gateway_reachable
-
 end NetworkSpec

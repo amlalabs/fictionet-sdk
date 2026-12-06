@@ -122,10 +122,4 @@ theorem lastAck_idle_invalid :
   obtain ⟨_, h⟩ := hev.2.2.2.2.1 (by decide +kernel) (by decide +kernel)
   cases h
 
-#print axioms timeWait_silent_not_finished
-#print axioms lastAck_silent_not_finished
-#print axioms timeWait_idle_invalid
-#print axioms timeWait_idle_before_valid
-#print axioms lastAck_idle_invalid
-
 end TcpProtoSpec.Deletion

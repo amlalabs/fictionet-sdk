@@ -106,6 +106,4 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
         config_eq := hsp.config_eq
         at_eq := hsp.at_eq }
 
-#print axioms arrive_spec
-
 end NetTake

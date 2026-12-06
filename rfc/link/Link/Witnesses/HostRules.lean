@@ -41,15 +41,8 @@ example : updatedValid 0 (some 3600000) (.seconds 0) true = some 0 ∧
 
 end AuthenticationExamples
 
-#print axioms Opened.next_ne_upper
-#print axioms AuthenticationExamples.ahChain
-#print axioms AuthenticationExamples.nestedChain
-
 end Nd
 end Link
-
-#print axioms Link.Eth.tagged_not_up
-#print axioms Link.Eth.untagged_up
 
 end
 

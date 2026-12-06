@@ -164,7 +164,4 @@ theorem take_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
   rcases rest3 with ⟨inputs1, notes1⟩
   exact (spec_ok _).2 hx
 
-#print axioms take_loop_spec
-#print axioms take_spec
-
 end NetTake

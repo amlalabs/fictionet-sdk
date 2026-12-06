@@ -250,6 +250,4 @@ theorem destination_spec (bytes : Slice U8) :
         have h6' : version.val ≠ 6 := fun e => h6 (UScalar.eq_of_val_eq (by rw [e]; rfl))
         simp only [NetworkSpec.destination, hb0, ← hvv, h4', h6', ↓reduceIte]
 
-#print axioms destination_spec
-
 end NetHeader

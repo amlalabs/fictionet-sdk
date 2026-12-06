@@ -255,12 +255,4 @@ theorem held_spec (m : Net) :
   rw [hrep.taken_eq, hrep.delivered_eq, hrep.drops_eq, inv.held]
   exact hcount
 
-#print axioms view_represents
-#print axioms config_spec
-#print axioms now_spec
-#print axioms taken_spec
-#print axioms delivered_spec
-#print axioms drops_spec
-#print axioms held_spec
-
 end NetView

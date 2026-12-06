@@ -353,12 +353,4 @@ theorem witRun_calls : CallsCarriedOutInRun exNet agreed witRun := by
       simp only [witRun, withIdle, hn21, ↓reduceDIte] at hn
       cases hn
 
-#print axioms closeIdle_rejected
-#print axioms abortIdle_rejected
-#print axioms openIdle_rejected
-#print axioms closeIdle_other_rules
-#print axioms abortIdle_other_rules
-#print axioms openIdle_other_rules
-#print axioms witRun_calls
-
 end TcpProtoSpec.CallsInRun

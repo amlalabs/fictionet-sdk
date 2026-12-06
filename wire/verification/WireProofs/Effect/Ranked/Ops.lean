@@ -409,8 +409,4 @@ theorem clear_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (hid : 
       intro z ⟨z1, _, z3⟩
       exact ⟨z1, fun j => (z3 j).trans (hk1 j)⟩
 
-#print axioms least_spec
-#print axioms set_spec
-#print axioms clear_spec
-
 end NetRanked

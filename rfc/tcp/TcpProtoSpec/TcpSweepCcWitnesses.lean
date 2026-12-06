@@ -73,7 +73,6 @@ theorem rfc9438_logs :
     cubicCaBounds cubicAgreed threeSegments = (25, 25) := by
   decide +kernel
 
-
 /-- Read off `CongestionStepOk` after the one-segment ACK and decide it. -/
 macro "cubic_one" : tactic => `(tactic| (
   unfold CongestionStepOk
@@ -433,9 +432,6 @@ theorem limitedSendAllowanceHasByteLimit :
     have first := octets 0 (by decide)
     revert first
     decide +kernel
-
-#print axioms ordinarySendAfterDuplicateIsNotLimited
-#print axioms limitedSendAllowanceHasByteLimit
 
 end LimitedTransmit
 

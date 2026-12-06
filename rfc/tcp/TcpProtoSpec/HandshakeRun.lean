@@ -441,7 +441,4 @@ theorem witness :
   · rw [show pre passiveRun 3 = pre (extend passiveLog) 3 from rfl, extend_pre_le passiveLog 3 (by decide)]
     decide +kernel
 
-#print axioms witness
-#print axioms active_established
-
 end TcpProtoSpec.HandshakeRun

@@ -111,10 +111,4 @@ theorem held_eq (m : Net) :
   unfold fictionet_network.Network.impl.held
   rfl
 
-#print axioms later_spec
-#print axioms at_spec
-#print axioms count_spec
-#print axioms due_pure
-#print axioms first_due_spec
-
 end NetBasics

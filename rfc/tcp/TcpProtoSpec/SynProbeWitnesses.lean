@@ -87,7 +87,3 @@ theorem synchronized_probe_counted :
   exact ⟨ZeroWindow.probed_valid, by decide +kernel, by decide +kernel⟩
 
 end TcpProtoSpec.SynProbeWitnesses
-
-#print axioms TcpProtoSpec.SynProbeWitnesses.opening_valid
-#print axioms TcpProtoSpec.SynProbeWitnesses.opening_reaches_r2
-#print axioms TcpProtoSpec.SynProbeWitnesses.synchronized_probe_counted

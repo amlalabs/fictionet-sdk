@@ -402,11 +402,6 @@ theorem discardedFin_preserves_queued_fin :
   rw [arrived]
   exact fun _ member => member
 
-#print axioms discardedFin_preserves_queued_text
-#print axioms discardedFin_rejects_invented_queued_text
-#print axioms fin_advancement_and_retained_boundary
-#print axioms discardedFin_preserves_queued_fin
-
 /-! ## `LossDetectedOk` + per-position recovery exemption in `RetransmitTimingOk` -/
 
 private def sackRecoverySyn : Tx := mkTx 1 1000 0 fSyn (opts := [.sackPermitted])
@@ -1226,10 +1221,6 @@ theorem notification_preserves_blocked_recovery :
       .lossDetected 1030 1003, .congestion 1030 eceWindow]) = false := by
   decide +kernel
 
-#print axioms ece_third_duplicate_at_recovery_end
-#print axioms eligible_third_duplicate_rejects_excess_inflation
-#print axioms notification_preserves_blocked_recovery
-
 /-! ## `RefusedOk` allows `insufficientResources` for `.openActive` in LISTEN -/
 
 def m2MinorPosTr : List (Entry Unit) :=
@@ -1565,10 +1556,6 @@ theorem claude_m8_minor_neg : ¬ TimeoutResendOk agreed m8RtoNegSkipTr := by
   cases htk
   exact absurd hocc (by decide +kernel)
 
-/-! ## Axiom Verification -/
-
-#print axioms claude_c1_pos
-#print axioms claude_c1_neg
 /-! ## Permanent regression ports of `ClaudeAuditTcp` counterexamples (F1, F2, F3, C1) -/
 
 /-- Whatever the configuration, a segment that breaks `SendRules` is never a
@@ -1790,73 +1777,6 @@ theorem crossing_synAck_retransmit_neg :
       crossingAckSeen crossFirstCopy = false := by
   decide +kernel
 
-#print axioms not_validOutgoing_of_not_sendRules
-#print axioms crossing_synAck_synRcvd_pos
-#print axioms crossing_synAck_closing_neg
-#print axioms crossing_synAck_first_pos
-#print axioms crossing_ack_syn_fin_pos
-#print axioms crossing_ack_beyond_neg
-#print axioms crossing_synAck_retransmit_neg
-#print axioms f1_syn_ok
-#print axioms f1_state
-#print axioms f1_fin_allowed
-#print axioms f1_retransmit_before_fin
-#print axioms f1_retransmit_after_fin_allowed
-#print axioms f2_actions
-#print axioms f2_owed_cleared_after_reset
-#print axioms f2_nothing_follows
-#print axioms f3_announced
-#print axioms f3_in_announced_window
-#print axioms f3_drop_refused_full_window
-#print axioms f3_drop_rejected_zero_window
-#print axioms f3_challenge_allowed_zero_window
-#print axioms c1_fresh_syn_not_live
-
-#print axioms claude_m1_pos
-#print axioms claude_m1_neg
-#print axioms claude_m2_pos
-#print axioms claude_m2_neg
-#print axioms claude_m4_pos
-#print axioms claude_m4_neg
-#print axioms claude_m5_pos
-#print axioms claude_m5_neg
-#print axioms claude_m15_pos
-#print axioms claude_m15_neg
-#print axioms claude_c2_pos
-#print axioms claude_c2_neg
-#print axioms claude_m3_pos
-#print axioms claude_m3_neg
-#print axioms claude_m7_pos
-#print axioms claude_m7_neg
-#print axioms claude_m8_pos
-#print axioms claude_m8_neg
-#print axioms claude_m9_pos
-#print axioms claude_m9_neg
-#print axioms claude_m10_pos
-#print axioms claude_m10_neg
-#print axioms claude_m11_pos
-#print axioms claude_m11_neg
-#print axioms claude_m12_pos
-#print axioms claude_m12_neg
-#print axioms claude_m3_minor_pos
-#print axioms claude_m3_minor_neg
-#print axioms claude_m13_pos
-#print axioms claude_m13_neg
-#print axioms claude_m14_pos
-#print axioms claude_m14_neg
-#print axioms claude_m2_minor_pos
-#print axioms claude_m2_minor_neg
-#print axioms claude_m4_minor_pos
-#print axioms claude_m4_minor_neg
-#print axioms claude_m5_minor_pos
-#print axioms claude_m5_minor_neg
-#print axioms claude_m6_minor_pos
-#print axioms claude_m6_minor_neg
-#print axioms claude_m7_minor_pos
-#print axioms claude_m7_minor_neg
-#print axioms claude_m8_minor_pos
-#print axioms claude_m8_minor_neg
-
 /-! ## One re-entry guard after a SACK episode
 
 A SACK loss entry at SND.UNA = 1001 with SND.NXT = 1009 opens an episode with
@@ -1925,11 +1845,6 @@ theorem sack_episode_admits_sack_at_equal :
       (lossEpisode agreed tr).1 = none ∧ rtoRecoveryPoint agreed tr = none ∧
       entersFastRecovery agreed pre reSackAt = false := by
   decide +kernel
-
-#print axioms sack_episode_guard_below
-#print axioms sack_episode_guard_equal
-#print axioms sack_episode_guard_above
-#print axioms sack_episode_admits_sack_at_equal
 
 /-! ## Unsent active-OPEN `SYN-SENT` at `Phase.start` (RFC 9293 §3.10.1, §3.10.7.3, §3.10.7.4 MUST-11, §3.7.1) -/
 
@@ -2093,10 +2008,6 @@ theorem start_active_open_syn_pos_neg :
     revert h1
     decide +kernel
 
-#print axioms start_zero_mss_action_pos_neg
-#print axioms start_timestamp_offer_pos_neg
-#print axioms start_active_open_syn_pos_neg
-
 /-! ## Restart after idle (RFC 5681 §4.1) is its own record -/
 
 def irCwndBig : CongestionVars := { cwnd := 14600, ssthresh := 65535, smss := 1460 }
@@ -2159,8 +2070,5 @@ theorem idle_restart_keeps_pending_timeout_neg :
         some (5, .timerExpired 2000) from rfl]
     dsimp only
     decide +kernel
-
-#print axioms idle_restart_after_source_quench_pos
-#print axioms idle_restart_keeps_pending_timeout_neg
 
 end TcpProtoSpec.TcpAuditClaudeWitnesses

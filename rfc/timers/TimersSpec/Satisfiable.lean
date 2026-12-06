@@ -36,9 +36,7 @@ theorem toTick_val {n : Nat} (h : n < tickLimit) : (toTick n).val = n := by
 
 section Facts
 
-variable {K : Type} [DecidableEq K] {cmp : K → K → Ordering} [Std.TransCmp cmp] [Std.LawfulEqCmp cmp]
-
-set_option linter.unusedSectionVars false
+variable {K : Type} [DecidableEq K] {cmp : K → K → Ordering}
 
 theorem mem_arm {t : TimerTable K} {k : K} {d : Nat} {x : Timer K}
     (h : x ∈ (arm cmp t k d).1.timers) : x = ⟨k, d⟩ ∨ x ∈ t.timers := by
@@ -53,6 +51,7 @@ theorem arm_capacity (t : TimerTable K) (k : K) (d : Nat) :
     (arm cmp t k d).1.capacity = t.capacity := by
   unfold arm; split <;> rfl
 
+omit [DecidableEq K] in
 theorem popDue_sub (t : TimerTable K) (now : Nat) :
     (popDue t now).1.capacity = t.capacity ∧ ∀ x ∈ (popDue t now).1.timers, x ∈ t.timers := by
   unfold popDue
@@ -63,12 +62,14 @@ theorem popDue_sub (t : TimerTable K) (now : Nat) :
     · exact ⟨rfl, fun x hx => hx⟩
   · exact ⟨rfl, fun x hx => hx⟩
 
+omit [DecidableEq K] in
 theorem mem_of_popDue_some {t : TimerTable K} {now : Nat} {e : Timer K}
     (h : (popDue t now).2 = some e) : e ∈ t.timers := by
   have hp : popDue t now = ((popDue t now).1, some e) := Prod.ext rfl h
   rw [(popDue_some hp).1]
   exact List.mem_cons_self
 
+omit [DecidableEq K] in
 theorem mem_of_nextDeadline_some {t : TimerTable K} {m : Nat} (h : nextDeadline t = some m) :
     ∃ e ∈ t.timers, e.deadline = m := by
   unfold nextDeadline at h
@@ -290,8 +291,5 @@ example : small.cancel armed0 (0 : Fin 4) = some (empty 1) := rfl
 /-- The generic model with capacity 1: a second key is refused as full. -/
 example : (model (compare : Nat → Nat → Ordering) 1).arm armed0 1 (tick 5) =
     some (armed0, .full) := rfl
-
-#print axioms generic_satisfiable
-#print axioms row_satisfiable
 
 end TimersSpec.Satisfiable

@@ -27,8 +27,6 @@ and times the caller passes.
   implementation fails on a state it reaches (`RequiredRefinement.reaches_total`).
 -/
 
-set_option linter.unusedSectionVars false
-
 namespace TimersSpec
 
 open TimerTable
@@ -61,6 +59,7 @@ theorem arm_capacity (cmp : K → K → Ordering) (t : TimerTable K) (k : K) (d 
     (arm cmp t k d).1.capacity = t.capacity := by
   unfold arm; split <;> rfl
 
+omit [DecidableEq K] in
 theorem popDue_capacity (t : TimerTable K) (now : Nat) :
     (popDue t now).1.capacity = t.capacity := by
   unfold popDue
@@ -112,6 +111,7 @@ theorem run_bounded (capacity : Nat) (ops : List (Op K)) :
 
 /-! ## Progress -/
 
+omit [DecidableEq K] in
 /-- A timer whose deadline has come is returned by `popDue`, and the table
 holds one timer fewer. -/
 theorem popDue_due {t : TimerTable K} {m now : Nat} (h : nextDeadline t = some m)
@@ -134,6 +134,7 @@ def drain (now : Nat) : Nat → TimerTable K → TimerTable K
   | 0, t => t
   | n + 1, t => drain now n (popDue t now).1
 
+omit [DecidableEq K] [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 theorem drain_of_quiet {t : TimerTable K} {now : Nat} (h : (popDue t now).2 = none)
     (hv : t.Valid cmp) (n : Nat) : drain now n t = t := by
   induction n with
@@ -145,6 +146,7 @@ theorem drain_of_quiet {t : TimerTable K} {now : Nat} (h : (popDue t now).2 = no
     rw [this]
     exact ih
 
+omit [DecidableEq K] [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 /-- Draining ends. After as many pops at `now` as the table held timers, no
 timer left is due at `now`. -/
 theorem drain_quiet {t : TimerTable K} (hv : t.Valid cmp) (now : Nat) :
@@ -170,6 +172,7 @@ theorem drain_quiet {t : TimerTable K} (hv : t.Valid cmp) (now : Nat) :
         exact Nat.succ.inj this
       exact ih (popDue_valid hv now) hl
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 /-- A refused `arm` is not refused for good. The full table holds a timer;
 once the first deadline has come, popping it makes room and the same `arm`
 is accepted. -/
@@ -198,6 +201,7 @@ theorem full_then_pop_arms {t : TimerTable K} (hv : t.Valid cmp) (pos : 0 < t.ca
       rw [hl, List.length_cons] at hc
       exact absurd (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) hc) (Nat.not_lt.mpr hf')
 
+omit [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] in
 /-- Cancelling any pending timer also makes room for a refused `arm`. -/
 theorem full_then_cancel_arms {t : TimerTable K} (hv : t.Valid cmp) {k j : K} {d x : Nat}
     (pending : deadline t j = some x) :

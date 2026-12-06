@@ -173,13 +173,6 @@ theorem replaceAll_safe [DecidableEq α] (capacity : Nat) (generated : List Pref
     · intro p _ _
       trivial
 
-#print axioms run_bound
-#print axioms run_refines
-#print axioms progress
-#print axioms erase_releases
-#print axioms replaceAll_bound
-#print axioms replaceAll_safe
-
 end Runs
 
 end AddressesRoutes

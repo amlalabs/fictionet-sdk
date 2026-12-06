@@ -305,12 +305,3 @@ theorem run_ipv6_delivery :
   · exact rejects_other_link_delivery
 
 end AddressesRoutes.Satisfiable
-
-#print axioms AddressesRoutes.Satisfiable.best_longest
-#print axioms AddressesRoutes.Satisfiable.table_obligations
-#print axioms AddressesRoutes.Satisfiable.aggregate_obligations
-#print axioms AddressesRoutes.Satisfiable.model_satisfies
-#print axioms AddressesRoutes.Satisfiable.run_routes
-#print axioms AddressesRoutes.Satisfiable.run_aggregate_guard
-#print axioms AddressesRoutes.Satisfiable.run_broadcast_forms
-#print axioms AddressesRoutes.Satisfiable.run_ipv6_delivery

@@ -17,10 +17,6 @@ Positive and negative witnesses for two rules.
   as RFC 6191 §2 says (`rfc6191Honor`, `TimeWaitReuseOk`).
 -/
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-
 namespace TcpProtoSpec.R1R2TimeWaitWitnesses
 
 open TcpProtoSpec TcpProtoSpec.Decide TcpProtoSpec.TcpAuditR3Witnesses TcpProtoSpec.Progress
@@ -243,7 +239,7 @@ theorem audit2_row14_r2_500ms_closes_at_third_timeout_rejected :
   have hj10 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 by
     omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (simp only [row14Tr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+    (simp only [row14Tr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.timerExpired.injEq] at hj) <;> (try cases hj)
   all_goals
     obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
     obtain rfl : r2 = .timeoutsAndElapsed 4 500 := Option.some.inj (hth.symm.trans (by decide +kernel))
@@ -258,7 +254,7 @@ theorem audit1_item3_r2_500ms_no_retransmission_rejected :
   intro j te y r2 hres hj hy hth
   have hj6 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl <;> (simp only [item3Tr, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+    rfl | rfl | rfl | rfl | rfl | rfl <;> (simp only [item3Tr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.timerExpired.injEq] at hj; try cases hj)
   all_goals
     obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
     obtain rfl : r2 = .timeoutsAndElapsed 4 500 := Option.some.inj (hth.symm.trans (by decide +kernel))
@@ -275,7 +271,7 @@ theorem r2_time_not_passed_close_at_fourth_timeout_rejected :
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
       j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (simp only [r2LongTr, r2LongBase, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+    (simp only [r2LongTr, r2LongBase, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.timerExpired.injEq] at hj) <;> (try cases hj)
   all_goals
     obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
     obtain rfl : r2 = .timeoutsAndElapsed 4 180000 := Option.some.inj (hth.symm.trans (by decide +kernel))
@@ -290,7 +286,7 @@ theorem r2_500ms_closes_at_fourth_timeout_allowed :
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
       i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hi) <;> (try obtain ⟨rfl, rfl⟩ := hi)
+    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.wire.injEq, Event.closed.injEq] at hi; try obtain ⟨rfl, rfl⟩ := hi)
   refine Or.inl ⟨13, 15100, 1001, .timeoutsAndElapsed 4 500, inResponse_next _ 13, rfl,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     fun h => absurd h (by decide +kernel)⟩
@@ -306,7 +302,7 @@ theorem r2_500ms_fourth_timeout_r2_ok :
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
         j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
+      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
     · obtain rfl : y = 1000 := (occupies_one (by decide +kernel) hoz).trans rfl
       obtain rfl : r2 = .timeoutsAndElapsed 4 180000 :=
         Option.some.inj (hth.symm.trans (by decide +kernel))
@@ -322,7 +318,7 @@ theorem r2_500ms_fourth_timeout_r2_ok :
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
         i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hi) <;> (try cases hi)
+      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.timerExpired.injEq] at hi) <;> (try cases hi)
     all_goals
       first
       | exact ⟨14, 15100, inResponse_next _ 13, Or.inl rfl⟩
@@ -342,7 +338,7 @@ theorem r2_500ms_advice_before_close :
       j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     (try (exfalso; omega)) <;>
-    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
+    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
   · exact (occupies_none (by decide +kernel) hoz).elim
   · obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
     exact absurd hreach (by decide +kernel)
@@ -356,7 +352,7 @@ theorem r2_500ms_advice_before_close :
       rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
           i = 9 ∨ i = 10 ∨ i = 11 by omega) with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hx) <;> (try obtain ⟨rfl, rfl⟩ := hx)
+        (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hx) <;> (try obtain ⟨rfl, rfl⟩ := hx)
       · exact absurd hox (by decide +kernel)
       · exact absurd hox (by decide +kernel)
       · exact absurd (hmid 8 (by omega) (by omega) (rData 3100) sMore rfl (by decide +kernel))
@@ -401,7 +397,7 @@ theorem coldaudit_row11_count_r2_before_r1_rejected :
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;>
     (simp only [row11ColdTr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
-      reduceCtorEq, Entry.timerExpired.injEq] at hj) <;> (try cases hj)
+      reduceCtorEq, Entry.timerExpired.injEq] at hj; try cases hj)
   all_goals
     obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
     obtain rfl : r2 = .both (.count 1) (.timeouts 4) :=
@@ -578,15 +574,6 @@ theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
     obtain rfl := Option.some.inj read
     exact (by decide : (1000 : UInt32) ≠ 1001) seq
 
-#print axioms r2_above_r1_values
-#print axioms audit2_row14_r2_500ms_closes_at_third_timeout_rejected
-#print axioms audit1_item3_r2_500ms_no_retransmission_rejected
-#print axioms r2_time_not_passed_close_at_fourth_timeout_rejected
-#print axioms r2_500ms_closes_at_fourth_timeout_allowed
-#print axioms r2_500ms_fourth_timeout_r2_ok
-#print axioms r2_500ms_advice_before_close
-#print axioms r2_reached_no_close_rejected
-#print axioms held_resend_timeouts_accrue
 private def deferredDataWithEce : List (Entry Unit) :=
   [.sent ecnSyn sMore, .received ecnSynAck rMore, .sent ecnAck sMore,
    .user 12 (.setR2 (some (.elapsed 500))),
@@ -655,20 +642,6 @@ theorem held_expiry_moves_newreno_end :
     newRenoRecoveryEnd agreed deferredDataWithEce = none ∧
     newRenoRecoveryEnd agreed (deferredDataWithEce ++ [.timerExpired 2001]) = some 1003 := by
   decide +kernel
-
-#print axioms deferred_data_ecn_hold_release_keeps_retry
-#print axioms held_expiry_moves_newreno_end
-#print axioms deferred_data_ecn_hold_r2_close_allowed
-#print axioms deferred_data_ecn_hold_no_r2_close_rejected
-
-#print axioms deferred_syn_counts_until_elapsed_r2
-#print axioms first_wire_syn_preserves_deferred_retry
-#print axioms deferred_syn_r2_at_handoff_minimum
-#print axioms deferred_syn_r2_before_handoff_minimum_rejected
-#print axioms deferred_syn_r1_report_survives_first_wire_send
-#print axioms deferred_syn_r1_report_does_not_cover_new_data_stall
-#print axioms r2AboveR1_past_r1
-#print axioms coldaudit_row11_count_r2_before_r1_rejected
 
 /-! ## TIME-WAIT reopen (RFC 6191 §2) -/
 
@@ -1326,25 +1299,5 @@ theorem passive_syn_ack_retry_cannot_change_timestamp_presence (initial : Bool) 
     (by cases initial <;> decide +kernel)
   revert retry
   cases initial <;> decide +kernel
-
-#print axioms time_wait_uses_disabled_future_timestamp_offer
-#print axioms time_wait_uses_enabled_future_timestamp_offer
-#print axioms passive_syn_ack_retry_cannot_change_timestamp_presence
-
-#print axioms audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
-#print axioms audit2_row10_ts_syn_ack_reopen_allowed
-#print axioms audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected
-#print axioms tsTw_state
-#print axioms audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
-#print axioms audit1_item16_newer_tsval_lower_seq_reopen_with_ts_syn_ack_allowed
-#print axioms rfc6191_honor_branches
-#print axioms rfc6191_drop_branches
-#print axioms rfc6191_silent_drop_allowed
-#print axioms rfc6191_drop_with_ack_or_reopen_rejected
-#print axioms rfc6191_honor_required_drop_rejected
-#print axioms audit2_row11b_syn_ack_follows_offer_allowed
-#print axioms audit2_row11b_offer_on_syn_ack_without_ts_rejected
-#print axioms audit2_row10_drop_side_honor_required_rejected
-#print axioms audit2_row10_drop_side_honored_allowed
 
 end TcpProtoSpec.R1R2TimeWaitWitnesses

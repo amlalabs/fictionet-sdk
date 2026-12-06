@@ -95,7 +95,4 @@ theorem aggregateLookup_bound {α : Type} [DecidableEq α] (generated : List Pre
   unfold aggregateLookup
   omega
 
-#print axioms run_bound
-#print axioms aggregateLookup_bound
-
 end AddressesRoutes.Runs.Work

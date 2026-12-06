@@ -30,8 +30,6 @@ end Eth
 namespace Arp
 end Arp
 namespace Nd
-#print axioms scanOptions_eq
-#print axioms scanOptions_work
 
 /-- RFC 2464 section 4's example: built-in address 34-56-78-9A-BC-DE gives
 36-56-78-FF-FE-9A-BC-DE. -/
@@ -135,7 +133,6 @@ example : Nd.Error.solicitedToMulticast ∈
 example : Nd.Error.notFirstHop ∈ Nd.broken host .redirect rsIp redirectWire := by decide +kernel
 example : Nd.Error.tooShort ∈
     Nd.commonBroken .neighborAdvertisement rsIp [136, 0, 0, 0] := by decide +kernel
-
 
 /-- RFC 4861 sections 4.1 and 6.3.7: the solicitation to all-routers is one
 the host may send. -/

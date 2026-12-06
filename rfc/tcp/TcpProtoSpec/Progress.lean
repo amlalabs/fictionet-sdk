@@ -216,9 +216,6 @@ theorem crossingSynAck_eq_peerSyns (p : List Event) (x : Rx) :
   unfold crossingSynAck
   rw [hpeer]
 
-#print axioms crossingSynAck_eq_peerSyns
-
-
 section
 variable {e : Event} (he : Quiet e) (tr : List Event)
 include he

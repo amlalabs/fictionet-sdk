@@ -189,7 +189,6 @@ theorem peerConn_matches :
     · exact ⟨finAcked, by simp [rxs, conn, Event.rx?], rfl, rfl⟩
     · exact ⟨peerFin, by simp [rxs, conn, Event.rx?], rfl, rfl⟩
 
-
 /-! ## The peer with its application
 
 The same log with the application on top: it opens passively, SENDs
@@ -320,11 +319,5 @@ theorem streams :
     sendStream peerWit = world6 ∧ receivedStream peerWit = hello5 ∧
     sendStream wit = hello5 ∧ receivedStream wit = world6 := by
   decide +kernel
-
-#print axioms peerConn_finished
-#print axioms peerConn_does_work
-#print axioms peerConn_matches
-#print axioms peerWit_sendData
-#print axioms peerWit_receiveData
 
 end TcpProtoSpec.PeerLog

@@ -395,7 +395,4 @@ theorem allowance_established :
     · exact b1
     · exact c2
 
-#print axioms stall
-#print axioms allowance_established
-
 end TcpProtoSpec.PassiveStall

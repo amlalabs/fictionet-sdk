@@ -166,7 +166,6 @@ theorem filter_ge_length (c i : Nat) :
     rw [List.range_succ, List.filter_append, List.length_append, ih]
     by_cases h : c ≤ i <;> simp [h] <;> omega
 
-
 theorem sub_pos_le (s : UInt32) {a b : Nat} (hab : a ≤ b) (hd : b - a < 2 ^ 32) :
     ((s + UInt32.ofNat b) - (s + UInt32.ofNat a)).toNat = b - a := by
   rw [sub_pos]; omega
@@ -1901,8 +1900,6 @@ within that span past SND.UNA (`sentOctets_held_of_eventOk`). -/
 
 section Outstanding
 
-set_option linter.unusedSimpArgs false
-
 theorem u32_sub_toNat (a b : UInt32) :
     (a - b).toNat = (a.toNat + 4294967296 - b.toNat) % 4294967296 := by
   have ha : a.toBitVec.toNat < 4294967296 := a.toBitVec.isLt
@@ -2119,13 +2116,13 @@ theorem isSyn_of_process_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a 
     by_cases ha : r.seg.header.flags.ack = true
     · simp only [ha, ↓reduceIte] at hao
       cases hrf : r.seg.header.flags.rst <;> (simp only [hrf, Bool.false_eq_true, ↓reduceIte] at hao; rw [hact] at hao; cases hao)
-    · simp only [ha, ↓reduceIte] at hao
+    · simp only [ha] at hao
       by_cases hrf : r.seg.header.flags.rst = true
       · simp only [hrf, ↓reduceIte] at hao; rw [hact] at hao; cases hao
-      · simp only [hrf, ↓reduceIte] at hao
+      · simp only [hrf] at hao
         by_cases hsy : r.seg.header.flags.syn = true
         · exact hsy
-        · simp only [hsy, ↓reduceIte] at hao; rw [hact] at hao; cases hao
+        · simp only [hsy] at hao; rw [hact] at hao; cases hao
   · rw [hph0] at hao
     simp only [show (Phase.synSent != Phase.start) = true from rfl, Bool.true_and] at hao
     split at hao
@@ -2284,8 +2281,8 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true :=
                 hadv_t
               rw [hst'_eq] at hnw; dsimp only at hnw
-              simp only [h1, hnw0, hsaF, hadv', Bool.not_false, Bool.true_and, Bool.true_or,
-                Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
+              simp only [h1, hnw0, hsaF, hadv', Bool.not_false, Bool.true_or,
+                Bool.and_true, ↓reduceIte] at hnw
               cases hnw
             rw [hst'_una, hnadv]; exact (hiss_eq iss' hiss).2 hnw0
         · intro _
@@ -2549,7 +2546,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
           | nil => rw [h0] at hany_rst; simp at hany_rst
           | cons r rest =>
             rw [h0] at ho'
-            cases hr_ack : r.isAck <;> simp [hr_ack, hrst_t, ho']
+            cases hr_ack : r.isAck <;> simp [hrst_t, ho']
         rcases a6 hev_ok.2.1 hpa_pre with ⟨hps0, hall_rst⟩ | ⟨hrc0, o, how0⟩ | ⟨rsts, tail, hall_rst, how0⟩
         · left; exact ⟨hps0, fun q hq => hall_rst q (hsub q (how'_eq ▸ hq))⟩
         · rw [ended_snoc, hrc0] at hend'; simp at hend'
@@ -2701,7 +2698,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                       have heu_le : (e_data - h0.keepUntil).toNat ≤ (nxt' - h0.keepUntil).toNat := by omega
                       have heu_eq : (e_data - una').toNat = (e_data - h0.keepUntil).toNat + (h0.keepUntil - una').toNat := by omega
                       exact ⟨by omega, by omega, by omega, by omega⟩
-                    · simp only [hlt, ↓reduceIte]
+                    · simp only [hlt]
                       exact ⟨a1, a2, a3, a4⟩
                   · simp only [heq, Bool.false_eq_true, ↓reduceIte]
                     exact ⟨a1, a2, a3, a4⟩
@@ -3345,10 +3342,6 @@ theorem sentOctets_held_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agre
 
 end Outstanding
 
-#print axioms sndFlight_le_window_max_of_eventOk
-#print axioms sndFlight_lt_half_of_eventOk
-#print axioms sentOctets_held_of_eventOk
-
 /-! ## The send window once set, and our SYN's acknowledgment
 
 RFC 9293 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT,
@@ -3426,12 +3419,6 @@ theorem nxt_eq_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
   ((sndOctetsInv_of_eventOk events).2.2.2.1 f h).2.1
 
 end WndSet
-
-#print axioms sndStep_wnd_isSome
-#print axioms synced_process_ack_range
-#print axioms synAcked_false_of_wnd_none
-#print axioms iss_isSome_of_ourFinSeq
-#print axioms nxt_eq_of_ourFinSeq
 
 section Entries
 
@@ -3899,10 +3886,6 @@ theorem txs_entry {tr : List (Entry Message)} (hshape : ShapeOk tr) {x : Tx} (hx
 
 end Endpoint
 
-#print axioms nxt_sentNew
-#print axioms sent_octets
-#print axioms taken_not_rst
-
 theorem sndStep_synAcked_mono (a : Agreed) (st : SndState) (pe : List Event × Event)
     (h : st.synAcked = true) : (sndStep a st pe).synAcked = true := by
   unfold sndStep
@@ -4010,9 +3993,5 @@ theorem stalledSince_eq_transmissions_of_syn_unacked (a : Agreed)
       exact iss_stays _ _ hiss
     rw [sndState_una_of_syn_unacked a _ iss hiss hb,
       sndState_una_of_syn_unacked a _ iss hi' ha]
-
-#print axioms sndState_synAcked_append
-#print axioms stalledSince_eq_transmissions_of_syn_unacked
-#print axioms sndState_una_of_syn_unacked
 
 end TcpProtoSpec.SendStream

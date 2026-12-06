@@ -3783,7 +3783,6 @@ theorem reached_elapsed_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt3
   obtain ⟨f, hf, hle'⟩ := h
   exact ⟨f, hf, by omega⟩
 
-set_option linter.unusedTactic false in
 /-- Whenever the effective R2 is reached, the user's R2 is reached and R1
 has been passed in its own units: R2 is greater than R1 for every pair of
 units. -/
@@ -3795,7 +3794,6 @@ theorem reached_of_r2AboveR1 {a : Agreed} {tr : List (Entry Message)} {y : UInt3
     simp only [r1Past, reached_timeoutsAndElapsed, reached_both, Bool.and_eq_true] at hr ⊢ <;>
     refine ⟨?_, ?_⟩ <;>
     first
-    | exact hr
     | exact hr.1
     | exact hr.2
     | exact reached_count_mono (by omega) hr
@@ -5490,10 +5488,6 @@ theorem recoveryEntered_of_lossEpisode (a : Agreed) (tr : List (Entry Message))
     simp only [List.any_cons, List.any_nil, Bool.or_false]
     simp only [live, episode, Bool.true_and, Bool.true_or, Bool.or_true]
 
-#print axioms recoveryEntered_snoc
-#print axioms recoveryEntered_append
-#print axioms recoveryEntered_of_lossEpisode
-
 /-- The window bound of `CwndBoundOk` for payload octet `i` of segment `s`
 sent after log `q` under congestion state `c`: within SND.UNA + min(cwnd, rwnd)
 (RFC 5681 §2); the zero-window probe octet at SND.UNA (MUST-36); a
@@ -5961,7 +5955,6 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
     minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
     minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1)
-
 
 /- RFC 3168 §5, verbatim:
 
@@ -9386,7 +9379,3 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   MssFromSmallestMtuOk net tr ∧ ErrorReportsOffOk cfg tr
 
 end TcpProtoSpec
-
-#print axioms TcpProtoSpec.probeTransmissions_snoc_syn
-#print axioms TcpProtoSpec.probeTransmissions_snoc_outside_regime
-#print axioms TcpProtoSpec.reached_elapsed_of_syn_unacked

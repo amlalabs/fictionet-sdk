@@ -679,18 +679,4 @@ theorem fair_gateway_execution :
     split <;> try decide
     split <;> decide
 
-#print axioms step_spec
-#print axioms bytes_cover_indexable
-#print axioms new_represents
-#print axioms translated_refines
-#print axioms delivery_origin
-#print axioms config_fixed
-#print axioms memory_bound
-#print axioms held_counted
-#print axioms held_bytes_bound
-#print axioms untrusted_cannot_move_trusted
-#print axioms realizes
-#print axioms gateway_reachable
-#print axioms fair_gateway_execution
-
 end NetRefines

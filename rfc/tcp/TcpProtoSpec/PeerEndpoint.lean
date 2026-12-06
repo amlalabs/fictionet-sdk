@@ -519,9 +519,4 @@ theorem close_wait_silent_not_finished :
   revert this
   decide +kernel
 
-#print axioms peerWit_valid
-#print axioms peerWit_finished
-#print axioms peerWit_does_work
-#print axioms close_wait_silent_not_finished
-
 end TcpProtoSpec.PeerEndpoint

@@ -154,7 +154,4 @@ theorem port_for_spec (r : Routing) (wanted : fictionet_core.addresses.Address)
     rw [hp, hx]
     rfl
 
-#print axioms find_spec
-#print axioms port_for_spec
-
 end NetLookup

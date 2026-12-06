@@ -176,7 +176,4 @@ theorem next_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
       DeliverRun m m.«at» c.links.length x.1 x.2 ⦄ :=
   deliver_effect c m hcfg hll hfirsts hheaps hheld hdel m.«at»
 
-#print axioms deliver_effect
-#print axioms next_effect
-
 end WireEffectNetwork

@@ -135,8 +135,4 @@ theorem decode_options_work (bs : Bytes) :
     Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
   omega
 
-#print axioms parseOptionsW_result
-#print axioms parseOptionsW_work
-#print axioms decode_options_work
-
 end TcpProtoSpec.OptionWork

@@ -49,9 +49,6 @@ example (layer : Ipv6Layer) (packet icmp : Bytes) (sending : Bool) :
 end Nd
 end Link
 
-#print axioms Link.Nd.hopByHop_skip_binds
-#print axioms Link.Nd.hopByHop_discard_unbound
-
 end
 
 section

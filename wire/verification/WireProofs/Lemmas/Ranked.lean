@@ -449,6 +449,4 @@ theorem hole_of_push {T : Type} {lt : T → T → Bool} {rows rows' : List (Opti
       omega
     alt := by omega }
 
-#print axioms u128_order
-
 end NetRanked

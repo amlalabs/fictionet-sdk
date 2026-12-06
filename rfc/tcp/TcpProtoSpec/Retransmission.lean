@@ -285,11 +285,4 @@ theorem resendRun_retransmitted : RetransmittedInRun agreed resendRun := by
     have h0 : earliestOutstanding agreed resent = none := by decide +kernel
     rw [h0] at hy; cases hy
 
-#print axioms resent_valid
-#print axioms stalledRun_valid
-#print axioms stalledRun_not_retransmitted
-#print axioms stalledRun_other_rules
-#print axioms resendRun_valid
-#print axioms resendRun_retransmitted
-
 end TcpProtoSpec.Retransmission

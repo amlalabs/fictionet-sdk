@@ -730,17 +730,4 @@ theorem receiveRuns :
     (Receiver.receive ⟨some 0⟩ (fun _ => true) 1 1) =
       (⟨some 1⟩, ⟨some 1, true, true, true, false⟩) := by decide +kernel
 
-#print axioms machineImplementation
-#print axioms machineImplementations
-#print axioms send_obligations
-#print axioms onInput_obligations
-#print axioms receive_obligations
-#print axioms satisfiable
-#print axioms arithmeticRuns
-#print axioms quicRuns
-#print axioms operationRuns
-#print axioms sendRuns
-#print axioms exhaustionRuns
-#print axioms receiveRuns
-
 end SerialArithmetic.Satisfiable

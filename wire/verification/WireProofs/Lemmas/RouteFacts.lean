@@ -366,8 +366,4 @@ theorem agree_prefix (p a : Address) (hp : p.Valid) (ha : a.Valid) (len : Nat)
       simp only [Address.Valid, Address.value, Address.width] at hp ha hlen ⊢
       exact agree_bits _ _ hp ha len hlen
 
-#print axioms route_first_longest
-#print axioms deepest_route
-#print axioms agree_prefix
-
 end NetRouteFacts

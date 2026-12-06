@@ -11,7 +11,4 @@ namespace Nd
 end Nd
 end Link
 
-#print axioms Link.Eth.short_arp_read
-#print axioms Link.Eth.short_header_refused
-
 end

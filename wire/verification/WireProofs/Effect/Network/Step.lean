@@ -32,6 +32,4 @@ theorem step_eq (m : Net) (now : Time) (inputs : List Packet)
   unfold fictionet_network.Network.step
   rfl
 
-#print axioms step_eq
-
 end WireEffectNetwork

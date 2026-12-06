@@ -655,16 +655,4 @@ theorem refusing_fails : ¬ RequiredRefinement { reference with create := fun _ 
   have refused : (none : Option State) = some s := made
   cases refused
 
-#print axioms RequiredRefinement.of_simulation
-#print axioms Simulation.realizes_calls
-#print axioms trusted_fixed
-#print axioms untrusted_cannot_move_trusted
-#print axioms realizes
-#print axioms positive_askable
-#print axioms gateway_askable
-#print axioms gateway_follows
-#print axioms gateway_fair
-#print axioms reference_refines
-#print axioms refusing_fails
-
 end NetworkSpec

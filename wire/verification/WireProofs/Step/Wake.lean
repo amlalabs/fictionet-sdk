@@ -237,6 +237,4 @@ theorem wake_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
   rw [hw.wake_eq, inv.now]
   exact least_wake inv r bounded least hw.none_iff hw.some_min
 
-#print axioms wake_spec
-
 end NetWake

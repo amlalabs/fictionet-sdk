@@ -499,11 +499,4 @@ theorem port_for_route (r : NetLookup.Routing) (h : Answers r) (wanted : fiction
     exact best_deepest true _ _ h.v6 (NetHeader.specAddress (.V6 v))
       (firstAt_spec true _ _ ha rfl hR) 128
 
-#print axioms missing_spec
-#print axioms grow_loop_spec
-#print axioms grow_spec
-#print axioms add_spec
-#print axioms new_spec
-#print axioms port_for_route
-
 end NetLookupBuild

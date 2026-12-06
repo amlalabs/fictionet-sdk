@@ -38,6 +38,4 @@ theorem wake_effect (m : Net) (n : Nat) (h : RInv u128Lt m.firsts n) :
         some_min := s1
         wake_eq := by simp [hdue] }⟩
 
-#print axioms wake_effect
-
 end WireEffectNetwork

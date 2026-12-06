@@ -111,6 +111,4 @@ theorem fate_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
             rw [fate_room s p _ _ _ _ hd hr hn hf hroom, hdue, hi3, h1, h2, h4, hpa, hnow]
             rfl
 
-#print axioms fate_spec
-
 end NetTake

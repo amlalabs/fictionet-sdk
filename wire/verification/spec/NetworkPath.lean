@@ -240,9 +240,4 @@ theorem takenAt_ofMoments {give take : Nat → List α} {j : Nat} {x : α} :
 
 end Path
 
-#print axioms Path.fair_channel
-#print axioms Path.Arrives.feed
-#print axioms Path.Arrives.finiteLoss
-#print axioms Counter.Stops.left
-
 end Machines

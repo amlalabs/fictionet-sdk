@@ -1032,14 +1032,4 @@ theorem idleRun_answered :
         | synAck | rst _ => cases hcov
       exact .inr ⟨rfl, k, x, q', hk, hx, hq', hr⟩
 
-#print axioms owedHandshakeReplies_disjoint
-#print axioms owedSynAck_ordered
-#print axioms owed_grow
-#print axioms owed_answered
-#print axioms arrival_answered
-#print axioms silentListener_valid
-#print axioms silentListener_not_repliesSent
-#print axioms idleRun_repliesSent
-#print axioms idleRun_answered
-
 end TcpProtoSpec.Replies

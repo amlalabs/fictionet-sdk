@@ -448,13 +448,4 @@ theorem offer_delivered {c : Config} {model : Nat → State} {actions : Nat → 
       actions k = .next target ∧ (next (model k) target).2 = some ⟨target, p⟩ :=
   batch_offer_delivered f act valid room kept clock (k := 0) rfl pulls
 
-#print axioms leaves_by_pull
-#print axioms delivered_due
-#print axioms held_delivered
-#print axioms disposed_at
-#print axioms batch_delivered
-#print axioms batch_offer_delivered
-#print axioms offer_delivered
-#print axioms step_counts
-
 end NetworkSpec
