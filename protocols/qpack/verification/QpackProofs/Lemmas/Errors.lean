@@ -5,7 +5,6 @@ public import QpackProofs.Lemmas.Top
 @[expose] public section
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # The errors a field section's failure allows
 
@@ -28,7 +27,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 theorem decoder_errors_rfc {O R S H LO LL : Type}
     (rO : core.convert.AsRef O (Slice U8)) (mO : core.convert.AsMut O (Slice U8))

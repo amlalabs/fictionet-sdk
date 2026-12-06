@@ -25,7 +25,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 def PieceHolds (wire : List U8) (t : fictionet_proto_hpack.table.Table O R) :
     decoder.Piece → List UInt8 → Prop
@@ -40,6 +39,7 @@ theorem fixedOctets_length {start length : Nat} (h : start + length ≤ 2026) :
   simp [fixedOctets, octs]
   omega
 
+omit sr in
 theorem piece_length_spec {wire : List U8} {t : fictionet_proto_hpack.table.Table O R}
     {piece : decoder.Piece} {s : List UInt8} (h : PieceHolds wire t piece s) :
     ∃ n, decoder.piece_length piece = ok n ∧ n.val = s.length := by

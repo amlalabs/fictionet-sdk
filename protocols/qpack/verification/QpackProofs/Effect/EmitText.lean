@@ -5,7 +5,6 @@ public import QpackProofs.Effect.Emit
 @[expose] public section
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Integers and string literals as the writers write them
 
@@ -102,7 +101,7 @@ theorem put_text_whole (N : PrefixInt.PrefixSize) (p : U8) (hp : p.val = N.n) (h
     simp only [Qpack.strEncode, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, hsub,
       List.length_map]
     simpa using this
-  · simp only [↓reduceIte, bind_ok]
+  · simp only [↓reduceIte]
     obtain ⟨n, hn, hnv⟩ := HuffmanRefines.encoded_length_bounded bytes hb
     simp only [hn, bind_ok, HuffmanRefines.encode_new_spec, Std.uncurry_apply_pair, lift]
     have hor := or_bit flags bit N.n hf hbv
@@ -164,8 +163,7 @@ theorem put_literal_whole (N : PrefixInt.PrefixSize) (p : U8) (hp : p.val = N.n)
   · simp only [↓reduceIte]
     obtain ⟨bit, hbit, hbv⟩ := huffman_bit_eq p (by omega)
     rw [hp] at hbv
-    simp only [hbit, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, lift,
-      CodecMeaning.putBytes_new]
+    simp only [hbit, bind_ok, lift, CodecMeaning.putBytes_new]
     have hor := or_bit flags bit N.n hf hbv
     have hal : (flags ||| bit).val % 2 ^ N.n = 0 := by
       rw [hor]
@@ -175,7 +173,7 @@ theorem put_literal_whole (N : PrefixInt.PrefixSize) (p : U8) (hp : p.val = N.n)
       rw [Nat.add_mod, h1, Nat.mod_self]
       simp
     obtain ⟨e, he, hw⟩ := int_whole N p hp _ hal (UScalar.cast .U64 (Slice.len sl))
-    simp only [he, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, seq_new_eq]
+    simp only [he, bind_ok, seq_new_eq]
     refine ⟨_, rfl, fun s hs => ?_⟩
     rw [← hslv] at hs
     have := seq_whole hw (body_plain_whole (putBytes_whole sl)) _ (seq_new_eq _ _)

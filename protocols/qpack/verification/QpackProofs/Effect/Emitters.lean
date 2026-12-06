@@ -2,7 +2,6 @@ import QpackProofs.Top.Refines
 import Qpack.Witnesses.Core
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for QPACK emitters
 
@@ -428,7 +427,7 @@ theorem prefix_of_effect (me : U64) (at' : qpack.Base)
       simp only [h0v, ↓reduceIte]
       have hlt : at'.required.val % (2 * me.val) < 2 * me.val := Nat.mod_lt _ (by omega)
       have : UScalar.max .U64 = 18446744073709551615 := by
-        simp [UScalar.max, UScalarTy.numBits, U64.max_eq]
+        simp [U64.max_eq]
       have := U64.max_eq
       have h1 : (1#u64).val = 1 := rfl
       rw [h1]

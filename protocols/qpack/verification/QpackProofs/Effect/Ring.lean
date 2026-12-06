@@ -24,7 +24,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 theorem name_le_of_mem {t : fictionet_proto_hpack.table.Table O R} {es : List Hpack.Field}
     {e : Hpack.Field} (h : HpackRefines.TableHolds t es) (he : e ∈ es) :

@@ -8,7 +8,6 @@ public import PrefixIntProofs.Lemmas.Writer
 @[expose] public section
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # What the writers write, given room for all of it
 

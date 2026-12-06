@@ -5,7 +5,6 @@ public import QpackProofs.Effect.Read
 @[expose] public section
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # The three readers, stated against the RFC spec alone
 
@@ -47,8 +46,8 @@ local macro "INSREF(" r:term ")" : term => `((match $r:term with | decoder.Name.
 theorem textHolds_iff (block : List U8) (t : decoder.Text) (s : List UInt8) :
     TextHolds block t s ↔ TEXT(block, t, s) := by
   unfold TextHolds dataOf octs
-  cases h : t.huffman <;>
-    simp only [h, Bool.false_eq_true, ↓reduceIte, Qpack.huffmanDecode_iff] <;> rfl
+  cases t.huffman <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, Qpack.huffmanDecode_iff] <;> rfl
 
 theorem failOf_eq (f : decoder.Fail) : failOf f = FAIL(f) := by
   cases f <;> rfl

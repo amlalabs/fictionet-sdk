@@ -1,7 +1,6 @@
 import QpackProofs.Effect.Emitters
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # The writers, stated against the RFC spec alone
 

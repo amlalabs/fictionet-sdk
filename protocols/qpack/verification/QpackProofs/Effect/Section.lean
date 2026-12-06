@@ -27,7 +27,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 /-- Section 4.5.1: `bytes` starts with a section prefix that reads to Required
 Insert Count `ric` and Base `base`, its representations from `here`. -/
@@ -106,6 +105,7 @@ theorem eraseDups_length_le (l : List Nat) : l.eraseDups.length ≤ l.length := 
     have := ih _ (by simp at h; omega) (rest.filter fun b => !b == a) rfl
     simp at h ⊢; omega
 
+omit so sr ss in
 theorem rows_push (d : decoder.Decoder O R S H) (_h : HeldOk d) (hlt : d.held_count.val < (sh.view d.held).length)
     (x : decoder.Held) :
     ((sh.view d.held).set d.held_count x).val.take (d.held_count.val + 1) = rows d ++ [x] := by

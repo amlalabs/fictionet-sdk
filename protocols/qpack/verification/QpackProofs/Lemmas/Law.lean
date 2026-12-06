@@ -42,7 +42,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 /-- RFC 9204 sections 2.1.2, 2.2.1, 3.2 and 4.5, on the translated decoder:
 every encoded field section decodes as `Qpack.decodeSection` says, into the

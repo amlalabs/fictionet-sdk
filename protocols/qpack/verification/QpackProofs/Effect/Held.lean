@@ -32,7 +32,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
   [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
   [ll : HpackRefines.Store LL decoder.Line]
-set_option linter.unusedSectionVars false
 
 /-! ## Reading and writing one slot -/
 
@@ -76,11 +75,13 @@ theorem succ_ok (i : Usize) (n : Nat) (hi : i.val < n) (hn : n ≤ Usize.max) :
     (by rw [one_val]; omega))
   exact ⟨j, hj, by rw [hjv, one_val]⟩
 
+omit so sr ss in
 theorem len_le_max (d : decoder.Decoder O R S H) (h : HeldOk d) : d.held_count.val ≤ Usize.max :=
   Nat.le_trans h (sh.view d.held).property
 
 /-! ## `holds` -/
 
+omit so sr ss in
 theorem holds_loop_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (stream : U64) :
     ∀ (k : Nat) (idx : Usize), idx.val ≤ d.held_count.val → d.held_count.val - idx.val = k →
       decoder.Decoder.holds_loop sh.r d stream idx =
@@ -117,6 +118,7 @@ theorem holds_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (stream : U64) :
 
 /-! ## `blocks` -/
 
+omit so sr ss in
 theorem blocks_loop_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (stream inserted : U64) :
     ∀ (k : Nat) (idx : Usize), idx.val ≤ d.held_count.val → d.held_count.val - idx.val = k →
       decoder.Decoder.blocks_loop sh.r d stream inserted idx =
@@ -160,6 +162,7 @@ theorem blocks_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (stream inserte
 
 /-! ## `earliest` -/
 
+omit so sr ss in
 theorem earliest_loop_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (stream : U64) :
     ∀ (k : Nat) (idx : Usize), idx.val ≤ d.held_count.val → d.held_count.val - idx.val = k →
       ∃ i, decoder.Decoder.earliest_loop sh.r d stream idx = ok i ∧
@@ -268,6 +271,7 @@ theorem first_blocked_spec (d : decoder.Decoder O R S H) (h : HeldOk d) (idx : U
       _ 0#usize (Nat.zero_le _) rfl]
     simp
 
+omit so sr ss in
 theorem rows_take (d : decoder.Decoder O R S H) (i : Nat) (hi : i ≤ d.held_count.val) :
     (rows d).take i = (sh.view d.held).val.take i := by
   rw [rows, List.take_take, Nat.min_eq_left hi]
@@ -422,6 +426,7 @@ theorem set_eraseIdx {α : Type} (T : List α) (a : Nat) (ha : a + 1 < T.length)
         have hne : a ≠ j + 1 := by omega
         simp [hj, h3, hne]
 
+omit so sr ss in
 theorem drop_held_loop_spec :
     ∀ (k : Nat) (s : decoder.Decoder O R S H) (a : Usize), a.val < s.held_count.val →
       s.held_count.val ≤ (sh.view s.held).length → s.held_count.val - a.val = k →
@@ -525,6 +530,7 @@ structure AbandonLoopResult (s : decoder.Decoder O R S H) (stream : U64) (kept i
     ((((sh.view s.held).val.take s.held_count.val).drop idx.val).filter
       fun r => r.stream != stream)
 
+omit so sr ss in
 theorem abandon_loop_spec (stream : U64) :
     ∀ (k : Nat) (s : decoder.Decoder O R S H) (kept idx : Usize), kept.val ≤ idx.val →
       idx.val ≤ s.held_count.val → s.held_count.val ≤ (sh.view s.held).length →
