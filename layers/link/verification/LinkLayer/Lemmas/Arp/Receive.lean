@@ -209,11 +209,32 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         let discard : _root_.Link.Calls.Ev := .station (.arpIgnored b f)
         have discardStep (why : station.discardsArpGroup pkt ∨ station.discardsSenderHw pkt) :
             _root_.Link.Calls.Step c q discard q := by
-          refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, ⟨.ok pkt, decodedPacket⟩, Or.inr (Or.inr ⟨pkt, decodedPacket, group⟩), rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ equation => by cases equation), medium := Or.inr inv.bareIp_false }⟩
+          refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, ⟨.ok pkt, decodedPacket⟩, Or.inr (Or.inr ⟨pkt, decodedPacket, why⟩), rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ equation => by cases equation), medium := Or.inr inv.bareIp_false }⟩
+        by_cases unusable : LinkEffect.arpSenderUnusable sender_link s.address = true
+        · have hw_eq : station.st.hw = s.address.val.map _root_.Link.ofWire := by
+            simp [station, _root_.Link.Calls.State.station, inv.station_hw]
+          have filtered : station.discardsSenderHw pkt :=
+            ⟨by rw [hgood.1]; rfl, by rw [hw_eq, hsha_eq, ← senderUnusable_eq]; exact unusable⟩
+          exact ⟨s, [discard], q, {
+            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.badSender header unusable)
+            runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inr filtered))
+            below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
+            time_ok := fun e member => by
+              simp only [List.mem_singleton] at member
+              subst member
+              exact Or.inl rfl
+            inv := inv }⟩
+        have usable : LinkEffect.arpSenderUnusable sender_link s.address = false :=
+          Bool.eq_false_iff.mpr unusable
+        have senderOk (qq : _root_.Link.Calls.State)
+            (hw : (qq.station c).st.hw = s.address.val.map _root_.Link.ofWire) :
+            ¬ (qq.station c).discardsSenderHw pkt := fun ⟨_, bad⟩ => by
+          rw [hw, hsha_eq, ← senderUnusable_eq, usable] at bad
+          exact Bool.false_ne_true bad
         by_cases senderGroup : station.ipv4ArpGroup (bytes4 sender) = true
         · exact ⟨s, [discard], q, {
-            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupSender header hsp htp (senderRead.trans (congrArg ok senderGroup)))
-            runs := .snoc (log := []) (.nil rfl) (discardStep ⟨hgood.2.1, Or.inl (by rw [hspa_eq]; exact senderGroup)⟩)
+            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupSender header usable hsp htp (senderRead.trans (congrArg ok senderGroup)))
+            runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inl ⟨hgood.2.1, Or.inl (by rw [hspa_eq]; exact senderGroup)⟩))
             below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
             time_ok := fun e member => by
               simp only [List.mem_singleton] at member
@@ -223,8 +244,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         have senderOrdinary0 : station.ipv4ArpGroup (bytes4 sender) = false := Bool.eq_false_iff.mpr senderGroup
         by_cases targetGroup : station.ipv4ArpGroup (bytes4 target) = true
         · exact ⟨s, [discard], q, {
-            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupTarget header hsp htp (senderRead.trans (congrArg ok senderOrdinary0)) (targetRead.trans (congrArg ok targetGroup)))
-            runs := .snoc (log := []) (.nil rfl) (discardStep ⟨hgood.2.1, Or.inr (by rw [htpa_eq]; exact targetGroup)⟩)
+            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupTarget header usable hsp htp (senderRead.trans (congrArg ok senderOrdinary0)) (targetRead.trans (congrArg ok targetGroup)))
+            runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inl ⟨hgood.2.1, Or.inr (by rw [htpa_eq]; exact targetGroup)⟩))
             below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
             time_ok := fun e member => by
               simp only [List.mem_singleton] at member
@@ -1154,7 +1175,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv4 }⟩
+            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv4 }⟩
           · have hpkt_op_ne : pkt.op ≠ 1 := fun e => hop1 (UScalar.eq_of_val_eq e)
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op_ne, tbl2, mergeSpec, tbl1]
@@ -1169,7 +1190,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
+            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
         · -- We are NOT the target
           have oursNo : fictionet_layer_link.Link.ours Mem s1 target = ok false := hours_eq.trans (by simp [ht_ours])
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
@@ -1188,6 +1209,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
             (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
             hsil2 rfl rfl rfl rfl rfl
-          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.elsewhere header hsp htp ordinary targetOrdinary hlearn1 oursNo), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv_s2.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
+          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.elsewhere header usable hsp htp ordinary targetOrdinary hlearn1 oursNo), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv_s2.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
 
 end LinkLayerArp

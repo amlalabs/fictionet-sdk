@@ -349,10 +349,11 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | undecoded _ => rfl
     | refused _ _ _ _ => rfl
     | unaddressed _ _ _ _ _ => rfl
-    | groupSender _ _ _ _ => rfl
-    | groupTarget _ _ _ _ _ => rfl
-    | elsewhere _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ merge
-    | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ merge _ add answer =>
+    | badSender _ _ => rfl
+    | groupSender _ _ _ _ _ => rfl
+    | groupTarget _ _ _ _ _ _ => rfl
+    | elsewhere _ _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ merge
+    | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
       have h1 := hlearn_rs _ _ _ _ _ _ _ merge
       have h3 : rsFields s2.nd = rsFields s1.nd := by
         cases add with
