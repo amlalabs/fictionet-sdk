@@ -11,10 +11,6 @@ the nine octets it writes are the spec's `Http2.encodeHeader`. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -61,13 +57,15 @@ theorem sendValid_eq (l k f s : Nat) (hk : k < 256) (hf : f < 256) :
     first
       | (subst h
          by_cases a : l ≤ 16777215 <;> by_cases b : s ≤ 2147483647 <;>
-           simp [a, b, hf, Http2.FrameType.ofNat, definedN] <;> omega)
+           simp [a, b, hf, Http2.FrameType.ofNat, definedN]
+         all_goals omega)
       | (have hu : Http2.FrameType.ofNat k = .unknown k := by
            unfold Http2.FrameType.ofNat; split <;> first | rfl | omega
          have hd : definedN k = 255 := by unfold definedN; split_ifs <;> omega
          rw [hu, hd]
          by_cases a : l ≤ 16777215 <;> by_cases b : s ≤ 2147483647 <;>
-           simp [a, b, hf, hk] <;> omega)
+           simp [a, b, hf, hk]
+         all_goals omega)
 
 set_option quotPrecheck false in
 /-- The spec's octets for translated octets. -/

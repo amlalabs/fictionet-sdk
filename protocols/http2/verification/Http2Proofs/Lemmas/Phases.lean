@@ -8,10 +8,6 @@ octet first in a padded frame), the content, and the padding. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -54,7 +50,7 @@ theorem hpStep_hpOf (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
     hpStep (hpOf pre) b = hpOf (pre ++ [b]) := by
   have hb := u8_lt b
   match pre, hk with
-  | [], _ => simp [hpStep, hpOf, hdrOf, u8_val, u32_val]
+  | [], _ => simp [hpStep, hpOf, hdrOf, u8_val]
   | [a], _ =>
     have := u8_lt a
     simp [hpStep, hpOf, hdrOf, u8_val, u32_small _ (show a.val < 2 ^ 32 by omega)]
@@ -168,7 +164,7 @@ theorem body_step (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
     byteC c b = tailC { c with read := c.read + 1, left := c.left - 1 } := by
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hk, hl]
-  simp [advanceC, hs]
+  simp [advanceC]
 
 theorem settings_step (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
     (hk : c.seen.kind.val = 4) (hl : c.left ≠ 0) (hr : c.read + 1 ≤ Usize.max)
@@ -178,7 +174,7 @@ theorem settings_step (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
   have hm : min 255 (c.settingRead + 1) = c.settingRead + 1 := by omega
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hk, hl, hm,
     show c.settingRead + 1 ≠ 6 by omega]
-  simp [advanceC, hs]
+  simp [advanceC]
 
 theorem settings_last (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
     (hk : c.seen.kind.val = 4) (hl : c.left ≠ 0) (hr : c.read + 1 ≤ Usize.max)
@@ -192,7 +188,7 @@ theorem settings_last (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
   cases faultOf ((c.setting * 256 + b.val) % 2 ^ 64 / 2 ^ 32 % 2 ^ 16)
       ((c.setting * 256 + b.val) % 2 ^ 64 % 2 ^ 32) with
   | some e => rfl
-  | none => simp [advanceC, hs, hl]
+  | none => simp [advanceC, hl]
 
 theorem pad_step (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none)
     (hp : c.pad ≠ 0) (hr : c.read + 1 ≤ Usize.max) (b : U8) :
@@ -201,7 +197,7 @@ theorem pad_step (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none)
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hp]
   by_cases hb : b.val = 0
-  · simp [hb, advanceC, hs]
+  · simp [hb, advanceC]
   · simp [hb]
 
 end ProtoHttp2

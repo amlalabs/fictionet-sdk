@@ -10,10 +10,6 @@ No RFC specifications are imported here. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -74,14 +70,16 @@ theorem putFrame_emit (e : http2.PutFrame) (hha : e.header.at.val = 0) (hat : e.
   generalize hx : (Slice.from (List.slice (0#usize).val len.val (Array.to_slice fields).val)
     (by scalar_tac) : Slice U8) = x at hget
   have hxv : x.val = fields.val.take len.val := by
-    rw [← hx] <;> simp [List.slice, Array.val_to_slice]
+    rw [← hx]
+    simp [List.slice, Array.val_to_slice]
   have hr1 : w1.n.val ≤ w1.out'.val.length := by rw [w1.lenEq, w1.outEq]; simp
   have hrm1 := CodecMeaning.room_eq w1.out' w1.n hr1
   cases hrm1 with | intro rest1 hrm1 =>
   cases hrm1 with | intro back1 hrm1 =>
   obtain ⟨hroom1, hrest1, hback1⟩ := hrm1
   have hrest1l : rest1.val.length = out.val.length - 9 := by
-    rw [hrest1, w1.lenEq, w1.outEq, hb9]; simp <;> omega
+    rw [hrest1, w1.lenEq, w1.outEq, hb9]
+    simp
   obtain ⟨w2⟩ := writes_all
     (CodecMeaning.putBytes_writes x (fictionet_codec.emit.PutBytes.mk x) rfl) rest1
     (by rw [hxv, hrest1l]; simp; omega)

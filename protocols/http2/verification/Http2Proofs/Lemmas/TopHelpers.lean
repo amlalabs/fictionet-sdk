@@ -9,10 +9,6 @@ Provides `Inv`, `fold_eq`, octet counting (`feed_count`), frame splitting
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -666,14 +662,14 @@ theorem length_hdr (m : Nat) (h : Http2.FrameHeader)
     by_cases hp : bitN f 3 = true
     · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
       refine ⟨Http2.sizeViolation .padLengthMissing .data s, ?_, rfl⟩
-      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+      simp [Http2.headerViolations, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
         h0]
     · exfalso; simp [lengthOkN, paddedN, fixedN, hp] at hlen
   · subst hk
     by_cases hp : bitN f 3 = true
     · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
       refine ⟨Http2.sizeViolation .padLengthMissing .headers s, ?_, rfl⟩
-      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+      simp [Http2.headerViolations, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
         h0]
     · have h5 : l < (if bitN f 5 = true then 5 else 0) := by
         simpa [lengthOkN, paddedN, fixedN, hp] using hlen
@@ -701,7 +697,7 @@ theorem length_hdr (m : Nat) (h : Http2.FrameHeader)
     by_cases hp : bitN f 3 = true
     · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
       refine ⟨Http2.sizeViolation .padLengthMissing .pushPromise s, ?_, rfl⟩
-      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+      simp [Http2.headerViolations, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
         h0]
     · have h4 : l < 4 := by simpa [lengthOkN, paddedN, fixedN, hp] using hlen
       refine ⟨Http2.sizeViolation .tooSmall .pushPromise s, ?_, rfl⟩
@@ -797,7 +793,7 @@ theorem hdr_early (m : Nat) (h : Http2.FrameHeader) (e : http2.Error)
   · exact ⟨v, hv, hc, fun h' => absurd hs h'⟩
   by_cases hall : ∀ w ∈ Http2.headerViolations m h, w.mandatory = true → w.scope ≠ .connection
   · exact ⟨v, hv, hc, fun _ => hall⟩
-  · simp only [not_forall, Classical.not_imp, not_not] at hall
+  · simp only [not_forall, not_not] at hall
     obtain ⟨w, hw, hwm, hws⟩ := hall
     refine ⟨w, hw, ?_, fun h' => absurd hws h'⟩
     rw [hc, hdr_codes m h v w hv hw hs hwm hws]

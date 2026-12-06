@@ -10,10 +10,6 @@ Bridges the pure writer effects in `Http2Proofs.Effect.Write` and
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -37,13 +33,13 @@ theorem send_iff (role : http2.Role) (p : Http2.Setting) (hi : p.id < 2 ^ 16) (h
   cases h : Http2.SettingId.ofNat p.id with
   | enablePush =>
     have h2 := ofNat_push h
-    cases role <;> simp [roleOf, isServer, hi', hv', h2] <;> omega
+    cases role <;> simp [roleOf, isServer, hv', h2]
   | _ =>
     have h2 : p.id ≠ 2 := by
       intro e
       rw [e] at h
       simp [Http2.SettingId.ofNat] at h
-    cases role <;> simp [roleOf, isServer, hi', hv', h2]
+    cases role <;> simp [isServer, hi', hv', h2]
 
 theorem settingOkB_iff (role : http2.Role) (id val : Nat) (hi : id < 2 ^ 16) (hv : val < 2 ^ 32) :
     settingOkB role id val = true ↔ Http2.settingSendViolations (roleOf role) ⟨id, val⟩ = [] := by
@@ -53,8 +49,8 @@ theorem settingOkB_iff (role : http2.Role) (id val : Nat) (hi : id < 2 ^ 16) (hv
   cases hf : faultOf id val with
   | none =>
     rw [hf] at hfr
-    simp only [hfr, true_and, true_iff]
-    cases isServer role <;> simp <;> tauto
+    simp only [hfr, true_and]
+    cases isServer role <;> simp
   | some e =>
     rw [hf] at hfr
     simp only [reduceCtorEq, false_and, false_iff, not_and]

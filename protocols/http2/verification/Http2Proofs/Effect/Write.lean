@@ -10,10 +10,6 @@ Owns `Frame::emit_padding_loop`, `put_fields`, `Frame::emit_padding`,
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -165,8 +161,8 @@ theorem emit_padding_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array 
   obtain ⟨stream, flags, payload⟩ := f
   unfold http2.Frame.emit_padding
   cases payload <;> simp only [padN, padSpanOf]
-  all_goals simp only [empty_index_eq, bind_ok, bind_tc_ok]
-  all_goals try (simp only [WP.spec_ok, WP.uncurry'_pair]; refine ⟨empty_val, ?_, ?_⟩ <;> simp; done)
+  all_goals simp only [empty_index_eq, bind_ok]
+  all_goals try (simp only [WP.spec_ok, WP.uncurry'_pair]; refine ⟨empty_val, ?_, ?_⟩ <;> simp)
   all_goals step as ⟨i, hi⟩
   all_goals rename_i pad _
   all_goals have hi' : i = flags &&& 8#u8 := UScalar.eq_of_val_eq hi
@@ -174,19 +170,19 @@ theorem emit_padding_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array 
   all_goals simp only [bne8]
   all_goals by_cases hb : bitN flags.val 3 = true
   all_goals rcases pad with _ | sp
-  all_goals try (simp_all [WP.spec_ok, WP.uncurry'_pair, empty_val, empty_arr_val]; done)
+  all_goals try (simp_all [WP.spec_ok, WP.uncurry'_pair, empty_arr_val]; done)
   all_goals simp only [hb, Option.isSome_some, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   all_goals obtain ⟨o, ho, hm⟩ := span_of_eq sp st
   all_goals simp only [ho, bind_ok]
   all_goals rcases o with _ | v
-  all_goals try (simp only at hm; simp [hm, ok_or_none, branch_err, residual_err, bind_ok, WP.spec_ok,
+  all_goals try (simp only at hm; simp [hm, branch_err, residual_err, bind_ok, WP.spec_ok,
     WP.uncurry'_pair]; done)
   all_goals obtain ⟨hin, hv⟩ := hm
   all_goals simp only [ok_or_some, branch_ok, bind_ok, hin, ↓reduceIte, lift, u8_max_usize]
   all_goals have hvl : v.val.length = (bytesOf sp st.val).length := by rw [hv]
   all_goals by_cases hl : 255 < (bytesOf sp st.val).length
   all_goals try (have hgt : v.len > 255#usize := by scalar_tac
-                 simp [hgt, hl, WP.spec_ok, WP.uncurry'_pair]; done)
+                 simp [hgt, hl, WP.spec_ok, WP.uncurry'_pair])
   all_goals have hng : ¬ (v.len > 255#usize) := by scalar_tac
   all_goals have hpl := padding_loop v (v.val.length - 0) 0 false rfl
   all_goals simp only [hng, hl, ↓reduceIte, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,
@@ -200,8 +196,7 @@ theorem emit_padding_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array 
   all_goals have hlen1 := hpf.lenEq
   all_goals have htake := hpf.takeEq
   all_goals subst hr1
-  all_goals simp only [Array.val_to_slice, Array.make, List.length_singleton, zero_add,
-    List.take_zero, List.nil_append] at hlen1 htake
+  all_goals simp only [Array.val_to_slice, Array.make] at hlen1 htake
   all_goals simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
   all_goals exact ⟨hv, by rw [hlen1]; rfl, by rw [hlen1] at htake ⊢; exact htake⟩
 
@@ -262,7 +257,7 @@ theorem check_loop_effect (count : Usize) (role : http2.Role) :
     by_cases hc : found = count
     · simp [hc, hl, allSettingsOkB]
     · simp only [hc, ↓reduceIte, WP.spec_ok]
-      simp only [hl, List.length_nil, Nat.zero_mod, Nat.zero_div, Nat.add_zero, allSettingsOkB,
+      simp only [hl, Nat.zero_div, Nat.add_zero, allSettingsOkB,
         true_and]
       constructor
       · intro h; cases h
@@ -410,24 +405,28 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
   cases payload <;> simp only [payRawN, padSpanOf, reduceCtorEq, ↓reduceIte] at hlen ⊢
   case Data d pad =>
     simp only [WP.spec_ok, WP.uncurry'_pair]
-    simp <;> omega
+    simp
+    omega
   case Continuation sp =>
     simp only [WP.spec_ok, WP.uncurry'_pair]
-    simp <;> omega
+    simp
+    omega
   case Unknown k b =>
     by_cases hk : k.val ≤ 9
     · have hk' : k ≤ 9#u8 := by scalar_tac
       simp [hk, hk', WP.spec_ok, WP.uncurry'_pair]
     · have hk' : ¬ k ≤ 9#u8 := by scalar_tac
       simp only [hk, hk', ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
-      simp <;> omega
+      simp
+      omega
   case Priority d =>
     step with put_dependency_spec as ⟨r, fields1, len1, hp⟩
     have hr := hp.okEq; have hl1 := hp.lenEq; have ht1 := hp.takeEq
     subst hr
     simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
     rw [ht1]
-    simp [hl1] <;> omega
+    simp [hl1]
+    omega
   case Reset c =>
     simp only [lift, bind_ok]
     step with put_fields_spec as ⟨r, fields1, len1, hp⟩
@@ -435,7 +434,8 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
     subst hr
     simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
     rw [ht1]
-    simp [hl1, Array.val_to_slice] <;> omega
+    simp [hl1, Array.val_to_slice]
+    omega
   case Ping a =>
     simp only [lift, bind_ok]
     step with put_fields_spec as ⟨r, fields1, len1, hp⟩
@@ -443,7 +443,8 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
     subst hr
     simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
     rw [ht1]
-    simp [hl1, Array.val_to_slice] <;> omega
+    simp [hl1, Array.val_to_slice]
+    omega
   case WindowUpdate n =>
     have hmw := max_window_val
     by_cases h0 : n.val = 0 ∨ 2147483647 < n.val
@@ -463,25 +464,28 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
       subst hr
       simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
       rw [ht1]
-      simp [hl1, Array.val_to_slice] <;> omega
+      simp [hl1, Array.val_to_slice]
+      omega
   case Headers frag pri pad =>
     step as ⟨i, hi⟩
     have hi' : i = flags &&& 32#u8 := UScalar.eq_of_val_eq hi
     subst hi'
-    simp only [bne32, Library.option_is_some]
+    simp only [bne32]
     by_cases hb : pri.isSome = bitN flags.val 5
     · have hb' : (pri.isSome != bitN flags.val 5) = false := by rw [hb]; simp
-      simp only [hb', hb, Bool.false_eq_true, ↓reduceIte]
+      simp only [hb, ↓reduceIte]
       rcases pri with _ | d
-      · simp only [WP.spec_ok, WP.uncurry'_pair]
-        simp <;> omega
+      · simp only
+        simp
+        omega
       · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
         step with put_dependency_spec as ⟨r, fields1, len1, hp⟩
         have hr := hp.okEq; have hl1 := hp.lenEq; have ht1 := hp.takeEq
         subst hr
         simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
         rw [ht1]
-        simp [hl1] <;> omega
+        simp [hl1]
+        omega
     · have hb' : (pri.isSome != bitN flags.val 5) = true := bne_iff_ne.mpr hb
       simp [hb', hb, WP.spec_ok]
   case PushPromise pr frag pad =>
@@ -503,7 +507,8 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
       subst hr
       simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
       rw [ht1]
-      simp [hl1, Array.val_to_slice] <;> omega
+      simp [hl1, Array.val_to_slice]
+      omega
   case GoAway last code dbg =>
     have hmw := max_window_val
     by_cases h0 : 2147483647 < last.val
@@ -514,19 +519,20 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
       step with put_fields_spec as ⟨r, fields1, len1, hp1⟩
       have hr := hp1.okEq; have hl1 := hp1.lenEq; have ht1 := hp1.takeEq
       subst hr
-      simp only [branch_ok, bind_ok, lift]
+      simp only [branch_ok, bind_ok]
       step with put_fields_spec as ⟨r2, fields2, len2, hp2⟩
       have hr2 := hp2.okEq; have hl2 := hp2.lenEq; have ht2 := hp2.takeEq
       subst hr2
       simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
       rw [ht2, ht1]
-      simp [hl1, hl2, Array.val_to_slice] <;> omega
+      simp [hl1, hl2, Array.val_to_slice]
+      omega
   case Settings l =>
     obtain ⟨o, ho, hm⟩ := span_of_eq l.span st
     simp only [ho, bind_ok]
     rcases o with _ | v
     · simp only at hm
-      simp [hm, ok_or_none, branch_err, residual_err, bind_ok, WP.spec_ok]
+      simp [hm, branch_err, residual_err, bind_ok, WP.spec_ok]
     · obtain ⟨hin, hv⟩ := hm
       simp only [ok_or_some, branch_ok, bind_ok]
       step with check_settings_effect v l.count role as ⟨r1, hr1⟩
@@ -534,11 +540,11 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
       · have hc := hr1.mp rfl
         rw [hv] at hc
         simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair, hin, hc, and_self, ↓reduceIte]
-        simp <;> omega
+        simp
+        omega
       · have hc : settingsRawOkB role (bytesOf l.span st.val) l.count.val ≠ true := by
           rw [← hv]; intro h; have := hr1.mpr h; cases this
         simp [hc, branch_err, residual_err, bind_ok, WP.spec_ok]
-  all_goals done
 
 /-! ## Finishing the emitter (pure) -/
 
@@ -579,7 +585,7 @@ theorem finish_emitter_effect (f : http2.Frame) (kind : U8) (fields : Std.Array 
     · have hv1 : (uz (len.val + (Slice.len content).val)).val = len.val + content.val.length := by
         rw [uz_val_of _ (by simp [Slice.len]; omega)]; simp [Slice.len]
       simp only [checked_add_some (uz (len.val + (Slice.len content).val)) (Slice.len padding)
-        (by rw [hv1]; simp [Slice.len]; omega), bind_ok]
+        (by rw [hv1]; simp [Slice.len]; omega)]
       have hv2 : (uz ((uz (len.val + (Slice.len content).val)).val + (Slice.len padding).val)).val =
           len.val + content.val.length + padding.val.length := by
         rw [hv1, uz_val_of _ (by simp [Slice.len]; omega)]; simp [Slice.len]
@@ -620,7 +626,7 @@ theorem finish_emitter_effect (f : http2.Frame) (kind : U8) (fields : Std.Array 
     · have hv1 : (uz (len.val + (Slice.len content).val)).val = len.val + content.val.length := by
         rw [uz_val_of _ (by simp [Slice.len]; omega)]; simp [Slice.len]
       simp only [checked_add_none (uz (len.val + (Slice.len content).val)) (Slice.len padding)
-        (by rw [hv1]; simp [Slice.len]; omega), bind_ok, WP.spec_ok]
+        (by rw [hv1]; simp [Slice.len]; omega), WP.spec_ok]
       cases hb : hdrRawOkB (len.val + content.val.length + padding.val.length) kind.val f.flags.val f.stream.val
       · rfl
       · have := hdrRawOkB_small hb; omega
@@ -669,7 +675,8 @@ theorem padN_len {f : http2.Frame} {st fb pad : List U8} (h : padN f st = some (
       · simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
         simp
-      · split_ifs at h <;> simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+      · split_ifs at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
         simp
 

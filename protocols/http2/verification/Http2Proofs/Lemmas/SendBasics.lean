@@ -8,10 +8,6 @@ and proves `write_data`, `write_cont`, `write_unknown`, `write_ping`,
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -224,7 +220,7 @@ theorem hdrOk_iff (l k fl s : Nat) (hk : k < 256) (hf : fl < 256) :
     · omega
     · intro hc
       rw [ite_f _ _ (by omega)] at hw
-      split_ifs at hw <;> first | cases hw | contradiction
+      split_ifs at hw
   · intro hp
     refine ⟨⟨fixedN k fl, ?_⟩, ?_⟩
     · simp [show ¬ 2147483647 < s by have := hp.streamLe; omega, hp.streamOk, hp.lengthOk,
@@ -259,7 +255,7 @@ theorem write_data (stream : U32) (flags : U8) (d : fictionet_codec.parse.Span)
       exact absurd this.2 (by simp)
     · have hb' : (false = bitN flags.val 3) = True := by simp at hb; rw [hb]; simp
       have hb3 : bitN flags.val 3 = false := by simpa using hb
-      simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil]
+      simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero]
       by_cases hin : Inside d st
       · simp only [hin, ↓reduceIte]
         have hsv := sendValid_eq (bytesOf d st).length 0 (if bitN flags.val 0 = true then 1 else 0)
@@ -271,7 +267,7 @@ theorem write_data (stream : U32) (flags : U8) (d : fictionet_codec.parse.Span)
           simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hfe
           refine ⟨{ spansIn := by simp [SpansIn, hin],
                     flagsEq := by
-                      simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPadded,
+                      simp only [meaning, Http2.Frame.flagBits, Http2.flagIf,
                         Http2.flagEndStream, Option.map_none, Option.isSome_none,
                         Bool.false_eq_true, ↓reduceIte, zero_add]
                       exact hfe,
@@ -375,7 +371,7 @@ theorem write_data (stream : U32) (flags : U8) (d : fictionet_codec.parse.Span)
                           sendRules := by
                             simp only [meaning, SendRules, Option.map_some, spanOf_eq]
                             exact ⟨by have := hp.streamOk; simpa [streamOkN] using this, (padSend_iff _).mpr ⟨by omega, hzs⟩⟩ },
-                  by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq, octs_u8, oct_u8],
+                  by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq, oct_u8],
                   by simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                       Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
                       Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPadded, Http2.flagEndStream,
@@ -426,8 +422,7 @@ theorem write_cont (stream : U32) (flags : U8) (frag : fictionet_codec.parse.Spa
     | none => ¬ Sendable role st (http2.Frame.mk stream flags (.Continuation frag)) := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero]
   by_cases hin : Inside frag st
   · simp only [hin, ↓reduceIte]
     have hsv := sendValid_eq (bytesOf frag st).length 9 (if bitN flags.val 2 = true then 4 else 0)
@@ -492,8 +487,7 @@ theorem write_unknown (stream : U32) (flags : U8) (k : U8) (b : fictionet_codec.
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hk := u8_lt k
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero]
   by_cases h9 : k.val ≤ 9
   · simp only [h9, ↓reduceIte]
     intro hS
@@ -502,7 +496,7 @@ theorem write_unknown (stream : U32) (flags : U8) (k : U8) (b : fictionet_codec.
     omega
   · simp only [h9, ↓reduceIte]
     by_cases hin : Inside b st
-    · simp only [hin, ↓reduceIte, List.length_nil, zero_add, add_zero]
+    · simp only [hin, ↓reduceIte, List.length_nil, zero_add]
       have hsv := sendValid_eq (bytesOf b st).length k.val flags.val stream.val hk hfl
       by_cases hh : HdrOk (bytesOf b st).length k.val flags.val stream.val
       · simp only [hh, ↓reduceIte]
@@ -561,8 +555,8 @@ theorem write_ping (stream : U32) (flags : U8) (a : Std.Array U8 8#usize) (st : 
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have ha : a.val.length = 8 := by simp
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil, ha]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero,
+    List.nil_append, ha]
   have hsv := sendValid_eq 8 6 (if bitN flags.val 0 = true then 1 else 0) 0 (by omega) (by split <;> omega)
   by_cases hh : HdrOk 8 6 flags.val stream.val
   · simp only [hh, ↓reduceIte]
@@ -612,8 +606,8 @@ theorem write_reset (stream : U32) (flags : U8) (code : U32) (st : List U8) :
   have hs := u32_lt stream
   have hc := u32_lt code
   have h4 : (core.num.U32.to_be_bytes code).val.length = 4 := by simp
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil, h4]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero,
+    List.nil_append, h4]
   have hsv := sendValid_eq 4 3 0 stream.val (by omega) (by omega)
   by_cases hh : HdrOk 4 3 flags.val stream.val
   · simp only [hh, ↓reduceIte]
@@ -662,8 +656,8 @@ theorem write_window (stream : U32) (flags : U8) (n : U32) (st : List U8) :
   have hs := u32_lt stream
   have hn := u32_lt n
   have h4 : (core.num.U32.to_be_bytes n).val.length = 4 := by simp
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero,
+    List.nil_append]
   by_cases h0 : n.val = 0 ∨ 2147483647 < n.val
   · simp only [h0, ↓reduceIte]
     intro hS
@@ -731,8 +725,8 @@ theorem write_priority (stream : U32) (flags : U8) (d : http2.Dependency) (st : 
   have hs := u32_lt stream
   have h5 : (http2.Dependency.bytes d).length = 5 := by simp
   have hp5 : (Http2.encodePriority (depMeaning d)).length = 5 := by simp [Http2.encodePriority]
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil, h5]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero,
+    List.nil_append, h5]
   have hsv := sendValid_eq 5 2 0 stream.val (by omega) (by omega)
   by_cases hh : HdrOk 5 2 flags.val stream.val
   · simp only [hh, ↓reduceIte]
@@ -783,8 +777,8 @@ theorem write_goaway (stream : U32) (flags : U8) (last code : U32) (dbg : fictio
   have hl := u32_lt last
   have hc := u32_lt code
   have h4 : ∀ x : U32, (core.num.U32.to_be_bytes x).val.length = 4 := by intro x; simp
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero,
+    List.nil_append]
   by_cases h0 : 2147483647 < last.val
   · simp only [h0, ↓reduceIte]
     intro hS

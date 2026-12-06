@@ -9,10 +9,6 @@ refusal is one the RFC allows (`Permitted`). -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -265,7 +261,7 @@ theorem decode_rfc (h9 p : List U8) (h9l : h9.length = 9)
     rw [Http2.Properties.frameType_ofNat_unknown hk]
     simp only [meaning]
     have hw0 : w = 0 := by
-      rw [hw]; simp [fixedN, paddedN, n0, n1, n2, n3, n4, n5, n6, n7, n8, n9]
+      rw [hw]; simp [fixedN, n0, n1, n2, n3, n5, n6, n7, n8]
     subst hw0
     rcases hpd with ⟨pd, -⟩ | ⟨-, hpv, -⟩
     · simp [paddedN, n0, n1, n5] at pd
@@ -328,7 +324,8 @@ theorem structural_rfc (h : Http2.FrameHeader) (p : Http2.Bytes) (hl : p.length 
       have := hpad0 pd
       rw [show bitN f 3 = false by simpa using hb]
       refine padV_unpadded _ _ _ _ ?_
-      by_cases h5 : bitN f 5 = true <;> simp [fixedN, pd, h5] at hw ⊢ <;> omega
+      by_cases h5 : bitN f 5 = true <;> simp [fixedN, pd, h5] at hw ⊢
+      all_goals omega
   · subst hk
     have : l = 5 := by simpa [lengthOkN] using hlok
     simp [Http2.FrameType.ofNat, this]

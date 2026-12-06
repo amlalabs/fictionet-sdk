@@ -9,10 +9,6 @@ No RFC specifications are imported here. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -312,7 +308,7 @@ theorem tail_eq (c : Cfg) (hc : c.Fits) :
     rw [← hst, toP_state_self]
   · simp only [toP_state, toP_left, toP_pad, hst, state_eq, stEq, bind_ok, ↓reduceIte]
     by_cases a : c.left = 0
-    · simp only [a, z, ↓reduceIte, state_eq, stEq, bind_ok]
+    · simp only [a, z, ↓reduceIte, bind_ok]
       by_cases b : c.pad = 0
       · simp only [b, z, ↓reduceIte]
         rfl
@@ -320,7 +316,7 @@ theorem tail_eq (c : Cfg) (hc : c.Fits) :
         simp only [b', b, ↓reduceIte]
         rfl
     · have a' : ¬ uz c.left = 0#usize := fun h => a (hl.mp h)
-      simp only [a', a, ↓reduceIte, state_eq, stEq, bind_ok, Bool.false_eq_true]
+      simp only [a', a, ↓reduceIte, bind_ok, Bool.false_eq_true]
       simp [Cfg.toP, ← hst]
   · simp only [toP_state, toP_pad, hst, state_eq, stEq, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases b : c.pad = 0
@@ -555,7 +551,7 @@ theorem advance_byte_fields (c : Cfg) (hc : c.Fits) (hs : c.state = .Fields) (b 
       have ha : advByteC c b = (match padFaultN c.seen.length.val c.want b.val with
           | some e => .error e
           | none => advanceC { c with fieldsRead := 0 + 1, read := c.read + 1, pad := b.val }) := by
-        simp [advByteC, ho, hs, f0, pd, hm1, hm0]
+        simp [advByteC, ho, hs, f0, pd, hm1]
       rw [ha]
       cases hpf : padFaultN c.seen.length.val c.want b.val with
       | some e => simp [RanR]
@@ -568,9 +564,9 @@ theorem advance_byte_fields (c : Cfg) (hc : c.Fits) (hs : c.state = .Fields) (b 
             setting := hc.setting, settingRead := hc.settingRead, read := hfr, want := hc.want,
             left := hc.left, pad := by show b.val ≤ Usize.max; omega } _ rfl
         simpa [Cfg.toP, f0, hs] using this
-    · simp only [pd, Bool.false_eq_true, ↓reduceIte, hsh, bind_ok, lift, hor]
+    · simp only [pd, Bool.false_eq_true, ↓reduceIte, hsh, bind_ok, hor]
       have ha : advByteC c b = advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := 0 + 1, read := c.read + 1 } := by
-        simp [advByteC, ho, hs, f0, pd, hm1, hm0]
+        simp [advByteC, ho, hs, f0, pd, hm1]
       rw [ha, uz_add1 0 (by omega)]
       simp only [ok_or_some, bind_ok, branch_ok]
       have := adv_of { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := 0 + 1, read := c.read + 1 }
@@ -578,12 +574,12 @@ theorem advance_byte_fields (c : Cfg) (hc : c.Fits) (hs : c.state = .Fields) (b 
           setting := hc.setting, settingRead := hc.settingRead, read := hfr, want := hc.want,
           left := hc.left, pad := hc.pad } _ rfl
       simpa [Cfg.toP, hmod, hs, f0] using this
-  · simp only [f0, ↓reduceIte, hsh, bind_ok, lift, hor]
+  · simp only [f0, ↓reduceIte, hsh, bind_ok, hor]
     by_cases hf : Usize.max < c.fieldsRead + 1
     · rw [uz_add1_none _ hc.fieldsRead hf]
       have ha : advByteC c b = .error .Length := by simp [advByteC, ho, hs, f0, hf]
       rw [ha]
-      simp [ok_or_none, branch_err, residual_err, RanR]
+      simp [branch_err, residual_err, RanR]
     · rw [uz_add1 _ (by omega)]
       simp only [ok_or_some, bind_ok, branch_ok]
       have ha : advByteC c b = advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 } := by

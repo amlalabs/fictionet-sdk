@@ -10,10 +10,6 @@ against `Http2ProtoSpec` and `Http2Connection`. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -164,7 +160,7 @@ theorem frame_permitted {m : Nat} {e : http2.Error} {h : Http2.FrameHeader} {p :
   · exact ⟨v, hc, Or.inl (decodeAllowed_error hv (fun h' => absurd hs h'))⟩
   by_cases hall : ∀ w ∈ Http2.frameViolations m h p, w.mandatory = true → w.scope ≠ .connection
   · exact ⟨v, hc, Or.inl (decodeAllowed_error hv (fun _ => hall))⟩
-  · simp only [not_forall, Classical.not_imp, not_not] at hall
+  · simp only [not_forall, not_not] at hall
     obtain ⟨w, hw, hwm, hws⟩ := hall
     refine ⟨w, ?_, Or.inl (decodeAllowed_error hw (fun h' => absurd hws h'))⟩
     rw [hc, frame_codes m hm h p hl v w hv hw hs hwm hws]
@@ -378,7 +374,7 @@ theorem pad_rfc (h : Http2.FrameHeader) (p : Http2.Bytes) (hl : p.length = h.len
           rw [hdr_prio]; simp only at hp2 ⊢
           by_cases h5 : bitN f 5 = true <;> simp [fixedN, paddedN, hb, h5] at hp2 ⊢ <;> omega
         simp only [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations,
-          hdr_padded, hb, ↓reduceIte, Bool.false_eq_true, hl]
+          hdr_padded, hb, ↓reduceIte, hl]
         simp [hp1, this, hn]
       · refine backed_frame (Http2.sizeViolation .tooSmall .pushPromise s) (mem_structural ?_) rfl
         have : l < 1 + 4 + Http2.padLengthOf p := by simp [fixedN, paddedN, hb] at hp2; omega

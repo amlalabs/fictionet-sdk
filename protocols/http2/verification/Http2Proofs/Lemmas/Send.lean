@@ -8,10 +8,6 @@ write its meaning (`Sendable`), and the octets it lays out are the spec's
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -90,14 +86,13 @@ theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st :
     | none => ¬ Sendable role st (http2.Frame.mk stream flags (.Settings l)) := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
-  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, zero_add, add_zero,
-    List.nil_append, List.append_nil]
+  simp only [writeN, padN, payN, contentN, padSpanOf, List.length_nil, add_zero]
   by_cases hok : Inside l.span st ∧ SettingsOk (roleOf role) (bytesOf l.span st) l.count.val
   · obtain ⟨hin, hb6, hval, hcnt⟩ := hok
     have hpay := settings_payload _ (bytesOf l.span st) rfl hb6
     have hbl := bytesOf_length l.span st hin
     simp only [hin, show SettingsOk (roleOf role) (bytesOf l.span st) l.count.val from ⟨hb6, hval, hcnt⟩,
-      and_self, ↓reduceIte, List.length_nil, zero_add, add_zero]
+      and_self, ↓reduceIte, List.length_nil, zero_add]
     have hsv := sendValid_eq (bytesOf l.span st).length 4 (if bitN flags.val 0 = true then 1 else 0) 0
       (by omega) (by split <;> omega)
     by_cases hh : HdrOk (bytesOf l.span st).length 4 flags.val stream.val
@@ -194,7 +189,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
       exact absurd this.2 (by simp)
     · have hb' : (false = bitN flags.val 3) = True := by simp at hb; rw [hb]; simp
       have hb3 : bitN flags.val 3 = false := by simpa using hb
-      simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil]
+      simp only [hb', ↓reduceIte, List.length_nil, add_zero, List.nil_append]
       by_cases h0 : pr.val = 0 ∨ 2147483647 < pr.val
       · simp only [h0, ↓reduceIte]
         intro hS
@@ -204,7 +199,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
         omega
       · simp only [eq_false h0, ↓reduceIte]
         by_cases hin : Inside frag st
-        · simp only [hin, ↓reduceIte, List.length_append, h4, List.length_nil, zero_add]
+        · simp only [hin, ↓reduceIte, h4]
           have hsv := sendValid_eq (4 + (bytesOf frag st).length) 5 (if bitN flags.val 2 = true then 4 else 0)
             stream.val (by omega) (by split <;> omega)
           by_cases hh : HdrOk (4 + (bytesOf frag st).length) 5 flags.val stream.val
@@ -214,7 +209,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
             simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hfe
             refine ⟨{ spansIn := by simp [SpansIn, hin],
                       flagsEq := by
-                        simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPadded,
+                        simp only [meaning, Http2.Frame.flagBits, Http2.flagIf,
                           Http2.flagEndHeaders, Option.map_none, Option.isSome_none,
                           Bool.false_eq_true, ↓reduceIte, zero_add]
                         exact hfe,
@@ -222,7 +217,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
                       headerValid := by
                         simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                           Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
-                          Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPadded,
+                          Http2.padPrefix, Http2.padSuffix, Http2.flagIf,
                           Http2.flagEndHeaders, Option.map_none, Option.isSome_none,
                           Bool.false_eq_true, ↓reduceIte, zero_add, List.nil_append, List.append_nil,
                           List.length_append, Http2.Properties.length_beBytes, spanOf_eq, List.length_map]
@@ -249,7 +244,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
             have hsr := hS.sendRules
             simp only [meaning, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
               Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat,
-              Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPadded, Http2.flagEndHeaders,
+              Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagEndHeaders,
               Http2.Properties.WellFormed, SendRules, Option.map_none, Option.isSome_none,
               Bool.false_eq_true, ↓reduceIte, zero_add, List.nil_append, List.append_nil,
               List.length_append, Http2.Properties.length_beBytes, spanOf_eq, List.length_map] at hfe hv hwf hsr
@@ -337,7 +332,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
                               exact ⟨by have := hkp.streamOk; simpa [streamOkN] using this,
                                 (padSend_iff _).mpr ⟨by omega, hzs⟩, by omega⟩ },
                     by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq,
-                        octs_u8, oct_u8, octs_be32],
+                        oct_u8, octs_be32],
                     by simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                         Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
                         Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPadded, Http2.flagEndHeaders,
@@ -426,7 +421,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
         exact absurd this.2.1 (by simp)
       · have hb' : (false = bitN flags.val 3) = True := by simp at hb; rw [hb]; simp
         have hb3 : bitN flags.val 3 = false := by simpa using hb
-        simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil]
+        simp only [hb', ↓reduceIte, List.length_nil, add_zero]
         by_cases hq : bitN flags.val 5 = true
         · have hq' : (false = bitN flags.val 5) = False := by rw [hq]; simp
           simp only [hq', ↓reduceIte]
@@ -441,7 +436,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
           have hq5 : bitN flags.val 5 = false := by simpa using hq
           simp only [hq', ↓reduceIte]
           by_cases hin : Inside frag st
-          · simp only [hin, ↓reduceIte, List.length_nil, zero_add, add_zero]
+          · simp only [hin, ↓reduceIte, List.length_nil, zero_add]
             have hsv := sendValid_eq (bytesOf frag st).length 1
               ((if bitN flags.val 2 = true then 4 else 0) + (if bitN flags.val 0 = true then 1 else 0))
               stream.val (by omega) (by split <;> split <;> omega)
@@ -452,16 +447,16 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
               simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hfe
               refine ⟨{ spansIn := by simp [SpansIn, hin],
                         flagsEq := by
-                          simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPriority,
-                            Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
+                          simp only [meaning, Http2.Frame.flagBits, Http2.flagIf,
+                            Http2.flagEndHeaders, Http2.flagEndStream,
                             Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_add]
                           exact hfe,
                         streamEq := rfl,
                         headerValid := by
                           simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                             Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
-                            Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,
-                            Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
+                            Http2.padPrefix, Http2.padSuffix, Http2.flagIf,
+                            Http2.flagEndHeaders, Http2.flagEndStream,
                             Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                             zero_add, List.nil_append, List.append_nil, spanOf_eq, List.length_map]
                           change Http2.FrameHeader.sendValid Http2.maxMaxFrameSize (mkFrameHeader _ _ _ _) = true
@@ -487,7 +482,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
               have hsr := hS.sendRules
               simp only [meaning, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
                 Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat,
-                Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority, Http2.flagPadded,
+                Http2.padPrefix, Http2.padSuffix, Http2.flagIf,
                 Http2.flagEndHeaders, Http2.flagEndStream, Http2.Properties.WellFormed, SendRules,
                 Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_add,
                 List.nil_append, List.append_nil, spanOf_eq, List.length_map] at hfe hv hwf hsr
@@ -550,7 +545,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                     simp only [↓reduceIte, Bool.false_eq_true, zero_add] at hfe
                     refine ⟨{ spansIn := by simp [SpansIn, hin, hip],
                               flagsEq := by
-                                simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPriority,
+                                simp only [meaning, Http2.Frame.flagBits, Http2.flagIf,
                                   Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
                                   Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
                                   Bool.false_eq_true, ↓reduceIte, zero_add]
@@ -559,7 +554,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                               headerValid := by
                                 simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                                   Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
-                                  Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,
+                                  Http2.padPrefix, Http2.padSuffix, Http2.flagIf,
                                   Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
                                   Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
                                   Bool.false_eq_true, ↓reduceIte, zero_add, List.append_nil, spanOf_eq]
@@ -576,10 +571,10 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                                 exact ⟨by have := hp.streamOk; simpa [streamOkN] using this,
                                   (padSend_iff _).mpr ⟨by omega, hzs⟩, trivial⟩ },
                       by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq,
-                          octs_u8, oct_u8, List.append_nil],
+                          oct_u8, List.append_nil],
                       by simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                           Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
-                          Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,
+                          Http2.padPrefix, Http2.padSuffix, Http2.flagIf,
                           Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
                           Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
                           Bool.false_eq_true, ↓reduceIte, zero_add, List.append_nil, spanOf_eq,
@@ -593,7 +588,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                     have hsr := hS.sendRules
                     simp only [meaning, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
                       Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat,
-                      Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority, Http2.flagPadded,
+                      Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPadded,
                       Http2.flagEndHeaders, Http2.flagEndStream, Http2.Properties.WellFormed,
                       SendRules, Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
                       Bool.false_eq_true, ↓reduceIte, zero_add, List.append_nil, spanOf_eq] at hfe hv hwf hsr
@@ -634,7 +629,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
     have hp5 : (Http2.encodePriority (depMeaning d)).length = 5 := by simp [Http2.encodePriority]
     simp only [writeN, padN, payN, contentN, padSpanOf, Option.isSome_some]
     rcases pad with _ | sp
-    · simp only [Option.isSome_none, List.nil_append]
+    · simp only [Option.isSome_none]
       by_cases hb : bitN flags.val 3 = true
       · have hb' : (false = bitN flags.val 3) = False := by rw [hb]; simp
         simp only [hb', ↓reduceIte]
@@ -647,12 +642,12 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
         exact absurd this.2.1 (by simp)
       · have hb' : (false = bitN flags.val 3) = True := by simp at hb; rw [hb]; simp
         have hb3 : bitN flags.val 3 = false := by simpa using hb
-        simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil]
+        simp only [hb', ↓reduceIte, List.length_nil, add_zero, List.nil_append]
         by_cases hq : bitN flags.val 5 = true
         · have hq' : (true = bitN flags.val 5) = True := by rw [hq]; simp
           simp only [hq', ↓reduceIte]
           by_cases hin : Inside frag st
-          · simp only [hin, ↓reduceIte, List.length_append, h5, List.length_nil, add_zero]
+          · simp only [hin, ↓reduceIte, h5]
             have hsv := sendValid_eq (5 + (bytesOf frag st).length) 1
               (32 + (if bitN flags.val 2 = true then 4 else 0) + (if bitN flags.val 0 = true then 1 else 0))
               stream.val (by omega) (by split <;> split <;> omega)
@@ -664,7 +659,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
               refine ⟨{ spansIn := by simp [SpansIn, hin],
                         flagsEq := by
                           simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPriority,
-                            Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
+                            Http2.flagEndHeaders, Http2.flagEndStream,
                             Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
                             Bool.false_eq_true, ↓reduceIte, add_zero]
                           exact hfe,
@@ -673,7 +668,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                           simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                             Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
                             Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,
-                            Http2.flagPadded, Http2.flagEndHeaders, Http2.flagEndStream,
+                            Http2.flagEndHeaders, Http2.flagEndStream,
                             Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
                             Bool.false_eq_true, ↓reduceIte, add_zero, List.nil_append, List.append_nil,
                             List.length_append, hp5, spanOf_eq, List.length_map]
@@ -700,7 +695,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
               have hsr := hS.sendRules
               simp only [meaning, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
                 Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat,
-                Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority, Http2.flagPadded,
+                Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,
                 Http2.flagEndHeaders, Http2.flagEndStream, Http2.Properties.WellFormed, SendRules,
                 Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
                 Bool.false_eq_true, ↓reduceIte, add_zero, List.nil_append, List.append_nil,
@@ -769,7 +764,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                   · simp only [hh, ↓reduceIte]
                     have hp := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
                     have hfe := (flags_headers flags.val hfl true true).mp ⟨by simpa [definedN] using hp.flagsMask, hb, hq⟩
-                    simp only [↓reduceIte, Bool.false_eq_true, zero_add] at hfe
+                    simp only [↓reduceIte] at hfe
                     refine ⟨{ spansIn := by simp [SpansIn, hin, hip],
                               flagsEq := by
                                 simp only [meaning, Http2.Frame.flagBits, Http2.flagIf, Http2.flagPriority,
@@ -794,7 +789,7 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
                                 exact ⟨by have := hp.streamOk; simpa [streamOkN] using this,
                                   (padSend_iff _).mpr ⟨by omega, hzs⟩, trivial⟩ },
                       by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq,
-                          octs_u8, oct_u8, dep_bytes],
+                          oct_u8, dep_bytes],
                       by simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                           Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
                           Http2.padPrefix, Http2.padSuffix, Http2.flagIf, Http2.flagPriority,

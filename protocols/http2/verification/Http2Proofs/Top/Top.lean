@@ -17,10 +17,6 @@ of that meaning.
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -106,7 +102,7 @@ theorem permitted_eq (m : Nat) (e : http2.Error) (bs : Http2.Bytes) (H : Http2.F
 theorem meaning_eq (fr : List U8) (f : http2.Frame) : meaning fr f = MEANING fr f := by
   unfold meaning spanOf depMeaning
   cases f with | mk s fl p =>
-  cases p <;> first | rfl | simp only [bit_eq]
+  cases p <;> rfl
 
 /-- RFC 9113 §4.1, §4.2, §5.4, §6. `Frame::parser(mx)`, for a receiver
 whose SETTINGS_MAX_FRAME_SIZE `mx` is one §6.5.2 allows, given any octets
