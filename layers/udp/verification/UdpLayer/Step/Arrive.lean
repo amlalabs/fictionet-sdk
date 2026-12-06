@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Sim.Take
 import UdpLayer.Lemmas.Sim.TakeAcquiring
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
+import UdpLayer.Effect.Arrive
 
 /-! # `arrive` keeps `Sim`
 
@@ -82,7 +83,7 @@ theorem arrive_sim
         have hstep := hrun.step
         have hsim := hrun.sim
         refine ⟨.Done, s',
-            { arrive := htake,
+            { arrive := UdpEffect.arrive_of_run (now := now) (.transport (proto := proto) (UdpEffect.take_to_run htake)),
               not_held := (fun h => by cases h),
               hands := trivial,
               event := ⟨.step (.acquiredArrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
@@ -104,7 +105,7 @@ theorem arrive_sim
       have hmatch := htr.outcome
       have hsim := htr.sim
       refine ⟨a, s',
-          { arrive := htake,
+          { arrive := UdpEffect.arrive_of_run (now := now) (.transport (proto := proto) (UdpEffect.take_to_run htake)),
             not_held := (fun h => by subst h; exact hmatch),
             hands := ?_,
             event := ⟨.step (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
@@ -145,7 +146,7 @@ theorem arrive_sim
       have hstep := hrun.step
       have hmatch := hrun.answer
       refine ⟨a, s,
-          { arrive := by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
+          { arrive := UdpEffect.arrive_of_run (now := now) (.error (proto := proto) hrep),
             not_held := (fun h => by subst h; exact hmatch),
             hands := ?_,
             event := ⟨.step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
@@ -184,9 +185,10 @@ theorem arrive_sim
         | Up x => exact sim_ups hs (fun hd => by rw [handlePort_append])
         | Held => exact False.elim hmatch
         | Refused _ => exact False.elim hmatch
-  | ProbeDue _ pn =>
+  | ProbeDue proto pn =>
     refine ⟨.Done, s,
-        { arrive := rfl,
+        { arrive := UdpEffect.arrive_of_run (mem := mem) (now := now)
+            (.probe_due (proto := proto) (pn := pn)),
           not_held := (fun h => by cases h),
           hands := trivial,
           event := ⟨.step (.probeDue (pathNoticeOf pn)) (.probe .declined), q,

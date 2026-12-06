@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Rfc.Verdict
 import UdpLayer.Effect.AddressList
+import UdpLayer.Effect.FindAcquiring
 
 /-! # The host's other addresses
 
@@ -121,69 +122,6 @@ structure AcquiringAnswer (t : R) (n : Usize) (port : U16) (b : Bootstrap) (r : 
   /-- The row it answered holds it. -/
   held : ∀ j, r = some j → ∃ s, AcqAt rowsI t n port j s
 
-theorem find_acquiring_loop_spec
-    (t : R) (port : U16) (count : Usize) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
-    ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
-      ∃ r, Udp.find_acquiring_loop mem t port count at' = ok r ∧
-        match r with
-        | some j => FoundAcquiring mem t port count at' j
-        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨none, ?_, ?_⟩
-    · rw [Udp.find_acquiring_loop]
-      have : ¬ at' < count := by scalar_tac
-      simp only [this, ↓reduceIte]
-    · intro j hj hj' s _ _
-      omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < count := by scalar_tac
-    obtain ⟨o, ho⟩ := hrow at'
-    obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize, at' + 1#usize = ok at1 ∧ at1.val = at'.val + 1 := by
-      have := Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac)
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec this
-      exact ⟨v, hv, by simpa using hvv⟩
-    obtain ⟨r, hr, hm⟩ := ih at1 (by omega)
-    have hnext : ∀ (hn : ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) →
-        ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring)),
-        match r with
-        | some j => FoundAcquiring mem t port count at' j
-        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
-              ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
-      intro hn
-      rcases r with _ | j
-      · intro j hj hj' s hs
-        by_cases e : j.val = at'.val
-        · have : j = at' := UScalar.eq_of_val_eq e
-          subst this
-          exact hn s hs
-        · exact hm j (by omega) hj' s hs
-      · exact { from_at := (by have := hm.from_at; omega), found := hm.found }
-    rcases o with _ | s
-    · refine ⟨r, ?_, hnext (fun s hs => by rw [ho] at hs; simp at hs)⟩
-      rw [Udp.find_acquiring_loop]
-      simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hr]
-    · by_cases hT : s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
-      · have hat : AcqAt mem.fictionet_corelayerRowsSelf_RowsSocketInst t count port at' s :=
-          { below := hlt, row := ho, port_eq := hT.1, port_ne := hT.2.1, acquiring := hT.2.2 }
-        refine ⟨some at', ?_, { from_at := le_refl _, found := ⟨s, hat⟩ }⟩
-        rw [Udp.find_acquiring_loop]
-        obtain ⟨h1, h2, h3⟩ := hT
-        simp [hlt, ho, h1, h2, h3]
-      · refine ⟨r, ?_, hnext (fun s' hs' => by rw [ho] at hs'; simp at hs'; subst hs'; exact hT)⟩
-        rw [Udp.find_acquiring_loop]
-        have hcond : ¬ (((s.port = port) && (port != 0#u16)) &&
-            (match s.bootstrap with | .Off => false | .Acquiring => true)) = true := by
-          intro hc
-          apply hT
-          cases hb : s.bootstrap <;> simp_all
-        cases hb : s.bootstrap <;> simp_all
-
 /-- What `find_acquiring` answers once the memory's bound has a value: a
 socket bound to `port` holding the permission, in a memory whose sockets may
 hold it, or none. -/
@@ -196,21 +134,52 @@ theorem find_acquiring_spec
       AcquiringAnswer mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n port b r := by
   have acquiring := bootstrap_acquiring_spec mem b self.bootstrap hmode
   cases b
-  · refine ⟨none, by unfold Udp.find_acquiring; simp [acquiring, acquiringOf],
+  · have hbr := UdpEffect.bootstrap_mode_acquiring_to_run acquiring
+    refine ⟨none, UdpEffect.find_acquiring_of_run (.off hbr),
       { some_iff := by simp [acquiringOf], held := fun j h => by cases h }⟩
-  · obtain ⟨r, hr, hm⟩ := find_acquiring_loop_spec (X := X) ({ mem with BOOTSTRAP := ok .Acquiring }) self.rows port n hrow n.val 0#usize (by simp)
-    refine ⟨r, by unfold Udp.find_acquiring; simp [acquiring, acquiringOf, hn, hr],
-      { some_iff := ?_, held := ?_ }⟩
-    · rcases r with _ | j
-      · simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
-        rintro ⟨j, s, hat⟩
-        exact hm j (by simp) hat.below s hat.row ⟨hat.port_eq, hat.port_ne, hat.acquiring⟩
-      · simp only [Option.isSome_some, acquiringOf, true_and, true_iff]
-        obtain ⟨s, hat⟩ := hm.found
-        exact ⟨j, s, hat⟩
-    · intro j hj
-      subst hj
-      exact hm.found
+  · have hbr := UdpEffect.bootstrap_mode_acquiring_to_run acquiring
+    let memA : memory.Memory X M P R AD := { mem with BOOTSTRAP := ok .Acquiring }
+    obtain ⟨r, _, hloop⟩ := Loop.LoopSearchSteps.total (n := n)
+      (Skip := UdpEffect.FindAcquiringSkip memA self.rows port)
+      (Hit := UdpEffect.FindAcquiringHit memA self.rows port)
+      (dflt := none) (start := 0#usize) (fun i _ _ => by
+        obtain ⟨o, ho⟩ := hrow i
+        rcases o with _ | s
+        · exact Or.inr ⟨0, .empty ho⟩
+        · cases hcond : ((s.port = port) && (port != 0#u16)) &&
+              UdpEffect.isBootstrapAcquiring s.bootstrap with
+          | true => exact Or.inl ⟨some i, 0, .found ho hcond⟩
+          | false => exact Or.inr ⟨0, .mismatch ho hcond⟩)
+    refine ⟨r, UdpEffect.find_acquiring_of_run (.on hbr hn hloop), ?_⟩
+    match hloop.toFirst with
+    | .none (all := hall) =>
+      refine { some_iff := ?_, held := fun j h => by cases h }
+      simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
+      rintro ⟨j, s, hat⟩
+      obtain ⟨_, hsk⟩ := hall j (by simp) hat.below
+      match hsk with
+      | .empty (row := hnone) =>
+        dsimp only [memA] at hnone
+        have hrow' := hat.row; rw [hnone] at hrow'; simp at hrow'
+      | .mismatch (sk := s') (row := hsome) (no_hit := hno) =>
+        dsimp only [memA] at hsome
+        have hrow' := hat.row
+        rw [hsome, Result.ok.injEq, Option.some.injEq] at hrow'; subst s'
+        simp [hat.port_eq, hat.port_ne, hat.acquiring, UdpEffect.isBootstrapAcquiring] at hno
+    | .hit (i := idx) (below := hbelow) (at_i := hat) .. =>
+      obtain ⟨_, hh⟩ := hat
+      match hh with
+      | .found (sk := s) (row := hsome) (hit := hhit) =>
+        dsimp only [memA] at hsome
+        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hhit
+        obtain ⟨⟨hpe, hpn⟩, hac⟩ := hhit
+        have hac' : s.bootstrap = .Acquiring := by
+          cases hb : s.bootstrap <;> simp [hb, UdpEffect.isBootstrapAcquiring] at hac ⊢
+        refine { some_iff := ?_, held := fun j hj => ?_ }
+        · simp only [Option.isSome_some, acquiringOf, true_and, true_iff]
+          exact ⟨idx, s, { below := hbelow, row := hsome, port_eq := hpe, port_ne := hpn, acquiring := hac' }⟩
+        · cases Option.some.inj hj
+          exact ⟨s, { below := hbelow, row := hsome, port_eq := hpe, port_ne := hpn, acquiring := hac' }⟩
 
 /-- A datagram queued from 0.0.0.0 under the permission goes from there now:
 to 255.255.255.255, and the socket bound to the port it was queued from holds

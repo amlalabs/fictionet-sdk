@@ -5,6 +5,7 @@ import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Unclaimed
 import UdpLayer.Record.Build.PortUnreachable
 import UdpLayer.Record.Build.Meta
+import UdpLayer.Effect.Take
 
 /-! # The UDP layer's receive against `rfc/udp`
 
@@ -22,7 +23,7 @@ slice of that length written back through `as_mut` is what `as_ref` then
 gives) and every `Rows` whose `row` and `row_mut` see the same socket.
 
 * `take_rfc` (receive; `arrive` hands `take` the datagram of an
-  `Upward::Transport`, `arrive_eq`). The layer's host is `rfc/udp`'s host
+  `Upward::Transport`, `UdpEffect.arrive_effect`). The layer's host is `rfc/udp`'s host
   with no receive settings (`{}`: no application asked to discard datagrams
   without a checksum, no zero-checksum tunnel port), whose receive ports are
   the bound sockets (port not zero, the socket's local address or every one,
@@ -195,20 +196,22 @@ theorem take_rfc
       simp only [List.slice, Nat.sub_zero, List.drop_zero]
       rw [hdl, hHlen]
     obtain ⟨c, hc, hcf, hct⟩ := hcheck s0 hs0eq
+    have hdec : UdpEffect.TakeDecode dg src dst octets (.Ok dd) :=
+      { addrs := hends, datagram := hbin, read := hr }
     cases c
     · obtain ⟨hno, e, he⟩ := hcf rfl
-      refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e, ctx, hctx, ?_⟩, ?_⟩⟩
-      · unfold Udp.take
-        simp [hacq, hends, hbin, hr, hs0, hc]
+      refine ⟨.Done, self, UdpEffect.take_of_run (.bad_checksum hacq hdec hs0
+        (UdpEffect.checksum_ok_to_run hc)), ctx, hctx, Or.inl ⟨rfl, ⟨e, ctx, hctx, ?_⟩, ?_⟩⟩
       · exact Udp.rejectWithoutLogs he
       · exact hno
     · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts hipf.source_directed_broadcast hipf.from_outside
       have hsvctx : ctx.sourceInvalid = sv := hsvv.symm
       by_cases hst : sv = true
       · subst hst
-        refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨.invalidSource, ctx, hctx, ?_⟩, ?_⟩⟩
-        · unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hc, hsv]
+        refine ⟨.Done, self, UdpEffect.take_of_run (.bad_source hacq hdec hs0
+          { checksum_run := UdpEffect.checksum_ok_to_run hc
+            source_run := UdpEffect.source_invalid_to_run hsv }), ctx, hctx,
+          Or.inl ⟨rfl, ⟨.invalidSource, ctx, hctx, ?_⟩, ?_⟩⟩
         · exact Udp.rejectWithoutLogs hsvctx
         · intro D hD
           obtain ⟨_, hD⟩ := UdpClause.receive_accept_iff.mp hD
@@ -216,16 +219,22 @@ theorem take_rfc
           rw [hsvctx] at hs'; cases hs'
       have hsf : sv = false := by simpa using hst
       subst hsf
+      have hval := UdpEffect.TakeValid.mk hdec hs0
+        (UdpEffect.checksum_ok_to_run hc) (UdpEffect.source_invalid_to_run hsv)
       obtain ⟨hnorej, hacc⟩ := hct rfl hsvctx
       set H := spec dd.header with hHdef
       set port := core.num.U16.from_be_bytes dd.header.destination with hportdef
       set sport := core.num.U16.from_be_bytes dd.header.source with hsportdef
+      have hpts : UdpEffect.TakePorts dd sport port :=
+        { src := by simp [fictionet_pz.byteorder.U16.get, hsportdef],
+          dst := by simp [fictionet_pz.byteorder.U16.get, hportdef] }
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
           refine ⟨some (.V6 y), ?_, ?_⟩
-          · unfold specific
-            cases hsd : dg.specific <;> simp [bind_ok]
+          · by_cases hsd : dg.specific = .Destination
+            · exact UdpEffect.specific_of_run (.direct hsd)
+            · exact UdpEffect.specific_of_run (.v6 hsd)
           have hd' : Udp.SpecificDestinationValid ctx := hdel'
           rcases src with x | x <;> simp only [FromIp] at haddr
           cases hca : ctx.addrs with
@@ -243,9 +252,10 @@ theorem take_rfc
               | .Own4 a => some (.V4 a)
               | .Unknown => none
               | .Acquiring => none, ?_, ?_⟩
-            · unfold specific
-              cases hsd : dg.specific <;>
-                simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte] <;> rfl
+            · by_cases hsd : dg.specific = .Destination
+              · rw [UdpEffect.specific_of_run (.direct hsd), hsd]
+              · rw [UdpEffect.specific_of_run (.v4 hsd hgb), hgrp]
+                cases dg.specific <;> rfl
             · show a.specificDestination = _
               rw [hipf.specific_destination]
               cases hsd : dg.specific with
@@ -259,9 +269,10 @@ theorem take_rfc
             have hgbF : gb = false := by simp at hgrpF; exact hgrpF.1
             have hdbF : dg.directed_broadcast = false := by simp at hgrpF; exact hgrpF.2
             refine ⟨some (.V4 y), ?_, ?_⟩
-            · unfold specific
-              cases hsd : dg.specific <;>
-                simp only [lift, bind_ok, hgb, hgrpF] <;> rfl
+            · by_cases hsd : dg.specific = .Destination
+              · exact UdpEffect.specific_of_run (.direct hsd)
+              · simpa only [hgrpF, Bool.false_eq_true, ↓reduceIte] using
+                  UdpEffect.specific_of_run (.v4 hsd hgb)
             · have hd' : Udp.SpecificDestinationValid ctx := hdel'
               rcases src with x | x <;> simp only [FromIp] at haddr
               cases hca : ctx.addrs with
@@ -299,11 +310,9 @@ theorem take_rfc
                 rw [hd', ← hd2]
                 rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) mem self.rows port sp src sport n hrow n.val
-        0#usize (by simp)
-      have hfind : Udp.find mem self port sp src sport = ok fr := by
-        unfold Udp.find
-        simp [hn, hfr]
+      obtain ⟨fr, hfind, hfm⟩ := find_spec (X := X) mem self port sp src sport n hn hrow
+      have hlk := UdpEffect.TakeLookup.mk hpts (UdpEffect.specific_to_run hspc)
+        (UdpEffect.find_to_run hfind)
       let D : Udp.Delivered :=
         { srcPort := Udp.replyPort H.srcPort, dstPort := H.dstPort,
           data := Udp.datagramData a.bytes H, addrs := ctx.addrs,
@@ -325,23 +334,20 @@ theorem take_rfc
         obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a hipf.directed_broadcast hipf.link hipf.source_directed_broadcast hipf.source_anycast
         by_cases hut : u = true
         · subst hut
-          refine ⟨.Done, self, ?_, ctx, hctx, Or.inr (Or.inl ⟨rfl, ?_, hnorej⟩)⟩
-          · unfold Udp.take
-            simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-              ← hsportdef, hspc, hfind, hu]
-          · exact UdpClause.unclaimedRecommended_iff.2
-              ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩,
-                      unreachable := fun hnf => absurd (huv.1 rfl) hnf }⟩
+          refine ⟨.Done, self, UdpEffect.take_of_run (.unmatched_silent hacq hval hlk
+            (UdpEffect.unanswerable_to_run hu)), ctx, hctx, Or.inr (Or.inl ⟨rfl, ?_, hnorej⟩)⟩
+          exact UdpClause.unclaimedRecommended_iff.2
+            ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩,
+                    unreachable := fun hnf => absurd (huv.1 rfl) hnf }⟩
         have huf : u = false := by simpa using hut
         subst huf
-        refine ⟨.Refused (UdpBuild.portUnreachable dg), self, ?_, ctx, hctx, rfl, rfl, ?_, hnorej⟩
-        · unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, hu]
-        · have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
-            have := huv.2 h; cases this
-          exact UdpClause.unclaimedRecommended_iff.2
-            ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, unreachable := fun _ => rfl }⟩
+        refine ⟨.Refused (UdpBuild.portUnreachable dg), self,
+          UdpEffect.take_of_run (.unmatched_refused hacq hval hlk
+            (UdpEffect.unanswerable_to_run hu)), ctx, hctx, rfl, rfl, ?_, hnorej⟩
+        have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
+          have := huv.2 h; cases this
+        exact UdpClause.unclaimedRecommended_iff.2
+          ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, unreachable := fun _ => rfl }⟩
       · have hRI : ∀ (s : Socket M P) (p : Udp.Host.ReceivePort), p.port = s.port.val →
             p.remote = remoteOf s.remote →
             p.address.map Udp.Host.Address.octets = localOcts s.address →
@@ -429,10 +435,13 @@ theorem take_rfc
         have hrecv : p.Receives D :=
           (hRI s p rfl rfl hpa hs0').2 hT
         have htake : Udp.take mem self dg =
-            ok (.Done, { self with rows := back (some { s with rx := q' }) }) := by
-          unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, Udp.queue_arrival, hrm, hs2, hopts, hcs, hpush]
+            ok (.Done, { self with rows := back (some { s with rx := q' }) }) :=
+          UdpEffect.take_of_run (.matched hacq hval hlk
+            (.queued
+              { options_run := UdpEffect.options_in_to_run hopts
+                checksum_run := UdpEffect.checksummed_to_run hcs }
+              hrm
+              (.mk hs2 (UdpEffect.queue_push_parts_to_run hpush))))
         refine ⟨.Done, _, htake, ctx, hctx, Or.inr (Or.inr ?_)⟩
         cases b
         · obtain ⟨rfl, hfull⟩ := hfalse rfl
@@ -487,20 +496,12 @@ theorem take_rfc
               by_cases h0 : H.checksum = 0 <;> simp [h0]
           · rw [htl]; simp only [List.length_append, Slice.length] at hlenv ⊢; omega
   · obtain ⟨hno, e', he'⟩ := hm
-    refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e', ctx, hctx, ?_⟩, ?_⟩⟩
-    · unfold Udp.take
-      simp [hacq, hends, hbin, hr]
+    refine ⟨.Done, self, UdpEffect.take_of_run (.bad_header hacq
+      { addrs := hends, datagram := hbin, read := hr }), ctx, hctx,
+      Or.inl ⟨rfl, ⟨e', ctx, hctx, ?_⟩, ?_⟩⟩
     · exact Udp.rejectWithoutLogs he'
     · exact hno
 
 #print axioms take_rfc
-
-/-- The layer's `arrive` is `take`. -/
-theorem arrive_eq
-    (self : Udp X M P R AD) (now : U64)
-    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem self now (.Upward (.Transport proto dg)) =
-      Udp.take mem self dg := rfl
 
 end UdpLayerRfc

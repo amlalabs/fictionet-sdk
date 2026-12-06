@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Rfc.Octets
 import UdpLayer.Lemmas.Rfc.RangeMut
+import UdpLayer.Effect.QueuePushParts
 
 /-! # The receive queue
 
@@ -74,13 +75,12 @@ theorem place_spec
       match o with
       | none => q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val
       | some at' => Placement q len met pay at' := by
-  unfold Queue.place
-  simp only [hp, hm, bind_ok]
+  have hviews : UdpEffect.QueueViews refM refP q met pay := .mk hp hm
   have hpl := slice_len_val pay
   have hml := slice_len_val met
   have z0 : (0#usize).val = 0 := rfl
   by_cases h1 : q.len = Slice.len met
-  · refine ⟨none, by simp [h1], ?_⟩
+  · refine ⟨none, UdpEffect.queue_place_of_run (.mk hviews (.full h1)), ?_⟩
     have := congrArg UScalar.val h1
     rw [hml] at this
     by_cases h0 : q.len.val = 0
@@ -89,19 +89,19 @@ theorem place_spec
   · have hlt : q.len.val < met.length := by
       have : q.len.val ≠ (Slice.len met).val := fun e => h1 (UScalar.eq_of_val_eq e)
       omega
-    simp only [h1, ↓reduceIte]
     by_cases h0 : q.len = 0#usize
-    · simp only [h0, ↓reduceIte]
-      by_cases h2 : len ≤ Slice.len pay
+    · by_cases h2 : len ≤ Slice.len pay
       · have hle : len.val ≤ (Slice.len pay).val := h2
-        refine ⟨some 0#usize, by simp [h2], {
+        refine ⟨some 0#usize,
+          UdpEffect.queue_place_of_run (.mk hviews (.empty_fits h1 h0 h2)), {
           fits := ?_, room := hlt,
           placed_empty := fun _ => Or.inl { empty := rfl, at_zero := rfl, fits := by omega },
           placed_after := fun _ hm => (hm (by simp [h0])).elim }⟩
         rw [z0]; omega
-      · have : ¬ len.val ≤ (Slice.len pay).val := h2
-        have hno : (0#usize).val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val := Or.inr (Or.inr (by omega))
-        exact ⟨none, by simp [h2], hno⟩
+      · refine ⟨none,
+          UdpEffect.queue_place_of_run (.mk hviews (.empty_full h1 h0 h2)), Or.inr (Or.inr ?_)⟩
+        have : ¬ len.val ≤ (Slice.len pay).val := h2
+        omega
     · have h0' : q.len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
       obtain ⟨hst, hoff⟩ := hs h0'
       obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
@@ -111,45 +111,46 @@ theorem place_spec
         intro m' hm'
         rw [List.getElem?_eq_getElem hst, Option.some.injEq] at hm'
         rw [hmeq]; exact hm'.symm
-      simp only [h0, ↓reduceIte, hmv, bind_ok]
       have hlen : len.val ≤ Usize.max := by scalar_tac
       by_cases h3 : q.tail ≥ m.offset
-      · simp only [h3, ↓reduceIte]
-        obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
-        rw [hi, bind_ok]
+      · obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         have h3' : m.offset.val ≤ q.tail.val := h3
         by_cases h4 : i ≤ Slice.len pay
         · have : i.val ≤ (Slice.len pay).val := h4
-          refine ⟨some q.tail, by simp [h4], {
+          refine ⟨some q.tail,
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_fits h3 hi h4))), {
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
           exact Or.inr (Or.inl { nonempty := rfl, unwrapped := h3', fits := by omega, at_tail := rfl })
-        · simp only [h4, ↓reduceIte]
-          have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
+        · have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
           by_cases h5 : len < m.offset
           · have : len.val < m.offset.val := h5
-            refine ⟨some 0#usize, by simp [h5], {
+            refine ⟨some 0#usize,
+              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_wrap h3 hi h4 h5))), {
               fits := by rw [z0]; omega, room := hlt,
               placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
             rw [hhead m' hm']
             exact Or.inr (Or.inr (Or.inl {
               nonempty := rfl, unwrapped := h3', past_end := by omega,
               before_first := this, at_zero := rfl }))
-          · exact ⟨none, by simp [h5], Or.inl h0'⟩
-      · simp only [h3, ↓reduceIte]
-        obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
-        rw [hi, bind_ok]
+          · exact ⟨none,
+              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_full h3 hi h4 h5))),
+              Or.inl h0'⟩
+      · obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         have h3' : ¬ m.offset.val ≤ q.tail.val := h3
         by_cases h4 : i < m.offset
         · have : i.val < m.offset.val := h4
-          refine ⟨some q.tail, by simp [h4], {
+          refine ⟨some q.tail,
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_fits h3 hi h4))), {
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
           exact Or.inr (Or.inr (Or.inr
             { nonempty := rfl, wrapped := by omega, before_first := by omega, at_tail := rfl }))
-        · exact ⟨none, by simp [h4], Or.inl h0'⟩
+        · exact ⟨none,
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_full h3 hi h4))),
+            Or.inl h0'⟩
 
 theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
     {m : core.convert.AsMut X (Slice T)} (h : Lawful r m) {x : X} {s : Slice T}
@@ -224,14 +225,17 @@ theorem put_spec
     (hp : refP.as_ref q.payload = ok pay) (hfit : at'.val + part.length ≤ pay.length) :
     ∃ next q', PutOut refM mutM refP mutP q at' part pay next q' := by
   by_cases h0 : part.length = 0
-  · refine ⟨at', q, {
-      call := ?_, next_val := by omega, metas := rfl, start := rfl, len := rfl,
-      tail := rfl, payload := ⟨pay, hp, ?_⟩ }⟩
-    · unfold Queue.put
+  · have hemp : core.slice.Slice.is_empty part = ok true := by
       simp [core.slice.Slice.is_empty, h0]
-    · have : part.val = [] := List.eq_nil_of_length_eq_zero h0
-      rw [this, setSlice_nil]
-  · obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP hp
+    refine ⟨at', q, {
+      call := UdpEffect.queue_put_of_run (.empty hemp),
+      next_val := by omega, metas := rfl, start := rfl, len := rfl,
+      tail := rfl, payload := ⟨pay, hp, ?_⟩ }⟩
+    have : part.val = [] := List.eq_nil_of_length_eq_zero h0
+    rw [this, setSlice_nil]
+  · have hne : core.slice.Slice.is_empty part = ok false := by
+      simp [core.slice.Slice.is_empty, h0]
+    obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP hp
     obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len part)
       (by rw [slice_len_val]; have := pay.property; scalar_tac))
     rw [slice_len_val] at hev
@@ -245,10 +249,9 @@ theorem put_spec
       core.marker.CopyU8 s1 part (by rw [hs1l]; simp only; omega))
     rw [hs2e] at hs2
     refine ⟨e, { q with payload := backP (imb part) }, {
-      call := ?_, next_val := hev, metas := rfl,
+      call := UdpEffect.queue_put_of_run (.copy hne (.mk he hmutP hs1 hs2)),
+      next_val := hev, metas := rfl,
       start := rfl, len := rfl, tail := rfl, payload := ⟨imb part, ?_, ?_⟩ }⟩
-    · unfold Queue.put
-      simp [core.slice.Slice.is_empty, h0, he, hmutP, hs1, hs2]
     · exact hbP _ (by
         show (imb part).val.length = pay.val.length
         rw [himb]; simp)
@@ -257,9 +260,8 @@ theorem put_spec
 /-- `wrap_slot` wraps any index into `0..entries`. -/
 theorem wrap_slot_spec (at' entries : Usize) (hne : 0 < entries.val) :
     ∃ slot, wrap_slot at' entries = ok slot ∧ slot.val = at'.val % entries.val := by
-  unfold wrap_slot
   by_cases h : at' < entries
-  · refine ⟨at', by simp [h], ?_⟩
+  · refine ⟨at', UdpEffect.wrap_slot_of_run (.in_range h), ?_⟩
     have hv : at'.val < entries.val := h
     exact (Nat.mod_eq_of_lt hv).symm
   · have hge : entries.val ≤ at'.val := by
@@ -267,12 +269,12 @@ theorem wrap_slot_spec (at' entries : Usize) (hne : 0 < entries.val) :
       omega
     obtain ⟨w, hw, hwv⟩ := ok_of_spec (Usize.sub_spec (x := at') (y := entries) (by omega))
     by_cases h2 : w < entries
-    · refine ⟨w, by simp only [h, ↓reduceIte, hw, bind_ok, h2], ?_⟩
+    · refine ⟨w, UdpEffect.wrap_slot_of_run (.once h hw h2), ?_⟩
       have hwlt : w.val < entries.val := h2
       have hsub : at'.val = entries.val + w.val := by omega
       rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt hwlt]
     · obtain ⟨r, hr, hrv⟩ := ok_of_spec (Usize.rem_spec (x := at') (y := entries) (by omega))
-      exact ⟨r, by simp only [h, ↓reduceIte, hw, bind_ok, h2, hr], hrv⟩
+      exact ⟨r, UdpEffect.wrap_slot_of_run (.modulo h hw h2 hr), hrv⟩
 
 /-- What `push_parts` leaves when it appends `m` with its run at `at'` of
 `len` octets: `place`'s answer, the new entry in the next slot, the two parts
@@ -334,7 +336,7 @@ theorem push_parts_spec
   have hsl := slice_len_val second
   by_cases ha : Slice.len first > Slice.len pay
   · refine ⟨false, q, {
-      call := by unfold Queue.push_parts total; simp only [hp, bind_ok, ha, ↓reduceIte],
+      call := UdpEffect.queue_push_parts_of_run (.total_none hp (.a_over ha)),
       full := fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩, queued := fun h => by simp at h }⟩
     have : (Slice.len first).val > (Slice.len pay).val := ha
     omega
@@ -342,8 +344,8 @@ theorem push_parts_spec
     (by have : ¬ (Slice.len first).val > (Slice.len pay).val := ha; omega))
   by_cases hb : Slice.len second > c
   · refine ⟨false, q, {
-      call := by unfold Queue.push_parts total; simp only [hp, bind_ok, ha,
-        ↓reduceIte, hc, hb], full := fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩,
+      call := UdpEffect.queue_push_parts_of_run (.total_none hp (.b_over ha hc hb)),
+      full := fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩,
       queued := fun h => by simp at h }⟩
     have : (Slice.len second).val > c.val := hb
     have : ¬ (Slice.len first).val > (Slice.len pay).val := ha
@@ -352,14 +354,15 @@ theorem push_parts_spec
   have han : ¬ (Slice.len first).val > (Slice.len pay).val := ha
   obtain ⟨len, hlen, hlenv⟩ := ok_of_spec (Usize.add_spec (x := Slice.len first)
     (y := Slice.len second) (by scalar_tac))
-  have htot : total (Slice.len pay) (Slice.len first) (Slice.len second) = ok (some len) := by
-    unfold total; simp only [ha, ↓reduceIte, hc, bind_ok, hb, hlen]
+  have htotr : UdpEffect.TotalRun (Slice.len pay) (Slice.len first) (Slice.len second)
+      (some len) 1 := .ok ha hc hb hlen
   have hlenf : len.val = first.length + second.length := by rw [hlenv, hfl, hsl]
   obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q len met pay hm hp hl hs ht
     (by have := hcv; have := hlenv; omega)
+  have hpr := UdpEffect.queue_place_to_run ho
   rcases o with _ | at'
   · refine ⟨false, q, {
-      call := by unfold Queue.push_parts; simp only [hp, bind_ok, htot, ho],
+      call := UdpEffect.queue_push_parts_of_run (.place_none hp htotr hpr),
       full := fun _ => ⟨rfl, by rw [← hlenf]; exact hom⟩, queued := fun h => by simp at h }⟩
   have hat := hom.fits
   have hqlt := hom.room
@@ -367,6 +370,7 @@ theorem push_parts_spec
   have hpl1 := hom.placed_after
   obtain ⟨n1, q1, hput1o⟩ := put_spec refM mutM refP mutP hP q at' first pay hp (by omega)
   have hput1 := hput1o.call
+  have hput1r := UdpEffect.queue_put_to_run hput1
   have hn1 := hput1o.next_val
   have hq1m := hput1o.metas
   have hq1s := hput1o.start
@@ -376,6 +380,7 @@ theorem push_parts_spec
     simp only [Slice.length]; rw [hp1v]; simp
   obtain ⟨n2, q2, hput2o⟩ := put_spec refM mutM refP mutP hP q1 n1 second pay1 hp1 (by omega)
   have hput2 := hput2o.call
+  have hput2r := UdpEffect.queue_put_to_run hput2
   have hn2 := hput2o.next_val
   have hq2m := hput2o.metas
   have hq2s := hput2o.start
@@ -391,6 +396,7 @@ theorem push_parts_spec
     · have := (hs h0).1; scalar_tac))
   obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i3 (Slice.len met)
     (by rw [slice_len_val]; omega)
+  have hslotr := UdpEffect.wrap_slot_to_run hslot
   have hslotlt : slot.val < met.length := by
     rw [hslotv, slice_len_val]; exact Nat.mod_lt _ (by omega)
   obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec (Slice.update_spec met slot
@@ -398,9 +404,10 @@ theorem push_parts_spec
   obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := q2.len) (y := 1#usize)
     (by rw [hq2l, hq1l]; scalar_tac))
   have heq : Queue.push_parts refM mutM refP mutP q m first second =
-      ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) := by
-    unfold Queue.push_parts
-    simp [hp, htot, ho, hput1, hput2, hm2, hi3, hslot, hmutM, hs5, hi5]
+      ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) :=
+    UdpEffect.queue_push_parts_of_run
+      (.pushed (.mk hp htotr hpr) (.mk hput1r hput2r)
+        (.mk (.mk hm2 hi3 hslotr) (.mk hmutM hs5 hi5)))
   refine ⟨true, _, {
       call := heq, full := fun h => by simp at h, queued := fun _ => ⟨at', len,
     { len_val := hlenf, fits := by omega, room := hqlt, placed_empty := hpl0, placed_after := hpl1,

@@ -5,6 +5,8 @@ import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.EphemeralDraw
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Effect.Own
+import UdpLayer.Effect.MatchesRemote
+import UdpLayer.Effect.SocketReceivePort
 
 /-! # Bind: what the step reads
 
@@ -13,7 +15,7 @@ addresses), the socket slot count across a row written back
 (`udpSlotCount_*`), and the loops of `Udp::bind` that find a free row, a port
 overlap and an ephemeral port (RFC 6056 Algorithm 1, `select_ephemeral_spec`). -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue UdpEffect
 open Machines Machines.Calls
 
 set_option autoImplicit false
@@ -42,7 +44,7 @@ theorem socket_bind_ok
     (req : fictionet_interface_datagrams_with_ports.BindRequest) :
     ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') := by
   unfold Socket.bind
-  split <;> simp [Socket.receive_port]
+  split <;> simp [UdpEffect.socket_receive_port_eq]
 
 theorem usize_succ (at' count : Usize) (h : at'.val < count.val) :
     ∃ at1 : Usize, at' + 1#usize = ok at1 ∧ at1.val = at'.val + 1 := by
@@ -77,11 +79,11 @@ theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U
         | none => True
         | some (ra, rp) => ra.octets = addrOcts dst ∧ rp = dp.val) := by
   cases rem with
-  | none => exact ⟨true, rfl, by simp [remoteOf]⟩
+  | none => exact ⟨true, matches_remote_of_run .unconnected, by simp [remoteOf]⟩
   | some p =>
     rcases p with ⟨a, port⟩
     obtain ⟨b, hb, hbv⟩ := bound_to_some a dst
-    refine ⟨(port = dp) && b, by simp [matches_remote, hb], ?_⟩
+    refine ⟨(port = dp) && b, matches_remote_of_run (.connected hb), ?_⟩
     simp only [Bool.and_eq_true, decide_eq_true_eq, hbv, remoteOf, Option.map_some,
       toAddress_octets', u16_val_inj]
     exact ⟨fun ⟨hp, ha⟩ => ⟨by rw [ha], hp⟩, fun ⟨ha, hp⟩ => ⟨hp, addrOcts_inj ha⟩⟩
@@ -527,7 +529,8 @@ theorem port_overlaps_loop_spec
             rw [hro, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'; exact absurd hp0 hp'
           · exact ⟨j, by have : j.val ≠ at'.val := fun h => e (UScalar.eq_of_val_eq h); omega, hj2, hc⟩
       · obtain ⟨ov, hov, hovv⟩ := overlaps_spec (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) req
-        have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) := rfl
+        have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) :=
+          UdpEffect.socket_receive_port_eq _ _ _ _ s
         have hne0 : (s.port != 0#u16) = true := by simp [hp0]
         cases ov
         · obtain ⟨b, hb, hbv⟩ := ih at1 (by omega) (by omega)

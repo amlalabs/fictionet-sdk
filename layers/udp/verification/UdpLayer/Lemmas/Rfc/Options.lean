@@ -1,5 +1,9 @@
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
+import UdpLayer.Effect.Octet
+import UdpLayer.Effect.OptionsIn
+import UdpLayer.Effect.Acquiring
+import UdpLayer.Effect.Checksummed
 
 /-! # Receive: options and the checksum flag
 
@@ -14,25 +18,23 @@ set_option autoImplicit false
 namespace UdpLayerRfc
 
 theorem octet0_spec (p : Slice U8) : octet p 0#usize = ok (p.val.headD 0#u8) := by
-  unfold octet
   by_cases h : (0#usize) < Slice.len p
-  · simp only [h, ↓reduceIte]
-    have h' : 0 < p.length := by have : (0#usize).val < (Slice.len p).val := h; simpa using this
+  · have h' : 0 < p.length := by have : (0#usize).val < (Slice.len p).val := h; simpa using this
     obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Slice.index_usize_spec p 0#usize h')
-    rw [hv, hvv]
     have hh : ∀ (l : List U8) (hl : 0 < l.length), l[0] = l.headD 0#u8 := by
       intro l hl; cases l with
       | nil => simp at hl
       | cons x xs => rfl
+    rw [UdpEffect.octet_of_run (.in_bounds h hv), hvv]
     exact congrArg ok (hh p.val h')
-  · simp only [h, ↓reduceIte]
-    have h0 : p.length = 0 := by
+  · have h0 : p.length = 0 := by
       have h1 : ¬ (0#usize).val < (Slice.len p).val := h
       rw [slice_len_val] at h1
       have : (0#usize).val = 0 := rfl
       omega
-    have : p.val = [] := List.eq_nil_of_length_eq_zero h0
-    rw [this]; rfl
+    have heq : p.val = [] := List.eq_nil_of_length_eq_zero h0
+    rw [UdpEffect.octet_of_run (.out_of_bounds h), heq]
+    rfl
 
 theorem shr4 (n : U8) : ∃ z : U8, n >>> 4#i32 = ok z ∧ z.val = n.val / 16 := by
   obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U8.ShiftRight_IScalar_spec n 4#i32 (by decide) (by decide))
@@ -52,8 +54,8 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     by_cases h6 : z = 6#u8
     · rw [ite_eq_left_of_eq_true _ _ (eq_true h6), ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hzv, h6]; rfl))]; rfl
     · rw [ite_eq_right_of_eq_false _ _ (eq_false h6), ite_eq_right_of_eq_false _ _ (eq_false (by intro e; exact h6 (UScalar.eq_of_val_eq (by rw [hzv, e]; rfl))))]; rfl
-  have hfx : (if z = 6#u8 then ok 40#usize else ok 20#usize : Result Usize) = ok fixed := by
-    rw [hfixed]; split <;> rfl
+  have hro := UdpEffect.octet_to_run (octet0_spec dg.packet)
+  have hfix_run : UdpEffect.OptionsFixed dg fixed _ := .mk hro hz
   have hpl := slice_len_val dg.packet
   have hL6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
   by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
@@ -76,30 +78,22 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
           ({ start := fixed, «end» := UScalar.cast .Usize dg.start } : core.ops.range.Range Usize)
           dg.packet (by show fixed.val ≤ _; rw [hst]; exact h1.1)
           (by show _ ≤ dg.packet.length; rw [hst]; omega))
-      refine ⟨o, ?_, ?_⟩
-      · unfold options_in
-        rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
-        simp only [lift, bind_ok, hc1, Bool.false_eq_true, ↓reduceIte, hd, hc2]
-        exact ho
-      · rw [hov]
-        simp only []
-        rw [← hfv]
-        simp only [h1.1, h1.2.1, h1.2.2, h2, and_self, ↓reduceIte, List.slice, hst]
+      refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.ok hc1 hd hc2 ho)), ?_⟩
+      rw [hov]
+      simp only []
+      rw [← hfv]
+      simp only [h1.1, h1.2.1, h1.2.2, h2, and_self, ↓reduceIte, List.slice, hst]
     · have hc2 : d > LENGTH6_MAX := by
         show LENGTH6_MAX.val < d.val; omega
       obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
         (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
           ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
-      refine ⟨o, ?_, ?_⟩
-      · unfold options_in
-        rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
-        simp only [lift, bind_ok, hc1, Bool.false_eq_true, ↓reduceIte, hd, hc2]
-        exact ho
-      · rw [hov]
-        simp only []
-        rw [← hfv]
-        simp only [h2, and_false, ↓reduceIte]
-        simp [List.slice]
+      refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.too_long hc1 hd hc2 ho)), ?_⟩
+      rw [hov]
+      simp only []
+      rw [← hfv]
+      simp only [h2, and_false, ↓reduceIte]
+      simp [List.slice]
   · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
         (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||
         (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = true := by
@@ -114,23 +108,20 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
         ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
-    refine ⟨o, ?_, ?_⟩
-    · unfold options_in
-      rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
-      simp only [lift, bind_ok, hc1, ↓reduceIte]
-      exact ho
-    · rw [hov]
-      simp only []
-      rw [← hfv]
-      have hnot : ¬ (fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧
-          dg.end.val ≤ dg.packet.length ∧ dg.end.val - fixed.val ≤ 65535) :=
-        fun ⟨a, b, c, _⟩ => h1 ⟨a, b, c⟩
-      simp only [hnot, ↓reduceIte]
-      simp [List.slice]
+    refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.bad_bounds hc1 ho)), ?_⟩
+    rw [hov]
+    simp only []
+    rw [← hfv]
+    have hnot : ¬ (fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧
+        dg.end.val ≤ dg.packet.length ∧ dg.end.val - fixed.val ≤ 65535) :=
+      fun ⟨a, b, c, _⟩ => h1 ⟨a, b, c⟩
+    simp only [hnot, ↓reduceIte]
+    simp [List.slice]
 
 /-- Whether IP took a datagram only for the host's address acquisition. -/
 theorem acquiring_false {x : fictionet_interface_datagrams.Specific} (h : x ≠ .Acquiring) :
     acquiring x = ok false := by
+  rw [UdpEffect.acquiring_eq]
   cases x <;> first | rfl | exact absurd rfl h
 
 /-- A header read from a prefix of at least eight octets is the header of
@@ -152,22 +143,22 @@ theorem checksummed_spec (o : Slice U8) (H : Udp.Header)
     (hp : Udp.parseHeader (octs o.val) = some H) :
     ∃ c, checksummed o = ok c ∧ (c = .Checked ↔ H.checksum ≠ 0) := by
   obtain ⟨b6, b7, hco⟩ := checksum_octets o H hp
-  · have hb := hco.field
-    unfold checksummed
-    simp only [hco.at6, hco.at7, bind_ok]
-    by_cases hz : b6 = 0#u8 ∧ b7 = 0#u8
-    · obtain ⟨h6, h7⟩ := hz
-      refine ⟨.Absent, by simp [h6, h7], ?_⟩
-      rw [hb, h6, h7]
-      simp
-    · refine ⟨.Checked, by
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hz)], ?_⟩
-      simp only [hb, true_iff]
-      intro e
-      apply hz
-      have h6 : b6.val = 0 := by omega
-      have h7 : b7.val = 0 := by omega
-      exact ⟨UScalar.eq_of_val_eq h6, UScalar.eq_of_val_eq h7⟩
+  have hb := hco.field
+  by_cases hz : b6 = 0#u8 ∧ b7 = 0#u8
+  · obtain ⟨h6, h7⟩ := hz
+    have hzero : ((b6 = 0#u8) && (b7 = 0#u8)) = true := by simp [h6, h7]
+    refine ⟨.Absent, UdpEffect.checksummed_of_run (.absent hco.at6 hco.at7 hzero), ?_⟩
+    rw [hb, h6, h7]
+    simp
+  · have hnz : ((b6 = 0#u8) && (b7 = 0#u8)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      tauto
+    refine ⟨.Checked, UdpEffect.checksummed_of_run (.checked hco.at6 hco.at7 hnz), ?_⟩
+    simp only [hb, true_iff]
+    intro e
+    apply hz
+    have h6 : b6.val = 0 := by omega
+    have h7 : b7.val = 0 := by omega
+    exact ⟨UScalar.eq_of_val_eq h6, UScalar.eq_of_val_eq h7⟩
 
 end UdpLayerRfc

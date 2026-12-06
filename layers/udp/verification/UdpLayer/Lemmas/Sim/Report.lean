@@ -261,11 +261,8 @@ theorem report_sim
       simp [hv4F, hzcT] at hblockF
     have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
       obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
-    obtain ⟨sr, hsr, hsrm⟩ := sender_loop_spec (X := X) mem s.rows src_port
-      source destination dst_port n hR n.val 0#usize (by simp) (by simp)
-    have hsender : Udp.sender mem s src_port
-        source destination dst_port = ok sr := by
-      unfold Udp.sender; simp [hs.count, hsr]
+    obtain ⟨sr, hsender, hsrm⟩ := sender_spec (X := X) mem s src_port
+      source destination dst_port n hs.count hR
     rcases sr with _ | at'
     · refine ⟨.Done,
         { report := ?_, run := ⟨.discarded false, { step := ⟨Or.inr (Or.inl ?_), rfl⟩, answer := rfl }⟩ }⟩
@@ -313,9 +310,8 @@ theorem report_sim
           | none => simp [remoteOf]
           | some _ => simpa [portOfSock, remoteOf, hrem] using hprem)
         rw [hmrT] at hmr
-        exact hsrm i (by simp) hin si hsi ⟨hp_eq, hp_ne, hbt, hmr⟩
-    · have hatn := hsrm.below
-      obtain ⟨s', hsa⟩ := hsrm.sender
+        exact hsrm i hin si hsi ⟨hp_eq, hp_ne, hbt, hmr⟩
+    · obtain ⟨hatn, s', hsa⟩ := hsrm
       have hs'row := hsa.row
       have hs'p := hsa.port_eq
       have hp0 := hsa.port_ne

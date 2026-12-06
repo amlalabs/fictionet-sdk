@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Effect.BootstrapModeAcquiring
 
 /-! # Send: the source of a queued datagram
 
@@ -48,7 +49,12 @@ theorem bootstrap_acquiring_spec (b : Bootstrap)
     (mode : BootstrapMode X) (hmode : mode.mode = b) :
     BootstrapMode.acquiring ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD) mode =
       ok (acquiringOf b) := by
-  cases b <;> simp [BootstrapMode.acquiring, hmode, acquiringOf]
+  cases b with
+  | Off => exact UdpEffect.bootstrap_mode_acquiring_of_run (.disabled rfl)
+  | Acquiring =>
+    have h := UdpEffect.bootstrap_mode_acquiring_of_run (self := mode)
+      (.enabled (mem := ({ mem with BOOTSTRAP := ok .Acquiring } : memory.Memory X M P R AD)) rfl)
+    simpa [hmode, UdpEffect.isBootstrapAcquiring, acquiringOf] using h
 
 /-- A queued source may be unspecified only while its memory supports acquisition. -/
 theorem unspecified_source_spec (b : Bootstrap)

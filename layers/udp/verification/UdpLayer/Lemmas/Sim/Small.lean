@@ -65,7 +65,7 @@ theorem socket_bind_bound
           checked6 := SourceCheck.Unchecked
           remote := req.remote
           bootstrap := Bootstrap.Off }) := by
-  simp [Socket.bind, Socket.receive_port, h0]
+  simp [Socket.bind, UdpEffect.socket_receive_port_eq, h0]
 
 /-- A source among the host's other addresses passes the source check. -/
 theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)

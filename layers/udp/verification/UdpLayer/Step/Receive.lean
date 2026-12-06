@@ -11,6 +11,7 @@ import UdpLayer.Record.Build.IpAddrs
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.QueueFront
+import UdpLayer.Effect.SocketReceivePort
 
 /-! # Receive keeps `Sim`
 
@@ -143,7 +144,7 @@ theorem receive_spec
       ok (.Received hd (some hl)) := by
     unfold Socket.copied
     rcases ch <;> by_cases hp : m.port = 0#u16 <;>
-      simp [Socket.receive_port, hent, hi, hp, hhl]
+      simp [UdpEffect.socket_receive_port_eq, hent, hi, hp, hhl]
   -- The two copies.
   have hdl : i.val ≤ out.length := by rw [hiv]; omega
   obtain ⟨s0, back0, hs0, hrm0⟩ := range_to_mut_spec i out hdl

@@ -1,4 +1,8 @@
 import UdpLayer.Lemmas.Rfc.Find
+import UdpLayer.Effect.Group4
+import UdpLayer.Effect.Group6
+import UdpLayer.Effect.SourceInvalid
+import UdpLayer.Effect.Unanswerable
 
 /-! # Sources and destinations IP hands up
 
@@ -38,15 +42,11 @@ theorem v4_num (x : Std.Array U8 4#usize) (b0 b1 b2 b3 : U8) (h : x.val = [b0, b
 
 theorem group4_spec (n : U32) : ∃ b, group4 n = ok b ∧
     (b = true ↔ (n.val / 268435456 = 14 ∨ n.val = 4294967295)) := by
-  unfold group4
-  obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U32.ShiftRight_IScalar_spec n 28#i32 (by decide) (by decide))
-  rw [show (28#i32).toNat = 28 from rfl, Nat.shiftRight_eq_div_pow] at hzv
-  refine ⟨_, by rw [hz, bind_ok], ?_⟩
-  simp only [Bool.or_eq_true, decide_eq_true_eq]
-  have e1 : z = 14#u32 ↔ z.val = 14 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
+  refine ⟨UdpEffect.isGroup4 n, UdpEffect.group4_eq n, ?_⟩
+  simp only [UdpEffect.isGroup4, Bool.or_eq_true, decide_eq_true_eq]
   have e2 : n = core.num.U32.MAX ↔ n.val = 4294967295 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
-  rw [e1, e2, hzv]
+  rw [e2]
 
 theorem shr24 (n : U32) : ∃ z : U32, n >>> 24#i32 = ok z ∧ z.val = n.val / 16777216 := by
   obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U32.ShiftRight_IScalar_spec n 24#i32 (by decide) (by decide))
@@ -62,7 +62,7 @@ theorem source_invalid_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_d
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
   refine ⟨g || dg.source_directed_broadcast || dg.from_outside && decide (z = 127#u32),
-    by unfold source_invalid; simp only [lift, bind_ok, hg, hz], ?_⟩
+    UdpEffect.source_invalid_of_run (.v4 hg hz), ?_⟩
   have l0 : o.b0.val < 256 := by scalar_tac
   have l1 : o.b1.val < 256 := by scalar_tac
   have l2 : o.b2.val < 256 := by scalar_tac
@@ -119,13 +119,8 @@ theorem v6_head (x : Std.Array U8 16#usize) : ∃ b0 rest, x.val = b0 :: rest �
   simp
 
 theorem group6_spec (n : U128) : ∃ b, group6 n = ok b ∧ (b = true ↔ n.val / 2 ^ 120 = 255) := by
-  unfold group6
-  obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U128.ShiftRight_IScalar_spec n 120#i32 (by decide) (by decide))
-  rw [show (120#i32).toNat = 120 from rfl, Nat.shiftRight_eq_div_pow] at hzv
-  refine ⟨_, by rw [hz, bind_ok], ?_⟩
-  simp only [decide_eq_true_eq]
-  rw [← hzv]
-  exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
+  refine ⟨UdpEffect.isGroup6 n, UdpEffect.group6_eq n, ?_⟩
+  simp only [UdpEffect.isGroup6, decide_eq_true_eq]
 
 theorem shr28 (n : U32) : ∃ z : U32, n >>> 28#i32 = ok z ∧ z.val = n.val / 268435456 := by
   obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U32.ShiftRight_IScalar_spec n 28#i32 (by decide) (by decide))
@@ -143,7 +138,7 @@ theorem source_invalid_v6 (x : Std.Array U8 16#usize) (dg : fictionet_interface_
   obtain ⟨g, hg, hgv⟩ := group6_spec (core.num.U128.from_be_bytes x)
   obtain ⟨b0, rest, hx, hh⟩ := v6_head x
   refine ⟨g || dg.from_outside && decide (core.num.U128.from_be_bytes x = 1#u128),
-    by unfold source_invalid; simp only [lift, bind_ok, hg], ?_⟩
+    UdpEffect.source_invalid_of_run (.v6 hg), ?_⟩
   have e1 : core.num.U128.from_be_bytes x = 1#u128 ↔ (core.num.U128.from_be_bytes x).val = 1 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have hloop : (octs x.val == List.replicate 15 (0 : UInt8) ++ [1]) =
@@ -178,7 +173,7 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
   obtain ⟨w, hw, hwv⟩ := shr28 (core.num.U32.from_be_bytes x)
   refine ⟨decide (z = 0#u32) || decide (z = 127#u32) || g ||
       dg.source_directed_broadcast || decide (w = 15#u32),
-    by unfold not_single_host; simp only [lift, bind_ok, hg, hz, hw], ?_⟩
+    UdpEffect.not_single_host_of_run (.v4 hz hg hw), ?_⟩
   have l0 : o.b0.val < 256 := by scalar_tac
   have l1 : o.b1.val < 256 := by scalar_tac
   have l2 : o.b2.val < 256 := by scalar_tac
@@ -201,7 +196,7 @@ theorem nsh_v6 (x : Std.Array U8 16#usize) (dg : fictionet_interface_datagrams.D
   obtain ⟨g, hg, hgv⟩ := group6_spec (core.num.U128.from_be_bytes x)
   obtain ⟨b0, rest, hx, hh⟩ := v6_head x
   refine ⟨decide (core.num.U128.from_be_bytes x = 0#u128) || g || dg.source_anycast,
-    by unfold not_single_host; simp only [lift, bind_ok, hg], ?_⟩
+    UdpEffect.not_single_host_of_run (.v6 hg), ?_⟩
   have e0 : core.num.U128.from_be_bytes x = 0#u128 ↔ (core.num.U128.from_be_bytes x).val = 0 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have hz : (Udp.Host.Address.zero (toAddress (.V6 x))) = true ↔ (core.num.U128.from_be_bytes x).val = 0 := by
@@ -346,30 +341,26 @@ theorem unanswerable_spec (src dst : fictionet_core.addresses.Address)
     ∃ b, unanswerable src dst dg = ok b ∧ (b = true ↔ Udp.Host.IcmpErrorForbidden a A) := by
   obtain ⟨hs, hd⟩ := srcOf_eq hA
   obtain ⟨g, hg, hgv⟩ := group_spec dst
-  have hlc : ∃ lc lb, (match dg.link with
-      | .Unicast => ok (fictionet_interface_packets.LinkCast.Unicast, true)
-      | .Multicast => ok (fictionet_interface_packets.LinkCast.Multicast, false)
-      | .Broadcast => ok (fictionet_interface_packets.LinkCast.Broadcast, false) :
-        Result (fictionet_interface_packets.LinkCast × Bool)) = ok (lc, lb) ∧
-      (lb = false ↔ a.linkBroadcast = true) := by
+  have hlbv : (decide (¬ UdpEffect.linkIsUnicast dg.link = true) = true) ↔
+      a.linkBroadcast = true := by
     unfold Udp.Host.Arrival.linkBroadcast
     rw [hl]
-    rcases dg.link with _ | _ | _ <;> exact ⟨_, _, rfl, by decide⟩
-  obtain ⟨lc, lb, hlm, hlbv⟩ := hlc
-  have hn : ∃ n, not_single_host src { dg with link := lc } = ok n ∧
+    rcases dg.link with _ | _ | _ <;> decide
+  have hn : ∃ n, not_single_host src dg = ok n ∧
       (n = true ↔ Udp.Host.NotSingleHost a.sourceFacts (toAddress src)) := by
     rcases src with x | x
-    · exact nsh_v4 x _ a.sourceFacts hsdb
-    · exact nsh_v6 x _ a.sourceFacts hany
+    · exact nsh_v4 x dg a.sourceFacts hsdb
+    · exact nsh_v6 x dg a.sourceFacts hany
   obtain ⟨n, hn, hnv⟩ := hn
-  refine ⟨g || dg.directed_broadcast || !lb || n, ?_, ?_⟩
-  · unfold unanswerable
-    rcases dst with y | y <;> simp only [lift, bind_ok] at hg ⊢ <;> rw [hg, bind_ok] <;>
-    · rcases hk : dg.link <;> simp only [hk, Result.ok.injEq, Prod.mk.injEq] at hlm ⊢ <;>
-      · obtain ⟨rfl, rfl⟩ := hlm
-        simp [hn]
+  have hnr := UdpEffect.not_single_host_to_run hn
+  refine ⟨(((g || dg.directed_broadcast) || (¬ UdpEffect.linkIsUnicast dg.link)) || n), ?_, ?_⟩
+  · rcases dst with y | y
+    · simp only [lift, bind_ok] at hg
+      exact UdpEffect.unanswerable_of_run (.v4 hg hnr)
+    · simp only [lift, bind_ok] at hg
+      exact UdpEffect.unanswerable_of_run (.v6 hg hnr)
   · unfold Udp.Host.IcmpErrorForbidden
     rw [hs, hd, ← hgv, ← hnv, ← hlbv, hdb]
-    simp only [Bool.or_eq_true, Bool.not_eq_true', or_assoc]
+    simp only [Bool.or_eq_true, or_assoc]
 
 end UdpLayerRfc

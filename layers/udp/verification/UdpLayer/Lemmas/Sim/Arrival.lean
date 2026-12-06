@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Effect.Specific
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
@@ -11,7 +12,7 @@ import DatagramsInterface.Lemmas.Read
 `arrivalOf` reads a datagram IP hands up as `rfc/udp`'s arrival;
 `arrivalOf_ipDelivery` is IP's specific destination read from it. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue UdpEffect
 open Machines Machines.Calls
 
 set_option autoImplicit false
@@ -67,8 +68,9 @@ def arrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Hos
 theorem specific6_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (destination : Std.Array U8 16#usize) :
     specific (.V6 destination) dg = ok (some (.V6 destination)) := by
-  unfold specific
-  cases hsd : dg.specific <;> simp [bind_ok]
+  by_cases hsd : dg.specific = .Destination
+  · exact specific_of_run (.direct hsd)
+  · exact specific_of_run (.v6 hsd)
 
 theorem specific4_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (destination : Std.Array U8 4#usize) (group : Bool)
@@ -80,10 +82,11 @@ theorem specific4_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         | .Own4 address => some (.V4 address)
         | .Unknown | .Acquiring => none
       else some (.V4 destination)) := by
-  unfold specific
-  cases hgroup : (group || dg.directed_broadcast) <;>
-    cases hsd : dg.specific <;>
-    simp only [lift, bind_ok, readGroup, hgroup, ↓reduceIte] <;> rfl
+  by_cases hsd : dg.specific = .Destination
+  · rw [specific_of_run (.direct hsd), hsd]
+    split <;> rfl
+  · rw [specific_of_run (.v4 hsd readGroup)]
+    cases dg.specific <;> cases (group || dg.directed_broadcast) <;> rfl
 
 /-- The addresses IP's record gives for `dg`, `src` and `dst`, read as the
 arrival's. -/

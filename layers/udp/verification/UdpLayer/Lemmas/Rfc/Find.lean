@@ -1,10 +1,11 @@
 import UdpLayer.Lemmas.Rfc.Octets
+import UdpLayer.Effect.Find
 
 /-! # Finding the socket
 
 `Takes` is the receive port of a socket taking an arrival (RFC 1122 3.2.1.3,
-4.1.3.5; RFC 8085 5); `takes_spec`, `from_remote_spec` and `find_loop_spec`
-state `takes`, `from_remote` and `Udp::find`'s loop through it. -/
+4.1.3.5; RFC 8085 5); `takes_spec`, `from_remote_spec` and `find_spec`
+state `takes`, `from_remote` and `Udp::find` through it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -64,11 +65,11 @@ theorem from_remote_spec (r : Option (fictionet_core.addresses.Address × U16))
     (src : fictionet_core.addresses.Address) (sport : U16) :
     ∃ b, from_remote r src sport = ok b ∧
       (b = true ↔ (r = none ∨ ∃ a pt, RemoteIs r src sport a pt)) := by
-  unfold from_remote
   rcases r with _ | ⟨a, pt⟩
-  · exact ⟨true, rfl, by simp⟩
+  · exact ⟨true, UdpEffect.from_remote_of_run .unconnected, by simp⟩
   · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some a) src
-    refine ⟨decide (pt = sport) && sport != 0#u16 && b, by simp [hb], ?_⟩
+    refine ⟨((pt = sport) && (sport != 0#u16)) && b,
+      UdpEffect.from_remote_of_run (.connected hb), ?_⟩
     simp only [localOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or] at hbv
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, hbv, reduceCtorEq,
       false_or]
@@ -81,13 +82,12 @@ theorem from_remote_spec (r : Option (fictionet_core.addresses.Address × U16))
 
 theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     ∃ b, takes a o = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = o.map addrOcts)) := by
-  unfold takes
   rcases a with _ | x
-  · exact ⟨true, rfl, by simp⟩
+  · exact ⟨true, UdpEffect.takes_of_run .wildcard, by simp⟩
   · rcases o with _ | d
-    · exact ⟨false, rfl, by simp [localOcts]⟩
+    · exact ⟨false, UdpEffect.takes_of_run .no_specific, by simp [localOcts]⟩
     · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some x) d
-      exact ⟨b, hb, by rw [hbv]; simp⟩
+      exact ⟨b, UdpEffect.takes_of_run (.check hb), by rw [hbv]; simp⟩
 
 /-- `find`'s loop from `at'` answered row `j`: at or after `at'`, below
 `count`, a socket that takes the datagram. -/
@@ -101,81 +101,55 @@ structure Found (t : R) (port : U16) (dest : Option fictionet_core.addresses.Add
   takes : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
     Takes s port dest src sport
 
-theorem find_loop_spec
-    (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
+theorem find_spec
+    (self : Udp X M P R AD) (port : U16) (dest : Option fictionet_core.addresses.Address)
     (src : fictionet_core.addresses.Address) (sport : U16) (count : Usize)
-    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
-    ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
-      ∃ r, Udp.find_loop mem t port dest src sport count at' = ok r ∧
-        match r with
-        | some j => Found mem t port dest src sport count at' j
-        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ Takes s port dest src sport := by
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨none, ?_, ?_⟩
-    · rw [Udp.find_loop]
-      have : ¬ at' < count := by scalar_tac
-      simp only [this, ↓reduceIte]
-    · intro j hj hj' s _ _
-      omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < count := by scalar_tac
-    obtain ⟨o, ho⟩ := hrow at'
-    obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize, at' + 1#usize = ok at1 ∧ at1.val = at'.val + 1 := by
-      have := Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac)
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec this
-      exact ⟨v, hv, by simpa using hvv⟩
-    obtain ⟨r, hr, hm⟩ := ih at1 (by omega)
-    have tail : ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → ¬ Takes s port dest src sport →
-        ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s',
-          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s') → (∀ j : Usize, at1.val ≤ j.val → j.val < count.val → ∀ s,
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ Takes s port dest src sport) →
-            ¬ Takes s' port dest src sport := by
-      intro s hs hn j hj hj' s' hs' hall
-      by_cases e : j.val = at'.val
-      · have : j = at' := UScalar.eq_of_val_eq e
-        subst this
-        rw [hs] at hs'
-        simp only [Result.ok.injEq, Option.some.injEq] at hs'
-        subst hs'
-        exact hn
-      · exact hall j (by omega) hj' s' hs'
-    rcases o with _ | s
-    · refine ⟨r, ?_, ?_⟩
-      · rw [Udp.find_loop]
-        simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hr]
-      · rcases r with _ | j
-        · intro j hj hj' s' hs'
-          by_cases e : j.val = at'.val
-          · have : j = at' := UScalar.eq_of_val_eq e
-            subst this
-            rw [ho] at hs'
-            simp at hs'
-          · exact hm j (by omega) hj' s' hs'
-        · exact { from_at := by have := hm.from_at; omega, below := hm.below, takes := hm.takes }
-    · obtain ⟨b, hb, -⟩ := takes_spec s.address dest
-      obtain ⟨b1, hb1, -⟩ := from_remote_spec s.remote src sport
-      by_cases hT : Takes s port dest src sport
-      · refine ⟨some at', ?_, { from_at := le_refl _, below := hlt, takes := ⟨s, ho, hT⟩ }⟩
-        rw [Udp.find_loop]
-        obtain ⟨h1, h2, h3, h4⟩ := hT
-        simp [hlt, ho, h1, h2, h3, h4]
-      · have hcond : ¬ ((((s.port = port) && (port != 0#u16)) && b) && b1) = true := by
-          intro hc
-          simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
-          obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hc
-          exact hT ⟨h1, h2, h3 ▸ hb, h4 ▸ hb1⟩
-        refine ⟨r, ?_, ?_⟩
-        · rw [Udp.find_loop]
-          simp only [hlt, ↓reduceIte, ho, bind_ok, hb, hb1, hcond, hat1, hr]
-          simp
-        · rcases r with _ | j
-          · intro j hj hj' s' hs'
-            exact tail s ho hT j hj hj' s' hs' hm
-          · exact { from_at := by have := hm.from_at; omega, below := hm.below, takes := hm.takes }
+    (hcount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok count)
+    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o) :
+    ∃ r, Udp.find mem self port dest src sport = ok r ∧
+      match r with
+      | some j => Found mem self.rows port dest src sport count 0#usize j
+      | none => ∀ j : Usize, (0#usize).val ≤ j.val → j.val < count.val → ∀ s,
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) →
+            ¬ Takes s port dest src sport := by
+  obtain ⟨r, _, hloop⟩ := Loop.LoopSearchSteps.total (n := count)
+    (Skip := UdpEffect.FindSkip mem self.rows port dest src sport)
+    (Hit := UdpEffect.FindHit mem self.rows port dest src sport)
+    (dflt := none) (start := 0#usize) (fun i _ _ => by
+      obtain ⟨o, ho⟩ := hrow i
+      rcases o with _ | s
+      · exact Or.inr ⟨0, .empty ho⟩
+      · obtain ⟨b, hb, -⟩ := takes_spec s.address dest
+        obtain ⟨b1, hb1, -⟩ := from_remote_spec s.remote src sport
+        have htr := UdpEffect.takes_to_run hb
+        have hfr := UdpEffect.from_remote_to_run hb1
+        cases hcond : (((s.port = port) && (port != 0#u16)) && b) && b1 with
+        | true => exact Or.inl ⟨some i, _, .found ho htr hfr hcond⟩
+        | false => exact Or.inr ⟨_, .mismatch ho htr hfr hcond⟩)
+  refine ⟨r, UdpEffect.find_of_run (.mk hcount hloop), ?_⟩
+  match hloop.toFirst with
+  | .none (all := hall) =>
+    intro j hj1 hj2 s hs hT
+    obtain ⟨_, hsk⟩ := hall j hj1 hj2
+    match hsk with
+    | .empty (row := hnone) =>
+      rw [hnone] at hs; simp at hs
+    | .mismatch (sk := s') (row := hsome) (takes_run := htr) (remote_run := hfr) (no_hit := hno) =>
+      rw [hsome, Result.ok.injEq, Option.some.injEq] at hs; subst s'
+      obtain ⟨h1, h2, h3, h4⟩ := hT
+      have hbt := UdpEffect.takes_of_run htr
+      have hbr := UdpEffect.from_remote_of_run hfr
+      rw [h3, Result.ok.injEq] at hbt; subst hbt
+      rw [h4, Result.ok.injEq] at hbr; subst hbr
+      simp [h1, h2] at hno
+  | .hit (from_start := hfrom) (below := hbelow) (at_i := hat) .. =>
+    obtain ⟨_, hh⟩ := hat
+    match hh with
+    | .found (sk := s) (row := hsome) (takes_run := htr) (remote_run := hfr) (hit := hhit) =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hhit
+      obtain ⟨⟨⟨h1, h2⟩, rfl⟩, rfl⟩ := hhit
+      exact
+        { from_at := hfrom, below := hbelow,
+          takes := ⟨s, hsome, ⟨h1, h2, UdpEffect.takes_of_run htr, UdpEffect.from_remote_of_run hfr⟩⟩ }
 
 end UdpLayerRfc

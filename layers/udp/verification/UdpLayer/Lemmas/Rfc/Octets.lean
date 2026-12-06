@@ -2,6 +2,7 @@ import FictionetLayerUdp
 import CodecMeaning.Copy
 import UdpDatagram
 import Udp.Facts.HostSpec
+import UdpLayer.Effect.BoundTo
 import UdpLayer.Lemmas.Send
 import UdpLayer.Lemmas.Ring
 import UdpLayer.Effect.UdpAddresses
@@ -122,45 +123,34 @@ theorem u128_from_inj {x y : Std.Array U8 16#usize}
 theorem bound_to_spec (a : Option fictionet_core.addresses.Address)
     (d : fictionet_core.addresses.Address) :
     ∃ b, bound_to a d = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = some (addrOcts d))) := by
-  unfold bound_to
+  refine ⟨UdpEffect.boundToOf a d, UdpEffect.bound_to_eq a d, ?_⟩
   rcases a with _ | ⟨x⟩ | ⟨x⟩ <;> rcases d with ⟨y⟩ | ⟨y⟩
-  · exact ⟨true, rfl, by simp⟩
-  · exact ⟨true, rfl, by simp⟩
+  · simp [UdpEffect.boundToOf]
+  · simp [UdpEffect.boundToOf]
   · obtain ⟨xo, hxi⟩ := v4_index x
     obtain ⟨yo, hyi⟩ := v4_index y
     have hx := hxi.val
     have hy := hyi.val
-    have h0 := hxi.at0
-    have h1 := hxi.at1
-    have h2 := hxi.at2
-    have h3 := hxi.at3
-    have g0 := hyi.at0
-    have g1 := hyi.at1
-    have g2 := hyi.at2
-    have g3 := hyi.at3
-    refine ⟨_, by simp only [h0, h1, h2, h3, g0, g1, g2, g3, bind_ok]; rfl, ?_⟩
-    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
+    simp only [UdpEffect.boundToOf, hx, hy, List.getElem!_eq_getElem?_getD,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some,
+      localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
       Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨⟨⟨e0, e1⟩, e2⟩, e3⟩
-      rw [hx, hy, e0, e1, e2, e3]
+      rw [e0, e1, e2, e3]
     · intro e
       have := octs_inj e
-      rw [hx, hy] at this
       simp only [List.cons.injEq, and_true] at this
       obtain ⟨e0, e1, e2, e3⟩ := this
       exact ⟨⟨⟨e0, e1⟩, e2⟩, e3⟩
-  · refine ⟨false, rfl, ?_⟩
-    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
-      Bool.false_eq_true, false_iff]
+  · simp only [UdpEffect.boundToOf, localOcts, addrOcts, Option.map_some, Option.some.injEq,
+      reduceCtorEq, false_or, Bool.false_eq_true, false_iff]
     intro h; have := congrArg List.length h; simp at this
-  · refine ⟨false, rfl, ?_⟩
-    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
-      Bool.false_eq_true, false_iff]
+  · simp only [UdpEffect.boundToOf, localOcts, addrOcts, Option.map_some, Option.some.injEq,
+      reduceCtorEq, false_or, Bool.false_eq_true, false_iff]
     intro h; have := congrArg List.length h; simp at this
-  · refine ⟨_, by simp only [lift, bind_ok]; rfl, ?_⟩
-    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
-      decide_eq_true_eq]
+  · simp only [UdpEffect.boundToOf, localOcts, addrOcts, Option.map_some, Option.some.injEq,
+      reduceCtorEq, false_or, decide_eq_true_eq]
     exact ⟨fun h => by rw [u128_from_inj h], fun h => by rw [array_ext h]⟩
 
 set_option quotPrecheck false in

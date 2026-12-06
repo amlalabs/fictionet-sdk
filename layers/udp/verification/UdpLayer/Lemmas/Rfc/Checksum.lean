@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.Octets
+import UdpLayer.Effect.ChecksumOk
 
 /-! # The checksum check
 
@@ -83,21 +84,21 @@ theorem checksum_ok_spec (src dst : fictionet_core.addresses.Address) (A : Udp.I
   obtain ⟨z, hz, hzv⟩ := shift8 _ hb6
   rw [core.convert.num.FromU16U8.from_val_eq] at hzv
   have hf := or_low z b7 b6.val hzv
-  unfold checksum_ok
-  simp only [i6, i7, lift, bind_ok, hz]
+  have hfield : UdpEffect.ChecksumOkField o (z ||| core.convert.num.FromU16U8.from b7) :=
+    .mk i6 hz i7
   by_cases h0 : (z ||| core.convert.num.FromU16U8.from b7) = 0#u16
   · have hv : H.checksum = 0 := by
       have := congrArg UScalar.val h0
       rw [hf] at this
       simp at this
       omega
-    simp only [h0, ↓reduceIte]
+    have hfield0 : UdpEffect.ChecksumOkField o 0#u16 := by rw [← h0]; exact hfield
     match src, dst, A, hA with
     | .V4 _, .V4 _, .v4 _ _ _ _, _ =>
-      refine ⟨true, rfl, ?_⟩
+      refine ⟨true, UdpEffect.checksum_ok_of_run (.zero_v4 hfield0), ?_⟩
       simp [hv, Udp.noChecksum, Udp.IpAddrs.isV6]
     | .V6 _, .V6 _, .v6 _ _ _ _, _ =>
-      refine ⟨false, rfl, ?_⟩
+      refine ⟨false, UdpEffect.checksum_ok_of_run (.zero_v6 hfield0), ?_⟩
       simp [hv, Udp.noChecksum, Udp.IpAddrs.isV6]
   · have hv : H.checksum ≠ 0 := by
       intro e
@@ -106,11 +107,9 @@ theorem checksum_ok_spec (src dst : fictionet_core.addresses.Address) (A : Udp.I
       rw [hf]
       simp
       omega
-    simp only [h0, ↓reduceIte]
     obtain ⟨x, hx, hsame⟩ := udp_addresses_spec src dst A hA
-    simp only [hx, bind_ok]
     obtain ⟨c, hc, hiff⟩ := ok_of_spec (UdpDatagram.verify_spec x A hsame o h8)
-    refine ⟨c, hc, ?_⟩
+    refine ⟨c, UdpEffect.checksum_ok_of_run (.verified hfield h0 hx hc), ?_⟩
     rw [hiff]
     constructor
     · intro hall

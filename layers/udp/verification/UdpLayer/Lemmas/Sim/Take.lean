@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Effect.Take
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Build.Meta
@@ -109,26 +110,36 @@ theorem take_sim
       simp only [List.slice, Nat.sub_zero, List.drop_zero]
       rw [hdl, hHlen]
     obtain ⟨chk, hchk, hcf, hct⟩ := hcheck s0 hs0eq
+    have hdec : UdpEffect.TakeDecode dg src dst octets (.Ok dd) :=
+      { addrs := hends, datagram := hbin, read := hr }
     cases chk
     · obtain ⟨-, e, he⟩ := hcf rfl
-      refine ⟨.Done, s,
-          { take := ?_, refused := (fun _ h => by cases h),
+      exact ⟨.Done, s,
+          { take := UdpEffect.take_of_run (.bad_checksum hacq hdec hs0
+              (UdpEffect.checksum_ok_to_run hchk)),
+            refused := (fun _ h => by cases h),
             run := ⟨.reject e false false, q.host, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
-      unfold Udp.take; simp [hacq, hends, hbin, hr, hs0, hchk]
     · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts rfl rfl
       have hsvctx : ctx.sourceInvalid = sv := hsvv.symm
       by_cases hst : sv = true
       · subst hst
-        refine ⟨.Done, s,
-          { take := ?_, refused := (fun _ h => by cases h),
+        exact ⟨.Done, s,
+          { take := UdpEffect.take_of_run (.bad_source hacq hdec hs0
+              { checksum_run := UdpEffect.checksum_ok_to_run hchk
+                source_run := UdpEffect.source_invalid_to_run hsv }),
+            refused := (fun _ h => by cases h),
             run := ⟨.reject .invalidSource false false, q.host, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs hsvctx }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
-        unfold Udp.take; simp [hacq, hends, hbin, hr, hs0, hchk, hsv]
       have hsf : sv = false := by simpa using hst
       subst hsf
+      have hval := UdpEffect.TakeValid.mk hdec hs0
+        (UdpEffect.checksum_ok_to_run hchk) (UdpEffect.source_invalid_to_run hsv)
       obtain ⟨-, hacc⟩ := hct rfl hsvctx
       set H := spec dd.header with hHdef
       set port := core.num.U16.from_be_bytes dd.header.destination with hportdef
       set sport := core.num.U16.from_be_bytes dd.header.source with hsportdef
+      have hpts : UdpEffect.TakePorts dd sport port :=
+        { src := by simp [fictionet_pz.byteorder.U16.get, hsportdef],
+          dst := by simp [fictionet_pz.byteorder.U16.get, hportdef] }
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
@@ -217,10 +228,9 @@ theorem take_sim
                 simp only [Udp.SpecificDestinationValid, hca, ite_eq_right hnotg] at hd'
                 rw [hd', ← hA.2]; rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) mem s.rows port sp src
-        sport n hrow n.val 0#usize (by simp)
-      have hfind : Udp.find mem s port sp src sport = ok fr := by
-        unfold Udp.find; simp [hs.count, hfr]
+      obtain ⟨fr, hfind, hfm⟩ := find_spec (X := X) mem s port sp src sport n hs.count hrow
+      have hlk := UdpEffect.TakeLookup.mk hpts (UdpEffect.specific_to_run hspc)
+        (UdpEffect.find_to_run hfind)
       let D : Udp.Delivered :=
         { srcPort := Udp.replyPort H.srcPort, dstPort := H.dstPort, data := Udp.datagramData a.bytes H
           addrs := ctx.addrs, checksummed := if H.checksum = 0 then false else true
@@ -244,8 +254,10 @@ theorem take_sim
         obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a rfl rfl rfl rfl
         by_cases hut : u = true
         · subst hut
-          refine ⟨.Done, s,
-          { take := ?_, refused := (fun _ h => by cases h),
+          exact ⟨.Done, s,
+          { take := UdpEffect.take_of_run (.unmatched_silent hacq hval hlk
+              (UdpEffect.unanswerable_to_run hu)),
+            refused := (fun _ h => by cases h),
             run := ⟨.unclaimed false, q.host,
               { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩ }⟩, rfl⟩
                 unclaimed := fun pu ctx' hpu hctx_in hnf => by
@@ -253,19 +265,15 @@ theorem take_sim
                   exact absurd (huv.1 rfl) hnf
                 outcome := fun h => by cases h
                 sim := hs }⟩ }⟩
-          unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, hu]
         · have huf : u = false := by simpa using hut
           subst huf
           have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
             have := huv.2 h; cases this
-          refine ⟨.Refused { datagram := dg }, s,
-          { take := ?_, refused := (fun pu h => by cases h; rfl),
+          exact ⟨.Refused { datagram := dg }, s,
+          { take := UdpEffect.take_of_run (.unmatched_refused hacq hval hlk
+              (UdpEffect.unanswerable_to_run hu)),
+            refused := (fun pu h => by cases h; rfl),
             run := ⟨.unclaimed true, q.host, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun _ => hnf⟩ }⟩, rfl⟩, unclaimed := (fun pu _ hpu _ _ => by cases hpu; rfl), outcome := rfl, sim := hs }⟩ }⟩
-          unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, hu]
       · -- Matched socket `j`.
         have hjn := hfm.below
         obtain ⟨sj, hsj, hT⟩ := hfm.takes
@@ -331,10 +339,13 @@ theorem take_sim
         have hrecv : p.Receives D :=
           (receives_iff ctx sj sp hsd src sport p port D rfl rfl hDsrc hDsp rfl rfl hpa hsj0).2 hT
         have htake : Udp.take mem s dg =
-            ok (.Done, { s with rows := back (some { sj with rx := q' }) }) := by
-          unfold Udp.take
-          simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, Udp.queue_arrival, hrm, hs2, hopts, hcs, ← hm0def, hpush]
+            ok (.Done, { s with rows := back (some { sj with rx := q' }) }) :=
+          UdpEffect.take_of_run (.matched hacq hval hlk
+            (.queued
+              { options_run := UdpEffect.options_in_to_run hopts
+                checksum_run := UdpEffect.checksummed_to_run hcs }
+              hrm
+              (.mk hs2 (UdpEffect.queue_push_parts_to_run hpush))))
         cases b
         · -- Receive buffer full or datagram exceeds configured receive buffer: `.lost`.
           obtain ⟨rfl, hfull⟩ := hfalse rfl
@@ -509,9 +520,10 @@ theorem take_sim
               · rw [ite_eq_right e] at hsi; exact hgn i hi hsi
           case boot => exact boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl
   · obtain ⟨-, e', he'⟩ := hm
-    refine ⟨.Done, s,
-          { take := ?_, refused := (fun _ h => by cases h),
+    exact ⟨.Done, s,
+          { take := UdpEffect.take_of_run (.bad_header hacq
+              { addrs := hends, datagram := hbin, read := hr }),
+            refused := (fun _ h => by cases h),
             run := ⟨.reject e' false false, q.host, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he' }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
-    unfold Udp.take; simp [hacq, hends, hbin, hr]
 
 end UdpLayerSim

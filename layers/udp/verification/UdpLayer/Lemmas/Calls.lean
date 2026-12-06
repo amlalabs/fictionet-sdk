@@ -1,5 +1,6 @@
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
+import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Record.Clause.Host
 
@@ -133,7 +134,7 @@ theorem bind_rfc
             checked6 := SourceCheck.Unchecked
             remote := req.remote
             bootstrap := Bootstrap.Off }) := by
-      simp [Socket.bind, Socket.receive_port, h0]
+      simp [Socket.bind, UdpEffect.socket_receive_port_eq, h0]
     refine ⟨_, _, {
       call := e, allowed := ?_, bound := ?_,
       refused := fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr }⟩

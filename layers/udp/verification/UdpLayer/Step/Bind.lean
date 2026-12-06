@@ -253,7 +253,8 @@ theorem bind_loop_generic
           rw [hunfold]
           simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hmx, hat1, hres.returns]
       · obtain ⟨b, hb, hbv⟩ := overlaps_spec (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) req
-        have hrp : Socket.receive_port refM mutM refP mutP s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) := rfl
+        have hrp : Socket.receive_port refM mutM refP mutP s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) :=
+          UdpEffect.socket_receive_port_eq refM mutM refP mutP s
         have nfr : ¬ Free rowsI t at' := fun ⟨s', hs, hp⟩ => by
           rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs; exact hp0 hp
         cases b
