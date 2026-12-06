@@ -63,6 +63,10 @@ pub const NEIGHBOURS: usize = 8;
 /// the timeout that flushes out-of-date entries, "on the order of a
 /// minute" (RFC 1122 section 2.3.2.1). [`Link::keep_ms`] sets it.
 pub const KEEP_MS: u64 = 60_000;
+/// How long a held neighbour's link address is kept from being replaced by
+/// another after its last update, in milliseconds (call 7, Linux
+/// `neigh/default/locktime`, one second).
+pub const LOCK_MS: u64 = 1_000;
 /// The least time between two ARP requests for one address (RFC 1122
 /// section 2.3.2.1: "The recommended maximum rate is 1 per second per
 /// destination").
@@ -177,6 +181,9 @@ pub struct Neighbour {
     pub link: [u8; 6],
     /// When the resolved address or the failed resolution expires.
     pub until: u64,
+    /// When the link address was last learned or updated: the start of
+    /// its one-second lock ([`LOCK_MS`]).
+    pub updated: u64,
     /// Requests already made in this round of resolution.
     pub sent: u8,
     /// Whether an ARP request is to go for the address.
@@ -310,6 +317,7 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     address: 0,
     link: [0; 6],
     until: 0,
+    updated: 0,
     sent: 0,
     want: Want::No,
     asked: When::Never,
@@ -730,13 +738,23 @@ impl<M: Memory> Link<M> {
     }
 
     /// RFC 826's merge at `now`: when `address` is held, its link address
-    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1);
-    /// otherwise, when `insert`, the triplet is added, in the address's own
-    /// place, a free one, or a peer's least recently updated
-    /// ([`Link::place_for`]). Answers whether it was held (the merge flag).
-    /// With no such place the triplet is not kept: a peer's packet never
-    /// takes the place of an address this host resolves.
-    pub fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
+    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
+    /// unless it was updated less than [`LOCK_MS`] ago and `link` is
+    /// another, from a packet that is not an announcement (call 7,
+    /// rfc/link DEVIATIONS.md); otherwise, when `insert`, the triplet is
+    /// added, in the address's own place, a free one, or a peer's least
+    /// recently updated ([`Link::place_for`]). Answers whether it was held
+    /// (the merge flag). With no such place the triplet is not kept: a
+    /// peer's packet never takes the place of an address this host
+    /// resolves.
+    pub fn learn(
+        &mut self,
+        address: u32,
+        link: [u8; 6],
+        now: u64,
+        insert: Insert,
+        announced: Announced,
+    ) -> bool {
         if self.arp_group4(address) {
             return false;
         }
@@ -745,8 +763,18 @@ impl<M: Memory> Link<M> {
         let mut at = self.place_of(address);
         if self.held(at, now) {
             let n = &mut self.neighbours.as_mut()[at];
+            // Within a second of its last update a held link address is not
+            // replaced by another, except by an announcement (Linux
+            // `arp_process`: locktime and `is_garp`).
+            if matches!(announced, Announced::No)
+                & (n.link != link)
+                & (now < n.updated.saturating_add(LOCK_MS))
+            {
+                return true;
+            }
             n.link = link;
             n.until = until;
+            n.updated = now;
             return true;
         }
         if matches!(insert, Insert::No) {
@@ -769,6 +797,7 @@ impl<M: Memory> Link<M> {
             address,
             link,
             until,
+            updated: now,
             sent: 0,
             want: Want::No,
             asked,
@@ -846,12 +875,17 @@ impl<M: Memory> Link<M> {
         if self.arp_group4(sender) || self.arp_group4(target) {
             return;
         }
-        let merged = self.learn(sender, sender_link, now, Insert::No);
+        let announced = if sender == target {
+            Announced::Yes
+        } else {
+            Announced::No
+        };
+        let merged = self.learn(sender, sender_link, now, Insert::No, announced);
         if !self.ours(target) {
             return;
         }
         if !merged {
-            let _ = self.learn(sender, sender_link, now, Insert::Yes);
+            let _ = self.learn(sender, sender_link, now, Insert::Yes, announced);
         }
         if decoded.header.operation.get() == 1 {
             let _ = self.owe(Owed::Arp(ArpOut {
@@ -1429,6 +1463,19 @@ pub enum Insert {
     /// Only refresh one it has.
     No,
     /// Take a place.
+    Yes,
+}
+
+/// Whether the ARP packet `learn` merges is an announcement (a gratuitous
+/// ARP, RFC 5227 section 2.3).
+///
+/// An announcement's sender and target protocol addresses are equal. It
+/// replaces a held link address within [`LOCK_MS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Announced {
+    /// Not an announcement.
+    No,
+    /// An announcement.
     Yes,
 }
 

@@ -710,6 +710,7 @@ impl Stack {
             link,
             self.last_now,
             fictionet_layer_link::Insert::Yes,
+            fictionet_layer_link::Announced::No,
         );
     }
 

@@ -579,8 +579,9 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
         state_frame_rest
         case nbResolvedInTable =>
           exact fun n hn hr hlt => by
-              obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
-              refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
+              obtain ⟨a', a'_held⟩ := inv.nb_resolved_in_table n hn hr hlt
+              have ha' := a'_held.until_eq
+              refine ⟨a', { a'_held with mem := (hmem_erase _ ?_).mpr a'_held.mem }⟩
               have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
               have hclk : q.arp.clock = s.now.val := inv.clock_eq
               omega
@@ -756,8 +757,8 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
         state_frame_rest
         case nbResolvedInTable =>
           exact fun n hn hr hlt => by
-              obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
-              refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
+              obtain ⟨a', a'_held⟩ := inv.nb_resolved_in_table n hn hr hlt
+              refine ⟨a', { a'_held with mem := (hmem_erase _ ?_).mpr a'_held.mem }⟩
               intro h
               exact hnot n hn hr hlt (bytes4_inj h)
         case tablePro =>
@@ -785,6 +786,30 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · intro ea hea heq
     obtain ⟨hne, hin⟩ := (List.Nodup.mem_erase_iff hnodup).mp hea
     exact hne (List.inj_on_of_nodup_map inv.table_nodup hin hmem (by rw [heq, hspa]))
+
+/-- What `forget_if_unheld` gives about `es`, `q'`: as `ForgetUnkeptPost`,
+with no pair for `x` left when the cache does not hold `x`. -/
+structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
+  quiet : (∀ e ∈ es, LinkSilentUntimed c e)
+  clock_eq : q'.arp.clock = q.arp.clock
+  inv : StateInv c s q'
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  spa_ne : (∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x) →
+    ∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x
+
+/-- With every entry within its timeout, the pair of `x` is dropped when the
+cache does not hold `x` (`forget_unkept`); otherwise nothing happens. -/
+theorem StateInv.forget_if_unheld {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
+    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
+    ∃ es q', ForgetIfUnheldPost c s q x es q' := by
+  by_cases hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x
+  · obtain ⟨es, q', post⟩ := inv.forget_unkept x hnot hfresh
+    exact ⟨es, q', { runs := post.runs, quiet := post.quiet, clock_eq := post.clock_eq,
+                     inv := post.inv, fresh := post.fresh, spa_ne := fun _ => post.spa_ne }⟩
+  · exact ⟨[], q, { runs := .nil rfl, quiet := by simp, clock_eq := rfl, inv := inv,
+                    fresh := hfresh, spa_ne := fun h => absurd h hnot }⟩
 
 /-- Invert a successful Result bind. -/
 theorem bind_success {α β : Type} {r : Result α} {f : α → Result β} {y : β}

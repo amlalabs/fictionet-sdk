@@ -579,15 +579,6 @@ theorem arp_decode_spans (sl : Slice U8) (decoded : fictionet_proto_link.arp.Dec
     · simp [pkt]; omega
     · simp [pkt]; omega
 
-theorem stamp_false (p : _root_.Link.Arp.Packet) (t : Nat) (old : List (_root_.Link.Arp.Entry × Nat)) :
-    _root_.Link.Station.stamp False p t old (old.map (·.1)) = old := by
-  unfold _root_.Link.Station.stamp
-  apply List.ext_getElem
-  · simp
-  · intro i h1 h2
-    simp only [List.getElem_mapIdx, List.getElem_map, false_and, ↓reduceIte, List.getElem?_eq_getElem h2,
-      Option.map_some, Option.getD_some]
-
 /-- Combined I/O projections for an ARP step surrounded by silent runs. -/
 structure ArpRunsSidesPost (c : _root_.Link.Calls.Config) (es1 es2 : List _root_.Link.Calls.Ev)
     (ev : _root_.Link.Calls.Ev) (now : Nat) (b : _root_.Link.Bytes) : Prop where
@@ -603,7 +594,7 @@ before it, the reception itself, and the silent events after it. -/
 theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Link.Calls.Ev}
     {ev : _root_.Link.Calls.Ev} {now : Nat} {b : _root_.Link.Bytes}
     (h1 : ∀ e ∈ es1,
-      LinkSilentStamped c now e)
+      LinkSilentAt c now e)
     (h2 : ∀ e ∈ es2,
       LinkSilentUntimed c e)
     (hb : (_root_.Link.Calls.rfc c).below ev = [.frame b]) (ha : (_root_.Link.Calls.rfc c).above ev = [])
@@ -626,7 +617,7 @@ theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Lin
   · intro e he
     simp only [List.mem_append, List.mem_singleton] at he
     rcases he with (h | rfl) | h
-    · exact Or.inr (h1 e h).time_eq
+    · exact (h1 e h).time_eq
     · exact Or.inr ht
     · exact Or.inl (h2 e h).time_eq
 

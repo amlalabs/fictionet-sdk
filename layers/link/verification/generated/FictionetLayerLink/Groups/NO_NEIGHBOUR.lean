@@ -33,6 +33,7 @@ def NO_NEIGHBOUR : Neighbour :=
     address := 0#u32,
     link := a,
     «until» := 0#u64,
+    updated := 0#u64,
     sent := 0#u8,
     want := Want.No,
     asked := When.Never,

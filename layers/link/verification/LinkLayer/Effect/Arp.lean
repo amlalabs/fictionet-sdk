@@ -1,6 +1,7 @@
 import FictionetLayerLink
 import ReceiveBufferProofs
 import CodecMeaning.Equality
+import Library
 
 /-! # `Link::arp`, the one place proofs read it
 
@@ -10,8 +11,10 @@ lengths, that arrives while the link has no IPv4 address, whose sender
 hardware address is a group address, all zero or the link's own (call 8,
 rfc/link DEVIATIONS.md), or whose sender or target is an IPv4 group address
 changes nothing. Otherwise the sender is
-merged (`Link::learn` with `Insert::No`); when this host is the target, the
-sender is added unless it was merged (`Link::learn` with `Insert::Yes`), and
+merged (`Link::learn` with `Insert::No`, an announcement when the sender and
+target protocol addresses are equal, `arpAnnounced`); when this host is the
+target, the sender is added unless it was merged (`Link::learn` with
+`Insert::Yes`), and
 a request is answered with a reply owed (`Link::owe`).
 
 `arp_effect` states a run as `ArpRun`, one constructor per outcome. It is
@@ -47,6 +50,11 @@ def arpSenderUnusable (senderLink own : Std.Array U8 6#usize) : Bool :=
   ((senderLink.val[0]! &&& 1#u8) != 0#u8) || (senderLink.val == (Array.repeat 6#usize 0#u8).val) ||
     (senderLink.val == own.val)
 
+/-- Whether the packet is an announcement: its sender and target protocol
+addresses are equal (a gratuitous ARP; call 7). The value `arp` computes. -/
+def arpAnnounced (sender target : U32) : Announced :=
+  if sender = target then .Yes else .No
+
 /-- The reply `arp` owes for a request from `senderLink`/`sender` to `target`. -/
 def arpReply (senderLink : Std.Array U8 6#usize) (sender target : U32) : Owed :=
   Owed.Arp { operation := 2#u16, target_link := senderLink, target := sender, sender := target }
@@ -69,11 +77,11 @@ structure ArpHeader (s : Link M A N O N6 R6 Ow) (p : Slice U8)
 /-- The add step for a packet to this host: nothing when the sender was
 merged, else `learn` with `Insert::Yes`. -/
 inductive ArpAdd (s1 : Link M A N O N6 R6 Ow) (now : U64) (sender : U32)
-    (senderLink : Std.Array U8 6#usize) : Bool → Link M A N O N6 R6 Ow → Prop
-  | merged : ArpAdd s1 now sender senderLink true s1
+    (senderLink : Std.Array U8 6#usize) (announced : Announced) : Bool → Link M A N O N6 R6 Ow → Prop
+  | merged : ArpAdd s1 now sender senderLink announced true s1
   | added {held : Bool} {s2 : Link M A N O N6 R6 Ow}
-      (learn : Link.learn mem s1 sender senderLink now .Yes = ok (held, s2)) :
-      ArpAdd s1 now sender senderLink false s2
+      (learn : Link.learn mem s1 sender senderLink now .Yes announced = ok (held, s2)) :
+      ArpAdd s1 now sender senderLink announced false s2
 
 /-- The opcode step: a request owes the reply; another opcode owes nothing. -/
 inductive ArpAnswer (s2 : Link M A N O N6 R6 Ow) (d : fictionet_proto_link.arp.Decoded)
@@ -144,7 +152,8 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok false)
       (targetGroup : Link.arp_group4 mem s target = ok false)
-      (merge : Link.learn mem s sender senderLink now .No = ok (merged, s1))
+      (merge : Link.learn mem s sender senderLink now .No (arpAnnounced sender target) =
+        ok (merged, s1))
       (ours : Link.ours mem s1 target = ok false) :
       ArpRun s now p s1
   /-- This host is the target: the sender merged or added, and a request
@@ -158,18 +167,15 @@ inductive ArpRun (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8) :
       (tpa : be32 p d.target_protocol.start = ok target)
       (senderGroup : Link.arp_group4 mem s sender = ok false)
       (targetGroup : Link.arp_group4 mem s target = ok false)
-      (merge : Link.learn mem s sender senderLink now .No = ok (merged, s1))
+      (merge : Link.learn mem s sender senderLink now .No (arpAnnounced sender target) =
+        ok (merged, s1))
       (ours : Link.ours mem s1 target = ok true)
-      (add : ArpAdd mem s1 now sender senderLink merged s2)
+      (add : ArpAdd mem s1 now sender senderLink (arpAnnounced sender target) merged s2)
       (answer : ArpAnswer mem s2 d senderLink sender target s3) :
       ArpRun s now p s3
 
 /-! ## Reading the body -/
 
-private theorem bind_ok_intro {α β : Type} {m : Result α} {f : α → Result β} {x : α} {y : β}
-    (hm : m = ok x) (hf : f x = ok y) : (do let a ← m; f a) = ok y := by
-  subst hm
-  simpa only [Std.bind_ok] using hf
 
 /-- The body's header test is `arpHeaderRefused`. -/
 private theorem header_ite {α : Type} (hardware protocol : U16) (d : fictionet_proto_link.arp.Decoded)
@@ -197,6 +203,13 @@ private theorem sender_ite {α : Type} (senderLink own : Std.Array U8 6#usize) (
   simp only [lift, Std.bind_ok, CodecMeaning.byte_array_eq_value]
   rfl
 
+/-- The body's announcement test is `arpAnnounced`. -/
+private theorem announced_eq (sender target : U32) :
+    (if sender = target then ok Announced.Yes else ok Announced.No) =
+      (ok (arpAnnounced sender target) : Result Announced) := by
+  unfold arpAnnounced
+  split <;> rfl
+
 private theorem not_unusable {senderLink own : Std.Array U8 6#usize}
     (usable : arpSenderUnusable senderLink own = false) :
     ¬ arpSenderUnusable senderLink own = true := by
@@ -210,11 +223,11 @@ private theorem not_refused {hardware protocol : U16} {d : fictionet_proto_link.
   exact Bool.false_ne_true
 
 private theorem add_of {s1 s2 : Link M A N O N6 R6 Ow} {now : U64} {sender : U32}
-    {senderLink : Std.Array U8 6#usize} {merged : Bool}
+    {senderLink : Std.Array U8 6#usize} {announced : Announced} {merged : Bool}
     (h : (if merged then ok s1 else do
-      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes
+      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes announced
       ok s3) = ok s2) :
-    ArpAdd mem s1 now sender senderLink merged s2 := by
+    ArpAdd mem s1 now sender senderLink announced merged s2 := by
   cases merged with
   | true =>
     obtain rfl : s1 = s2 := by simpa using h
@@ -226,16 +239,16 @@ private theorem add_of {s1 s2 : Link M A N O N6 R6 Ow} {now : U64} {sender : U32
     exact .added learn
 
 private theorem of_add {s1 s2 : Link M A N O N6 R6 Ow} {now : U64} {sender : U32}
-    {senderLink : Std.Array U8 6#usize} {merged : Bool}
-    (h : ArpAdd mem s1 now sender senderLink merged s2) :
+    {senderLink : Std.Array U8 6#usize} {announced : Announced} {merged : Bool}
+    (h : ArpAdd mem s1 now sender senderLink announced merged s2) :
     (if merged then ok s1 else do
-      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes
+      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes announced
       ok s3) = ok s2 := by
   cases h with
   | merged => rfl
   | added learn =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    exact bind_ok_intro learn rfl
+    exact Library.bind_eq_ok.mpr ⟨_, learn, rfl⟩
 
 private theorem answer_of {s2 s3 : Link M A N O N6 R6 Ow} {d : fictionet_proto_link.arp.Decoded}
     {senderLink : Std.Array U8 6#usize} {sender target : U32}
@@ -270,11 +283,11 @@ private theorem of_answer {s2 s3 : Link M A N O N6 R6 Ow} {d : fictionet_proto_l
       else ok s2) = ok s3 := by
   cases h with
   | request opcode owe =>
-    refine bind_ok_intro opcode ?_
+    refine Library.bind_eq_ok.mpr ⟨_, opcode, ?_⟩
     rw [ite_eq_left rfl]
-    exact bind_ok_intro owe rfl
+    exact Library.bind_eq_ok.mpr ⟨_, owe, rfl⟩
   | other opcode notRequest =>
-    refine bind_ok_intro opcode ?_
+    refine Library.bind_eq_ok.mpr ⟨_, opcode, ?_⟩
     rw [ite_eq_right notRequest]
 
 private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8)
@@ -331,6 +344,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       exact .groupTarget header usable spa tpa senderGroup targetGroup
     | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
+    rw [announced_eq, Std.bind_ok] at h
     obtain ⟨⟨merged, s1⟩, merge, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨isOurs, ours, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     cases isOurs with
@@ -391,7 +405,8 @@ private theorem run_to_arp (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [targetGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    exact bind_ok_intro merge (bind_ok_intro ours rfl)
+    rw [announced_eq, Std.bind_ok]
+    exact Library.bind_eq_ok.mpr ⟨_, merge, Library.bind_eq_ok.mpr ⟨_, ours, rfl⟩⟩
   | toUs header usable spa tpa senderGroup targetGroup merge ours add answer =>
     rw [header.decode, Std.bind_ok]
     dsimp only
@@ -401,8 +416,9 @@ private theorem run_to_arp (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [targetGroup, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    exact bind_ok_intro merge (bind_ok_intro ours
-      (bind_ok_intro (of_add mem add) (of_answer mem answer)))
+    rw [announced_eq, Std.bind_ok]
+    exact Library.bind_eq_ok.mpr ⟨_, merge, Library.bind_eq_ok.mpr ⟨_, ours,
+      Library.bind_eq_ok.mpr ⟨_, of_add mem add, of_answer mem answer⟩⟩⟩
 
 theorem arp_effect (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8)
     (s' : Link M A N O N6 R6 Ow) :

@@ -154,24 +154,36 @@ theorem request_header_preserves_resolution_capacity {c : _root_.Link.Calls.Conf
     exact (trace.preserves_capacity cap).frame rfl rfl (le_refl _)
 
 
+/-- The held row `n` at `idx` that `learn` merged into: what it read, and
+what it wrote (the row updated, or, when the lock holds, nothing). -/
+structure LearnHeldRow (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
+    (announced : Announced) (s' : ArrayLink) (idx : Nat) (n : Neighbour) : Prop where
+  inside : idx < 8
+  read : s.neighbours.val[idx]? = some n
+  resolved : n.kept = .Resolved
+  address : n.address = addr
+  live : s.now.val < n.until.val
+  updated : learnLocks announced n link s.now = false →
+    s'.neighbours.val = s.neighbours.val.set idx
+      { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms,
+               updated := s.now }
+  locked : learnLocks announced n link s.now = true → s' = s
+
 /-- What `learn_no_spec` gives about `merged`, `s'`. -/
-structure LearnNoSpecPost (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize) (merged : Bool) (s' : ArrayLink) : Prop where
-  run : fictionet_layer_link.Link.learn Mem s addr link s.now .No = ok (merged, s')
+structure LearnNoSpecPost (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
+    (announced : Announced) (merged : Bool) (s' : ArrayLink) : Prop where
+  run : fictionet_layer_link.Link.learn Mem s addr link s.now .No announced = ok (merged, s')
   frame : s' = { s with neighbours := s'.neighbours}
   merge_false : (merged = false → s' = s ∧
       ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
-  merge_true : (merged = true →
-      ∃ idx < 8, ∃ n, s.neighbours.val[idx]? = some n ∧
-        n.kept = .Resolved ∧ n.address = addr ∧ s.now.val < n.until.val ∧
-        s'.neighbours.val = s.neighbours.val.set idx
-          { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms })
+  merge_true : (merged = true → ∃ idx n, LearnHeldRow s addr link announced s' idx n)
 
 theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
-    (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
+    (announced : Announced) (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address) :
-    ∃ merged s', LearnNoSpecPost s addr link merged s' := by
+    ∃ merged s', LearnNoSpecPost s addr link announced merged s' := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -193,24 +205,61 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hlt8)] at hn_get
         exact hn1v.trans (Option.some.inj hn_get)
       subst hn1_eq
-      let n_new : Neighbour := { n1 with link := link, «until» := learnUntil s.now s.keep_ms }
-      let t_nb := arrayMutBack s.neighbours (put n_new)
-      have ht_val : t_nb.val = s.neighbours.val.set idx.val n_new := by
-        have hbn : (put n_new).val = s.neighbours.val.set idx.val n_new := by
-          rw [hput, slice_set_val, Array.val_to_slice]
-        rw [arrayMutBack_val s.neighbours (put n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
       have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
           ok (s.neighbours.to_slice, arrayMutBack s.neighbours) := by
         rw [mem_nb_mut, array_as_mut_eq]
-      let s' : ArrayLink := { s with neighbours := t_nb }
-      exact ⟨true, s', { run := ((learn_effect Mem s addr link s.now .No true s').mpr
-                            (.merged ordinary hlen hidx held asMut hmut)),
-                          frame := rfl, merge_false := (fun h => by cases h),
-                          merge_true := fun _ => ⟨idx.val, hlt8, n1, hn_get, heldResolved, haddr, heldLive, ht_val⟩ }⟩
+      have written (v : Neighbour) :
+          (arrayMutBack s.neighbours (put v)).val = s.neighbours.val.set idx.val v := by
+        have hbn : (put v).val = s.neighbours.val.set idx.val v := by
+          rw [hput, slice_set_val, Array.val_to_slice]
+        rw [arrayMutBack_val s.neighbours (put v) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
+      cases lock : learnLocks announced n1 link s.now with
+      | false =>
+        let n_new : Neighbour :=
+          { n1 with link := link, «until» := learnUntil s.now s.keep_ms, updated := s.now }
+        let s' : ArrayLink := { s with neighbours := arrayMutBack s.neighbours (put n_new) }
+        have row : LearnHeldRow s addr link announced s' idx.val n1 :=
+          { inside := hlt8
+            read := hn_get
+            resolved := heldResolved
+            address := haddr
+            live := heldLive
+            updated := fun _ => written n_new
+            locked := fun h => by rw [lock] at h; cases h }
+        exact ⟨true, s', { run := ((learn_effect Mem s addr link s.now .No announced true s').mpr
+                              (.merged ordinary hlen hidx held asMut hmut lock)),
+                            frame := rfl, merge_false := (fun h => by cases h),
+                            merge_true := fun _ => ⟨idx.val, n1, row⟩ }⟩
+      | true =>
+        have same : arrayMutBack s.neighbours (put n1) = s.neighbours := by
+          apply Std.Array.ext
+          rw [written n1]
+          apply List.ext_getElem?
+          intro j
+          by_cases hj : idx.val = j
+          · subst hj
+            rw [List.getElem?_set_self (by rw [hnb8]; exact hlt8), hn_get]
+          · rw [List.getElem?_set_ne hj]
+        let s' : ArrayLink := { s with neighbours := arrayMutBack s.neighbours (put n1) }
+        have hs' : s' = s := by simp only [s', same]
+        have row : LearnHeldRow s addr link announced s idx.val n1 :=
+          { inside := hlt8
+            read := hn_get
+            resolved := heldResolved
+            address := haddr
+            live := heldLive
+            updated := fun h => by rw [lock] at h; cases h
+            locked := fun _ => rfl }
+        refine ⟨true, s, { run := ?_, frame := rfl, merge_false := (fun h => by cases h),
+                            merge_true := fun _ => ⟨idx.val, n1, row⟩ }⟩
+        have run := (learn_effect Mem s addr link s.now .No announced true s').mpr
+          (.locked ordinary hlen hidx held asMut hmut lock)
+        rw [hs'] at run
+        exact run
     · have held : fictionet_layer_link.Link.held Mem s idx s.now = ok false := by
         rw [held_eq_spec, hn_get]
         simp [hheld]
-      refine ⟨false, s, { run := ((learn_effect Mem s addr link s.now .No false s).mpr
+      refine ⟨false, s, { run := ((learn_effect Mem s addr link s.now .No announced false s).mpr
                             (.refused ordinary hlen hidx held rfl)),
                           frame := rfl, merge_false := fun _ => ⟨rfl, fun m hm hma hmh => ?_⟩,
                           merge_true := fun h => by cases h }⟩
@@ -227,7 +276,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     have hnone : s.neighbours.val[idx.val]? = none := List.getElem?_eq_none (by rw [hnb8]; omega)
     have held : fictionet_layer_link.Link.held Mem s idx s.now = ok false := by
       rw [held_eq_spec, hnone]
-    refine ⟨false, s, { run := ((learn_effect Mem s addr link s.now .No false s).mpr
+    refine ⟨false, s, { run := ((learn_effect Mem s addr link s.now .No announced false s).mpr
                           (.refused ordinary hlen hidx held rfl)),
                         frame := rfl, merge_false := fun _ => ⟨rfl, fun m hm hma hmh => ?_⟩,
                         merge_true := fun h => by cases h }⟩

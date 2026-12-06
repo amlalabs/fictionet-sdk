@@ -284,9 +284,9 @@ theorem request_header_after_scan_spec
     exact .ready hidx (neighbours_len_eq s) h8
 
 theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
-    (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
+    (announced : Announced) (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) :
-    ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now .Yes = ok (false, s') ∧
+    ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now .Yes announced = ok (false, s') ∧
       s' = { s with neighbours := s'.neighbours} ∧
       ((s'.neighbours = s.neighbours ∧ (∀ n ∈ s.neighbours.val, n.kept ≠ .Empty → n.address ≠ addr)) ∨
         (∃ idx < 8, ∃ old asked origin,
@@ -299,8 +299,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
           (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧ origin = .Peer ∧
             ∀ m ∈ s.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
           s'.neighbours.val = s.neighbours.val.set idx
-            ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked,
-              origin⟩)) := by
+            (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin))) := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -324,20 +323,19 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
   -- The write of the new row at `at1 < 8`.
   have hwrite : ∀ (at1 : Usize) (asked : When) (origin : Origin), at1.val < 8 →
       ∃ rows', Slice.update s.neighbours.to_slice at1
-          (learnedRow addr link (learnUntil s.now s.keep_ms) asked origin) = ok rows' ∧
+          (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) = ok rows' ∧
         (arrayMutBack s.neighbours rows').val = s.neighbours.val.set at1.val
-          ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, 0#u8, .No, asked,
-            origin⟩ := by
+          (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) := by
     intro at1 asked origin hat1_lt
     obtain ⟨rows', write, hrows⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec s.neighbours.to_slice at1
-        (learnedRow addr link (learnUntil s.now s.keep_ms) asked origin)
+        (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin)
         (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hat1_lt))
     have hbuf : rows'.val = s.neighbours.val.set at1.val
-        (learnedRow addr link (learnUntil s.now s.keep_ms) asked origin) := by
+        (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) := by
       rw [hrows, slice_set_val, Array.val_to_slice]
     exact ⟨rows', write,
-      by rw [arrayMutBack_val s.neighbours rows' (by rw [hbuf, List.length_set, hnb8]; rfl), hbuf]; rfl⟩
+      by rw [arrayMutBack_val s.neighbours rows' (by rw [hbuf, List.length_set, hnb8]; rfl), hbuf]⟩
   have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
       ok (s.neighbours.to_slice, arrayMutBack s.neighbours) := by
     rw [mem_nb_mut, array_as_mut_eq]
@@ -354,7 +352,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     subst hn0_eq
     obtain ⟨rows', write, hnb_val⟩ := hwrite idx n0.asked n0.origin hlt8
     refine ⟨{ s with neighbours := arrayMutBack s.neighbours rows' },
-      (learn_effect Mem s addr link s.now .Yes false _).mpr
+      (learn_effect Mem s addr link s.now .Yes announced false _).mpr
         (.added ordinary hlen hidx notHeld rfl (.own hlt_u (mem_nb_ref s.neighbours) hn0) (.own hne_u)
           hne_u asMut write), rfl,
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
@@ -370,7 +368,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       exact hidx_prev j (by rw [hidx8]; exact hj8) _ (List.getElem?_eq_getElem hj) hmk
     by_cases hfp8 : fp = 8#usize
     · subst hfp8
-      exact ⟨s, (learn_effect Mem s addr link s.now .Yes false _).mpr
+      exact ⟨s, (learn_effect Mem s addr link s.now .Yes announced false _).mpr
           (.full ordinary hlen hidx notHeld rfl (.none hnot_lt) (.other hidx8 place_post.run)),
         rfl, Or.inl ⟨rfl, hall_ne⟩⟩
     · have hfp_lt : fp.val < 8 := by
@@ -380,7 +378,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       obtain ⟨old, hold_get, hold_free⟩ := place_post.found hfp_lt
       obtain ⟨rows', write, hnb_val⟩ := hwrite fp .Never .Peer hfp_lt
       refine ⟨{ s with neighbours := arrayMutBack s.neighbours rows' },
-        (learn_effect Mem s addr link s.now .Yes false _).mpr
+        (learn_effect Mem s addr link s.now .Yes announced false _).mpr
           (.added ordinary hlen hidx notHeld rfl (.none hnot_lt) (.other hidx8 place_post.run) hfp8
             asMut write), rfl,
         Or.inr ⟨fp.val, hfp_lt, old, .Never, .Peer, hold_get, ?_, ?_, ?_, ?_, hnb_val⟩⟩
@@ -657,11 +655,11 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
             (⟨_root_.Link.Eth.etherTypeIPv4, b.val.map _root_.Link.ofWire, n.link.val.map _root_.Link.ofWire⟩ : _root_.Link.Arp.Entry) ∈ q.arp.fresh c.station.timeout := by
         intro n hn hmr hmu b hb
         rw [Array.val_to_slice] at hn
-        obtain ⟨t0, ht0_mem, hunt⟩ := inv.nb_resolved_in_table n hn hmr hmu
+        obtain ⟨t0, t0_held⟩ := inv.nb_resolved_in_table n hn hmr hmu
         rw [_root_.Link.Station.State.fresh, List.mem_map]
         refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0),
-          List.mem_filter.mpr ⟨ht0_mem, ?_⟩, ?_⟩
-        · have h1 : n.until.val ≤ t0 + s.keep_ms.val := hunt ▸ min_le_right _ _
+          List.mem_filter.mpr ⟨t0_held.mem, ?_⟩, ?_⟩
+        · have h1 : n.until.val ≤ t0 + s.keep_ms.val := t0_held.until_eq ▸ min_le_right _ _
           rw [inv.clock_eq, inv.station_timeout]
           exact decide_eq_true (by omega)
         · rw [← hb, bytes4_from_be_bytes]; rfl

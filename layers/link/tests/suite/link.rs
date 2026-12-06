@@ -10,7 +10,7 @@ use fictionet_interface_packets::{
     Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
 use fictionet_layer_link::{
-    Arenas, Arrays, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
+    Announced, Arenas, Arrays, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
     NEIGHBOURS, OWED,
 };
 
@@ -257,7 +257,7 @@ fn group_and_broadcast_hops_need_no_resolution() {
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
     for address in [directed, u32::MAX, 0xe000_00fb] {
-        assert!(!l.learn(address, PEER, 0, Insert::Yes));
+        assert!(!l.learn(address, PEER, 0, Insert::Yes, Announced::No));
         assert_eq!(l.lookup(address, 0), None);
         l.resolve4(0, address);
     }
@@ -810,5 +810,81 @@ fn an_arp_sender_with_no_individual_or_with_our_address_is_not_learned() {
         let _ = l.arrive(5, Wire { bytes: &req });
         assert_eq!(l.lookup(YOU, 5), None, "{bad:?} learned");
         assert!(drain(&mut l, 5).is_empty(), "{bad:?} answered");
+    }
+}
+
+/// Within a second of its last update a held link address is not replaced
+/// by another (call 7, Linux `neigh/default/locktime`).
+#[test]
+fn within_a_second_a_learned_link_address_is_not_replaced() {
+    let mut l = link();
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    let _ = l.arrive(0, Wire { bytes: &reply });
+    let other = [2, 0, 0, 0, 0, 7];
+    let late = padded(OURS, other, 0x0806, &arp(2, other, YOU, OURS, ME));
+    let _ = l.arrive(999, Wire { bytes: &late });
+    assert_eq!(l.lookup(YOU, 999), Some(PEER));
+    let _ = l.arrive(1_000, Wire { bytes: &late });
+    assert_eq!(l.lookup(YOU, 1_000), Some(other));
+}
+
+/// A gratuitous ARP announcement (sender protocol address equal to target
+/// protocol address, request or reply) replaces a held neighbour's link
+/// address at once, even within the lock time, as Linux does for failover
+/// announcements (call 7). One for an address not in the cache is not added.
+#[test]
+fn a_gratuitous_arp_replaces_a_learned_link_address_within_a_second() {
+    let other = [2, 0, 0, 0, 0, 7];
+    for op in [1u16, 2u16] {
+        let mut l = link();
+        let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+        let _ = l.arrive(0, Wire { bytes: &reply });
+        assert_eq!(l.lookup(YOU, 0), Some(PEER));
+        let garp = padded(BROADCAST, other, 0x0806, &arp(op, other, YOU, [0; 6], YOU));
+        let _ = l.arrive(500, Wire { bytes: &garp });
+        assert_eq!(
+            l.lookup(YOU, 500),
+            Some(other),
+            "op {op}: replaced within a second"
+        );
+        assert!(drain(&mut l, 500).is_empty(), "op {op}: not answered");
+        let unknown = YOU + 1;
+        let garp_unknown = padded(
+            BROADCAST,
+            other,
+            0x0806,
+            &arp(op, other, unknown, [0; 6], unknown),
+        );
+        let _ = l.arrive(
+            500,
+            Wire {
+                bytes: &garp_unknown,
+            },
+        );
+        assert_eq!(l.lookup(unknown, 500), None, "op {op}: unknown not added");
+    }
+}
+
+/// The sender hardware address test comes before the merge: a gratuitous
+/// ARP from a group, zero or this link's own address replaces nothing.
+#[test]
+fn a_gratuitous_arp_with_a_bad_sender_hardware_address_is_still_ignored() {
+    for bad in [BROADCAST, [0; 6], [1, 0, 0x5e, 0, 0, 1], OURS] {
+        for op in [1u16, 2u16] {
+            let mut l = link();
+            let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+            let _ = l.arrive(0, Wire { bytes: &reply });
+            let garp = padded(BROADCAST, PEER, 0x0806, &arp(op, bad, YOU, [0; 6], YOU));
+            let _ = l.arrive(10, Wire { bytes: &garp });
+            assert_eq!(
+                l.lookup(YOU, 10),
+                Some(PEER),
+                "op {op}, sender {bad:?}: replaced"
+            );
+            assert!(
+                drain(&mut l, 10).is_empty(),
+                "op {op}, sender {bad:?}: answered"
+            );
+        }
     }
 }

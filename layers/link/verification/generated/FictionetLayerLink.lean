@@ -135,6 +135,7 @@ public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
 public import FictionetLayerLink.Groups.KEEP_MS
+public import FictionetLayerLink.Groups.LOCK_MS
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.ADDRESSES
@@ -195,6 +196,7 @@ public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup
+public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_ask_at
@@ -216,6 +218,9 @@ public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Insert_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCmpPartialEqInsert_eq
+public import FictionetLayerLink.Groups.Announced_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.Announced_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerLink.Groups.Announced_Insts_CoreCmpPartialEqAnnounced_eq
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake

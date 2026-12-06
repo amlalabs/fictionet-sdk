@@ -21,7 +21,10 @@ layer, as they are; nothing here restates a rule.
   (`ip`): only a frame the station's MAC recognizes, as IPv4 or IPv6.
 * A decoded frame the station recognizes that carries an ARP packet (RFC 894
   type 0806) is processed as `Arp.receive` says (`arp`): the table changes,
-  and the reply it makes is owed. One whose packet does not decode is
+  and the reply it makes is owed. The merge into an entry updated less than
+  `lockMs` ago takes the new hardware address only when it is the same one
+  or the packet is an announcement (`Arp.receiveWithLock`; call 7, rfc/link
+  DEVIATIONS.md, Departs). One whose packet does not decode is
   discarded (`arpBad`). A frame the MAC does not recognize goes nowhere, ARP
   included (IEEE 802.3 clause 4.2.9: the frame is disassembled and passed on
   only when its destination is recognized), and an ARP packet in an RFC 1042
@@ -138,24 +141,10 @@ structure State where
 /-- RFC 826's table. -/
 def State.tbl (q : State) : Arp.Table := q.table.map (·.1)
 
-/-- Whether RFC 826's reception reaches its merge step for `p`: run on a
-table that holds the sender's pair with another hardware address, it
-updates that address. -/
-def Merges (st : Arp.Station) (chk : Arp.OptionalChecks) (p : Arp.Packet) : Prop :=
-  ((Arp.receive st chk [⟨p.pro, p.spa, p.sha ++ [0]⟩] p).1.head?.map (·.sha)) = some p.sha
-
-instance (st : Arp.Station) (chk : Arp.OptionalChecks) (p : Arp.Packet) :
-    Decidable (Merges st chk p) := by
-  unfold Merges; infer_instance
-
-/-- The table after a reception at `t`: RFC 826's new table `tbl'` (the old
-entries in their places, a new one last), each entry with the time it was
-last merged or added: `t` for the sender's pair when the reception merged or
-added it, the old time otherwise. -/
-def stamp (merges : Prop) [Decidable merges] (p : Arp.Packet) (t : Nat)
-    (old : List (Arp.Entry × Nat)) (tbl' : Arp.Table) : List (Arp.Entry × Nat) :=
-  tbl'.mapIdx fun i e =>
-    (e, if merges ∧ e.pro = p.pro ∧ e.spa = p.spa then t else ((old[i]?).map (·.2)).getD t)
+/-- How long after its last update an entry's hardware address is kept from
+being replaced by another, in milliseconds: Linux `neigh/default/locktime`,
+one second (call 7, rfc/link DEVIATIONS.md). -/
+def lockMs : Nat := 1000
 
 /-- The entries of RFC 826's table that are not out of date at the latest
 time: each was merged or added less than `timeout` milliseconds ago. An
@@ -214,7 +203,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       chk.hln = true ∧ Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
       (chk.adds = true ∨ ∀ a ∈ q.asked, a.1 ≠ p.spa) ∧ ¬ c.discardsSenderHw p ∧
       q' = { q with
-        table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
+        table := (Arp.receiveWithLock lockMs t c.st chk q.table p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
           ⟨c.st, chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
         clock := t }
@@ -369,6 +358,11 @@ theorem receive_request :
       ([⟨etherTypeIPv4, xIp, xMac.toList⟩], some ⟨xMac.toList, arpReply⟩) := by
   decide
 
+/-- Y's table after X's request: X's pair, added at 0. -/
+theorem receive_request_table :
+    (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1 = [(⟨etherTypeIPv4, xIp, xMac.toList⟩, 0)] := by
+  decide
+
 /-- X's sender hardware address is an individual address, not Y's own. -/
 theorem request_sender_ordinary : ¬ y.discardsSenderHw arpRequest := by
   unfold Config.discardsSenderHw
@@ -382,7 +376,7 @@ def answered : Ev := .reply replyRequest replyFrame
 
 /-- The state after the reception. -/
 def afterTook : State :=
-  ⟨stamp (Merges yStation checks arpRequest) arpRequest 0 [] [⟨etherTypeIPv4, xIp, xMac.toList⟩],
+  ⟨[(⟨etherTypeIPv4, xIp, xMac.toList⟩, 0)],
     [⟨yStation, checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
     [], 0⟩
 
@@ -390,12 +384,11 @@ theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
   refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, request_sender_ordinary, ?_⟩
   · exact .inr (.inr (.inl rfl))
   · show afterTook = { (⟨[], [], [], 0⟩ : State) with
-        table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
-          (Arp.receive yStation checks [] arpRequest).1
+        table := (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1
         owed := [] ++ ((Arp.receive yStation checks [] arpRequest).2.map fun rp =>
           (⟨yStation, checks, [], (Arp.receive yStation checks [] arpRequest).1, arpRequest, rp⟩ : Owed)).toList
         clock := 0 }
-    rw [receive_request]
+    rw [receive_request, receive_request_table]
     rfl
 
 theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4, xIp, xMac.toList⟩]
@@ -456,9 +449,9 @@ theorem answered_finished : (rfc y).Finished [took, answered] := by
   refine ⟨⟨afterTook.table, [], [], 0⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
     ⟨_, [], rfl, reply_encodes, rfl⟩, rfl, ?_⟩
   intro ea hea
-  simp only [afterTook, stamp, List.mapIdx_cons, List.mapIdx_nil, List.mem_singleton] at hea
+  simp only [afterTook, List.mem_singleton] at hea
   subst hea
-  split <;> simp [y]
+  simp [y]
 
 /-! ### Declining RFC 826's add
 
@@ -473,12 +466,16 @@ theorem receive_declined :
     Arp.receive yStation declines [] arpRequest = ([], some ⟨xMac.toList, arpReply⟩) := by
   decide
 
+theorem receive_declined_table :
+    (Arp.receiveWithLock lockMs 0 yStation declines [] arpRequest).1 = [] := by
+  decide
+
 theorem decline_unasked_allowed :
     ∃ q', Step y ⟨[], [], [], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
       q'.table = [] ∧ q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inl request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), request_sender_ordinary, rfl⟩, ?_, ?_⟩ <;>
-  simp [show y.st = yStation from rfl, State.tbl, receive_declined, stamp]
+  simp [show y.st = yStation from rfl, State.tbl, receive_declined, receive_declined_table]
 
 theorem decline_asked_refused (q' : State) :
     ¬ Step y ⟨[], [], [(xIp, 0)], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by

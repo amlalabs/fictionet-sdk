@@ -79,8 +79,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
         ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
           n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
   | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
-        ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
-          n.until.val = min U64.max (t + s.keep_ms.val)
+        ∃ t, HeldEntry s.keep_ms q.arp.table n t
   | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
         ea.2 ≤ s.now.val
   | .tableNodup => (q.arp.table.map (fun ea => ea.1.spa)).Nodup

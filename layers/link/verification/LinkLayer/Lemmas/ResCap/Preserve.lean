@@ -190,12 +190,17 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           exact redirected_preserves_resCapInv hr2 hs3
 
 private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
-    {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {b : Bool}
-    (hr : ResCapInv s) (h : Link.learn Mem s addr link now ins = ok (b, s')) :
+    {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
+    (hr : ResCapInv s) (h : Link.learn Mem s addr link now ins ann = ok (b, s')) :
     ResCapInv s' := by
-  cases (LinkEffect.learn_effect Mem s addr link now ins b s').mp h with
+  cases (LinkEffect.learn_effect Mem s addr link now ins ann b s').mp h with
   | group _ => exact hr
-  | @merged count at_ rows back n put group len place held asMut write =>
+  | @merged count at_ rows back n put group len place held asMut write _ =>
+    rw [mem_nb_mut, array_as_mut_eq] at asMut
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
+    exact ⟨hr.1.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), hr.2⟩
+  | @locked count at_ rows back n put group len place held asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
     obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write

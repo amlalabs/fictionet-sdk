@@ -302,10 +302,10 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     (hmed : s.medium = .Ethernet) (hsol : SolicitAtInv s) :
     SolicitAtInv s' := by
   have hlearn_rs : ∀ (st st' : ArrayLink) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
-      (ins : Insert) (b : Bool),
-      Link.learn Mem st addr lk t ins = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
-    intro st st' addr lk t ins b hl
-    rw [((LinkEffect.learn_effect Mem st addr lk t ins b st').mp hl).frame]
+      (ins : Insert) (ann : Announced) (b : Bool),
+      Link.learn Mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
+    intro st st' addr lk t ins ann b hl
+    rw [((LinkEffect.learn_effect Mem st addr lk t ins ann b st').mp hl).frame]
   have harp_rs : ∀ (st st' : ArrayLink) (t : U64) (p : Slice U8),
       Link.arp Mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha
@@ -316,13 +316,13 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | badSender _ _ => rfl
     | groupSender _ _ _ _ _ => rfl
     | groupTarget _ _ _ _ _ _ => rfl
-    | elsewhere _ _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ merge
+    | elsewhere _ _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ _ merge
     | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
-      have h1 := hlearn_rs _ _ _ _ _ _ _ merge
+      have h1 := hlearn_rs _ _ _ _ _ _ _ _ merge
       have h3 : rsFields s2.nd = rsFields s1.nd := by
         cases add with
         | merged => rfl
-        | added learn => exact hlearn_rs _ _ _ _ _ _ _ learn
+        | added learn => exact hlearn_rs _ _ _ _ _ _ _ _ learn
       cases answer with
       | request _ owe => exact (owe_now_rs owe).2.trans (h3.trans h1)
       | other _ _ => exact h3.trans h1

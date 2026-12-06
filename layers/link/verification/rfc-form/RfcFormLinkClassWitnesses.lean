@@ -821,7 +821,7 @@ theorem ordinary_unicast_send_refused (next : State) :
 one-minute timeout, so a send to X may map through it. -/
 theorem fresh_after_took :
     Checks.afterTook.fresh 60000 = [⟨etherTypeIPv4, xIp, xMac.toList⟩] := by
-  simp [State.fresh, Checks.afterTook, stamp, Merges]
+  simp [State.fresh, Checks.afterTook]
 
 /-- Y's state once the clock reached `10^9` with X's entry still in the
 table (no flush logged). -/
@@ -833,7 +833,7 @@ theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w :
     (q' : State) : ¬ Step Checks.y stale (.send f w) q' := by
   rintro ⟨⟨-, dst, -, -, hres, -⟩, -⟩
   have hfresh : stale.fresh Checks.y.timeout = [] := by
-    simp [State.fresh, stale, Checks.afterTook, stamp, Merges, Checks.y]
+    simp [State.fresh, stale, Checks.afterTook, Checks.y]
   rw [hfresh, hf] at hres
   rcases hres with ⟨e, he, -⟩ | ⟨hb, -⟩ | ⟨a, b, c, d, hab, ha, -⟩
   · cases he

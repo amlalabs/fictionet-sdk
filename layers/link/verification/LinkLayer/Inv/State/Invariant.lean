@@ -455,6 +455,16 @@ structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List 
     o.last.val ≤ now ∧
     o.deadline.val = activeAt (o.last.val + retrans.val)
 
+/-- What `StateInv` says of a held ARP row `n`: its pair is in RFC 826's
+table `table`, merged or added at `t`; the row's timeout is `t` plus the keep
+time `keep` (saturated), and its update time, where the one-second lock
+starts (call 7), is `t`. -/
+structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × Nat)) (n : Neighbour)
+    (t : Nat) : Prop where
+  mem : (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ table
+  until_eq : n.until.val = min U64.max (t + keep.val)
+  updated_eq : n.updated.val = t
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -490,8 +500,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
       n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
   nb_resolved_in_table : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
-    ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
-      n.until.val = min U64.max (t + s.keep_ms.val)
+    ∃ t, HeldEntry s.keep_ms q.arp.table n t
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
     ea.2 ≤ s.now.val
   table_nodup : (q.arp.table.map (fun ea => ea.1.spa)).Nodup

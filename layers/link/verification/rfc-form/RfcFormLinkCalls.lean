@@ -1452,10 +1452,9 @@ theorem answered_finished :
   · intro a en h; simp [State.initial] at h
   · intro a; rfl
   intro ea hea
-  simp only [Station.Checks.afterTook, Station.stamp, List.mapIdx_cons, List.mapIdx_nil,
-    List.mem_singleton] at hea
+  simp only [Station.Checks.afterTook, List.mem_singleton] at hea
   subst hea
-  split <;> simp [State.station, y, Station.Checks.y]
+  simp [State.station, y, Station.Checks.y]
 
 /-! ### Neighbor Discovery: X answers Y's solicitation for `xLl` -/
 

@@ -23,7 +23,7 @@ structure ArpReceive (c : Link.Station.Config) (q : Link.Station.State) (b : Byt
   sender_ordinary : ¬ c.discardsSenderHw p
   next :
     q' = { q with
-        table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
+        table := (Arp.receiveWithLock lockMs t c.st chk q.table p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
           ⟨c.st, chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
         clock := t }
