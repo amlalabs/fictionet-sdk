@@ -424,69 +424,6 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
     bad
 }
 
-/// Scans the IPv4 options in `opts` for the first completed LSRR (131) or SSRR
-/// (137) option (RFC 1122 section 3.2.1.8 (c)). Returns
-/// `Some((opt_type, dst, route_buf, count))` where `route_buf[..count]`
-/// holds the reversed return route hops and `dst` is the first hop.
-fn reverse_source_route(src: u32, opts: &[u8]) -> Option<(u8, u32, [u32; 9], usize)> {
-    let mut pos = 0;
-    let mut found_pos = opts.len();
-    let mut found_kind = 0u8;
-    let mut found_len = 0usize;
-    let mut done = false;
-    while (pos < opts.len()) & !done {
-        let kind = opts[pos];
-        if kind == 0 {
-            done = true;
-        } else if kind == 1 {
-            pos += 1;
-        } else if pos + 1 >= opts.len() {
-            done = true;
-        } else {
-            let len = opts[pos + 1] as usize;
-            if (len < 2) | (pos + len > opts.len()) {
-                done = true;
-            } else if (kind == 131) | (kind == 137) {
-                found_pos = pos;
-                found_kind = kind;
-                found_len = len;
-                done = true;
-            } else {
-                pos += len;
-            }
-        }
-    }
-    if (found_pos >= opts.len()) | (found_len < 3) {
-        return None;
-    }
-    let n_all = (found_len - 3) / 4;
-    if n_all == 0 {
-        return None;
-    }
-    let mut hops = [0u32; 9];
-    let count_all = if n_all > 9 { 9 } else { n_all };
-    let mut k = 0;
-    while k < count_all {
-        let off = found_pos + 3 + k * 4;
-        hops[k] = u32::from_be_bytes([opts[off], opts[off + 1], opts[off + 2], opts[off + 3]]);
-        k += 1;
-    }
-    let start = usize::from(hops[0] == src);
-    let n_gw = count_all - start;
-    if n_gw == 0 {
-        return None;
-    }
-    let dst = hops[start + n_gw - 1];
-    let mut rev = [0u32; 9];
-    let mut r = 0;
-    while r + 1 < n_gw {
-        rev[r] = hops[start + n_gw - 2 - r];
-        r += 1;
-    }
-    rev[n_gw - 1] = src;
-    Some((found_kind, dst, rev, n_gw))
-}
-
 /// Whether `gateway` lies on a connected subnet of one of `host`'s IPv4
 /// addresses (RFC 1122 section 3.2.2.2).
 fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
@@ -783,93 +720,10 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
     host.icmp.push(length, hop);
 }
 
-/// Reversed IPv4 source-route option for an Echo Reply (RFC 1122 section
-/// 3.2.2.6).
-struct ReturnRoute {
-    opt_kind: u8,
-    dst: u32,
-    hops: [u32; 9],
-    count: usize,
-}
-
-/// Sends an `ICMPv4` Echo Reply carrying a reversed source route option
-/// (RFC 1122 section 3.2.2.6, `ReturnRouteRule`).
-fn send_echo_with_route<M: Memory>(
-    host: &mut Host<M>,
-    from: u32,
-    route: &ReturnRoute,
-    request: Echo,
-    data: &[u8],
-) {
-    let opt_len = 4 + route.count * 4;
-    let hdr_len = HEADER + opt_len;
-    let Some(hop) = host.next_hop4_for(from, route.dst, 0) else {
-        return;
-    };
-    let ttl = host.config.hop_limit;
-    let slot_cap = host.icmp.size;
-    let mtu_cap = (host.payload_max.0 as usize) + HEADER;
-    let cap = if mtu_cap < slot_cap {
-        mtu_cap
-    } else {
-        slot_cap
-    };
-    if cap < hdr_len + 8 {
-        return;
-    }
-    let room = cap - hdr_len - 8;
-    let payload = if data.len() > room {
-        &data[..room]
-    } else {
-        data
-    };
-    let total = hdr_len + 8 + payload.len();
-    let Some(place) = host.icmp.slot() else {
-        return;
-    };
-    if total > place.len() {
-        return;
-    }
-    let out = &mut place[..total];
-    out[hdr_len + 8..].copy_from_slice(payload);
-    let icmp_hdr = icmp::Header {
-        checksum: 0,
-        message: icmp::Message::V4EchoReply(request),
-    };
-    if !matches!(icmp::write(&icmp_hdr, &mut out[hdr_len..]), Ok(8)) {
-        return;
-    }
-    let _ = icmp::seal4(&mut out[hdr_len..]);
-    let ihl = (hdr_len / 4) as u8;
-    out[0] = 0x40 | ihl;
-    out[1] = 0;
-    out[2..4].copy_from_slice(&(total as u16).to_be_bytes());
-    out[4..6].copy_from_slice(&0u16.to_be_bytes());
-    out[6..8].copy_from_slice(&0x4000u16.to_be_bytes());
-    out[8] = ttl;
-    out[9] = ICMP;
-    out[10..12].copy_from_slice(&0u16.to_be_bytes());
-    out[12..16].copy_from_slice(&from.to_be_bytes());
-    out[16..20].copy_from_slice(&route.dst.to_be_bytes());
-    out[20] = route.opt_kind;
-    out[21] = (3 + route.count * 4) as u8;
-    out[22] = 4;
-    let mut k = 0;
-    while k < route.count {
-        let off = 23 + k * 4;
-        out[off..off + 4].copy_from_slice(&route.hops[k].to_be_bytes());
-        k += 1;
-    }
-    out[23 + route.count * 4] = 0;
-    let csum = internet(&out[..hdr_len]);
-    out[10..12].copy_from_slice(&csum.to_be_bytes());
-    host.icmp.push(total, hop);
-}
-
 /// An ICMP Echo `request` in the datagram `p` to this host, its header `h`,
 /// answered with an Echo Reply of the same identifier, sequence number and
 /// data (RFC 792, RFC 1122 section 3.2.2.6), from the address it was sent
-/// to, reversing any completed source route option.
+/// to. Ingress has already discarded source-routed requests and fragments.
 fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
     // RFC 1122 3.2.1.3 (a), (b): a this-network source ({0, n}) names no
     // host a reply can go to.
@@ -877,22 +731,6 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
         return;
     }
     let data = &p[h.header_len + 8..h.total_len];
-    if h.header_len > HEADER
-        && let Some((opt_kind, dst, hops, count)) =
-            reverse_source_route(h.source, &p[HEADER..h.header_len])
-    {
-        if reply_target_forbidden(host, dst) {
-            return;
-        }
-        let route = ReturnRoute {
-            opt_kind,
-            dst,
-            hops,
-            count,
-        };
-        send_echo_with_route(host, h.destination, &route, request, data);
-        return;
-    }
     if reply_target_forbidden(host, h.source) {
         return;
     }

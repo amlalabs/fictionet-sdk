@@ -318,6 +318,7 @@ theorem v4_fragment_keep_zero_spec
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
     (hwf : WellFormed4 (wire p.val))
+    (allowed : SourceRouteAllowed4 ipChoices (wire p.val))
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
     (hhl : h.header_len.val = v4HeaderLen (wire p.val))
     (htl : h.total_len.val = v4TotalLength (wire p.val))
@@ -562,6 +563,10 @@ theorem v4_fragment_keep_zero_spec
             change sl4.head.val = 0 at h0; rw [hsl4_fields] at h0; dsimp only at h0
             rw [Slice.len_val, hs2l] at h0; omega,
            fun h0 => by rw [hrnew_z] at h0; cases h0⟩
+        zero_source_route := fun _ z hz => by
+          rw [hrnew_z, Option.some.injEq] at hz
+          subst hz
+          exact header4_source_route_allowed _ hwf allowed
         zero_kept := fun z hz => ?_ }
     rw [hrnew_z, Option.some.injEq] at hz; subst hz
     have hsl4_hd : sl4.head.val = h.header_len.val := by

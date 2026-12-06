@@ -299,8 +299,7 @@ theorem v4_deliver_spec
         by_cases hcond8 : (code = 0#u8) ∧ cast = .Ours
         · obtain ⟨hc0_u, hcast_ours⟩ := hcond8
           have hc0 : byteAt (payload4 (wire p.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
-          obtain ⟨_, hloc_d, hnl_b⟩ := hours.mp hcast_ours
-          have hnl_c : castOf link ≠ .broadcast := by cases link <;> simp [castOf] at hnl_b ⊢
+          obtain ⟨_, hloc_d, _⟩ := hours.mp hcast_ours
           obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
           obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
           obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -353,7 +352,7 @@ theorem v4_deliver_spec
             obtain ⟨h', hecho_post⟩ :=
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 h { identifier := idU, sequence := sqU } p
-                (wire p.val) rfl hwf hwh hclean hp1v (castOf link) haddr hloc_d
+                (wire p.val) rfl hwf hwh hclean allowed hp1v (castOf link) haddr hloc_d
                 hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
             have hecho := hecho_post.run
             have hlim' := hecho_post.limit_last

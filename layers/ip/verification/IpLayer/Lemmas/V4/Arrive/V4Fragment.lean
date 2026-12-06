@@ -785,7 +785,7 @@ theorem v4_fragment_spec
             exact ⟨by rw [← hmf]; exact hmf_false,
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
           obtain ⟨r5, ss5, bs4, hkeep⟩ :=
-            v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf haddr hhl htl hhl_tl hmf hfo hpr
+            v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf allowed haddr hhl htl hhl_tl hmf hfo hpr
               hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq r_new hrnew_z
               g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
               (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)

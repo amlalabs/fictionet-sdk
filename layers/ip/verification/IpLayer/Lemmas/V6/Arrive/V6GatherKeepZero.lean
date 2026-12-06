@@ -609,6 +609,12 @@ theorem v6_gather_keep_zero_spec
             change sl4.head.val = 0 at h0; rw [hsl4_fields] at h0; dsimp only at h0
             rw [Slice.len_val, hs2l] at h0; omega,
            fun h0 => by rw [hrnew_z] at h0; cases h0⟩
+        zero_source_route := fun hv => by
+          change sl4.key.version = .V4 at hv
+          rw [hsl4_fields] at hv
+          change (ss0.val[atIdx.val]'hvl0).key.version = .V4 at hv
+          rw [hkey0, hkv6] at hv
+          cases hv
         zero_kept := fun z hz => ?_ }
     rw [hrnew_z, Option.some.injEq] at hz; subst hz
     have hsl4_hd : sl4.head.val = at_f.val := by rw [hsl4_fields]; dsimp only; rw [Slice.len_val, hs2l]

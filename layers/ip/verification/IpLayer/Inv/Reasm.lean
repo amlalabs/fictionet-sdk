@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
+import RfcFormIpReading
 
 /-! # The reassembly invariants
 
@@ -85,6 +86,10 @@ structure SlotGathering (destined : List UInt8 → Bool) (dataMax : Nat) (bs : S
   /-- The fragments never mix Not-ECT (bit 0) with CE (bit 3). -/
   ecn_no_mix : (sl.ecn.val &&& 9) ≠ 9
   head_zero_iff : sl.head.val = 0 ↔ q.zero = none
+  /-- A retained IPv4 first header contains the full IHL and has passed ingress policy. -/
+  zero_source_route : sl.key.version = .V4 → ∀ z, q.zero = some z →
+    FictionetSpec.Ip.v4HeaderLen z.header = z.header.length ∧
+      FictionetSpec.Ip.Host.Whole.SourceRouteAllowed4 RfcFormIpReading.ipHostChoices z.header
   /-- The kept headers and quote of the offset-zero fragment. -/
   zero_kept : ∀ z, q.zero = some z →
       0 < sl.head.val ∧ sl.head.val ≤ 128 ∧

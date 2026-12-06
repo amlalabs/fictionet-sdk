@@ -66,6 +66,7 @@ structure Rejoin4Post (unit : Slice U8) (hl : Usize) (ecn : U8) (hdr body : Byte
   length_eq : unit1.length = unit.length
   bytes : wire unit1.val = reassembledEcn4 hdr body.length ecn.val ++ body
   whole : Whole4 (wire unit1.val)
+  options_eq : options4 (wire unit1.val) = options4 (wire unit.val)
   total_len : v4TotalLength (wire unit1.val) = unit1.length
 
 /-- `ipv4.rejoin` preserves both the IPv4 reserved flag bit and DF (`& 0xc000`),
@@ -218,7 +219,22 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
       simp
     rw [hbe, hb2, hb3, hT1, hT0, hlen1, Nat.mul_comm]
     exact Nat.div_add_mod unit.length 256
-  exact ⟨unit1, { run := hrej, length_eq := hlen1, bytes := hfull_eq, whole := hwhole, total_len := htl1 }⟩
+  have options_eq : options4 (wire unit1.val) = options4 (wire unit.val) := by
+    have ihl : v4Ihl (wire unit1.val) = v4Ihl (wire unit.val) := by
+      rw [hu1, hu]
+      rfl
+    have tail : (wire unit1.val).drop 20 = (wire unit.val).drop 20 := by
+      rw [← wire_drop, ← wire_drop, hu1, hu]
+      rfl
+    unfold options4 header4
+    rw [ihl, List.drop_take, List.drop_take, tail]
+  exact ⟨unit1, {
+    run := hrej
+    length_eq := hlen1
+    bytes := hfull_eq
+    whole := hwhole
+    options_eq := options_eq
+    total_len := htl1 }⟩
 
 /-! ## `V4HeldData` and `v4_reassembled_spec` -/
 

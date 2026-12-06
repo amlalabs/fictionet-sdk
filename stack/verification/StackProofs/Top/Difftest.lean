@@ -2430,8 +2430,7 @@ private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   rcases entryMatch.phaseMatch with ⟨gathering, _⟩ | ⟨_, abandoned⟩
   · apply IpLayerV4.v4_expirable_of_zero c e4 e6 g4 g6 valid entry src dst slot.key.protocol ?_ redir paths pathsOk
     intro zero presentZero
-    obtain ⟨_, _, _, _, _, _, _, _, saved⟩ := entryMatch.gathering gathering
-    obtain ⟨_, _, _, stored⟩ := saved zero presentZero
+    obtain ⟨_, _, _, stored⟩ := (entryMatch.gathering gathering).zero_kept zero presentZero
     rw [version] at stored
     obtain ⟨_, minHead, maxHead, _, header, _, trusted, offset, more, headLen, totalLen,
       srcBytes, dstBytes, addressed, proto, _⟩ := stored

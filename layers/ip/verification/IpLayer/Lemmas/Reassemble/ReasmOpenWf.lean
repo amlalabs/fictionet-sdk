@@ -767,6 +767,7 @@ theorem reasm_open_spec
         ecn_eq := by change (0#u8).val = 0; scalar_tac
         ecn_no_mix := by change ((0#u8).val &&& 9) ≠ 9; rw [show (0#u8).val = 0 by scalar_tac]; decide
         head_zero_iff := ⟨fun _ => rfl, fun _ => (by change (0#usize).val = 0; scalar_tac)⟩
+        zero_source_route := fun _ _ h => nomatch h
         zero_kept := fun _ h => nomatch h }
     · intro b hb
       rw [hclean_idx b hb]

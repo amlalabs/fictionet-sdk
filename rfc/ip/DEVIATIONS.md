@@ -29,6 +29,8 @@
 - **Does** The host discards an incoming IPv4 datagram carrying a Loose
   Source and Record Route or Strict Source and Record Route option before
   ordinary delivery, address acquisition, or fragment reassembly.
+  Reassembly retains the admitted first header, including its options.
+  Echo Replies use the request source as the destination.
 - **RFC 1122 sections 3.2.1.8 and 3.2.2.6** Describe IPv4 option handling
   and reversing a completed source route in an Echo Reply.
 - **Kind** Departs.

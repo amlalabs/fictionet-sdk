@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Reasm.Answer4OfReassembled
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.V4.Route.SourceRouteFraming
 
 /-! # IP layer proofs: V4 Reasm (`v4.reassembled`)
 
@@ -101,6 +102,7 @@ theorem v4_reassembled_spec
   have hecn_fold := hG.ecn_eq
   have hecn_nmix := hG.ecn_no_mix
   have hzero_m := hG.zero_kept
+  obtain ⟨headerLen, headerAllowed⟩ := hG.zero_source_route hv4 z hfin.right.right
   change sl.ecn.val = List.foldl (fun acc c => acc ||| 2 ^ c) 0 (r.fragments.map Fragment.ecn) at hecn_fold
   change sl.ecn.val &&& 9 ≠ 9 at hecn_nmix
   obtain ⟨_, _, hlg_eq, hv4_m⟩ := hzero_m z hfin.2.2
@@ -327,6 +329,10 @@ theorem v4_reassembled_spec
     obtain ⟨unit1, hrejoin⟩ :=
       ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn z.header body hunit_app hzh_len h20 h60
         (by omega) hecn_lt4
+    have allowed : SourceRouteAllowed4 ipChoices (wire unit1.val) := by
+      change (options4 (wire unit1.val)).any sourceRoute = false
+      rw [hrejoin.options_eq, hunit_app, options4_header_append _ _ (by omega) headerLen]
+      exact headerAllowed
     have hrej := hrejoin.run
     have hlen1 := hrejoin.length_eq
     have hfull_eq := hrejoin.bytes
@@ -736,11 +742,7 @@ StepCompleteReasmIcmp4Facts.step {
               · obtain ⟨⟨hk8, hc0_u⟩, hac_ours⟩ := hcond8
                 have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
                 have hc0 : byteAt (payload4 (wire unit1.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
-                obtain ⟨_, hloc_d, hnl_b⟩ := hours.mp hac_ours
-                have hnl_c : castOf sl.cast ≠ .broadcast := by
-                  have hcb : ∀ x : fictionet_interface_packets.LinkCast, castOf x = .broadcast → x = .Broadcast :=
-                    fun x hx => by cases x <;> first | rfl | cases hx
-                  exact fun hc => hnl_b (hcb sl.cast hc)
+                obtain ⟨_, hloc_d, _⟩ := hours.mp hac_ours
                 obtain ⟨i7, hi7, hi7v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
                 obtain ⟨i8, hi8, hi8v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
                 obtain ⟨i10, hi10, hi10v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -775,7 +777,7 @@ StepCompleteReasmIcmp4Facts.step {
                 obtain ⟨h', hecho_post⟩ :=
                   v4_echo_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
                     (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) h1 { identifier := idU, sequence := sqU } unit1
-                    (wire unit1.val) rfl hwf1 hwhole1 hclean1 hp1v (castOf sl.cast) haddr1 hloc_d
+                    (wire unit1.val) rfl hwf1 hwhole1 hclean1 allowed hp1v (castOf sl.cast) haddr1 hloc_d
                     hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
                 have hecho := hecho_post.run
                 have hlim' := hecho_post.limit_last

@@ -10,7 +10,7 @@ reassembly entry `q`, and the octet slice `bs`. `GatherRead` names what a
 field reads: a field of the slot (`SlotPart`), a field of the entry
 (`EntryPart`), or the octet slice.
 
-`Fld` names the nine fields, with `holds` (the field's statement, word for
+`Fld` names the fields, with `holds` (the field's statement, word for
 word), `reads`, and `gathering_iff` checked in both directions. `frame`: a
 step names what it changes and proves only the fields that read it. -/
 
@@ -46,7 +46,7 @@ def GatherRead.Same : GatherRead →
 /-- One field of `SlotGathering`. -/
 inductive Fld where
   | totalLast | reachEq | fragmentsOk | blocksMarked | dataHeld | ecnEq | ecnNoMix
-  | headZeroIff | zeroKept
+  | headZeroIff | zeroSourceRoute | zeroKept
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `SlotGathering destined dataMax bs i sl q`. -/
@@ -67,6 +67,9 @@ def Fld.holds (destined : List UInt8 → Bool) (dataMax i : Nat) :
   | .ecnEq, sl, q, _ => sl.ecn.val = (q.fragments.map Fragment.ecn).foldl (fun acc c => acc ||| 2 ^ c) 0
   | .ecnNoMix, sl, _, _ => (sl.ecn.val &&& 9) ≠ 9
   | .headZeroIff, sl, q, _ => sl.head.val = 0 ↔ q.zero = none
+  | .zeroSourceRoute, sl, q, _ => sl.key.version = .V4 → ∀ z, q.zero = some z →
+      v4HeaderLen z.header = z.header.length ∧
+      Whole.SourceRouteAllowed4 RfcFormIpReading.ipHostChoices z.header
   | .zeroKept, sl, q, bs => ∀ z, q.zero = some z →
       0 < sl.head.val ∧ sl.head.val ≤ 128 ∧
       z.linkGroup = (linkOf sl.cast != .unicast) ∧
@@ -110,6 +113,7 @@ def Fld.reads : Fld → List GatherRead
   | .ecnEq => [.slot .ecn, .entry .fragments]
   | .ecnNoMix => [.slot .ecn]
   | .headZeroIff => [.slot .head, .entry .zero]
+  | .zeroSourceRoute => [.slot .key, .entry .zero]
   | .zeroKept => [.slot .head, .slot .cast, .slot .key, .slot .zero, .slot .zeroQuote,
       .slot .next, .slot .field, .entry .zero, .entry .fragments, .bytes]
 
@@ -130,6 +134,7 @@ theorem gathering_iff (destined : List UInt8 → Bool) (dataMax : Nat) (bs : Sli
     · exact h.ecn_eq
     · exact h.ecn_no_mix
     · exact h.head_zero_iff
+    · exact h.zero_source_route
     · exact h.zero_kept
   · intro h
     exact
@@ -141,6 +146,7 @@ theorem gathering_iff (destined : List UInt8 → Bool) (dataMax : Nat) (bs : Sli
         ecn_eq := h .ecnEq
         ecn_no_mix := h .ecnNoMix
         head_zero_iff := h .headZeroIff
+        zero_source_route := h .zeroSourceRoute
         zero_kept := h .zeroKept }
 
 section FieldFrame
@@ -196,6 +202,13 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl q bs sl' q' bs')
     have hz : q'.zero = q.zero := ha (.entry .zero) (by simp [Fld.reads])
     show sl'.head.val = 0 ↔ q'.zero = none
     rw [hh, hz]; exact h
+  | zeroSourceRoute =>
+    have hk : sl'.key = sl.key := ha (.slot .key) (by simp [Fld.reads])
+    have hz : q'.zero = q.zero := ha (.entry .zero) (by simp [Fld.reads])
+    show sl'.key.version = .V4 → ∀ z, q'.zero = some z →
+      v4HeaderLen z.header = z.header.length ∧
+      Whole.SourceRouteAllowed4 RfcFormIpReading.ipHostChoices z.header
+    rw [hk, hz]; exact h
   | zeroKept =>
     have hh : sl'.head = sl.head := ha (.slot .head) (by simp [Fld.reads])
     have hc : sl'.cast = sl.cast := ha (.slot .cast) (by simp [Fld.reads])
