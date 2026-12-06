@@ -1040,7 +1040,9 @@ input_file protoTlsAcceptancePins where
 
 @[default_target] lean_lib protoUdp where
   srcDir := "protocols/udp/verification"
-  roots := #[`UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+  roots := #[`ProtoUdp, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+  globs := #[.submodules `ProtoUdp, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoUdpAcceptancePins where

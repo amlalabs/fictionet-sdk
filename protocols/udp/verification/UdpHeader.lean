@@ -1,4 +1,5 @@
 import FictionetProtoUdpPz
+import ProtoUdp.Effect.HeaderNew
 import PzBe
 import Udp.Facts.ProtoSpec
 
@@ -24,15 +25,28 @@ def field16 (l : List U8) (k : Nat) : Std.U16 :=
 
 /-- The header in the first 8 octets: four big-endian 16-bit fields. -/
 def headerValue (l : List U8) : udp.Header :=
-  { source := Std.Array.make 2#usize [l[0]!, l[1]!],
-    destination := Std.Array.make 2#usize [l[2]!, l[3]!],
-    length := Std.Array.make 2#usize [l[4]!, l[5]!],
-    checksum := Std.Array.make 2#usize [l[6]!, l[7]!] }
+  udp.Header.ofBytes (Std.Array.make 8#usize
+    [l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!, l[6]!, l[7]!])
 
-theorem source_num (l : List U8) : (num (headerValue l).source) = field16 l 0 := rfl
-theorem destination_num (l : List U8) : (num (headerValue l).destination) = field16 l 2 := rfl
-theorem length_num (l : List U8) : (num (headerValue l).length) = field16 l 4 := rfl
-theorem checksum_num (l : List U8) : (num (headerValue l).checksum) = field16 l 6 := rfl
+theorem source_num (l : List U8) : (num (headerValue l).source) = field16 l 0 := by
+  unfold headerValue field16
+  rw [ProtoUdpEffect.header_ofBytes_source]
+  rfl
+
+theorem destination_num (l : List U8) : (num (headerValue l).destination) = field16 l 2 := by
+  unfold headerValue field16
+  rw [ProtoUdpEffect.header_ofBytes_destination]
+  rfl
+
+theorem length_num (l : List U8) : (num (headerValue l).length) = field16 l 4 := by
+  unfold headerValue field16
+  rw [ProtoUdpEffect.header_ofBytes_length]
+  rfl
+
+theorem checksum_num (l : List U8) : (num (headerValue l).checksum) = field16 l 6 := by
+  unfold headerValue field16
+  rw [ProtoUdpEffect.header_ofBytes_checksum]
+  rfl
 
 /-- A 16-bit field's number is its two octets read big-endian. -/
 theorem num_val (x : fictionet_pz.byteorder.U16) : (num x).val = Wire.beNat x.val := by
@@ -57,7 +71,13 @@ theorem field16_val (l : List U8) (k : Nat) (h : k + 2 ≤ l.length) :
 /-- The first octets of a slice are the slice's. -/
 theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (8#usize).val) :
     udp.Header.ofBytes (Pz.headOf 8#usize s h) = headerValue s.val := by
-  simp [udp.Header.ofBytes, headerValue, Pz.headOf_val]
+  unfold headerValue
+  apply ProtoUdpEffect.header_ofBytes_eq_of_val
+  intro k hk
+  rw [Pz.headOf_val]
+  have hk8 : k < 8 := hk
+  match k, hk8 with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => simp [List.getElem!_eq_getElem?_getD]
 
 /-- `parse` on every slice: `Short` below 8 octets, `Length` for a Length
 below 8, else the four fields and the octets after them. -/
@@ -72,7 +92,8 @@ theorem parse_ok (s : Slice U8) :
   · have : s.length < (8#usize).val := by simpa [Slice.length] using h8
     simp [h8]
   · have h8' : ¬ s.length < (8#usize).val := by simpa [Slice.length] using h8
-    simp only [h8', ↓reduceDIte, h8, ↓reduceIte, ofBytes_headOf, udp.Header.check, length_num]
+    simp only [h8', ↓reduceDIte, h8, ↓reduceIte, ofBytes_headOf, ProtoUdpEffect.header_check_eq,
+      length_num]
     by_cases hl : (field16 s.val 4).val < 8
     · have : field16 s.val 4 < 8#u16 := by scalar_tac
       simp [this, hl]
@@ -143,9 +164,8 @@ theorem to_be_bytes_val (x : Std.U16) : (core.num.U16.to_be_bytes x).val = Wire.
 
 /-- `Header::new`: the four numbers in network order. -/
 theorem new_eq (a b c d : Std.U16) :
-    udp.Header.new a b c d = ok ⟨core.num.U16.to_be_bytes a, core.num.U16.to_be_bytes b,
-      core.num.U16.to_be_bytes c, core.num.U16.to_be_bytes d⟩ := by
-  simp [udp.Header.new, Pz.u16_new]
+    udp.Header.new a b c d = ok (ProtoUdpEffect.headerNewValue a b c d) :=
+  ProtoUdpEffect.header_new_eq a b c d
 
 /-- The header's rules met by the Rust: `parse` is the spec's `decodeHeader`
 on every slice, its refusals the spec's rejections, and the rest after the
@@ -166,9 +186,38 @@ theorem header_done :
     · by_cases hl : (field16 s.val 4).val < 8
       · simp [h8, hl, errOf]
       · simp [h8, hl, Slice.drop]
-  · simp only [udp.Header.toBytes_val, udp.Header.bytes, List.map_append, field_bytes,
+  · simp only [udp.Header.toBytes_val, ProtoUdpEffect.header_bytes_eq, List.map_append, field_bytes,
       Udp.headerBytes, specHeader, List.append_assoc]
 
-end UdpHeader
+/-- Named result of `udp.Header.parse` against `Udp.decodeHeader`. -/
+structure ParseOut (s : Slice U8) where
+  res : core.result.Result (udp.Header × Slice U8) udp.Error
+  spec : match res with
+    | .Ok (h, rest) =>
+        Udp.decodeHeader (s.val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) =
+          .ok (Udp.Header.mk (num h.source).val (num h.destination).val
+            (num h.length).val (num h.checksum).val) ∧
+        rest.val = s.val.drop Udp.headerLen
+    | .Err e =>
+        Udp.decodeHeader (s.val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) =
+          .error (match e with | .Short => .truncatedHeader | .Length => .lengthBelowMinimum)
+  call : udp.Header.parse s = ok res
 
-#print axioms UdpHeader.header_done
+theorem parse_out (s : Slice U8) : Nonempty (ParseOut s) := by
+  refine ⟨{
+    res := if s.val.length < 8 then .Err .Short
+      else if (field16 s.val 4).val < 8 then .Err .Length
+      else .Ok (headerValue s.val, s.drop 8#usize)
+    call := parse_ok s
+    spec := by
+      have hd := decode_spec s.val
+      change Udp.decodeHeader (s.val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) = _ at hd
+      rw [hd]
+      by_cases h8 : s.val.length < 8
+      · simp [h8]
+      · by_cases hl : (field16 s.val 4).val < 8
+        · simp [h8, hl]
+        · simp [h8, hl, Slice.drop, Udp.headerLen, specHeader]
+  }⟩
+
+end UdpHeader

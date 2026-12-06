@@ -570,7 +570,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
     fun p => congrArg ok (exSendTunnels6080_mode p), exTunnelPorts6080_inj, trivial⟩)
   (mutant datagram.write_recommended := fun _ _ _ _ _ _ o => ok (false, o))
   (refutes := fun claim => by
-    obtain ⟨-, -, -, ⟨o0, hw0, -⟩, -⟩ := claim Unit exSendTunnels6080 () exSendCtx6 (slOf [])
+    obtain ⟨-, -, o0, hw0, -⟩ := claim Unit exSendTunnels6080 () exSendCtx6 (slOf [])
       0#usize 1234#u16 6080#u16 (sl exBlank) exTunnelSend6 exTunnelMode (fun _ => 1#u32)
       ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl rfl rfl rfl
       exTunnelPorts6080_mode6080 exTunnelPorts6080_mode6080
@@ -580,7 +580,28 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
       (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
     rw [Result.ok.injEq, Prod.mk.injEq] at hw0
     exact Bool.false_ne_true hw0.1)
-  (pin := 2371991202882287041)
+  (pin := 15002596780368587233)
+
+#rfc_acceptance UdpTunnelCodec.tunnel_recommendations_fallback_rfc
+  (witness := ⟨Unit, exSendTunnels6080, (), exSendCtx6, slOf [], 0#usize, 1234#u16, 6080#u16,
+    sl exBlank, exTunnelSend6, exTunnelMode, fun _ => 1#u32,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, rfl,
+    ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩,
+    rfl, rfl, by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
+    by decide +kernel, fun p => congrArg ok (exSendTunnels6080_mode p),
+    fun p => congrArg ok (exSendTunnels6080_mode p), exTunnelPorts6080_inj, trivial⟩)
+  (mutant datagram.write_recommended := fun _ _ _ _ _ _ o => ok (false, o))
+  (refutes := fun claim => by
+    obtain ⟨-, -, o1, hw1, -⟩ := claim Unit exSendTunnels6080 () exSendCtx6 (slOf [])
+      0#usize 1234#u16 6080#u16 (sl exBlank) exTunnelSend6 exTunnelMode (fun _ => 1#u32)
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl
+      ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+      rfl rfl (by decide +kernel) ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+      (by decide +kernel) (fun p => congrArg ok (exSendTunnels6080_mode p))
+      (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
+    rw [Result.ok.injEq, Prod.mk.injEq] at hw1
+    exact Bool.false_ne_true hw1.1)
+  (pin := 1638825267741292755)
 
 /-! The tunnel protocol's own requirements and keepalive recommendations
 (`UdpTunnelExtSpec`), covered over `datagram::zero_checksum_permitted`,
