@@ -41,7 +41,6 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +192,7 @@ private theorem tup_largest (self5 : conn.Conn B E) (plan : output.Plan)
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
         rw [hs6, ite_eq_left_of_eq_true _ _ (eq_true hpos')]
-        exact TcpEffect.max64_val hlg
+        exact TcpLayerSegmentOut.max64_val _ _ _ hlg
       · rename_i hnpos
         have hnpos' : ¬ 0 < plan.text.val := by
           simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos

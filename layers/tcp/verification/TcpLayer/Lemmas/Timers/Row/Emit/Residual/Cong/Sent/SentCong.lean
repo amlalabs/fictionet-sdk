@@ -23,7 +23,6 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.AfterTupleCong
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,11 +78,11 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
         sent.incarnation.send_cold.ep_last_seq = built.plan.seq ∧
         ∃ (mrs : Option U64) (rr : U64),
           sent.incarnation.send_cold.ep_min_until =
-            TcpEffect.greater old.incarnation.send_cold.ep_min_until
+            TcpLayerTopTimersEmitSent.roundMax old.incarnation.send_cold.ep_min_until
               (core.num.U64.saturating_add now (mrs.getD 0#u64)) ∧
           sent.incarnation.send_cold.ep_round_until =
-            TcpEffect.greater old.incarnation.send_cold.ep_round_until
-              (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64))) ∧
+            TcpLayerTopTimersEmitSent.roundMax old.incarnation.send_cold.ep_round_until
+              (core.num.U64.saturating_add now (TcpLayerTopTimersEmitSent.roundMax rr 1#u64))) ∧
       (¬ (old.incarnation.congestion.recovery = .Fast ∧ built.plan.seq.val < e1.val) →
         sent.incarnation.send_cold.ep_seg_sent = old.incarnation.send_cold.ep_seg_sent ∧
         sent.incarnation.send_cold.ep_last_seq = old.incarnation.send_cold.ep_last_seq ∧

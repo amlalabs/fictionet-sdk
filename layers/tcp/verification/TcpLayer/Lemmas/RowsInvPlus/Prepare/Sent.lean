@@ -23,7 +23,6 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
-import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopRowsInvPlusPrepare: what output.Conn.sent keeps of the path and the congestion state -/
 
@@ -639,7 +638,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       have hnot_zero : ∀ h0 : b.plan.text = 0#u64, False := fun h0 => by
         have : 0 < b.plan.text.val := htxt_gt
         rw [h0] at this; exact Nat.lt_irrefl 0 this
-      obtain ⟨i49, hi49, _⟩ := TcpEffect.max64_exists
+      obtain ⟨i49, hi49, _⟩ := TcpLayerTopTimersPlan.max64_exists
         self5.incarnation.send_cold.largest_flight_segment b.plan.text
       have hsent := step_bind3_ok hi49 rfl hsent
       let s5_lfs : conn.Conn B E :=

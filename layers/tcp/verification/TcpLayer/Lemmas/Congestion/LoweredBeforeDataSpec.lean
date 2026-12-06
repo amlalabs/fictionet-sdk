@@ -9,7 +9,6 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,6 +61,30 @@ theorem div_ok_val {a b c : U64} (h : a / b = ok c) : b.val ≠ 0 ∧ c.val = a.
   obtain ⟨z, hz, hzv⟩ := UScalar.div_spec a hnz
   rw [hz] at h
   exact ⟨hnz, by rw [← ok_inj h, hzv]⟩
+
+theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) : c.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
+
+theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) : c.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
 
 theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) : c.val = a.val - b.val := by
   unfold seq.sub0 at h
@@ -139,7 +162,7 @@ theorem lowered_before_data_spec (c : congestion.Congestion) (mss : U64) :
   by_cases h : c.cwnd.val ≤ c.mss.val
   · have h' : c.cwnd <= c.mss := h
     simp only [h', ↓reduceIte]
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
+    unfold seq.min64
     by_cases hlt : c.cwnd.val < mss.val
     · have hlt' : c.cwnd < mss := hlt
       simp only [hlt', ↓reduceIte, bind_ok]

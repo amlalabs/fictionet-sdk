@@ -31,7 +31,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at the FIN -/
 
@@ -263,9 +262,9 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨win, hwin', hwinv⟩ := receive_window_total iR iM eR eM c
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
-  obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offd) win
+  obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total (UScalar.cast .U64 offd) win
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB c hwfB
-  obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
+  obtain ⟨i4, hi4, hi4v⟩ := seq_min64_total i2 rm
   have hoffd_u64 : (UScalar.cast .U64 offd).val = offd.val := cast_u64_usize offd
   have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
     slice_len_lt_usize_bits _

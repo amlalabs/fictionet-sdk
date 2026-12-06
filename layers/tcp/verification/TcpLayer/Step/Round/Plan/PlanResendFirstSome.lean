@@ -14,7 +14,6 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,7 +174,7 @@ theorem plan_resend_first_some (c : conn.Conn B E)
       obtain ⟨i5, hi5, hsa⟩ := bind_ok_inv hsa
       obtain ⟨h1, h2⟩ := Prod.mk.inj (ok_inj hsa)
       refine ⟨h1.symm, ?_⟩
-      rw [← h2, TcpEffect.min64_val hi5, TcpLayerScoreboard.sub0_val hi3]
+      rw [← h2, TcpLayerScoreboard.min64_val hi5, TcpLayerScoreboard.sub0_val hi3]
       have : i4 = UScalar.cast .U64 c.send_buffer.len := by simpa [lift] using hi4.symm
       rw [this, TcpLayerScoreboard.cast_usize_u64]
   obtain ⟨hstart, havail⟩ := hsa'
@@ -208,8 +207,8 @@ theorem plan_resend_first_some (c : conn.Conn B E)
       rw [UScalar.max_def]
       simp only [UScalarTy.numBits] at this ⊢
       omega
-    have h6 := TcpEffect.min64_val hi6
-    have h5 := TcpEffect.min64_val hi5
+    have h6 := TcpLayerScoreboard.min64_val hi6
+    have h5 := TcpLayerScoreboard.min64_val hi5
     have hi6z : i6.val = 0 := by rw [← htext, ht0]; rfl
     have hlen0 : c.send_buffer.len.val = 0 := by omega
     obtain ⟨at0, hat, hatv⟩ := hheld hlen0

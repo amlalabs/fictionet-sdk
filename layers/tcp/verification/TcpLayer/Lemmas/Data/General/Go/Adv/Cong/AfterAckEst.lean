@@ -27,7 +27,6 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +102,7 @@ theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
       seq.min64 (core.num.U64.saturating_add c.cwnd y) lw = ok v →
       min c.cwnd.val 1073725440 ≤ v.val ∧ v.val ≤ c.cwnd.val + c.mss.val := by
     intro y hy v hv
-    have hvv := TcpEffect.min64_val hv
+    have hvv := TcpLayerCongestion.min64_val hv
     rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataTick.u64_scalar_max_val, hlwv] at hvv
     have hx : c.cwnd.val < 2 ^ 64 := c.cwnd.bv.isLt
     omega
@@ -114,8 +113,8 @@ theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
   simp only [h0, ↓reduceIte] at h
   by_cases hss : c.cwnd < c.ssthresh
   · simp only [hss, ↓reduceIte] at h
-    obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists bytes c.mss
-    obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
+    obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec bytes c.mss
+    obtain ⟨v, hv, -⟩ := TcpLayerTopDataUser.min64_spec (core.num.U64.saturating_add c.cwnd i) lw
     simp only [hi, lift, bind_ok, hlw, hv] at h
     rw [← ok_inj h]
     obtain ⟨h1, h2⟩ := hsat i (by omega) v hv
@@ -127,8 +126,8 @@ theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
     rw [← ok_inj h]
     exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
   simp only [hrd, ↓reduceIte] at h
-  obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists bytes c.mss
-  obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
+  obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec bytes c.mss
+  obtain ⟨v, hv, -⟩ := TcpLayerTopDataUser.min64_spec (core.num.U64.saturating_add c.cwnd i) lw
   simp only [hi, lift, bind_ok, hlw, hv] at h
   rw [← ok_inj h]
   obtain ⟨h1, h2⟩ := hsat i (by omega) v hv

@@ -25,7 +25,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at a kept FIN -/
 
@@ -67,8 +66,8 @@ theorem take_text_cap_le {α : Type} (c : conn.Conn B E) (cnt : Usize)
     · omega
   have hcnt64 : (UScalar.cast .U64 cnt).val = cnt.val := TcpLayerArrive.cast_usize_u64 cnt
   obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
-    exact ⟨_, TcpEffect.min64_eq _ _⟩
-  have hmv := TcpEffect.min64_val hm
+    unfold seq.min64; split <;> exact ⟨_, rfl⟩
+  have hmv := TcpLayerArrive.min64_val _ _ _ hm
   have hmc : UScalar.cast .Usize m = cnt := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_eq, hmv, hcnt64, Nat.min_eq_left hfr_ge]
@@ -139,9 +138,9 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   obtain ⟨win, hwin', hwinv⟩ := receive_window_total iR iM eR eM c
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
-  obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offd) win
+  obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total (UScalar.cast .U64 offd) win
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB c hwfB
-  obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
+  obtain ⟨i4, hi4, hi4v⟩ := seq_min64_total i2 rm
   have hoffd_u64 : (UScalar.cast .U64 offd).val = offd.val := cast_u64_usize offd
   have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
     slice_len_lt_usize_bits _
@@ -276,7 +275,7 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
         hnxt1_eq hle textEnd (by rw [hfrv, hskip_v, hdiffv]) htov
         (by omega) hsl_eq hwu hext⟩
   · -- Past the kept FIN: cut at it, never `fin_here`; the FIN bit is not read.
-    obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 (UScalar.cast .Usize i4)) frm
+    obtain ⟨m, hm, hmv⟩ := seq_min64_total (UScalar.cast .U64 (UScalar.cast .Usize i4)) frm
     have hcnt64 : (UScalar.cast .U64 (UScalar.cast .Usize i4)).val = cnt.val := cast_u64_usize cnt
     have hmle : m.val ≤ Usize.max := by
       rw [hmv, hcnt64]; have := TcpLayerArrive.usize_lt cnt; rw [Usize.max_def]

@@ -9,8 +9,6 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,7 +36,7 @@ theorem loss_threshold_rfc (flight mss th : U64)
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hdiv := (div_ok_val hi).2
   have hmul := mul_ok_val hi1
-  have hmax := TcpEffect.max64_val h
+  have hmax := max64_val h
   unfold TcpProtoSpec.lossThreshold
   rw [hmax, hdiv, hmul]
   rfl
@@ -161,7 +159,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have e := ok_inj h
             subst e
             have hle : i2.val ≤ c.cwnd.val + c.mss.val := by
-              have := TcpEffect.min64_val hi2; have := sat_add_le hi; omega
+              have := min64_val hi2; have := sat_add_le hi; omega
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             simpa only [hrp', agreed, Bool.false_eq_true, ↓reduceIte] using hle
           | Partial =>
@@ -223,9 +221,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
           have e := ok_inj h
           subst e
-          have hmin := TcpEffect.min64_val hi
+          have hmin := min64_val hi
           have hadd := sat_add_le hi1
-          have hcap := TcpEffect.min64_val hi3
+          have hcap := min64_val hi3
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
           dsimp only
           omega
@@ -241,9 +239,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
             have e := ok_inj h
             subst e
-            have hmin := TcpEffect.min64_val hi
+            have hmin := min64_val hi
             have hadd := sat_add_le hi1
-            have hcap := TcpEffect.min64_val hi3
+            have hcap := min64_val hi3
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             dsimp only
             omega
@@ -290,7 +288,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
       subst e1
       have hadd := sat_add_le hi1
-      have hcap := TcpEffect.min64_val hi3
+      have hcap := min64_val hi3
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
       simp only [hn, hor, and_false, ↓reduceIte]
       exact ⟨by show i3.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
@@ -406,7 +404,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       have e := ok_inj h
       subst e
       have hiw := initial_window_rfc c.mss i hi
-      have hmin := TcpEffect.min64_val hi1
+      have hmin := min64_val hi1
       refine ⟨fun _ => ?_, ?_, rfl, rfl⟩
       · show i1.val ≤ TcpProtoSpec.initialWindow c.mss.val; omega
       · show i1.val ≤ c.cwnd.val; omega

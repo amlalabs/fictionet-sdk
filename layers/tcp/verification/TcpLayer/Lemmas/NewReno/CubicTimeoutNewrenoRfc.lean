@@ -13,7 +13,6 @@ import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +24,7 @@ set_option quotPrecheck false
 namespace TcpLayerNewReno
 
 open TcpLayerArrive (bind_ok_inv ok_inj)
-open TcpLayerCongestion (add_ok_val sub0_val mul_ok_val covers_val)
+open TcpLayerCongestion (add_ok_val min64_val sub0_val mul_ok_val covers_val)
 
 /-! # NewReno and equation (2) against `rfc/tcp` (RFC 6582, RFC 5681 §3.1)
 
@@ -187,7 +186,7 @@ theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
     have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
     refine ⟨?_, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
     show i2.val = _
-    rw [TcpEffect.min64_val hi2, sat_add_ok_val hi, hlwv]
+    rw [min64_val hi2, sat_add_ok_val hi, hlwv]
 
 /-- `sack_window c flight pipe` sets cwnd to the smaller of cwnd and
 ssthresh plus the octets of `flight` that are not in `pipe`, and changes
@@ -203,7 +202,7 @@ theorem sack_window_rfc (c c' : congestion.Congestion) (flight pipe : U64)
   rw [← ok_inj h]
   have h1 := sub0_val hi
   have h2 := sat_add_ok_val hi1
-  have h3 := TcpEffect.min64_val hi2
+  have h3 := min64_val hi2
   have hcwnd_le : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
   exact ⟨by show i2.val = _; rw [h3, h2, h1]; omega, rfl⟩
 
@@ -296,9 +295,9 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
         rw [hlw, bind_ok] at h
         obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
-        have hmin := TcpEffect.min64_val hi
+        have hmin := min64_val hi
         have hadd := sat_add_ok_val hi1
-        have hcap := TcpEffect.min64_val hi3
+        have hcap := min64_val hi3
         have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
         refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
           fun _ hle => absurd hss' (by omega)⟩
@@ -319,9 +318,9 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
           rw [hlw, bind_ok] at h
           obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
-          have hmin := TcpEffect.min64_val hi
+          have hmin := min64_val hi
           have hadd := sat_add_ok_val hi1
-          have hcap := TcpEffect.min64_val hi3
+          have hcap := min64_val hi3
           have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
             fun _ _ => ⟨fun hl => absurd hl hlt', fun _ => ⟨?_, rfl⟩⟩⟩

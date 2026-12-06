@@ -24,8 +24,6 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -302,8 +300,8 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       | true =>
         simp only [↓reduceIte]
         by_cases hgt : ack > self1.incarnation.congestion.recover
-        · obtain ⟨cap0, hcap0, _⟩ := TcpEffect.max64_exists self1.incarnation.congestion.cwnd self1.incarnation.congestion.mss
-          obtain ⟨cap, hcap, _⟩ := TcpEffect.min64_exists cap0 self1.incarnation.congestion.ssthresh
+        · obtain ⟨cap0, hcap0, _⟩ := seq_max64_total self1.incarnation.congestion.cwnd self1.incarnation.congestion.mss
+          obtain ⟨cap, hcap, _⟩ := seq_min64_total cap0 self1.incarnation.congestion.ssthresh
           refine ⟨conn.Resend.No, { self1.incarnation.congestion with
               cwnd := cap, ssthresh := cap, duplicate_acks := 0#u64,
               recovery := .None, round_end := self1.incarnation.send.max },
@@ -314,7 +312,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
             TcpLayerTopCloseArriveCcSpec.recovery_ack_total_spec
               { self1.incarnation.congestion with duplicate_acks := 0#u64 } acked ack
           obtain ⟨window, windowRun, _⟩ :=
-            TcpEffect.min64_exists self1.incarnation.congestion.cwnd advanced.cwnd
+            seq_min64_total self1.incarnation.congestion.cwnd advanced.cwnd
           let c_in : conn.Conn B E := { self1 with
             incarnation.congestion := { self1.incarnation.congestion with cwnd := window, duplicate_acks := 0#u64 },
             incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }

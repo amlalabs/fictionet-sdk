@@ -139,6 +139,9 @@ theorem exists_ok_of {α : Type} {x : Result α} {P Q : α → Prop}
     (h : ∃ a, x = ok a ∧ P a) (hq : ∀ a, P a → Q a) : ∃ a, x = ok a ∧ Q a := by
   obtain ⟨a, ha, hp⟩ := h; exact ⟨a, ha, hq a hp⟩
 
+theorem max64_ok' (a b : U64) : ∃ m : U64, seq.max64 a b = ok m := by
+  unfold seq.max64; split <;> exact ⟨_, rfl⟩
+
 theorem rto_ms_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

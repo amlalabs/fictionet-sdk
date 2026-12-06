@@ -27,7 +27,6 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -174,7 +173,7 @@ private theorem outgoing_total (lwE : PoolProofs.Lawful eR eM)
           exact hu.2
         obtain ⟨diff, hdiff, _⟩ := ok_of_spec
           (U64.sub_spec (x := row.incarnation.send_cold.urgent) (y := plan.seq) (Nat.le_of_lt hgt))
-        obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists diff 65535#u64
+        obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists diff 65535#u64
         rw [hdiff, bind_ok, hmn, bind_ok]
         exact ⟨_, rfl⟩
       · simp only [hu, ↓reduceIte]; exact ⟨_, rfl⟩

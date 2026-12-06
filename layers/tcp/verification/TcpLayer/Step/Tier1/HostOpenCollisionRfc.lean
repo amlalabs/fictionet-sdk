@@ -13,7 +13,6 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import StorageLaws
 import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,10 +41,10 @@ theorem hold_fin_keeps_earlier {B E : Type}
 private theorem timers_settle_eq (t : conn.Timers) :
     ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } := by
   unfold conn.Timers.settle
-  obtain ⟨m1, hm1, _⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨m2, hm2, _⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨m3, hm3, _⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, _⟩ := TcpEffect.min64_exists m3 t.idle
+  obtain ⟨m1, hm1, _⟩ := min64_eq t.retransmit t.persist
+  obtain ⟨m2, hm2, _⟩ := min64_eq t.time_wait t.ack
+  obtain ⟨m3, hm3, _⟩ := min64_eq m1 m2
+  obtain ⟨m4, hm4, _⟩ := min64_eq m3 t.idle
   rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
   exact ⟨m4, rfl⟩
 

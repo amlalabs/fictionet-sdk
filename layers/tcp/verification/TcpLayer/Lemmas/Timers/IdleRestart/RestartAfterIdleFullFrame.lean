@@ -27,7 +27,6 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -112,13 +111,13 @@ theorem seq_sub0_zero_left (y : U64) :
 
 theorem seq_min64_zero_left (y : U64) :
     seq.min64 0#u64 y = ok 0#u64 := by
-  obtain ⟨r, hr, hrv⟩ := TcpEffect.min64_exists 0#u64 y
+  obtain ⟨r, hr, hrv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec 0#u64 y
   have hzero : r.val = 0 := by rw [hrv]; change min 0 y.val = 0; omega
   rw [hr]; exact congrArg ok (UScalar.eq_of_val_eq hzero)
 
 theorem seq_min64_zero_right (x : U64) :
     seq.min64 x 0#u64 = ok 0#u64 := by
-  obtain ⟨r, hr, hrv⟩ := TcpEffect.min64_exists x 0#u64
+  obtain ⟨r, hr, hrv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec x 0#u64
   have hzero : r.val = 0 := by rw [hrv]; change min x.val 0 = 0; omega
   rw [hr]; exact congrArg ok (UScalar.eq_of_val_eq hzero)
 

@@ -17,6 +17,16 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- Row `i`, one of the first `n` of the rows `t`, holds `sock`, whose send
+queue is not empty. -/
+structure BusyRow (t : R) (n i : Usize) (sock : Socket M P) : Prop where
+  /-- The row is one of the first `n`. -/
+  lt : i.val < n.val
+  /-- It holds `sock`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock)
+  /-- Its send queue is not empty. -/
+  nonempty : sock.tx.len ≠ 0#usize
+
 /-- What a wake at `w` short of `U64.MAX` with every non-empty send queue
 deferred says of `s`: `w` is `U64.MAX - 1`, a deferral is set, and some row's
 send queue is not empty. -/
@@ -26,8 +36,21 @@ structure WakeDeferred (s : Udp X M P R AD) (n : Usize) (w : U64) : Prop where
   /-- A deferral is set. -/
   deferred : s.deferred_at ≠ core.num.U64.MAX
   /-- Some row's send queue is not empty. -/
-  busy : ∃ i sock, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
-    sock.tx.len ≠ 0#usize
+  busy : ∃ i sock, BusyRow mem s.rows n i sock
+
+/-- What `Layer.wake` gives from `s`, standing for the run `q` with `n` rows:
+the call returns `w`; `w` is `U64.MAX` exactly when no send is queued; and
+`WakeDeferred` when every non-empty send queue is deferred and `w` is short
+of `U64.MAX`. -/
+structure WakeOut (s : Udp X M P R AD) (q : Udp.Host.Run) (n : Usize) (w : U64) : Prop where
+  /-- The call. -/
+  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w
+  /-- `U64.MAX` exactly when no send is queued. -/
+  idle : q.sending = [] ↔ w = core.num.U64.MAX
+  /-- With every non-empty send queue deferred, short of `U64.MAX`: `WakeDeferred`. -/
+  deferred : (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
+    w ≠ core.num.U64.MAX → WakeDeferred mem s n w
 
 /-- `Layer.wake` always returns in any `Sim` state, returns `U64.MAX` iff no
 sends are queued (`q.sending = []`), and returns `U64.MAX - 1` when all
@@ -35,13 +58,7 @@ non-empty send queues are deferred. -/
 theorem wake_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) :
-    ∃ w : U64,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        mem s = ok w ∧
-      (q.sending = [] ↔ w = core.num.U64.MAX) ∧
-      ((∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-          sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
-        w ≠ core.num.U64.MAX → WakeDeferred mem s n w) := by
+    ∃ w : U64, WakeOut mem s q n w := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   have hnil_of_all0 : (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
@@ -103,22 +120,24 @@ theorem wake_sim
         intro i sock hi hsi
         obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
         exact hm k (by simp) hk i hkv.symm sock hsi
-      refine ⟨core.num.U64.MAX, by
-          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-          simp [hdef, hns],
-        ⟨fun _ => rfl, fun _ => hnil_of_all0 hall0⟩,
-        fun _ hne => absurd rfl hne⟩
+      refine ⟨core.num.U64.MAX,
+        { call := (by
+            unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+            simp [hdef, hns]),
+          idle := ⟨fun _ => rfl, fun _ => hnil_of_all0 hall0⟩,
+          deferred := fun _ hne => absurd rfl hne }⟩
     | some at' =>
       obtain ⟨hatn, sock, hsock, hne⟩ := hm
-      refine ⟨0#u64, by
-          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-          simp [hdef, hns],
-        ⟨fun hnil => absurd (hall0_of_nil hnil at' sock hatn hsock) hne,
-         fun h0 => absurd h0 (by decide)⟩,
-        fun hall _ => by
-          rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
-          · exact absurd h0 hne
-          · exact absurd hdef hdne⟩
+      refine ⟨0#u64,
+        { call := (by
+            unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+            simp [hdef, hns]),
+          idle := ⟨fun hnil => absurd (hall0_of_nil hnil at' sock hatn hsock) hne,
+            fun h0 => absurd h0 (by decide)⟩,
+          deferred := fun hall _ => by
+            rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
+            · exact absurd h0 hne
+            · exact absurd hdef hdne }⟩
   · obtain ⟨w, hwd'⟩ := wake_deferred_loop_spec (X := X) mem
       s.rows n hrow n.val 0#usize false (by simp) (by simp)
     have hw := hwd'.loop
@@ -127,18 +146,20 @@ theorem wake_sim
     have h3 := hwd'.deferred
     have hwd : Udp.wake_deferred mem s = ok w := by
       unfold Udp.wake_deferred; simp [hs.count, hw]
-    refine ⟨w, by
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        simp [hdef, hwd],
-      ⟨fun hnil => h2 (fun i sock _ hi hsi => hall0_of_nil hnil i sock hi hsi) rfl,
-       fun hwm => hnil_of_all0 (fun i sock hi hsi => (h1 hwm).2 i sock (by simp) hi hsi)⟩,
-      fun hall hne => ?_⟩
+    refine ⟨w,
+      { call := (by
+          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+          simp [hdef, hwd]),
+        idle := ⟨fun hnil => h2 (fun i sock _ hi hsi => hall0_of_nil hnil i sock hi hsi) rfl,
+          fun hwm => hnil_of_all0 (fun i sock hi hsi => (h1 hwm).2 i sock (by simp) hi hsi)⟩,
+        deferred := fun hall hne => ?_ }⟩
     have hwval : w.val = U64.max - 1 :=
       h3 (fun i sock _ hi hsi => (hall i sock hi hsi).imp id And.right) hne
-    have hex : ∃ i sock, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize := by
+    have hex : ∃ i sock, BusyRow mem s.rows n i sock := by
       by_contra hno
-      push Not at hno
-      exact hne (h2 (fun i sock _ hi hsi => hno i sock hi hsi) rfl)
+      exact hne (h2 (fun i sock _ hi hsi => by
+        by_contra hne0
+        exact hno ⟨i, sock, { lt := hi, row := hsi, nonempty := hne0 }⟩) rfl)
     exact { at_deferral := hwval, deferred := hdef, busy := hex }
 
 end UdpLayerSim

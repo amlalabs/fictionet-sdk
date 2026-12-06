@@ -20,8 +20,6 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,8 +55,8 @@ theorem cubic_on_ece_floor {c d : congestion.Congestion} {cb db : congestion.Cub
   obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
   obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
   obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-  have e4 := TcpEffect.max64_val hi4
-  have e6 := TcpEffect.max64_val hi6
+  have e4 := TcpLayerCongestion.max64_val hi4
+  have e6 := TcpLayerCongestion.max64_val hi6
   have h5 : c.mss.val ≤ i5.val := by
     have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
       rw [UScalar.max_def]; simp [UScalarTy.numBits]
@@ -75,6 +73,10 @@ section
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+private theorem min64_le_left {a b n : U64} (h : seq.min64 a b = ok n) :
+    n.val ≤ a.val := by
+  have := TcpLayerCongestion.min64_val h; omega
 
 /-- Total spec for `arrive.Conn.handle_ece`, exposing the exact struct-update shape
 and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. The
@@ -176,11 +178,11 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
                  seq.min64 c.incarnation.congestion.ssthresh c1.ssthresh = ok i1) := by
         cases c.settings.algorithm
         · obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
-          obtain ⟨i2, hi2, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh th
-          obtain ⟨i3, hi3, _⟩ := TcpEffect.min64_exists i2 c.incarnation.congestion.cwnd
+          obtain ⟨i2, hi2, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh th
+          obtain ⟨i3, hi3, _⟩ := seq_min64_spec i2 c.incarnation.congestion.cwnd
           exact ⟨i3, th, i2, hth, hi2, hi3⟩
         · obtain ⟨c1, cb1, hce, _⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
-          obtain ⟨i2, hi2, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh c1.ssthresh
+          obtain ⟨i2, hi2, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh c1.ssthresh
           exact ⟨i2, c1, cb1, hce, hi2⟩
       obtain ⟨i1, halg_w⟩ := halg_ex
       let cg1 : congestion.Congestion := { c.incarnation.congestion with ssthresh := i1, round_end := c.incarnation.send.max }
@@ -198,13 +200,13 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           obtain ⟨th, i2, hth, hi2, hi3⟩ := halg_w
           obtain ⟨th', hth', hthv⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
           rw [hth'] at hth; obtain rfl := TcpLayerArrive.ok_inj hth
-          have e2 := TcpEffect.min64_val hi2
-          have e3 := TcpEffect.min64_val hi3
+          have e2 := TcpLayerCongestion.min64_val hi2
+          have e3 := TcpLayerCongestion.min64_val hi3
           omega
         · rw [halg] at halg_w
           obtain ⟨c1, cb1, hce, hi2⟩ := halg_w
           have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce hmss
-          have e2 := TcpEffect.min64_val hi2
+          have e2 := TcpLayerCongestion.min64_val hi2
           omega
       swap
       · refine {
@@ -213,10 +215,10 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
         cases halg : c.settings.algorithm
         · rw [halg] at halg_w
           obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
-          exact (TcpEffect.min64_le_left hi3).trans (TcpEffect.min64_le_left hi2)
+          exact (min64_le_left hi3).trans (min64_le_left hi2)
         · rw [halg] at halg_w
           obtain ⟨c1, cb1, _, hi2⟩ := halg_w
-          exact TcpEffect.min64_le_left hi2
+          exact min64_le_left hi2
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.incarnation.cc))).trans ?_
       · cases halg : c.settings.algorithm
         · rw [halg] at halg_w
@@ -252,25 +254,25 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           r1 = c.incarnation.congestion.repair := by
         cases c.settings.algorithm
         · obtain ⟨i6, hi6, hi6v⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
-          obtain ⟨nc, hnc, hncv⟩ := TcpEffect.max64_exists i6 c.incarnation.congestion.mss
+          obtain ⟨nc, hnc, hncv⟩ := seq_max64_spec i6 c.incarnation.congestion.mss
           obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
-          obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh th
-          obtain ⟨i8, hi8, _⟩ := TcpEffect.min64_exists i7 nc
+          obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh th
+          obtain ⟨i8, hi8, _⟩ := seq_min64_spec i7 nc
           refine ⟨nc, i8, c.incarnation.congestion.mss, c.incarnation.congestion.duplicate_acks, c.incarnation.congestion.recovery,
             c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair, c.incarnation.cc.cubic,
             ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            rfl, rfl, rfl, rfl, ?_, (TcpEffect.min64_le_left hi8).trans (TcpEffect.min64_le_left hi7), rfl⟩
+            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7), rfl⟩
           rw [hncv, hi6v]
           change ¬ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val at hle
           exact max_le (Nat.div_le_self c.incarnation.congestion.cwnd.val (2#u64).val)
             (Nat.le_of_lt (Nat.lt_of_not_ge hle))
         · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, repair, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
-          obtain ⟨i6, hi6, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.cwnd c1.cwnd
-          obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh c1.ssthresh
+          obtain ⟨i6, hi6, _⟩ := seq_min64_spec c.incarnation.congestion.cwnd c1.cwnd
+          obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh c1.ssthresh
           exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
             c1.recover, c1.repair, cb1,
             ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            hm_eq, hr_eq, hrec, hdup, TcpEffect.min64_le_left hi6, TcpEffect.min64_le_left hi7, repair⟩
+            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7, repair⟩
       obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
@@ -295,15 +297,15 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           obtain ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, -⟩ := halg_w
           obtain ⟨th', hth', hthv⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
           rw [hth'] at hth; obtain rfl := TcpLayerArrive.ok_inj hth
-          have e1 := TcpEffect.max64_val hnc
-          have e7 := TcpEffect.min64_val hi7
-          have e8 := TcpEffect.min64_val hi8
+          have e1 := TcpLayerCongestion.max64_val hnc
+          have e7 := TcpLayerCongestion.min64_val hi7
+          have e8 := TcpLayerCongestion.min64_val hi8
           omega
         · rw [halg] at halg_w
           obtain ⟨c1, hce, hi6, hi7, -⟩ := halg_w
           have f := TcpLayerTopCongFloor.cubic_on_ece_floor hce hmss
-          have e6 := TcpEffect.min64_val hi6
-          have e7 := TcpEffect.min64_val hi7
+          have e6 := TcpLayerCongestion.min64_val hi6
+          have e7 := TcpLayerCongestion.min64_val hi7
           omega
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, ({ cubic := cb } : conn.Cc)))).trans ?_

@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,7 +43,7 @@ open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
 
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -276,8 +275,8 @@ theorem tick_preserves_ft_wf {B E : Type}
           obtain ⟨_, h3, ht⟩ := bind_ok_inv ht
           obtain ⟨_, h4, ht⟩ := bind_ok_inv ht
           obtain rfl := ok_inj ht
-          have m1 := TcpEffect.min64_val h1; have m2 := TcpEffect.min64_val h2
-          have m3 := TcpEffect.min64_val h3; have m4 := TcpEffect.min64_val h4
+          have m1 := min64_val h1; have m2 := min64_val h2
+          have m3 := min64_val h3; have m4 := min64_val h4
           apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE] at m1 m2 m3 m4 ⊢; omega
         refine ⟨⟨fun hft2 hnt => hwf2.ka_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
           fun hft2 hnt => hwf2.ut_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),

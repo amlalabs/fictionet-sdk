@@ -402,18 +402,24 @@ theorem send_sim
           intro p
           rw [hs.ports p]
           constructor
-          · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
+          · rintro ⟨i, si, hbi, rfl⟩
+            have hi := hbi.lt
+            have hsi := hbi.row
+            have hpi := hbi.bound
             by_cases e : i = j
             · subst e; rw [hjs0, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-              exact ⟨i, { s0 with tx := q' }, ⟨hjn, by rw [hrow']; simp, hpi⟩, rfl⟩
-            · exact ⟨i, si, ⟨hi, by rw [hrow', ite_eq_right e]; exact hsi, hpi⟩, rfl⟩
-          · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
+              exact ⟨i, { s0 with tx := q' }, { lt := hjn, row := (by rw [hrow']; simp), bound := hpi }, rfl⟩
+            · exact ⟨i, si, { lt := hi, row := (by rw [hrow', ite_eq_right e]; exact hsi), bound := hpi }, rfl⟩
+          · rintro ⟨i, si, hbi, rfl⟩
+            have hi := hbi.lt
+            have hsi := hbi.row
+            have hpi := hbi.bound
             rw [hrow'] at hsi
             by_cases e : i = j
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-              exact ⟨i, s0, ⟨hjn, hjs0, hpi⟩, rfl⟩
+              exact ⟨i, s0, { lt := hjn, row := hjs0, bound := hpi }, rfl⟩
             · rw [ite_eq_right e] at hsi
-              exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
+              exact ⟨i, si, { lt := hi, row := hsi, bound := hpi }, rfl⟩
         case apart =>
           intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
           rw [hrow'] at hs1 hs2

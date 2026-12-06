@@ -36,7 +36,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopStreamClosedRx: an arrival's own closures on an established row
 
@@ -350,7 +349,7 @@ theorem open_ack_cwnd_ge {c c' : congestion.Congestion} {bytes una next : U64}
     rw [lw_eq] at hi2
     have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
     show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
     omega
   split at h
   · rw [← TcpLayerArrive.ok_inj h]
@@ -362,7 +361,7 @@ theorem open_ack_cwnd_ge {c c' : congestion.Congestion} {bytes una next : U64}
     rw [lw_eq] at hi2
     have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
     show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
     omega
 
 /-- `cubic_new_ack` outside fast recovery (RFC 9438 sections 4.2-4.5) never lowers a cwnd at
@@ -401,7 +400,7 @@ theorem cubic_new_ack_cwnd_ge {c c' : congestion.Congestion} {cb cb' : congestio
     rw [lw_eq] at hi2
     have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
     show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val hi3, sat_add_val', h2]
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
     omega
   · exact TcpLayerCubic.cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt now app run nonFast
       (Nat.lt_of_not_ge slow)

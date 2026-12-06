@@ -4,8 +4,6 @@ public import FictionetLayerTcp
 public import TcpProtoSpec.SackRecovery
 public import Pool
 import all Aeneas.Std.Scalar.SaturatingOps
-public import TcpLayer.Effect.Seq.Min64
-public import TcpLayer.Effect.Seq.Max64
 
 /-! # The run table as the SACK scoreboard, against RFC 6675
 
@@ -178,6 +176,28 @@ theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
   have ha : a.val < 2 ^ 64 := a.hBounds
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt (by omega)
+
+theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
+    c.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h
+  · rename_i hlt
+    have : a.val < b.val := hlt
+    rw [← ok_inj h]; omega
+  · rename_i hge
+    have : ¬ (a.val < b.val) := hge
+    rw [← ok_inj h]; omega
+
+theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
+    c.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    have : a.val < b.val := hlt
+    rw [← ok_inj h]; omega
+  · rename_i hge
+    have : ¬ (a.val < b.val) := hge
+    rw [← ok_inj h]; omega
 
 theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
     (h : Slice.index_usize s i = ok v) :
@@ -844,9 +864,9 @@ private theorem hole_pipe_val {a c edge rxt r : U64}
   obtain ⟨live, hlive, h⟩ := bind_ok_inv h
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   obtain ⟨again, hagain, h⟩ := bind_ok_inv h
-  have h1 := TcpEffect.max64_val hi
+  have h1 := max64_val hi
   have h2 := sub0_val hlive
-  have h3 := TcpEffect.min64_val hi1
+  have h3 := min64_val hi1
   have h4 := sub0_val hagain
   have h5 := add_ok live again r h
   unfold holePipe
@@ -1135,7 +1155,7 @@ private theorem first_hole_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (l
         · rename_i hsc
           have hscv : cur.val < run.start.val := hsc
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-          have hi1v := TcpEffect.min64_val hi1
+          have hi1v := min64_val hi1
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           refine ⟨hfc, hsk, Or.inl ⟨by omega, by omega, fun s h1 h2 => ?_⟩⟩
           exact unsacked_of hap _ _ s hprev h1 (fun hi => by rw [hb1]; omega)
@@ -1338,7 +1358,7 @@ theorem next_lost_rfc (rows : Slice assemble.Run) (len : Usize)
       (∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false)) ∧
     (¬ hs.val < he.val →
       ∀ s, ¬ Rule1 board⟦rows, len⟧ mss.val una.val mx.val rxt.val s) :=
-  next_lost_pure (TcpEffect.max64_val hfrm) hin hedge (fun _ h => h)
+  next_lost_pure (max64_val hfrm) hin hedge (fun _ h => h)
     (first_hole_rfc rows len frm edge hs he h hap)
 
 /-- The first native hole contains the first eligible octet under the
@@ -1357,7 +1377,7 @@ theorem next_lost_kept (rows : Slice assemble.Run) (len : Usize)
       (∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false)) ∧
     (¬ hs.val < he.val →
       ∀ s, ¬ Rule1Kept board⟦rows, len⟧ dropped.val mss.val una.val mx.val rxt.val s) :=
-  next_lost_pure (TcpEffect.max64_val hfrm) hin hedge (fun _ h => isLostKept_sound h)
+  next_lost_pure (max64_val hfrm) hin hedge (fun _ h => isLostKept_sound h)
     (first_hole_rfc rows len frm edge hs he h hap)
 
 /-! ## The methods of `Runs<E>` under the storage law -/
@@ -1455,7 +1475,7 @@ theorem witness_pipe :
     rw [assemble.pipe_loop]; simp
   unfold assemble.pipe
   rw [assemble.pipe_loop]
-  simp [exRows_index, assemble.hole_pipe, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, stop,
+  simp [exRows_index, assemble.hole_pipe, seq.max64, seq.min64, seq.sub0, stop,
     sat_lit (x := 12#u64) (y := 12#u64) (z := 0#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     add_lit (x := 0#u64) (y := 0#u64) (z := 0#u64) (by simp),
@@ -1482,10 +1502,10 @@ theorem witness_first_hole :
     assemble.first_hole exRows 1#usize 10#u64 12#u64 = ok (10#u64, 12#u64) := by
   unfold assemble.first_hole
   rw [assemble.first_hole_loop]
-  simp [exRows_index, TcpEffect.min64_eq, TcpEffect.lesser]
+  simp [exRows_index, seq.min64]
 
 theorem witness_max64 : seq.max64 10#u64 10#u64 = ok 10#u64 := by
-  simp [TcpEffect.max64_eq, TcpEffect.greater]
+  simp [seq.max64]
 
 /-- `next_lost_rfc` on the example: its hypotheses hold together, and
 octet 10 meets rule (1). -/

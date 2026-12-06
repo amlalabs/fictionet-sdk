@@ -19,7 +19,6 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
 
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
@@ -334,7 +333,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
     split
     · rfl
     · have minZero (a : U64) : seq.min64 0#u64 a = ok 0#u64 := by
-        obtain ⟨zero, hzero, hval⟩ := TcpEffect.min64_exists 0#u64 a
+        obtain ⟨zero, hzero, hval⟩ := TcpLayerTopCloseSpec.min64_spec 0#u64 a
         have hz : zero = 0#u64 := UScalar.eq_of_val_eq (by simpa using hval)
         rwa [hz] at hzero
       obtain ⟨mss, mssRun⟩ := hdm_cold X
@@ -348,7 +347,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
         omega
       obtain ⟨bonus, bonusRun, _⟩ := TcpLayerAcceptable.ok_of_spec
         (UScalar.mul_spec (x := 2#u64) (y := X.incarnation.congestion.mss) doubleFits)
-      obtain ⟨lim, limRun, _⟩ := TcpEffect.min64_exists X.incarnation.send.window
+      obtain ⟨lim, limRun, _⟩ := TcpLayerTopCloseSpec.min64_spec X.incarnation.send.window
         (core.num.U64.saturating_add X.incarnation.congestion.cwnd bonus)
       obtain ⟨slack, slackRun, _⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.sub0_spec lim flight)

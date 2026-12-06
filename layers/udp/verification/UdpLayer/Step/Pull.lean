@@ -24,6 +24,14 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- No event from run `q` (`q'` is `q`), or one run step from `q` to `q'`. -/
+inductive PullRun (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run → Prop
+  /-- No event. -/
+  | none : PullRun q [] q
+  /-- One run step. -/
+  | one (e : Udp.Host.Ev Msg) (q' : Udp.Host.Run) (step : Udp.Host.RunStep (Message := Msg) q e q') :
+      PullRun q [e] q'
+
 /-- The events `es` a pull answered with `p` is, from run `q` to `q'`: each
 factual, no event or one run step, nothing from below, from above or down,
 what `p` hands up handed up, `Sim` after it, and nothing taken. -/
@@ -33,7 +41,7 @@ structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_c
   /-- Each event is factual under `facts`. -/
   factual : ∀ e ∈ es, e.Factual facts q
   /-- No event, or one run step. -/
-  steps : es = [] ∧ q' = q ∨ ∃ e, es = [e] ∧ Udp.Host.RunStep (Message := Msg) q e q'
+  steps : PullRun q es q'
   /-- The events take nothing from below. -/
   below : es.flatMap Udp.Host.Ev.below = []
   /-- The events take nothing from above. -/
@@ -73,7 +81,7 @@ theorem pull_sim
         { returns := ?_,
           after := ⟨[.deliverError (ipSendRefusalOf f)], q',
                   { factual := fun e he => by simp at he; subst he; trivial,
-                    steps := Or.inr ⟨_, rfl, ⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl, rfl⟩,
+                    steps := .one _ _ ⟨⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl, rfl⟩,
                     below := rfl,
                     above := rfl,
                     up := .cons rfl .nil,
@@ -103,7 +111,7 @@ theorem pull_sim
         { returns := ?_,
           after := ⟨[], q,
             { factual := (fun _ h => by cases h),
-              steps := Or.inl ⟨rfl, rfl⟩,
+              steps := .none,
               below := rfl,
               above := rfl,
               up := .nil,
@@ -239,7 +247,7 @@ theorem pull_sim
                                 simp at he; subst he
                                 show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
                                 rw [hsendFacts]),
-                              steps := Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+                              steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
                               below := rfl,
                               above := rfl,
                               up := .cons rfl .nil,
@@ -293,7 +301,7 @@ theorem pull_sim
                                 simp at he; subst he
                                 show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
                                 rw [hsendFacts]),
-                              steps := Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotlocal, rfl⟩, rfl, rfl⟩,
+                              steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotlocal, rfl⟩, rfl, rfl⟩,
                               below := rfl,
                               above := rfl,
                               up := .cons rfl .nil,
@@ -309,7 +317,7 @@ theorem pull_sim
                 { returns := ?_,
                   after := ⟨[], q,
                     { factual := (fun _ h => by cases h),
-                      steps := Or.inl ⟨rfl, rfl⟩,
+                      steps := .none,
                       below := rfl,
                       above := rfl,
                       up := .nil,
@@ -423,7 +431,7 @@ theorem pull_sim
               { returns := ?_,
                 after := ⟨[.failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep .doesNotFit], q_next,
                         { factual := (fun e he => by simp at he; subst he; show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]),
-                          steps := Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+                          steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
                           below := rfl,
                           above := rfl,
                           up := .cons rfl .nil,
@@ -439,7 +447,7 @@ theorem pull_sim
               { returns := ?_,
                 after := ⟨[], q,
                   { factual := (fun _ h => by cases h),
-                    steps := Or.inl ⟨rfl, rfl⟩,
+                    steps := .none,
                     below := rfl,
                     above := rfl,
                     up := .nil,

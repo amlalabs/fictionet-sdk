@@ -13,7 +13,6 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -318,7 +317,7 @@ private theorem first_hole_loop_aux
         · rename_i hgt_s
           have hgt_sv : cur.val < run.start.val := hgt_s
           obtain ⟨e1, he1, h⟩ := bind_ok_inv h
-          have he1v := TcpEffect.min64_val he1
+          have he1v := min64_val he1
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           refine ⟨huna, by omega, by omega, ?_⟩
           intro hvalid hsorted _ k hk

@@ -15,7 +15,6 @@ import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Effect.Arrive.ArriveText
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -346,11 +345,11 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hi1v : i1.val = off.val := by rw [← ok_inj hi1, cast_usize_u64]
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  have hi2v := TcpEffect.min64_val hi2
+  have hi2v := min64_val _ _ _ hi2
   obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
   obtain ⟨st, hst, hi3v, hlen⟩ := room_val iR iM eR eM _ _ hi3
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  have hi4v := TcpEffect.min64_val hi4
+  have hi4v := min64_val _ _ _ hi4
   obtain ⟨count, hcount, h⟩ := bind_ok_inv h
   have hcv : count.val = i4.val := by
     rw [← ok_inj hcount, cast_u64_usize _ (by omega)]
@@ -408,7 +407,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     obtain ⟨frm, hfrm, hbr⟩ := bind_ok_inv hbr
     have hfrmv := fin_room_val iR iM eR eM x frm hfrm
     obtain ⟨cm, hcm, hbr⟩ := bind_ok_inv hbr
-    have hcmv := TcpEffect.min64_val hcm
+    have hcmv := min64_val _ _ _ hcm
     obtain ⟨count1, hcount1, hbr⟩ := bind_ok_inv hbr
     have hc1v : count1.val = cm.val := by
       rw [← ok_inj hcount1, cast_u64_usize _ (by omega)]

@@ -441,6 +441,10 @@ theorem usize_lt (i : Usize) : i.val < 2 ^ 64 := by
     · rw [e]
   exact lt_of_lt_of_le h this
 
+theorem min64_val (a b v : U64) (h : seq.min64 a b = ok v) : v.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h <;> (rw [← ok_inj h]; rename_i hh; scalar_tac)
+
 theorem index_range_len (bytes s : Slice U8) (a b : Usize)
     (h : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
       { start := a, «end» := b } = ok s) :

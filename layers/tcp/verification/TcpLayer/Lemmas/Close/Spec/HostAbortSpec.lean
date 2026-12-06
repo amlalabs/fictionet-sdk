@@ -12,7 +12,6 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,6 +91,23 @@ def finQueuedState (st : conn.State) : conn.State :=
 def connRtoU64 {B E : Type} (c : conn.Conn B E) : U64 :=
   if c.rtt.rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 c.rtt.rto
 
+/-- Pure `U64` maximum matching `seq.max64`. -/
+def max64Val (a b : U64) : U64 :=
+  if a < b then b else a
+
+/-- `seq.min64` computes the minimum of two `U64` values. -/
+theorem min64_spec (a b : U64) :
+    ∃ m : U64, seq.min64 a b = ok m ∧ m.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a < b
+  · exact ⟨a, by simp [h], by have : a.val < b.val := h; omega⟩
+  · exact ⟨b, by simp [h], by have : ¬ (a.val < b.val) := h; omega⟩
+
+/-- `seq.max64` equals `ok (max64Val a b)`. -/
+theorem max64_spec (a b : U64) : seq.max64 a b = ok (max64Val a b) := by
+  unfold seq.max64 max64Val
+  by_cases h : a < b <;> simp [h]
+
 /-- `conn.Conn.rto_ms` equals `ok (connRtoU64 c)`. -/
 theorem rto_ms_spec (c : conn.Conn B E) :
     conn.Conn.rto_ms iR iM eR eM c = ok (connRtoU64 c) := by
@@ -105,10 +121,10 @@ theorem timers_settle_spec (tm : conn.Timers) :
       w.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) := by
   unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists tm.retransmit tm.persist
-  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists tm.time_wait tm.ack
-  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 tm.idle
+  obtain ⟨m1, hm1, hm1v⟩ := min64_spec tm.retransmit tm.persist
+  obtain ⟨m2, hm2, hm2v⟩ := min64_spec tm.time_wait tm.ack
+  obtain ⟨m3, hm3, hm3v⟩ := min64_spec m1 m2
+  obtain ⟨m4, hm4, hm4v⟩ := min64_spec m3 tm.idle
   refine ⟨m4, by simp [hm1, hm2, hm3, hm4], by omega⟩
 
 /-- The text of row `c` not yet sent: `Conn::unsent`. -/

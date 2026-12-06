@@ -39,8 +39,6 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,10 +96,10 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
   have hi1v : i1.val = x.send.iss.val + 1 := by
     rw [TcpLayerCongestion.add_ok_val hi1]; rfl
   have htsv : ts.val = max x.send.una.val (x.send.iss.val + 1) := by
-    rw [TcpEffect.max64_val hts, hi1v]
+    rw [TcpLayerCongestion.max64_val hts, hi1v]
   have hackedv : acked.val = min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt x) - textStart x := by
     unfold textStart
-    rw [TcpLayerCongestion.sub0_val hacked, TcpEffect.min64_val hte, htsv, hfav]
+    rw [TcpLayerCongestion.sub0_val hacked, TcpLayerCongestion.min64_val hte, htsv, hfav]
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

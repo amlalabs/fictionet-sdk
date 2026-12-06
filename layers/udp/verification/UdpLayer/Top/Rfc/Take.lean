@@ -476,7 +476,9 @@ theorem take_rfc
                 omega
               exact Nat.mod_eq_of_lt hlt
             · rw [hDsd]
-              rcases sp with _ | ⟨_ | _⟩ <;> rfl
+              cases sp with
+              | none => rfl
+              | some x => cases x <;> rfl
             · rw [hcsv]
               show H.checksum ≠ 0 ↔ (if H.checksum = 0 then false else true) = true
               by_cases h0 : H.checksum = 0 <;> simp [h0]

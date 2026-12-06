@@ -17,8 +17,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,7 +86,7 @@ private theorem offer_window_full_bounds {B E : Type}
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.incarnation.agreed.receive_shift hsh_lt)
   rw [hwsh, bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec wsh 65535#u64
   rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
@@ -130,7 +128,7 @@ private theorem offer_window_full_bounds {B E : Type}
   obtain ⟨ed, hed, hedv⟩ := ok_of_spec
     (UScalar.add_spec (x := c.incarnation.recv.next) (y := fsh) (by rw [hfsh_eq, hf_eq] at *; omega))
   rw [hed, bind_ok]
-  simp only [TcpEffect.max64_eq, TcpEffect.greater]
+  unfold seq.max64
   by_cases hlt : c.incarnation.recv.edge < ed
   · simp only [hlt, ↓reduceIte, bind_ok]
     refine ⟨ed, rfl, by scalar_tac, by omega, by omega, by omega, ?_⟩

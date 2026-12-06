@@ -74,20 +74,26 @@ theorem deferred_sim
           intro p
           rw [hs.ports p]
           constructor
-          · rintro ⟨i, s0, ⟨hi, hri, hp0⟩, hp⟩
+          · rintro ⟨i, s0, hbi, hp⟩
+            have hi := hbi.lt
+            have hri := hbi.row
+            have hp0 := hbi.bound
             by_cases e : i = s.chosen
             · subst e
               rw [hro, Result.ok.injEq, Option.some.injEq] at hri; subst hri
-              exact ⟨s.chosen, sock1, ⟨hi, by rw [hrow1]; simp, hp0⟩, hp⟩
-            · exact ⟨i, s0, ⟨hi, by rw [hrow1]; simp [e, hri], hp0⟩, hp⟩
-          · rintro ⟨i, s', ⟨hi, hri', hp0⟩, hp⟩
+              exact ⟨s.chosen, sock1, { lt := hi, row := (by rw [hrow1]; simp), bound := hp0 }, hp⟩
+            · exact ⟨i, s0, { lt := hi, row := (by rw [hrow1]; simp [e, hri]), bound := hp0 }, hp⟩
+          · rintro ⟨i, s', hbi, hp⟩
+            have hi := hbi.lt
+            have hri' := hbi.row
+            have hp0 := hbi.bound
             rw [hrow1] at hri'
             by_cases e : i = s.chosen
             · subst e
               simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hri'; subst hri'
-              exact ⟨s.chosen, sock, ⟨hi, hro, hp0⟩, hp⟩
+              exact ⟨s.chosen, sock, { lt := hi, row := hro, bound := hp0 }, hp⟩
             · simp only [e, ↓reduceIte] at hri'
-              exact ⟨i, s', ⟨hi, hri', hp0⟩, hp⟩
+              exact ⟨i, s', { lt := hi, row := hri', bound := hp0 }, hp⟩
         case apart =>
           intro i j si sj hi hj hsi hsj hpi hpj hij
           rw [hrow1] at hsi hsj

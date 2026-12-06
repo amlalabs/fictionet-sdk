@@ -3,7 +3,6 @@ import FictionetLayerTcp
 import TcpProtoSpec.SackRecovery
 import Pool
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -14,7 +13,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSackInv
 
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok max64_val ok_of_spec)
 
 /-! # SACK scoreboard `Runs<E>` invariant and preservation (`ingest_sack`, `prune_below`, `clear`)
 
@@ -640,7 +639,7 @@ theorem runs_add_at_result {E : Type}
   unfold assemble.Runs.add_at
   simp only [read, added, bind_ok, uncurry_apply_pair]
   split
-  · simp only [TcpEffect.max64_eq, TcpEffect.greater]
+  · unfold seq.max64
     split <;> simp only [bind_ok]
   · rfl
 

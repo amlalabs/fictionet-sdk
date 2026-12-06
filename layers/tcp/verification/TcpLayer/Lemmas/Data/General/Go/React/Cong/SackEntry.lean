@@ -23,8 +23,6 @@ import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the SACK entry into fast recovery (RFC 6675 section 5) -/
 
@@ -199,7 +197,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
       obtain rfl := (ok_inj thresholdRun).symm
       refine ⟨start.1, ?_⟩
       change threshold.val ≤ cg.ssthresh.val
-      rw [TcpEffect.min64_val minRun]
+      rw [TcpLayerCongestion.min64_val minRun]
       exact Nat.min_le_left _ _
   have cappedFloor (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val) :
       row.congestion.mss.val ≤ capped.ssthresh.val := by
@@ -214,7 +212,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
       obtain ⟨threshold, minRun, thresholdRun⟩ := bind_ok_inv thresholdRun
       rw [← ok_inj thresholdRun]
       change row.congestion.mss.val ≤ threshold.val
-      rw [TcpEffect.min64_val minRun]
+      rw [TcpLayerCongestion.min64_val minRun]
       exact le_min startFloor ss
   -- the successive-loss cap
   let entered : conn.Conn B E := { row with
@@ -276,7 +274,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
         rw [vRun] at i1Run
         rw [← ok_inj i1Run, vVal]; rfl
       obtain ⟨th, thRun, capRun⟩ := bind_ok_inv capRun
-      have thVal := TcpEffect.max64_val thRun
+      have thVal := TcpLayerCongestion.max64_val thRun
       obtain ⟨⟨alg, w⟩, wRun, capRun⟩ := bind_ok_inv capRun
       have wFacts : alg = row.settings.algorithm ∧ w.val = (match row.settings.algorithm with
           | .Reno => max (row.congestion.cwnd.val / 2) row.congestion.mss.val
@@ -291,7 +289,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
           obtain ⟨m, mRun, wRun⟩ := bind_ok_inv wRun
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj wRun)
           refine ⟨rfl, ?_⟩
-          have mVal := TcpEffect.max64_val mRun
+          have mVal := TcpLayerCongestion.max64_val mRun
           obtain ⟨q', qRun', qVal'⟩ := UScalar.div_spec (x := row.incarnation.congestion.cwnd)
             (y := 2#u64) (by decide)
           rw [qRun'] at qRun
@@ -317,8 +315,8 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
             simp only [smallv, ↓reduceIte]
       obtain ⟨s2, s2Run, capRun⟩ := bind_ok_inv capRun
       obtain ⟨s3, s3Run, capRun⟩ := bind_ok_inv capRun
-      have s2Val := TcpEffect.min64_val s2Run
-      have s3Val := TcpEffect.min64_val s3Run
+      have s2Val := TcpLayerCongestion.min64_val s2Run
+      have s3Val := TcpLayerCongestion.min64_val s3Run
       obtain rfl := (ok_inj capRun).symm
       have algEq : ({ row.settings with algorithm := alg } : conn.Settings) = row.settings := by
         rw [wFacts.1]
@@ -365,7 +363,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
     · simp only [↓reduceIte] at eceRun
       obtain ⟨cwnd, minRun, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
-      have cwndVal := TcpEffect.min64_val minRun
+      have cwndVal := TcpLayerCongestion.min64_val minRun
       -- the clamp lowers cwnd only: cwnd <= self1's cwnd <= self1's ssthresh, kept
       refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, ?_, c1cc, ?_⟩
       · have c1shape' : self1.incarnation.congestion = _ := c1shape

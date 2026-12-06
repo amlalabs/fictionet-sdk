@@ -18,7 +18,6 @@ import TcpLayer.Lemmas.Data.Cong.ArriveRecoveryAckedSpec
 import TcpLayer.Lemmas.Data.Cong.EpisodeSpanOfSavedFlight
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,8 +75,8 @@ theorem arrive_recovery_ack_spec {B E : Type}
             sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 } } := by
       unfold arrive.Conn.finish_fast_recovery
       by_cases hlt : ack < c1.incarnation.send.max
-      · obtain ⟨i0, hi0, -⟩ := TcpEffect.max64_exists c1.incarnation.send_cold.loss_flight 1#u64
-        obtain ⟨i1, hi1, -⟩ := TcpEffect.max64_exists (core.num.U64.saturating_add ack i0) c1.incarnation.send.max
+      · obtain ⟨i0, hi0, -⟩ := max64_spec c1.incarnation.send_cold.loss_flight 1#u64
+        obtain ⟨i1, hi1, -⟩ := max64_spec (core.num.U64.saturating_add ack i0) c1.incarnation.send.max
         simp only [hlt, ↓reduceIte, hi0, bind_ok, lift, hi1]
         exact ⟨i1, rfl⟩
       · simp only [hlt, ↓reduceIte]

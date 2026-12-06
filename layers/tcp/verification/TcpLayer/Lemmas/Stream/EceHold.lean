@@ -41,7 +41,6 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopStreamEceHold: no new data under the ECN timer hold, and `eceTim_new`
 
@@ -101,8 +100,8 @@ theorem ecn_hold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have hi1v := TcpEffect.min64_val hi1
-    have htv := TcpEffect.min64_val htext
+    have hi1v := TcpLayerCongestion.min64_val hi1
+    have htv := TcpLayerCongestion.min64_val htext
     split at h
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h

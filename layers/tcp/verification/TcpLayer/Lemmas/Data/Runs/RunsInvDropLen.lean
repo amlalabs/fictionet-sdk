@@ -17,7 +17,6 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +198,7 @@ private theorem assemble_merge_from_total (rows : Slice assemble.Run) (len i : U
   unfold assemble.merge_from
   have h1v : (1#usize).val = 1 := rfl
   obtain ⟨r, hr, -⟩ := ok_of_spec (Slice.index_usize_spec rows i (by omega))
-  obtain ⟨hi0, hhi0, -⟩ := TcpEffect.max64_exists stop r.«end»
+  obtain ⟨hi0, hhi0, -⟩ := max64_spec stop r.«end»
   obtain ⟨j0, hj0, hj0v⟩ := ok_of_spec
     (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
   have hloop : ∀ (fuel : Nat) (hi_cur : U64) (gone j : Usize),

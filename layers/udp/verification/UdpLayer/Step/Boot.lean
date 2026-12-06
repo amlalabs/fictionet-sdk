@@ -61,15 +61,20 @@ theorem sim_set_boot
   · show p ∈ q.host.ports ↔ _
     rw [hs.ports p]
     constructor
-    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
+    · rintro ⟨i, si, hbi, rfl⟩
+      have hi := hbi.lt
+      have hsi := hbi.row
+      have hpi := hbi.bound
       by_cases e : i = at'
       · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-        exact ⟨i, s1, ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp, hpi⟩, hpo.symm⟩
-      · exact ⟨i, si, ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi,
-          hpi⟩, rfl⟩
-    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
+        exact ⟨i, s1, { lt := hi, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp), bound := hpi }, hpo.symm⟩
+      · exact ⟨i, si, { lt := hi, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi), bound := hpi }, rfl⟩
+    · rintro ⟨i, si, hbi, rfl⟩
+      have hi := hbi.lt
+      have hsi := hbi.row
+      have hpi := hbi.bound
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
-      exact ⟨i, si0, ⟨hi, hsi0, by rw [← hpi']; exact hpi⟩, hpoi⟩
+      exact ⟨i, si0, { lt := hi, row := hsi0, bound := (by rw [← hpi']; exact hpi) }, hpoi⟩
   case' apart => refine fun i j si sj hi hj hsi hsj hpi hpj hij => ?_
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
@@ -94,6 +99,22 @@ theorem sim_set_boot
       exact ⟨h1, by rw [hu]; exact h2⟩
   case boot => exact hB
 
+/-- What `permit_bootstrap`'s loop over the rows from `other` on gives: refused
+`PortShared` with the rows unchanged, or the permission set on the socket `s0`
+at `at'`, written back through `back`, when no other row from `other` on and
+below `count` holds a socket bound to `port`. -/
+inductive PermitOut {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+    (at' : Usize) (port : U16) (count other : Usize) (s0 : Socket M P)
+    (back : Option (Socket M P) → R) : core.result.Result Unit BootstrapRefusal → R → Prop
+  /-- Another socket shares the port. -/
+  | shared : PermitOut rowsI t at' port count other s0 back (.Err .PortShared) t
+  /-- No other socket shares it: the permission is set. -/
+  | permitted
+      (alone : ∀ j : Usize, other.val ≤ j.val → j.val < count.val → ∀ o,
+        rowsI.row t j = ok (some o) → j ≠ at' → o.port ≠ port) :
+      PermitOut rowsI t at' port count other s0 back (.Ok ())
+        (back (some { s0 with bootstrap := .Acquiring }))
+
 /-- `permit_bootstrap`'s loop over the other rows: refused `PortShared` when
 another socket is bound to `port`, else the permission is set on the socket
 at `at'`. -/
@@ -104,17 +125,13 @@ theorem permit_loop_spec
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t at' = ok (some s0, back)) :
     ∀ (k : Nat) (other : Usize), count.val - other.val = k →
       ∃ r t', Udp.permit_bootstrap_loop mem t at' port count other = ok (r, t') ∧
-        ((r = .Err .PortShared ∧ t' = t) ∨
-          (r = .Ok () ∧ t' = back (some { s0 with bootstrap := .Acquiring }) ∧
-            ∀ j : Usize, other.val ≤ j.val → j.val < count.val → ∀ o,
-              mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some o) →
-              j ≠ at' → o.port ≠ port)) := by
+        PermitOut mem.fictionet_corelayerRowsSelf_RowsSocketInst t at' port count other s0 back r t' := by
   intro k
   induction k with
   | zero =>
     intro other hk
     have hlt : ¬ other < count := by scalar_tac
-    refine ⟨.Ok (), back (some { s0 with bootstrap := .Acquiring }), ?_, Or.inr ⟨rfl, rfl, ?_⟩⟩
+    refine ⟨.Ok (), back (some { s0 with bootstrap := .Acquiring }), ?_, .permitted ?_⟩
     · rw [Udp.permit_bootstrap_loop]; simp [hlt, hrm]
     · intro j hj hj'; omega
   | succ k ih =>
@@ -129,15 +146,12 @@ theorem permit_loop_spec
     obtain ⟨r, t', hr, hm⟩ := ih o1 (by omega)
     have hnext : ∀ (hn : ∀ x, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t other = ok (some x) →
           other ≠ at' → x.port ≠ port),
-        (r = .Err .PortShared ∧ t' = t) ∨
-          (r = .Ok () ∧ t' = back (some { s0 with bootstrap := .Acquiring }) ∧
-            ∀ j : Usize, other.val ≤ j.val → j.val < count.val → ∀ o,
-              mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some o) →
-              j ≠ at' → o.port ≠ port) := by
+        PermitOut mem.fictionet_corelayerRowsSelf_RowsSocketInst t at' port count other s0 back r t' := by
       intro hn
-      rcases hm with h | ⟨h1, h2, h3⟩
-      · exact Or.inl h
-      · refine Or.inr ⟨h1, h2, fun j hj hj' x hx hne => ?_⟩
+      cases hm with
+      | shared => exact .shared
+      | permitted h3 =>
+        refine .permitted (fun j hj hj' x hx hne => ?_)
         by_cases e : j.val = other.val
         · have : j = other := UScalar.eq_of_val_eq e
           subst this; exact hn x hx hne
@@ -147,7 +161,7 @@ theorem permit_loop_spec
       rw [Udp.permit_bootstrap_loop]
       simp only [hlt, ↓reduceIte, ho, bind_ok, ho1, hr]
     · by_cases hT : other ≠ at' ∧ x.port = port
-      · refine ⟨.Err .PortShared, t, ?_, Or.inl ⟨rfl, rfl⟩⟩
+      · refine ⟨.Err .PortShared, t, ?_, .shared⟩
         rw [Udp.permit_bootstrap_loop]
         simp [hlt, ho, hT.1, hT.2]
       · refine ⟨r, t', ?_, hnext (fun x' hx' hne => by
@@ -230,12 +244,14 @@ theorem permit_sim
     have := hRows.past s.rows n hd hs.count (by omega)
     rw [hro, Result.ok.injEq] at this; cases this
   obtain ⟨r, t', hloop, hm⟩ := permit_loop_spec (mem) hRows.law s.rows hd s0.port n s0 back hrm n.val 0#usize (by simp)
-  rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl, hother⟩
-  · apply hrefuse
+  cases hm with
+  | shared =>
+    apply hrefuse
     unfold Udp.call
     simp only [Udp.permit_bootstrap, acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
     simp [hna, hnr, hs.count, hloop]
-  · have hcall0 : Udp.call mem s now (.PermitBootstrap hd) out =
+  | permitted hother =>
+    have hcall0 : Udp.call mem s now (.PermitBootstrap hd) out =
         ok (some (.Bootstrap hd .Permitted),
           { s with rows := back (some { s0 with bootstrap := .Acquiring }) }, out) := by
       unfold Udp.call
@@ -245,14 +261,17 @@ theorem permit_sim
     have hhd : handlePort ups hd = portOfSock s0 := by
       rw [(hg hd s0 hn hro).handle, ite_eq_right hp0]
     set p := portOfSock s0 with hpdef
-    have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, ⟨hn, hro, hp0⟩, rfl⟩
+    have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, { lt := hn, row := hro, bound := hp0 }, rfl⟩
     have hpv : ∀ x : Socket M P, (portOfSock x).port = p.port → x.port = s0.port := fun x h =>
       UScalar.eq_of_val_eq h
     have hbind : Udp.Host.BootstrapBinding q.host.ports p := by
       refine ⟨fun h => hp0 (UScalar.eq_of_val_eq (by simpa [hpdef, portOfSock] using h)),
         Or.inl (by simp [hpdef, portOfSock, hna]), by simp [hpdef, portOfSock, hnr, remoteOf], ?_⟩
       intro q' hq' hne
-      obtain ⟨j, sj, ⟨hj, hsj, hsj0⟩, rfl⟩ := (hs.ports q').1 hq'
+      obtain ⟨j, sj, hbj, rfl⟩ := (hs.ports q').1 hq'
+      have hj := hbj.lt
+      have hsj := hbj.row
+      have hsj0 := hbj.bound
       intro hpe
       by_cases e : j = hd
       · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
@@ -263,11 +282,12 @@ theorem permit_sim
     set B' := p :: q.host.bootstrap.filter (fun x => x != p) with hB'
     have hboot : BootOk (mem) c (back (some s1)) B' n := by
       refine { mode := hB, ports := fun p' => ?_, acquiring := fun i si hi hsi hb => ?_ }
-      · rw [hB', List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq, hBp p']
+      · rw [hB', List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq]
         constructor
-        · rintro (rfl | ⟨⟨j, sj, hbat, rfl⟩, hne⟩)
+        · rintro (rfl | ⟨hin, hne⟩)
           · exact ⟨hd, s1, { lt := hn, row := (by rw [hrows]; simp), bound := hp0, acquiring := rfl, boot := hcb }, rfl⟩
-          · have hsj := hbat.row
+          · obtain ⟨j, sj, hbat, rfl⟩ := (hBp p').1 hin
+            have hsj := hbat.row
             have e : j ≠ hd := fun e => by
               subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
             exact ⟨j, sj, { hbat with row := by rw [hrows, ite_eq_right e]; exact hsj }, rfl⟩
@@ -281,7 +301,7 @@ theorem permit_sim
           · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
             exact Or.inl rfl
           · rw [ite_eq_right e] at hsj
-            refine Or.inr ⟨⟨j, sj, { lt := hj, row := hsj, bound := hsj0, acquiring := hsjb, boot := hcb }, rfl⟩, fun hpe => ?_⟩
+            refine Or.inr ⟨(hBp _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hsj0, acquiring := hsjb, boot := hcb }, rfl⟩, fun hpe => ?_⟩
             exact hother j (by simp) hj sj hsj e (hpv sj (by rw [hpe]))
       · rw [hrows] at hsi
         by_cases e : i = hd

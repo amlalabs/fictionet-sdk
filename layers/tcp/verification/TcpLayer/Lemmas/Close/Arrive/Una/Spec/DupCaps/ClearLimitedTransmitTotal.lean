@@ -25,8 +25,6 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,8 +130,8 @@ private theorem cap_successive_loss_total (row : conn.Conn B E) (previous : cong
     obtain ⟨floor, floorRun, floorValue⟩ := ok_of_spec
       (UScalar.mul_spec (x := 2#u64) (y := cur.mss) (by
         rw [u64_max_eq]; change 2 * cur.mss.val ≤ _; omega))
-    obtain ⟨limit, limitRun, limitValue⟩ := TcpEffect.max64_exists less floor
-    obtain ⟨th, thRun, thValue⟩ := TcpEffect.min64_exists cur.ssthresh limit
+    obtain ⟨limit, limitRun, limitValue⟩ := seq_max64_total less floor
+    obtain ⟨th, thRun, thValue⟩ := seq_min64_total cur.ssthresh limit
     have tv : th.val = min cur.ssthresh.val (max (previous.ssthresh.val - 1) (2 * cur.mss.val)) := by
       rw [thValue, limitValue, lessValue, floorValue]; rfl
     have bound : th.val ≤ cur.ssthresh.val := by rw [thValue]; exact Nat.min_le_left _ _
@@ -152,7 +150,7 @@ private theorem cap_successive_loss_total (row : conn.Conn B E) (previous : cong
       cases algorithm : row.settings.algorithm with
       | Reno =>
         obtain ⟨half, halfRun, halfValue⟩ := UScalar.div_spec (x := previous.cwnd) (y := 2#u64) (by decide)
-        obtain ⟨cap, capRun, capValue⟩ := TcpEffect.max64_exists half cur.mss
+        obtain ⟨cap, capRun, capValue⟩ := seq_max64_total half cur.mss
         refine ⟨cap, by simp only [halfRun, capRun, bind_ok], ?_⟩
         rw [capValue, halfValue]; rfl
       | Cubic =>
@@ -164,7 +162,7 @@ private theorem cap_successive_loss_total (row : conn.Conn B E) (previous : cong
             by simpa only [above, ↓reduceIte, show (1#u64).val = 1 from rfl] using capValue⟩
         · exact ⟨previous.cwnd, by simp only [above, ↓reduceIte, bind_ok], by simp only [above, ↓reduceIte]⟩
     obtain ⟨cap, capRun, capValue⟩ := choose
-    obtain ⟨wnd, wndRun, wndValue⟩ := TcpEffect.min64_exists th cap
+    obtain ⟨wnd, wndRun, wndValue⟩ := seq_min64_total th cap
     refine ⟨wnd, th, ?_, by simp [on], bound, fun _ => ⟨tv, wndValue.trans (congrArg (min th.val) capValue)⟩⟩
     unfold arrive.Conn.cap_successive_loss
     have inactive : ¬ (((row.incarnation.send_cold.prev_loss_end = 0#u64) ||
@@ -278,7 +276,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
        else ok cg) = ok { cg with ssthresh := th0 } ∧ th0.val ≤ cg.ssthresh.val := by
     cases ece
     · exact ⟨cg.ssthresh, rfl, Nat.le_refl _⟩
-    · obtain ⟨t, tr, tv⟩ := TcpEffect.min64_exists cg.ssthresh old.congestion.ssthresh
+    · obtain ⟨t, tr, tv⟩ := seq_min64_total cg.ssthresh old.congestion.ssthresh
       exact ⟨t, by simp only [↓reduceIte, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
   obtain ⟨th0, lowerRun, lowerBound⟩ := lowered
   let exitRec : Option conn.RecoveryExit :=
@@ -302,7 +300,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
        else ok capped) = ok { capped with incarnation.congestion.cwnd := window' } := by
     cases ece
     · exact ⟨window, rfl⟩
-    · obtain ⟨w, wr, _⟩ := TcpEffect.min64_exists window old.congestion.cwnd
+    · obtain ⟨w, wr, _⟩ := seq_min64_total window old.congestion.cwnd
       exact ⟨w, by simp only [↓reduceIte, wr, bind_ok]⟩
   obtain ⟨window', clampRun⟩ := clamped
   let adjusted := { capped with incarnation.congestion.cwnd := window' }

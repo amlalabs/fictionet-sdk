@@ -16,7 +16,6 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -591,7 +590,7 @@ theorem init_budget_gate (y d : conn.Conn B E) (fl una nx : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨i1, _, h⟩ := bind_ok_inv h
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists i1 1#u64
+  obtain ⟨v, hv, hvv⟩ := TcpLayerTopCloseArriveAckSpec.seq_max64_spec i1 1#u64
   rw [hv] at hi2
   obtain rfl := ok_inj hi2
   rw [← ok_inj h]

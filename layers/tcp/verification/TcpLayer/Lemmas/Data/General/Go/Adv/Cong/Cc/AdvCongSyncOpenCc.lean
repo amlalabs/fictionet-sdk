@@ -35,8 +35,6 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,8 +94,8 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
     simp only [Result.match.ok] at e
     have hiv : i.val = x.incarnation.send.iss.val + (1#u64 : U64).val := e.2.1
     have h1 : (1#u64 : U64).val = 1 := rfl
-    have hts' := TcpEffect.max64_val hts
-    have hte' := TcpEffect.min64_val hte
+    have hts' := TcpLayerScoreboard.max64_val hts
+    have hte' := TcpLayerScoreboard.min64_val hte
     have hac := TcpLayerScoreboard.sub0_val hacked
     show acked.val ≤ ack.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
     omega
@@ -114,8 +112,8 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
     simp only [Result.match.ok] at e
     have hiv : i.val = x.incarnation.send.iss.val + (1#u64 : U64).val := e.2.1
     have h1 : (1#u64 : U64).val = 1 := rfl
-    have hts' := TcpEffect.max64_val hts
-    have hte' := TcpEffect.min64_val hte
+    have hts' := TcpLayerScoreboard.max64_val hts
+    have hte' := TcpLayerScoreboard.min64_val hte
     have hac := TcpLayerScoreboard.sub0_val hacked
     show acked.val ≤ fa.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
     omega

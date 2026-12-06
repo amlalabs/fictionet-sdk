@@ -21,8 +21,6 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +34,7 @@ set_option linter.unreachableTactic false
 namespace TcpLayerSegmentOut
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok usize_lt cast_usize_u64
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt cast_usize_u64
   cast_u64_usize)
 
 set_option quotPrecheck false in
@@ -106,9 +104,9 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
         intro hz
         exact hsizes.1 (UScalar.eq_of_val_eq hz)
       have hmss' := data_mss_cold_le iR iM eR eM c mss hmss
-      have havail' := TcpEffect.min64_val havail
-      have htext' := TcpEffect.min64_val htext
-      have hlimit' := TcpEffect.min64_val hlimit
+      have havail' := min64_val _ _ _ havail
+      have htext' := min64_val _ _ _ htext
+      have hlimit' := min64_val _ _ _ hlimit
       have hbonus' := mul_ok _ _ _ hbonus
       have htwo : (2#u64 : U64).val = 2 := rfl
       rw [htwo] at hbonus'
@@ -161,9 +159,9 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
     have hsm : d0.val ≤ c.incarnation.agreed.send_mss.val := hd_le
     refine ⟨Nat.le_refl _, ?_, ?_, Or.inl rfl⟩ <;> simp <;> omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := TcpEffect.min64_val hi
+  have hiv := min64_val _ _ _ hi
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  have hfrv := TcpEffect.max64_val hfr
+  have hfrv := max64_val _ _ _ hfr
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hfh
   obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
@@ -183,7 +181,7 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
       obtain ⟨i3, hi3, hsa⟩ := bind_ok_inv hsa
       obtain ⟨_, hi3v⟩ := sub_ok _ _ _ hi3
       obtain ⟨i4, hi4, hsa⟩ := bind_ok_inv hsa
-      have hi4v := TcpEffect.min64_val hi4
+      have hi4v := min64_val _ _ _ hi4
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       exact ⟨by omega, by omega, Or.inr (by omega)⟩
     · obtain ⟨i1, hi1, hsa⟩ := bind_ok_inv hsa
@@ -191,7 +189,7 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
       rw [hi1] at hi1'; obtain rfl := ok_inj hi1'
       simp only [lift, bind_ok] at hsa
       obtain ⟨i3, hi3, hsa⟩ := bind_ok_inv hsa
-      have hi3v := TcpEffect.min64_val hi3
+      have hi3v := min64_val _ _ _ hi3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       exact ⟨le_refl _, by omega, Or.inl rfl⟩
   simp only [uncurry_apply_pair] at h
@@ -200,9 +198,9 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
   obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
   have hdm_le := data_mss_le iR iM eR eM c dm hdm
   obtain ⟨t0, ht0, h⟩ := bind_ok_inv h
-  have ht0v := TcpEffect.min64_val ht0
+  have ht0v := min64_val _ _ _ ht0
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have htv := TcpEffect.min64_val ht
+  have htv := min64_val _ _ _ ht
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   split at h
   · cases ok_inj h
@@ -269,9 +267,9 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := sendable_unsent_val iR iM eR eM c u mss i hi
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    have hi1v := TcpEffect.min64_val hi1
+    have hi1v := min64_val _ _ _ hi1
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htv := TcpEffect.min64_val htext
+    have htv := min64_val _ _ _ htext
     split at h
     · obtain ⟨fin, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -369,7 +367,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         · rename_i hc
           obtain ⟨i0, hi0, ht⟩ := bind_ok_inv ht
           obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
-          have hfv := TcpEffect.min64_val hf
+          have hfv := min64_val _ _ _ hf
           obtain ⟨_, -, ht⟩ := bind_ok_inv ht
           have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.1.2
           split at ht
@@ -415,7 +413,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           · obtain ⟨i0, hi0, htext⟩ := bind_ok_inv htext
             have hi0_v := sendable_pick_val iR iM eR eM _ counted u mss i0 hi0
             obtain ⟨raw, hraw, htext⟩ := bind_ok_inv htext
-            have hraw_le := TcpEffect.min64_val hraw
+            have hraw_le := min64_val _ _ _ hraw
             obtain ⟨⟨r2, b⟩, -, htext⟩ := bind_ok_inv htext
             simp only [uncurry_apply_pair] at htext
             obtain ⟨⟨s1, i⟩, hsi, htext⟩ := bind_ok_inv htext
@@ -431,7 +429,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
                   split at ht1
                   · rw [← ok_inj ht1]
                     exact Nat.zero_le _
-                  · have hm := TcpEffect.min64_val ht1
+                  · have hm := min64_val _ _ _ ht1
                     omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
                 exact ⟨rfl, ht1v⟩

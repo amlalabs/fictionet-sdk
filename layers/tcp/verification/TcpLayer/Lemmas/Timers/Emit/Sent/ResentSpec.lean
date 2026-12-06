@@ -14,8 +14,6 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -396,14 +394,14 @@ theorem timer_resent_end_spec (cold : conn.SendCold)
   split
   · rename_i enabled
     have hbase := base.mp enabled
-    obtain ⟨frontier, run, frontVal⟩ := TcpEffect.max64_exists una cold.timer_resent_end
+    obtain ⟨frontier, run, frontVal⟩ := seq_max64_spec una cold.timer_resent_end
     rw [run, bind_ok]
     by_cases adjacent : seqNo <= frontier
     · have room : seqNo.val ≤ max una.val cold.timer_resent_end.val := by
         rwa [← frontVal]
       rw [ite_eq_left adjacent]
-      obtain ⟨cap, capRun, capVal⟩ := TcpEffect.min64_exists endSeq prevMax
-      obtain ⟨edge, edgeRun, edgeVal⟩ := TcpEffect.max64_exists cold.timer_resent_end cap
+      obtain ⟨cap, capRun, capVal⟩ := seq_min64_spec endSeq prevMax
+      obtain ⟨edge, edgeRun, edgeVal⟩ := seq_max64_spec cold.timer_resent_end cap
       rw [capRun, bind_ok, edgeRun, bind_ok]
       refine ⟨_, rfl, rfl, ?_⟩
       rw [ite_eq_left ⟨hbase.1, hbase.2.1, hbase.2.2.1, hbase.2.2.2, room⟩, edgeVal, capVal]
@@ -414,6 +412,9 @@ theorem timer_resent_end_spec (cold : conn.SendCold)
   · rename_i disabled
     have outside := mt base.mpr disabled
     exact ⟨_, rfl, rfl, by rw [ite_eq_right (fun h => outside ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)]⟩
+/-- `max64` as a value. -/
+def roundMax (a b : U64) : U64 := if a < b then b else a
+
 /-- The send bookkeeping `round_sent` leaves for a fast-recovery round send starting at
 `start` at `now`, with minimum RTT sample `mrs` and round RTT `rr` (the smoothed RTT, or
 before any sample the RTO or the minimum RTT when larger): one more send, the round's last
@@ -423,9 +424,12 @@ def roundSentCold (cold : conn.SendCold) (mrs : Option U64) (rr start now : U64)
   { cold with
     ep_seg_sent := core.num.U64.saturating_add cold.ep_seg_sent 1#u64,
     ep_last_seq := start,
-    ep_min_until := TcpEffect.greater cold.ep_min_until (core.num.U64.saturating_add now (mrs.getD 0#u64)),
+    ep_min_until := roundMax cold.ep_min_until (core.num.U64.saturating_add now (mrs.getD 0#u64)),
     ep_round_until :=
-      TcpEffect.greater cold.ep_round_until (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) }
+      roundMax cold.ep_round_until (core.num.U64.saturating_add now (roundMax rr 1#u64)) }
+
+private theorem max64_eq (a b : U64) : seq.max64 a b = ok (roundMax a b) := by
+  unfold seq.max64 roundMax; split <;> rfl
 
 private theorem ite_ok_eq {α : Type} (c : Prop) [Decidable c] (a b : α) :
     (if c then ok a else ok b : Result α) = ok (if c then a else b) := by
@@ -445,7 +449,7 @@ theorem round_sent_spec (cold : conn.SendCold) (rtt : fictionet_core.rtt.Tcp)
       exact ⟨some (UScalar.cast .U64 q), by simp only [core.num.U128.div_ceil, hq, bind_ok, lift]⟩
   unfold output.round_sent fictionet_core.rtt.Tcp.impl.rto
   cases mrs <;> cases sm <;>
-    simp only [hsm, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq, Option.getD_none, Option.getD_some] <;>
+    simp only [hsm, bind_ok, lift, max64_eq, ite_ok_eq, Option.getD_none, Option.getD_some] <;>
     exact ⟨_, rfl⟩
 
 /-- What `round_sent` returned is `roundSentCold` for some round RTT. -/
@@ -596,7 +600,7 @@ theorem idle_restart_spec (c : congestion.Congestion) (idle_ms rto_ms : U64)
   by_cases hgt : rto_ms.val < idle_ms.val
   · have hb : idle_ms > rto_ms := by simpa [uscalar_gt_iff] using hgt
     obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
-    obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists iw c.cwnd
+    obtain ⟨m, hm, hmv⟩ := seq_min64_spec iw c.cwnd
     simp only [hb, hgt, ↓reduceIte, hiw, hm, bind_ok]
     exact ⟨_, rfl, by rw [hmv, hiwv], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · have hb : ¬ (idle_ms > rto_ms) := by simpa [uscalar_gt_iff] using hgt
@@ -616,7 +620,7 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
   by_cases hgt : rto_ms.val < idle_ms.val
   · have hb : idle_ms > rto_ms := by simpa [uscalar_gt_iff] using hgt
     obtain ⟨iw, hiw, hiwv⟩ := initial_window_spec c.mss hmss
-    obtain ⟨m, hm, hmv⟩ := TcpEffect.min64_exists iw c.cwnd
+    obtain ⟨m, hm, hmv⟩ := seq_min64_spec iw c.cwnd
     simp only [hb, hgt, ↓reduceIte, hiw, hm, bind_ok]
     exact ⟨_, _, rfl, by rw [hmv, hiwv], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · have hb : ¬ (idle_ms > rto_ms) := by simpa [uscalar_gt_iff] using hgt
@@ -662,7 +666,7 @@ theorem offered_spec {B E : Type}
     rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.recv.next) (y := i1) hadd_ok)
   rw [hedge, bind_ok]
-  obtain ⟨edge', hedge', hedge'v⟩ := TcpEffect.max64_exists row.incarnation.recv.edge edge
+  obtain ⟨edge', hedge', hedge'v⟩ := seq_max64_spec row.incarnation.recv.edge edge
   rw [hedge', bind_ok]
   exact ⟨edge', rfl, by omega⟩
 
@@ -691,7 +695,7 @@ theorem offered_syn_spec {B E : Type}
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec
     (UScalar.add_spec (x := row.incarnation.recv.next) (y := core.convert.num.FromU64U16.from field) hadd_ok)
   rw [hedge, bind_ok]
-  obtain ⟨edge', hedge', hedge'v⟩ := TcpEffect.max64_exists row.incarnation.recv.edge edge
+  obtain ⟨edge', hedge', hedge'v⟩ := seq_max64_spec row.incarnation.recv.edge edge
   rw [hedge', bind_ok]
   rw [hfrom] at hedgev
   exact ⟨edge', rfl, by omega⟩

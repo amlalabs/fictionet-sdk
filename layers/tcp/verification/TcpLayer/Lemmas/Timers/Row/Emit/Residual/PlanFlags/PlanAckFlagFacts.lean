@@ -24,7 +24,6 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -327,7 +326,7 @@ theorem room_of_min {B E : Type}
     (hr : output.Conn.ts_byte_room bR bM eR eM c = ok room)
     (hm : seq.min64 a room = ok pl.text) : RoomOk c pl :=
   roomOk_of_room bR bM eR eM c pl room hr (fun _ => by
-    rw [TcpEffect.min64_val hm]; exact Nat.min_le_right _ _)
+    rw [TcpLayerScoreboard.min64_val hm]; exact Nat.min_le_right _ _)
 
 theorem room_limited_transmit {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

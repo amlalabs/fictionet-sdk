@@ -26,7 +26,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerSegmentFin
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok)
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok min64_val)
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

@@ -21,7 +21,6 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,7 +28,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
 set_option autoImplicit false
@@ -57,6 +56,22 @@ Pure row-level properties shared by `wake_step`, `progress_step`, and `prepare_s
 
 theorem sub0_exists (a b : U64) : ∃ v, seq.sub0 a b = ok v ∧ v.val = a.val - b.val := by
   exact seq_sub0_spec a b
+
+theorem min64_exists (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a.val < b.val
+  · have h' : a < b := h
+    refine ⟨a, by simp [h'], by omega⟩
+  · have h' : ¬ (a < b) := h
+    refine ⟨b, by simp [h'], by omega⟩
+
+theorem max64_exists (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
+  unfold seq.max64
+  by_cases h : a.val < b.val
+  · have h' : a < b := h
+    refine ⟨b, by simp [h'], by omega⟩
+  · have h' : ¬ (a < b) := h
+    refine ⟨a, by simp [h'], by omega⟩
 
 theorem reached_exists (a b : U64) :
     ∃ r, seq.reached a b = ok r ∧ (r = true ↔ a.val ≤ b.val ∧ a.val < seq.FAR.val) := by
@@ -225,13 +240,13 @@ theorem fits_total (row : conn.Conn B E) (u mss : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max) :
     ∃ v, output.Conn.fits iR iM eR eM row u mss = ok v := by
   unfold output.Conn.fits
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
+  obtain ⟨w, hw, hwv⟩ := min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
   obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.una) (y := w) (by omega))
   obtain ⟨rm, hrm, _⟩ := sub0_exists i row.incarnation.send.next
-  obtain ⟨i1, hi1, _⟩ := TcpEffect.min64_exists rm u
-  obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i1 mss
+  obtain ⟨i1, hi1, _⟩ := min64_exists rm u
+  obtain ⟨v, hv, _⟩ := min64_exists i1 mss
   exact ⟨v, by simp [hw, hi, hrm, hi1, hv]⟩
 
 theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
@@ -242,24 +257,24 @@ theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
   cases hfast : ((row.incarnation.send.next = row.incarnation.send.una) && (u <= row.incarnation.send.window)) with
   | true =>
     simp only [↓reduceIte]
-    obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists row.incarnation.congestion.cwnd u
-    obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i mss
+    obtain ⟨i, hi, _⟩ := min64_exists row.incarnation.congestion.cwnd u
+    obtain ⟨v, hv, _⟩ := min64_exists i mss
     exact ⟨v, by simp [hi, hv]⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
-    obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
+    obtain ⟨w, hw, hwv⟩ := min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
     obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.una) (y := w) (by omega))
     obtain ⟨us, hus, _⟩ := sub0_exists i row.incarnation.send.next
-    obtain ⟨bt, hbt, hbtv⟩ := TcpEffect.min64_exists u us
+    obtain ⟨bt, hbt, hbtv⟩ := min64_exists u us
     have hmul_b : (2#u64).val * bt.val ≤ UScalar.max .U64 := by
       change 2 * bt.val ≤ UScalar.max .U64; omega
     obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := bt) hmul_b)
     cases row.settings.nagle <;> (
       simp only [hw, hi, hus, hbt, hi1, bind_ok]
       split
-      · obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists bt mss
+      · obtain ⟨v, hv, _⟩ := min64_exists bt mss
         exact ⟨v, hv⟩
       · exact ⟨0#u64, rfl⟩)
 
@@ -315,7 +330,7 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
   all_goals
     split
     · obtain ⟨d, hd, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
-      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists t d
+      obtain ⟨v, hv, _⟩ := min64_exists t d
       exact ⟨v, by rw [hd, bind_ok, hv]⟩
     · exact ⟨t, rfl⟩
 
@@ -491,7 +506,7 @@ private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize) 
       · have h1' : ¬ (run.«end» <= cur) := h1
         by_cases h2 : cur.val < run.start.val
         · have h2' : run.start > cur := h2
-          obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists run.start mx
+          obtain ⟨m1, hm1, hm1v⟩ := min64_exists run.start mx
           refine ⟨cur, m1, ?_, by omega, by omega, fun _ => le_refl _⟩
           rw [assemble.first_hole_loop]
           simp only [hilt', ↓reduceIte, hidx, h1', h2', hm1, bind_ok]

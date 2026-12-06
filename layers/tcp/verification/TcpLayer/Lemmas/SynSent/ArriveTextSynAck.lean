@@ -21,7 +21,6 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -389,7 +388,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         omega
       obtain ⟨i2, hi2, htk⟩ := bind_ok_inv htk
       have hi2le : i2.val ≤ sg.text.val := by
-        simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi2
+        unfold seq.min64 at hi2
         split at hi2
         · rw [← ok_inj hi2, UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) (by omega)
         · rename_i hge; rw [← ok_inj hi2]
@@ -401,7 +400,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨rm, _, htk⟩ := bind_ok_inv htk
       obtain ⟨i4, hi4, htk⟩ := bind_ok_inv htk
       have hi4le : i4.val ≤ sg.text.val := by
-        simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi4
+        unfold seq.min64 at hi4
         split at hi4
         · rw [← ok_inj hi4]; exact hi2le
         · rename_i hge; rw [← ok_inj hi4]

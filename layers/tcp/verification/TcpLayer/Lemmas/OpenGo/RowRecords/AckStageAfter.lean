@@ -66,8 +66,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,7 +195,7 @@ theorem open_ack_le_largest {c c' : congestion.Congestion} {bytes una next : U64
     intro i1 i2 v d h2 hv hd
     rw [hlw] at h2
     obtain rfl := ok_inj h2
-    rw [hd, TcpEffect.min64_val hv, hlwv]
+    rw [hd, TcpLayerCongestion.min64_val hv, hlwv]
     exact Nat.min_le_right _ _
   unfold congestion.open_ack at h
   split at h
@@ -245,7 +243,7 @@ theorem cubic_update_est_le_largest {cb cb' : congestion.Cubic} {cwnd mss acked 
     rw [← ok_inj hi8]; exact hlwv
   rw [← ok_inj h]
   show i9.val ≤ _
-  rw [TcpEffect.min64_val hi9, h8]
+  rw [TcpLayerCongestion.min64_val hi9, h8]
   exact Nat.min_le_right _ _
 
 open TcpLayerArrive (ok_inj bind_ok_inv) in
@@ -266,7 +264,7 @@ theorem cubic_new_ack_bounds {c c' : congestion.Congestion} {cb cb' : congestion
     intro increase i1 i2 v d added h2 hv hd
     rw [hlw] at h2
     obtain rfl := ok_inj h2
-    rw [hd, TcpEffect.min64_val hv, hlwv, ← ok_inj added,
+    rw [hd, TcpLayerCongestion.min64_val hv, hlwv, ← ok_inj added,
       core.num.U64.saturating_add_val_eq]
     exact ⟨le_min (le_min (by scalar_tac) (Nat.le_add_right _ _)) hcw, Nat.min_le_right _ _⟩
   unfold congestion.cubic_new_ack at h
@@ -300,7 +298,7 @@ theorem cubic_new_ack_bounds {c c' : congestion.Congestion} {cb cb' : congestion
       · obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
         rw [← (Prod.mk.inj (ok_inj h)).1]
         show _ ≤ i7.val ∧ i7.val ≤ _
-        rw [TcpEffect.max64_val hi7]
+        rw [TcpLayerCongestion.max64_val hi7]
         omega
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h

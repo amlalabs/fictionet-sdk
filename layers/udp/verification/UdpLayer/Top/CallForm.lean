@@ -478,9 +478,9 @@ theorem udp_meets_rfc
       have hdn := hev.down
       have hsim' := hev.sim
       have hsteps : RunSteps facts q es q' := by
-        rcases hstep with ⟨rfl, rfl⟩ | ⟨e, rfl, hs1⟩
-        · exact .nil
-        · exact .cons (hfacts e List.mem_cons_self) hs1 .nil
+        cases hstep with
+        | none => exact .nil
+        | one e q' hs1 => exact .cons (hfacts e List.mem_cons_self) hs1 .nil
       have hrun' := runs_of_runSteps hrun hsteps
       let px : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) := pulled p
       have htb : es.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h px := by
@@ -627,7 +627,9 @@ theorem udp_meets_rfc
       · -- o = none, pull = Nothing, wake = U64.max ⇒ Finished
         obtain ⟨s'', hpullN⟩ := hpullN
         obtain ⟨-, herrs, -⟩ := hnone ho s'' hpullN
-        obtain ⟨w', hw', hiff, -⟩ := wake_sim mem hRows' hsim1
+        obtain ⟨w', hwo⟩ := wake_sim mem hRows' hsim1
+        have hw' := hwo.call
+        have hiff := hwo.idle
         have hw0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               { mem with } s1 = ok w := hwake
@@ -639,7 +641,7 @@ theorem udp_meets_rfc
     · -- wake
       intro s l h ⟨q, { run := hrun, sim := hsim, .. }⟩
       obtain ⟨w, hw⟩ := wake_sim mem hRows' hsim
-      exact ⟨w, hw.1, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
+      exact ⟨w, hw.call, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
     · -- progress
       classical
       let rowTxLen (s : Udp X M P R AD) (j : Nat) : Nat :=
@@ -723,7 +725,10 @@ theorem udp_meets_rfc
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
         obtain ⟨hse', -, hall⟩ := hnone rfl s'' hpull
-        obtain ⟨w', hwake', hiff, hdefw⟩ := wake_sim mem hRows' hsim1
+        obtain ⟨w', hwo⟩ := wake_sim mem hRows' hsim1
+        have hwake' := hwo.call
+        have hiff := hwo.idle
+        have hdefw := hwo.deferred
         have hwake0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               { mem with } s' = ok w := hwake
@@ -737,7 +742,9 @@ theorem udp_meets_rfc
         have hwval := hwd.at_deferral
         have hsdef_ne := hwd.deferred
         obtain ⟨i0, sock0, hbusy⟩ := hwd.busy
-        obtain ⟨hi0, hsi0, htx0⟩ := hbusy
+        have hi0 := hbusy.lt
+        have hsi0 := hbusy.row
+        have htx0 := hbusy.nonempty
         have hdef_eq_now : s'.deferred_at = now := by
           rcases hall i0 sock0 hi0 hsi0 with h0 | ⟨heq, -, -⟩
           · exact absurd h0 htx0
@@ -788,7 +795,8 @@ theorem udp_meets_rfc
               rcases hall3 i sock hi hsi with h0 | ⟨-, hne_max, -⟩
               · exact h0
               · exact absurd hs3_def hne_max
-            obtain ⟨w3, -, hiff3, -⟩ := wake_sim mem hRows' hsim3
+            obtain ⟨w3, hwo3⟩ := wake_sim mem hRows' hsim3
+            have hiff3 := hwo3.idle
             have hqnil : q.sending = [] := by
               obtain ⟨g, hg, hgn, hperm⟩ := hsim3.rows
               have hflat : (List.range n.val).flatMap g = [] := by

@@ -28,8 +28,6 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,9 +119,9 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨off, hoff, hoffv, -⟩ :=
     ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
-  obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) win
+  obtain ⟨i2, hi2, hi2v⟩ := min64_spec (UScalar.cast .U64 off) win
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf
-  obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
+  obtain ⟨i4, hi4, hi4v⟩ := min64_spec i2 rm
   have hoff64 : (UScalar.cast .U64 off).val = off.val := TcpLayerArrive.cast_usize_u64 off
   set k := min seg.text.val (c.recv.edge.val - c.recv.next.val) with hk_def
   have hi4_eq : i4.val = k := by
@@ -392,7 +390,7 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
   rw [hwsh, bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec wsh 65535#u64
   rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
@@ -414,7 +412,7 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
         rw [hfsh_val]; exact Nat.mul_le_mul hf1 hpow
       rw [u64_max_eq, U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega))
   rw [hed, bind_ok]
-  obtain ⟨mx, hmx, hmxv⟩ := TcpEffect.max64_exists c.recv.edge ed
+  obtain ⟨mx, hmx, hmxv⟩ := max64_spec c.recv.edge ed
   rw [hmx, bind_ok]
   refine ⟨mx, rfl, ?_⟩
   rw [hmxv, hedv, hfsh_val, hfldv, hwshv', hedge]

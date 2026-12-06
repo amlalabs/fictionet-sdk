@@ -13,7 +13,6 @@ import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,8 +179,8 @@ theorem take_text_cap {B E : Type}
         K count1) = K actual := by
   obtain ⟨fr, hfr, hfrv⟩ := fin_room_spec iR iM eR eM c
   obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
-    exact ⟨_, TcpEffect.min64_eq _ _⟩
-  have hmv := TcpEffect.min64_val hm
+    unfold seq.min64; split <;> exact ⟨_, rfl⟩
+  have hmv := min64_val _ _ _ hm
   rw [cast_usize_u64] at hmv
   refine ⟨UScalar.cast .Usize m, ?_, by simp only [lift, bind_ok, hfr, hm]⟩
   have hfar : seq.FAR.val = 18446744073709551615 := by

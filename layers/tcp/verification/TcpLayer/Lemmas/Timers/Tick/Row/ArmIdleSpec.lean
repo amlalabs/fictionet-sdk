@@ -19,8 +19,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,6 +60,28 @@ theorem uscalar_ge_iff {ty : UScalarTy} (a b : UScalar ty) : (a >= b) ↔ b.val 
   UScalar.le_equiv b a
 
 export TcpLayerTier1 (seq_reached_eq)
+
+theorem seq_min64_spec (a b : U64) :
+    ∃ r, seq.min64 a b = ok r ∧ r.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a < b
+  · have hlt : a.val < b.val := by simpa [UScalar.lt_equiv] using h
+    exact ⟨a, by simp [h], by omega⟩
+  · have hge : b.val ≤ a.val := by
+      have : ¬ a.val < b.val := by simpa [UScalar.lt_equiv] using h
+      omega
+    exact ⟨b, by simp [h], by omega⟩
+
+theorem seq_max64_spec (a b : U64) :
+    ∃ r, seq.max64 a b = ok r ∧ r.val = max a.val b.val := by
+  unfold seq.max64
+  by_cases h : a < b
+  · have hlt : a.val < b.val := by simpa [UScalar.lt_equiv] using h
+    exact ⟨b, by simp [h], by omega⟩
+  · have hge : b.val ≤ a.val := by
+      have : ¬ a.val < b.val := by simpa [UScalar.lt_equiv] using h
+      omega
+    exact ⟨a, by simp [h], by omega⟩
 
 theorem seq_sub0_spec (a b : U64) :
     ∃ r, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
@@ -115,10 +135,10 @@ theorem timers_settle_spec (t : conn.Timers) :
       w.val = min t.retransmit.val
         (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
   unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 t.idle
+  obtain ⟨m1, hm1, hm1v⟩ := seq_min64_spec t.retransmit t.persist
+  obtain ⟨m2, hm2, hm2v⟩ := seq_min64_spec t.time_wait t.ack
+  obtain ⟨m3, hm3, hm3v⟩ := seq_min64_spec m1 m2
+  obtain ⟨m4, hm4, hm4v⟩ := seq_min64_spec m3 t.idle
   rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
   refine ⟨m4, rfl, ?_⟩
   omega
@@ -299,7 +319,7 @@ theorem user_timeout_deadline_spec {B E : Type}
               simp only [hka_b, hka.1, hka.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte, lift, bind_ok]
               obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
               rw [hr, bind_ok]
-              obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
+              obtain ⟨m, hm, hmv⟩ := seq_max64_spec
                 (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
                 (core.num.U64.saturating_add row.incarnation.keep_alive_from r)
               refine ⟨m, hm, ?_⟩
@@ -393,7 +413,7 @@ theorem arm_idle_spec {B E : Type}
         rw [hrow_st]
         obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
-        obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
+        obtain ⟨m, hm, hmv⟩ := seq_max64_spec
           (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
           (core.num.U64.saturating_add row.incarnation.keep_alive_from r)
         simp only [lift, bind_ok]
@@ -403,7 +423,7 @@ theorem arm_idle_spec {B E : Type}
           refine ⟨m, rfl, ?_⟩
           rw [hmv, u64_sat_add_val, u64_sat_add_val, hrv]
         · simp only [hl, ↓reduceIte, lift, bind_ok]
-          obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists m
+          obtain ⟨m2, hm2, hmv2⟩ := seq_max64_spec m
             (core.num.U64.saturating_add row.incarnation.last_keep_alive r)
           refine ⟨m2, hm2, ?_⟩
           rw [hmv2, hmv, u64_sat_add_val, u64_sat_add_val, u64_sat_add_val, hrv]
@@ -416,7 +436,7 @@ theorem arm_idle_spec {B E : Type}
           rw [hrow_st]
           obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
           rw [hr, bind_ok]
-          obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists
+          obtain ⟨m2, hm2, hmv2⟩ := seq_max64_spec
             (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
             (core.num.U64.saturating_add row.incarnation.last_keep_alive r)
           refine ⟨m2, hm2, ?_⟩
@@ -439,7 +459,7 @@ theorem arm_idle_spec {B E : Type}
     unfold userTimeoutDeadline; rfl
   obtain ⟨ut, hut, hutv⟩ := user_timeout_deadline_spec bR bM eR eM row1 hiss
   rw [hut_eq] at hutv
-  obtain ⟨idle_t, hidle, hidlev⟩ := TcpEffect.min64_exists ka ut
+  obtain ⟨idle_t, hidle, hidlev⟩ := seq_min64_spec ka ut
   obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { row.incarnation.timers with idle := idle_t }
   refine ⟨ka, ut, idle_t, wake_t, ?_, hka_val, hutv, hidlev, hwakev⟩
   have hstep : (do

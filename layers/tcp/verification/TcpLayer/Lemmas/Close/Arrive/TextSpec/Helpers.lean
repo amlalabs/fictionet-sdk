@@ -74,6 +74,9 @@ theorem add_mod_eq {a b c m : Nat} (h : a % m = c) (hc : c < m) :
     (a + b) % m = (c + b) % m := by
   rw [Nat.add_mod a b m, Nat.add_mod c b m, h, Nat.mod_eq_of_lt hc]
 
+theorem seq_min64_total (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val :=
+  seq_min64_spec a b
+
 theorem slice_index_total {α : Type} (s : Slice α) (i : Usize) (hi : i.val < s.length) :
     ∃ x, Slice.index_usize s i = ok x ∧ x = s.val[i.val] := by
   obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec s i hi)

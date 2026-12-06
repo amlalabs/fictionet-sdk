@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopTimersRowEmitResidual: the bare ACK a row emits spends an ACK credit
 
@@ -111,7 +110,7 @@ theorem window_field_nonSyn_scaled {B E : Type}
   rw [hi2] at hi2'
   obtain rfl := ok_inj hi2'
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
-  have hmv := TcpEffect.min64_val hm
+  have hmv := TcpLayerArrive.min64_val _ _ _ hm
   obtain rfl := ok_inj h
   have h65535 : (65535#u64 : U64).val = 65535 := rfl
   rw [h65535, hi2v] at hmv

@@ -17,7 +17,6 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
-import TcpLayer.Effect.Seq.Max64
 
 /-! # Phase 4 (`TcpLayerTopTimersPrepareCompose`): native offer witnesses
 
@@ -40,7 +39,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 open TcpLayerTopDataRing (ring_room_spec)
-open TcpLayerTopDataUser (user_send_refusal_spec user_send_past_limit_spec)
+open TcpLayerTopDataUser (user_send_refusal_spec user_send_past_limit_spec max64_spec)
 
 set_option autoImplicit false
 
@@ -109,7 +108,7 @@ theorem send_written_urgent_zero_inactive_frame
         have h0 : (0#usize).val = 0 := rfl
         omega
       rw [hlen0, hadd, bind_ok]
-  obtain ⟨ts, hts, _⟩ := TcpEffect.max64_exists row.incarnation.send.una
+  obtain ⟨ts, hts, _⟩ := max64_spec row.incarnation.send.una
     (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)
   let cand : conn.Conn B E :=
     { row with

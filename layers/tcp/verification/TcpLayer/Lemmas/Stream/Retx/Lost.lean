@@ -25,8 +25,6 @@ import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopStreamRetxLost: every position of a lost segment is lost on the SACK history
 
@@ -315,7 +313,7 @@ theorem plan_lost_below_edge {B E : Type}
   simp only [uncurry_apply_pair] at h
   rw [TcpLayerScoreboard.runs_lost_edge_eq _ _ lw] at hedge
   rw [TcpLayerScoreboard.runs_first_hole_eq _ _ lw] at hhole
-  have hfrmv := TcpEffect.max64_val hfrm
+  have hfrmv := TcpLayerCongestion.max64_val hfrm
   split at h
   · cases ok_inj h
   rename_i hge
@@ -330,12 +328,12 @@ theorem plan_lost_below_edge {B E : Type}
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   have hi2v := TcpLayerArrive.sub_ok he hs i2 hi2
   obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  have hi3v := TcpEffect.min64_val hi3
+  have hi3v := TcpLayerCongestion.min64_val hi3
   obtain ⟨dm, _, h⟩ := bind_ok_inv h
   obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-  have htext0v := TcpEffect.min64_val htext0
+  have htext0v := TcpLayerCongestion.min64_val htext0
   obtain ⟨text, htext, h⟩ := bind_ok_inv h
-  have htextv := TcpEffect.min64_val htext
+  have htextv := TcpLayerCongestion.min64_val htext
   obtain ⟨i4, _, h⟩ := bind_ok_inv h
   obtain ⟨i5, _, h⟩ := bind_ok_inv h
   split at h

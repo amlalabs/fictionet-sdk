@@ -15,7 +15,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSackInv
 
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok max64_val ok_of_spec)
 
 theorem runs_add_inv {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}

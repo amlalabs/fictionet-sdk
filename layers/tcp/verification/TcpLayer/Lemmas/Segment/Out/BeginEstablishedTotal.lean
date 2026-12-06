@@ -13,7 +13,6 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +26,7 @@ set_option linter.unreachableTactic false
 namespace TcpLayerSegmentOut
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok usize_lt cast_usize_u64
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt cast_usize_u64
   cast_u64_usize)
 
 set_option quotPrecheck false in
@@ -94,7 +93,7 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
   refine ⟨t, ht, ?_⟩
   split at h
   · obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-    have hv := TcpEffect.min64_val h
+    have hv := min64_val _ _ _ h
     obtain ⟨actual, actualRun, roomVal⟩ := ok_of_spec (sub0_spec c.incarnation.send.max c.incarnation.send.next)
     rw [hroom] at actualRun
     obtain rfl := ok_inj actualRun

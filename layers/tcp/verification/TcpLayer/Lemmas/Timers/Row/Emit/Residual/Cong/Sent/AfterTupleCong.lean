@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,11 +86,11 @@ def CongCold (row row' : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) 
     row'.incarnation.send_cold.ep_last_seq = plan.seq ∧
     ∃ (mrs : Option U64) (rr : U64),
       row'.incarnation.send_cold.ep_min_until =
-        TcpEffect.greater row.incarnation.send_cold.ep_min_until
+        TcpLayerTopTimersEmitSent.roundMax row.incarnation.send_cold.ep_min_until
           (core.num.U64.saturating_add now (mrs.getD 0#u64)) ∧
       row'.incarnation.send_cold.ep_round_until =
-        TcpEffect.greater row.incarnation.send_cold.ep_round_until
-          (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64))) ∧
+        TcpLayerTopTimersEmitSent.roundMax row.incarnation.send_cold.ep_round_until
+          (core.num.U64.saturating_add now (TcpLayerTopTimersEmitSent.roundMax rr 1#u64))) ∧
   (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
     row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent ∧
     row'.incarnation.send_cold.ep_last_seq = row.incarnation.send_cold.ep_last_seq ∧

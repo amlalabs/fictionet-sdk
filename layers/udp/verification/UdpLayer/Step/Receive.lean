@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.RangeMut
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Build.Delivered
@@ -26,6 +27,24 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
   (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+
+/-- What `index_mut` of the prefix `..e` of `s` gives: the window `w` and its
+write-back `wb`. -/
+structure RangeToMut {α : Type} (e : Usize) (s w : Slice α) (wb : Slice α → Slice α) : Prop where
+  /-- The window holds the prefix. -/
+  val : w.val = s.val.slice 0 e
+  /-- Its length is `e`. -/
+  length : w.length = e
+  /-- Writing a window back sets the prefix of `s`. -/
+  write : ∀ s', (wb s').val = s.val.setSlice! 0 s'.val
+
+/-- Aeneas's `index_mut` spec for a `RangeTo` of a slice, read as `RangeToMut`. -/
+theorem range_to_mut_spec {α : Type} (e : Usize) (s : Slice α) (h : e ≤ s.length) :
+    ∃ w wb, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut ({ «end» := e } : core.ops.range.RangeTo Usize) s =
+      ok (w, wb) ∧ RangeToMut e s w wb := by
+  obtain ⟨⟨w, wb⟩, hw, hval, hlen, hwb⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec ({ «end» := e } : core.ops.range.RangeTo Usize) s h)
+  exact ⟨w, wb, hw, { val := hval, length := hlen, write := hwb }⟩
 
 theorem front_none
     {q : Queue M P} {met : Slice Meta} {pay : Slice U8}
@@ -125,10 +144,10 @@ theorem receive_spec
       simp [Socket.receive_port, hent, hi, hp, hhl]
   -- The two copies.
   have hdl : i.val ≤ out.length := by rw [hiv]; omega
-  obtain ⟨⟨s0, back0⟩, hs0, hpost0⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-      ({ «end» := i } : core.ops.range.RangeTo Usize) out hdl)
-  obtain ⟨hs0v, hs0l, hback0⟩ := hpost0
+  obtain ⟨s0, back0, hs0, hrm0⟩ := range_to_mut_spec i out hdl
+  have hs0v := hrm0.val
+  have hs0l := hrm0.length
+  have hback0 := hrm0.write
   obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
       ({ start := k } : core.ops.range.RangeFrom Usize) run (by show k.val ≤ run.length; omega))
@@ -137,12 +156,13 @@ theorem receive_spec
   have hout1 : (back0 s2).length = out.length := by
     show (back0 s2).val.length = out.val.length
     rw [hback0]; simp
-  obtain ⟨⟨s3, back1⟩, hs3, hpost3⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+  obtain ⟨s3, back1, hs3, hrm3⟩ := range_mut_spec
       ({ start := i, «end» := Slice.len run } : core.ops.range.Range Usize) (back0 s2)
       (by show i.val ≤ (Slice.len run).val; rw [slice_len_val]; omega)
-      (by show (Slice.len run).val ≤ _; rw [slice_len_val, hout1]; omega))
-  obtain ⟨hs3v, hs3l, hback1⟩ := hpost3
+      (by show (Slice.len run).val ≤ _; rw [slice_len_val, hout1]; omega)
+  have hs3v := hrm3.val
+  have hs3l := hrm3.length
+  have hback1 := hrm3.write
   obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
       ({ «end» := k } : core.ops.range.RangeTo Usize) run (by show k.val ≤ run.length; omega))
@@ -330,19 +350,25 @@ theorem receive_sim
           intro p
           rw [hs.ports p]
           constructor
-          · rintro ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
+          · rintro ⟨j, sj, hbj, rfl⟩
+            have hj := hbj.lt
+            have hsj := hbj.row
+            have hpj := hbj.bound
             by_cases e : j = hd
             · subst e
               rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-              exact ⟨j, s1, ⟨hn, by rw [hrow']; simp, hp0⟩, rfl⟩
-            · exact ⟨j, sj, ⟨hj, by rw [hrow', ite_eq_right e]; exact hsj, hpj⟩, rfl⟩
-          · rintro ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
+              exact ⟨j, s1, { lt := hn, row := (by rw [hrow']; simp), bound := hp0 }, rfl⟩
+            · exact ⟨j, sj, { lt := hj, row := (by rw [hrow', ite_eq_right e]; exact hsj), bound := hpj }, rfl⟩
+          · rintro ⟨j, sj, hbj, rfl⟩
+            have hj := hbj.lt
+            have hsj := hbj.row
+            have hpj := hbj.bound
             rw [hrow'] at hsj
             by_cases e : j = hd
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-              exact ⟨j, s0, ⟨hn, hro, hp0⟩, rfl⟩
+              exact ⟨j, s0, { lt := hn, row := hro, bound := hp0 }, rfl⟩
             · rw [ite_eq_right e] at hsj
-              exact ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
+              exact ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩
         case apart =>
           intro i j si sj hi hj hsi hsj hpi hpj hij
           rw [hrow'] at hsi hsj
@@ -369,15 +395,16 @@ theorem receive_sim
               hrow'] at hsj
             by_cases e : j = hd
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-              refine ⟨by rw [hup]; exact h0.handle, ⟨rest, met, pay, { view := hv', cap := hcap, datagrams := (fun m' hm' => hdg m' (List.mem_cons_of_mem _ hm')), unbound := (fun h => absurd h hp0), held := (fun _ => ?_) }⟩,
-                h0.tx⟩
+              refine { handle := (by rw [hup]; exact h0.handle),
+                       rx := ⟨rest, met, pay, { view := hv', cap := hcap, datagrams := (fun m' hm' => hdg m' (List.mem_cons_of_mem _ hm')), unbound := (fun h => absurd h hp0), held := (fun _ => ?_) }⟩,
+                       tx := h0.tx }
               show (pre ++ post).filter (fun h => decide (h.port = portOfSock s0)) =
                 rest.map (heldOfEntry s0 pay.val)
               rw [List.filter_append, List.filter_eq_nil_iff.2 (fun x hx => by
                 simp [hpre x hx]), List.nil_append, hpost]
             · rw [ite_eq_right e] at hsj
               have hr := hg j sj hj hsj
-              refine ⟨by rw [hup]; exact hr.handle, ?_, hr.tx⟩
+              refine { handle := (by rw [hup]; exact hr.handle), rx := ?_, tx := hr.tx }
               obtain ⟨es', met', pay', hrq''⟩ := hr.rx
               have hv'' := hrq''.view
               have hcap' := hrq''.cap

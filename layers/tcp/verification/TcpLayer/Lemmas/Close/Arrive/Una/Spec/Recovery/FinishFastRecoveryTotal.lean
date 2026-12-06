@@ -19,8 +19,6 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +46,7 @@ private theorem sack_window_total_spec (c : congestion.Congestion) (flight pipe 
       cw'.val ≤ c.cwnd.val ∧ min c.cwnd.val c.ssthresh.val ≤ cw'.val := by
   unfold congestion.sack_window
   obtain ⟨i, hi, _⟩ := seq_sub0_spec flight pipe
-  obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists c.cwnd (core.num.U64.saturating_add c.ssthresh i)
+  obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total c.cwnd (core.num.U64.saturating_add c.ssthresh i)
   refine ⟨i2, by simp only [hi, bind_ok, lift, hi2], by rw [hi2v]; exact Nat.min_le_left _ _, ?_⟩
   rw [hi2v, core.num.U64.saturating_add_val_eq]
   have bound : c.ssthresh.val ≤ UScalar.max .U64 := by scalar_tac
@@ -92,7 +90,7 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       simp only [hbud, ↓reduceIte, hpm, bind_ok]
       by_cases hlt : c.incarnation.congestion.ssthresh < pm
       · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hlt], hcwle, (fun h => by cases h), floor⟩
-      · obtain ⟨i1, hi1, _⟩ := TcpEffect.max64_exists c.incarnation.send.una c.incarnation.send_cold.rxt
+      · obtain ⟨i1, hi1, _⟩ := seq_max64_total c.incarnation.send.una c.incarnation.send_cold.rxt
         obtain ⟨a, b, hfh⟩ := runs_first_hole_total eR eM lwE c.sacked i1 edge hsacked.len_le
         simp only [hlt, ↓reduceIte, hi1, bind_ok, hfh, uncurry_apply_pair]
         by_cases hge : a >= b
@@ -164,9 +162,9 @@ theorem finish_fast_recovery_total (c : conn.Conn B E) (ack : U64) :
           incarnation.send_cold.ep_seg_sent := 0#u64 } := by
   unfold arrive.Conn.finish_fast_recovery
   split
-  · obtain ⟨flight, runFlight, _⟩ := TcpEffect.max64_exists c.incarnation.send_cold.loss_flight 1#u64
+  · obtain ⟨flight, runFlight, _⟩ := seq_max64_total c.incarnation.send_cold.loss_flight 1#u64
     obtain ⟨windowEnd, runEnd, _⟩ :=
-      TcpEffect.max64_exists (core.num.U64.saturating_add ack flight) c.incarnation.send.max
+      seq_max64_total (core.num.U64.saturating_add ack flight) c.incarnation.send.max
     exact ⟨windowEnd, by simp only [runFlight, bind_ok, lift, runEnd]⟩
   · exact ⟨0#u64, rfl⟩
 

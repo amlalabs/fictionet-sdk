@@ -17,7 +17,6 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin.TakeTextReachesBackedFin
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,7 +51,7 @@ theorem take_text_fin_cap_readback {A : Type} (c : conn.Conn B E) (count : Usize
       capped.val = min count.val (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
         c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) := by
   obtain ⟨room, roomRun, roomValue⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM c
-  obtain ⟨minimum, minRun, minValue⟩ := TcpEffect.min64_exists (UScalar.cast .U64 count) room
+  obtain ⟨minimum, minRun, minValue⟩ := seq_min64_total (UScalar.cast .U64 count) room
   rw [cast_u64_usize] at minValue
   let capped := UScalar.cast .Usize minimum
   have capValue : capped.val = minimum.val := by

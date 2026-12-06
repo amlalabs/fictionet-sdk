@@ -34,7 +34,6 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Max64
 
 /-! # TcpLayerTopRoundSentUntil: what `Conn::sent` writes to `ep_round_until`
 
@@ -57,6 +56,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRoundSentUntil
 
+open TcpLayerTopTimersEmitSent (roundMax)
 
 /-- The round RTT `round_sent` reads from the estimator `rtt`: the ceiling of the smoothed
 interval's upper end when it fits 64 bits, and before any sample at least the RTO capped at
@@ -67,9 +67,22 @@ def RoundRr (rtt : fictionet_core.rtt.Tcp) (rr : U64) : Prop :=
     rr.val = (est.smoothed.upper.val + 65535) / 65536) ∧
   (rtt.estimate = none → min rtt.rto.val 18446744073709551615 ≤ rr.val)
 
+private theorem max64_eq (a b : U64) : seq.max64 a b = ok (roundMax a b) := by
+  unfold seq.max64 roundMax; split <;> rfl
+
 private theorem ite_ok_eq {α : Type} (c : Prop) [Decidable c] (a b : α) :
     (if c then ok a else ok b : Result α) = ok (if c then a else b) := by
   split <;> rfl
+
+theorem roundMax_val (a b : U64) : (roundMax a b).val = max a.val b.val := by
+  unfold roundMax
+  split
+  · rename_i h
+    have := (UScalar.lt_equiv a b).mp h
+    omega
+  · rename_i h
+    have : ¬ a.val < b.val := fun hl => h ((UScalar.lt_equiv a b).mpr hl)
+    omega
 
 private theorem capped_val (rto : U128) :
     min rto.val 18446744073709551615 ≤
@@ -96,17 +109,17 @@ theorem round_sent_rr {cold sc : conn.SendCold} {rtt : fictionet_core.rtt.Tcp}
     {mrs : Option U64} {start now : U64}
     (h : output.round_sent cold rtt mrs start now = ok sc) :
     ∃ rr, RoundRr rtt rr ∧
-      sc.ep_round_until = TcpEffect.greater cold.ep_round_until
-        (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
+      sc.ep_round_until = roundMax cold.ep_round_until
+        (core.num.U64.saturating_add now (roundMax rr 1#u64)) := by
   unfold output.round_sent fictionet_core.rtt.Tcp.smoothed_rtt
     fictionet_core.rtt.Tcp.impl.rto at h
   cases hest : rtt.estimate with
   | none =>
     cases mrs <;>
-      simp only [hest, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq] at h <;>
+      simp only [hest, bind_ok, lift, max64_eq, ite_ok_eq] at h <;>
       obtain rfl := ok_inj h <;>
       refine ⟨_, ⟨fun est he => (by rw [hest] at he; cases he), fun _ => ?_⟩, rfl⟩ <;>
-      rw [TcpEffect.greater_val] <;>
+      rw [roundMax_val] <;>
       exact Nat.le_trans (capped_val rtt.rto) (Nat.le_max_left _ _)
   | some est =>
     have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
@@ -115,7 +128,7 @@ theorem round_sent_rr {cold sc : conn.SendCold} {rtt : fictionet_core.rtt.Tcp}
       (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
     rw [hsv, Nat.ceilDiv_eq_add_pred_div] at hqv
     cases mrs <;>
-      simp only [hest, core.num.U128.div_ceil, hq, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq] at h <;>
+      simp only [hest, core.num.U128.div_ceil, hq, bind_ok, lift, max64_eq, ite_ok_eq] at h <;>
       obtain rfl := ok_inj h <;>
       refine ⟨_, ⟨fun est' he hfit => ?_, fun hn => by rw [hest] at hn; cases hn⟩, rfl⟩ <;>
       (rw [hest] at he
@@ -140,8 +153,8 @@ def UntilCold (row row' : conn.Conn B E) (plan : output.Plan) (endSeq now : U64)
   (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
     ∃ rr, RoundRr row.incarnation.rtt rr ∧
       row'.incarnation.send_cold.ep_round_until =
-        TcpEffect.greater row.incarnation.send_cold.ep_round_until
-          (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64))
+        roundMax row.incarnation.send_cold.ep_round_until
+          (core.num.U64.saturating_add now (roundMax rr 1#u64))
 
 private theorem u64_lt_iff (a b : U64) : a < b ↔ a.val < b.val := by
   constructor <;> intro h <;> scalar_tac
@@ -214,8 +227,8 @@ private theorem coldTail_until (row row' : conn.Conn B E) (plan : output.Plan)
   obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
   have k4 : (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
       ∃ rr, RoundRr row.incarnation.rtt rr ∧
-        sc1.ep_round_until = TcpEffect.greater row.incarnation.send_cold.ep_round_until
-          (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
+        sc1.ep_round_until = roundMax row.incarnation.send_cold.ep_round_until
+          (core.num.U64.saturating_add now (roundMax rr 1#u64)) := by
     intro hy
     split at hsc1
     · obtain ⟨rr, hrr, hu⟩ := round_sent_rr hsc1
@@ -397,8 +410,8 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     (occ : built.plan.seq.val < e1) :
     ∃ rr, RoundRr old.incarnation.rtt rr ∧
       sent.incarnation.send_cold.ep_round_until =
-        TcpEffect.greater old.incarnation.send_cold.ep_round_until
-          (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
+        roundMax old.incarnation.send_cold.ep_round_until
+          (core.num.U64.saturating_add now (roundMax rr 1#u64)) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
@@ -506,7 +519,7 @@ theorem sent_round_until {B E : Type}
   have huv : sent.incarnation.send_cold.ep_round_until.val =
       max old.incarnation.send_cold.ep_round_until.val
         (min 18446744073709551615 (now.val + max rr.val 1)) := by
-    rw [hu, TcpEffect.greater_val, sat_add_val, TcpEffect.greater_val]; rfl
+    rw [hu, roundMax_val, sat_add_val, roundMax_val]; rfl
   have fits : now.val + max rr.val 1 < 18446744073709551615 := by
     rw [seq.FAR_val, huv] at finite
     omega
@@ -583,7 +596,7 @@ theorem sent_round_until_mono {B E : Type}
     TcpLayerTopTimersRowEmitResidual.sent_cong iR iM eR eM now old sent built run sound
   by_cases hy : old.incarnation.congestion.recovery = .Fast ∧ built.plan.seq.val < e1.val
   · obtain ⟨-, -, mrs, rr, -, hu⟩ := hcnt hy
-    rw [hu, TcpEffect.greater_val]
+    rw [hu, roundMax_val]
     exact Nat.le_max_left _ _
   · obtain ⟨-, -, hp⟩ := hkp hy
     rw [(Prod.mk.inj hp).2]

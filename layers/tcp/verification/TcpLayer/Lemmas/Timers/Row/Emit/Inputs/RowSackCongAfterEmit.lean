@@ -34,7 +34,6 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,7 +230,7 @@ theorem window_offered_closed_edge {B E : Type}
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
     rw [hhalf, bind_ok]
     simp only [lift, bind_ok]
-    obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists
+    obtain ⟨step, hstep, hstepv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec
       (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
     rw [hstep, bind_ok]
     have h2 : (2#usize : Usize).val = 2 := by scalar_tac
@@ -292,7 +291,7 @@ theorem window_field_syn {B E : Type}
   obtain ⟨wo, hwo, hwov⟩ := window_offered_closed_edge iR iM eR eM lw c hring hempty hnext hedge
   rw [hwo, bind_ok] at h
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
-  have hmv := TcpEffect.min64_val hm
+  have hmv := TcpLayerArrive.min64_val _ _ _ hm
   obtain rfl := ok_inj h
   have h65535 : (65535#u64 : U64).val = 65535 := rfl
   rw [h65535, hwov] at hmv

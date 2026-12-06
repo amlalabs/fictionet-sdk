@@ -16,8 +16,6 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Effect.Congestion.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -32,6 +30,12 @@ namespace TcpLayerTopCloseArriveCcSpec
 private theorem u64_max_eq : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
   rw [UScalar.max_def]; simp [UScalarTy.numBits]
 
+private theorem seq_min64_total (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val :=
+  seq_min64_spec a b
+
+private theorem seq_max64_total (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a.val b.val :=
+  seq_max64_spec a b
+
 /-! ## 1. Reno `open_ack`, `recovery_ack`, `new_ack` -/
 
 theorem open_ack_total_spec (c : congestion.Congestion) (bytes una next : U64) :
@@ -44,8 +48,8 @@ theorem open_ack_total_spec (c : congestion.Congestion) (bytes una next : U64) :
   · exact ⟨{ c with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
       by simp [hb0], rfl, rfl, rfl, rfl, rfl, rfl⟩
   · by_cases hlt : c.cwnd < c.ssthresh
-    · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists bytes c.mss
-      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
+    · obtain ⟨i, hi, _⟩ := seq_min64_total bytes c.mss
+      obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
       exact ⟨{ c with
           cwnd := v,
           duplicate_acks := 0#u64,
@@ -55,8 +59,8 @@ theorem open_ack_total_spec (c : congestion.Congestion) (bytes una next : U64) :
     · by_cases hru : una < c.round_end
       · exact ⟨{ c with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
           by simp only [hb0, ↓reduceIte, hlt, hru], rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists bytes c.mss
-        obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
+      · obtain ⟨i, hi, _⟩ := seq_min64_total bytes c.mss
+        obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
         exact ⟨{ c with
             cwnd := v,
             duplicate_acks := 0#u64,
@@ -80,7 +84,7 @@ theorem recovery_ack_total_spec (c : congestion.Congestion) (bytes ack : U64) :
   · have hlev : ack.val ≤ c.recover.val := by have : ¬ (c.recover.val < ack.val) := hgt; omega
     cases hr : c.repair with
     | Sack =>
-      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
+      obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
       exact ⟨{ c with
           cwnd := v,
           duplicate_acks := 0#u64,
@@ -138,7 +142,7 @@ theorem cubic_update_est_total_spec (cb : congestion.Cubic) (cwnd mss acked : U6
     have hden_nz : den.val ≠ 0 := by rw [hdenv, cast_u128_u64_val, h17]; omega
     obtain ⟨i6, hi6, _⟩ := UScalar.div_spec (x := num) (y := den) hden_nz
     obtain ⟨lw, hlw⟩ := largest_window_spec
-    obtain ⟨i9, hi9, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add cb.w_est (UScalar.cast .U64 i6)) lw
+    obtain ⟨i9, hi9, _⟩ := seq_min64_total (core.num.U64.saturating_add cb.w_est (UScalar.cast .U64 i6)) lw
     obtain ⟨i10, hi10, _⟩ := ok_of_spec (UScalar.rem_spec (x := num) (y := den) hden_nz)
     exact ⟨_, by simp only [h0, ↓reduceIte, halpha, bind_ok, lift, hden, hi3, hi5, hnum, hi6, hlw, hi9, hi10]; rfl⟩
 
@@ -154,7 +158,7 @@ theorem cubic_w_total_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 65535
       obtain ⟨d, hd, _⟩ := ok_of_spec (UScalar.sub_spec (x := k_ms) (y := t_ms) hv)
       exact ⟨d, by simp [h, hd]⟩
   obtain ⟨delta, hdelta⟩ := hdelta
-  obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists delta congestion.CUBIC_DELTA_MAX_MS
+  obtain ⟨i, hi, hiv⟩ := seq_min64_total delta congestion.CUBIC_DELTA_MAX_MS
   have hcmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := congestion.CUBIC_DELTA_MAX_MS_val
   have hi_le : i.val ≤ 2000000 := by omega
   have hd_le : (UScalar.cast .U128 i).val ≤ 2000000 := by rw [cast_u128_u64_val]; exact hi_le
@@ -189,7 +193,7 @@ theorem cubic_w_total_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 65535
   by_cases hlt : t_ms < k_ms
   · obtain ⟨res, hres, _⟩ := seq_sub0_spec w_max bytes
     exact ⟨res, by simp only [hdelta, bind_ok, hi, lift, hi1, hd3, hi2, hi4, hbu, hlw, hbytes, hlt, ↓reduceIte, hres]⟩
-  · obtain ⟨res, hres, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add w_max bytes) lw
+  · obtain ⟨res, hres, _⟩ := seq_min64_total (core.num.U64.saturating_add w_max bytes) lw
     exact ⟨res, by simp only [hdelta, bind_ok, hi, lift, hi1, hd3, hi2, hi4, hbu, hlw, hbytes, hlt, ↓reduceIte, hres]⟩
 
 theorem cubic_target_total_spec (cwnd w_max k_ms mss t_ms rtt_ms : U64) (hmss : mss.val ≤ 65535) :
@@ -198,7 +202,7 @@ theorem cubic_target_total_spec (cwnd w_max k_ms mss t_ms rtt_ms : U64) (hmss : 
   obtain ⟨wn, hwn⟩ := cubic_w_total_spec w_max k_ms mss (core.num.U64.saturating_add t_ms rtt_ms) hmss
   obtain ⟨i1, hi1, _⟩ := UScalar.div_spec (x := cwnd) (y := 2#u64) (by decide)
   obtain ⟨lw, hlw⟩ := largest_window_spec
-  obtain ⟨up, hup, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add cwnd i1) lw
+  obtain ⟨up, hup, _⟩ := seq_min64_total (core.num.U64.saturating_add cwnd i1) lw
   refine ⟨if wn < cwnd then cwnd else if wn > up then up else wn, ?_⟩
   simp only [lift, bind_ok, hwn, hi1, hlw, hup]
   split <;> [rfl; (split <;> rfl)]
@@ -219,7 +223,7 @@ theorem cubic_on_loss_total_spec (c : congestion.Congestion) (cb : congestion.Cu
   obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec (x := i1) (y := 10#u128) (by decide)
   have h2v : (2#u64).val = 2 := rfl
   obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [u64_max_eq, h2v]; omega))
-  obtain ⟨th, hth, hthv⟩ := TcpEffect.max64_exists (UScalar.cast .U64 i2) i3
+  obtain ⟨th, hth, hthv⟩ := seq_max64_total (UScalar.cast .U64 i2) i3
   have h10 : (10#u128).val = 10 := rfl
   have hi2val : i2.val = flight.val * 7 / 10 := by
     rw [hi2v, hi1v, cast_u128_u64_val, h7, h10]
@@ -301,9 +305,9 @@ theorem cubic_new_ack_total_spec (c : congestion.Congestion) (cb : congestion.Cu
         · exact ⟨{ c with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
             { cb with epoch_active := false }, by simp [ha0, happ], rfl, rfl, rfl, rfl, rfl, rfl⟩
         · by_cases hss : c.cwnd <= c.ssthresh
-          · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists acked c.mss
+          · obtain ⟨i, hi, _⟩ := seq_min64_total acked c.mss
             obtain ⟨lw, hlw⟩ := largest_window_spec
-            obtain ⟨i3, hi3, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
+            obtain ⟨i3, hi3, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd i) lw
             exact ⟨{ c with cwnd := i3, duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
               { cb with epoch_active := false },
               by simp only [ha0, happ, hss, Bool.false_eq_true, ↓reduceIte, hi, bind_ok, lift, hlw, hi3],
@@ -329,7 +333,7 @@ theorem cubic_new_ack_total_spec (c : congestion.Congestion) (cb : congestion.Cu
               c.cwnd c.mss acked hmss
             obtain ⟨wn, hwn⟩ := cubic_w_total_spec cb_out.w_max cb_out.k_ms c.mss tms hmss
             by_cases hlt_est : wn < cb_out.w_est
-            · obtain ⟨i7, hi7, _⟩ := TcpEffect.max64_exists c.cwnd cb_out.w_est
+            · obtain ⟨i7, hi7, _⟩ := seq_max64_total c.cwnd cb_out.w_est
               exact ⟨{ c with cwnd := i7, duplicate_acks := 0#u64, recovery := congestion.Recovery.None }, cb_out,
                 by simp only [ha0, happ, hss, Bool.false_eq_true, ↓reduceIte,
                   hepoch, bind_ok, uncurry_apply_pair, htms, hcb_out, hwn, hlt_est, hi7],
@@ -353,9 +357,9 @@ theorem cubic_new_ack_total_spec (c : congestion.Congestion) (cb : congestion.Cu
                     rw [u128_max_eq, cast_u128_u64_val]; omega))
                 have hden_nz : (UScalar.cast .U128 c.cwnd).val ≠ 0 := by rw [cast_u128_u64_val]; omega
                 obtain ⟨i11, hi11, _⟩ := UScalar.div_spec (x := num) (y := UScalar.cast .U128 c.cwnd) hden_nz
-                obtain ⟨inc, hinc, _⟩ := TcpEffect.min64_exists (UScalar.cast .U64 i11) c.mss
+                obtain ⟨inc, hinc, _⟩ := seq_min64_total (UScalar.cast .U64 i11) c.mss
                 obtain ⟨lw, hlw⟩ := largest_window_spec
-                obtain ⟨i15, hi15, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd inc) lw
+                obtain ⟨i15, hi15, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd inc) lw
                 obtain ⟨i16, hi16, _⟩ := ok_of_spec (UScalar.rem_spec (x := num) (y := UScalar.cast .U128 c.cwnd) hden_nz)
                 exact ⟨{ c with cwnd := i15, duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
                   { cb_out with cwnd_cnt := UScalar.cast .U64 i16 },
@@ -406,7 +410,7 @@ theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : 
   unfold congestion.duplicate_ack
   cases hrec : c.recovery with
   | Fast =>
-    obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
+    obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
     exact ⟨{ c with
         cwnd := v,
         duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
@@ -475,7 +479,7 @@ theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congest
   unfold congestion.cubic_duplicate_ack
   cases hrec : c.recovery with
   | Fast =>
-    obtain ⟨i3, hi3, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
+    obtain ⟨i3, hi3, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
     exact ⟨{ c with
         cwnd := i3,
         duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
@@ -497,7 +501,7 @@ theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congest
           cubic_on_loss_total_spec { c with duplicate_acks := 3#u64, recovery := c.recovery } cb flight hmss
         have h3v : (3#u64).val = 3 := rfl
         obtain ⟨m3, hm3, hm3v⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := c.mss) (by rw [u64_max_eq, h3v]; omega))
-        obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add red.ssthresh m3) 1073725440#u64
+        obtain ⟨i4, hi4, hi4v⟩ := seq_min64_total (core.num.U64.saturating_add red.ssthresh m3) 1073725440#u64
         obtain ⟨n1, hn1, hn1v⟩ := seq_sub0_spec next 1#u64
         have hcv : c.recover.val < s1.val := hcov
         rw [hrec] at hloss
@@ -559,7 +563,7 @@ theorem init_recovery_budget_total_spec {B E : Type}
     · exact ⟨0#u64, by simp [hpos]⟩
   obtain ⟨est, hest⟩ := hest
   obtain ⟨i1, hi1, _⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by decide)
-  obtain ⟨bud, hbud, _⟩ := TcpEffect.max64_exists i1 1#u64
+  obtain ⟨bud, hbud, _⟩ := seq_max64_total i1 1#u64
   refine ⟨bud, ?_⟩
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fl))).trans ?_
   · dsimp only [fl]
@@ -676,7 +680,7 @@ theorem init_recovery_budget_value_spec {B E : Type}
     · exact ⟨0#u64, by simp [hpos], Or.inl rfl⟩
   obtain ⟨est, hest, hestv⟩ := hest
   obtain ⟨i1, hi1, hi1v⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by decide)
-  obtain ⟨bud, hbud, hbudv⟩ := TcpEffect.max64_exists i1 1#u64
+  obtain ⟨bud, hbud, hbudv⟩ := seq_max64_total i1 1#u64
   refine ⟨bud, ?_, ?_⟩
   · refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fl))).trans ?_
     · dsimp only [fl]

@@ -4,8 +4,6 @@ public import FictionetLayerTcp
 public import TcpProtoSpec.SackRecovery
 public import Pool
 public import TcpLayer.Lemmas.Scoreboard
-public import TcpLayer.Effect.Seq.Min64
-public import TcpLayer.Effect.Seq.Max64
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
@@ -305,13 +303,13 @@ theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl 
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    have hi3v := TcpEffect.min64_val hi3
+    have hi3v := min64_val hi3
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
     obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-    have htext0v := TcpEffect.min64_val htext0
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htextv := TcpEffect.min64_val htext
+    have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
     obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
     split at h
@@ -366,14 +364,14 @@ theorem plan_lost_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    have hi3v := TcpEffect.min64_val hi3
+    have hi3v := min64_val hi3
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
     obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-    have htext0v := TcpEffect.min64_val htext0
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htextv := TcpEffect.min64_val htext
+    have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
     have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
       rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
@@ -506,14 +504,14 @@ theorem plan_lost_none_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    have hi3v := TcpEffect.min64_val hi3
+    have hi3v := min64_val hi3
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
     obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-    have htext0v := TcpEffect.min64_val htext0
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have htextv := TcpEffect.min64_val htext
+    have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
     have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
       rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
@@ -626,7 +624,7 @@ theorem sack_recovery_kept (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
   have hjv := sub0_val hj
   simp only [lift, bind_ok] at hcg
   obtain ⟨j2, hj2, hcg⟩ := bind_ok_inv hcg
-  have hj2v := TcpEffect.min64_val hj2
+  have hj2v := min64_val hj2
   have hcgv := ok_inj hcg
   subst hcgv
   have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
@@ -999,9 +997,9 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
     · show c.incarnation.send.una.val + (1#u64).val ≤ _
       simp; omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := TcpEffect.min64_val hi
+  have hiv := min64_val hi
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  have hfrmv := TcpEffect.max64_val hfrm
+  have hfrmv := max64_val hfrm
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1009,10 +1007,10 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
   obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
   obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
   obtain ⟨i0, hi0, h⟩ := bind_ok_inv h
-  have hi0v := TcpEffect.min64_val hi0
+  have hi0v := min64_val hi0
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hi1v : i1.val ≤ min avail.val dm.val := by
-    have := TcpEffect.min64_val hi1; omega
+    have := min64_val hi1; omega
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -1038,7 +1036,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       obtain ⟨j3, hj3, hsa⟩ := bind_ok_inv hsa
       have hj3v := sub_ok he hs j3 hj3
       obtain ⟨j4, hj4, hsa⟩ := bind_ok_inv hsa
-      have hj4v := TcpEffect.min64_val hj4
+      have hj4v := min64_val hj4
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       simp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.agreed] at *
       rcases hF with ⟨_, e1, e2⟩ | ⟨f1, f2, f3, f4⟩
@@ -1074,7 +1072,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       have hk1v := sub0_val hk1
       obtain ⟨k2, hk2, hsa⟩ := bind_ok_inv hsa
       obtain ⟨k3, hk3, hsa⟩ := bind_ok_inv hsa
-      have hk3v := TcpEffect.min64_val hk3
+      have hk3v := min64_val hk3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       simp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.agreed] at *
       refine ⟨by omega, by omega, fun _ => trivial, Or.inr (fun hlen => ⟨?_, fun _ => trivial⟩)⟩
@@ -1233,7 +1231,7 @@ theorem witness_plan_lost :
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
     assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
-    witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    witness_first_hole, seq.max64, seq.min64, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1257,7 +1255,7 @@ theorem witness_plan_lost_none :
       (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
     assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
-    witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    witness_first_hole, seq.max64, seq.min64, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1280,8 +1278,8 @@ theorem witness_sack_recovery :
       c'.resend = conn.Resend.Lost := by
   simp [arrive.Conn.sack_recovery, assemble.Runs.lost_edge, assemble.Runs.pipe,
     assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_pipe,
-    witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, TcpEffect.min64_eq, TcpEffect.lesser,
-    TcpEffect.max64_eq, TcpEffect.greater, lift,
+    witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, seq.min64,
+    seq.max64, lift,
     sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
     sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),
     show core.num.U64.saturating_add 6#u64 10#u64 = 16#u64 by
@@ -1319,7 +1317,7 @@ theorem witness_first_hole_max :
     assemble.first_hole exRows 1#usize 10#u64 24#u64 = ok (10#u64, 12#u64) := by
   unfold assemble.first_hole
   rw [assemble.first_hole_loop]
-  simp [exRows_index, TcpEffect.min64_eq, TcpEffect.lesser]
+  simp [exRows_index, seq.min64]
 
 /-- `plan_first` on the example with a fast retransmit owed: it answers a
 segment. -/
@@ -1328,7 +1326,7 @@ theorem witness_plan_first :
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
   cases hrc : c0.congestion.recovery <;>
   simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent,
-    assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser,
+    assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, seq.max64, seq.min64,
     seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),

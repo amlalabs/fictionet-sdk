@@ -89,6 +89,12 @@ theorem slice_index_mut_total {α : Type} (s : Slice α) (i : Usize) (hi : i.val
   unfold Slice.index_mut_usize
   simp only [hx, bind_tc_ok]
 
+theorem seq_min64_total (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val :=
+  seq_min64_spec a b
+
+theorem seq_max64_total (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a.val b.val :=
+  seq_max64_spec a b
+
 theorem rto_ms_total {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

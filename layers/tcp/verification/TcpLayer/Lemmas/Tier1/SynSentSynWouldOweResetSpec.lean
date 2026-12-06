@@ -218,6 +218,15 @@ theorem wire_eq (x : U64) :
     simp only [UScalarTy.numBits]
     exact Nat.mod_eq_of_lt (Nat.mod_lt _ (by decide))
 
+theorem min64_eq (a b : U64) :
+    ∃ m : U64, seq.min64 a b = ok m ∧ m.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a < b
+  · have hv : a.val < b.val := h
+    exact ⟨a, by simp [h], by omega⟩
+  · have hv : ¬ (a.val < b.val) := h
+    exact ⟨b, by simp [h], by omega⟩
+
 theorem lt32_eq (s t : U32) :
     seq.lt32 s t = ok (TcpProtoSpec.lt32 (UInt32.ofNat s.val) (UInt32.ofNat t.val)) := by
   unfold seq.lt32

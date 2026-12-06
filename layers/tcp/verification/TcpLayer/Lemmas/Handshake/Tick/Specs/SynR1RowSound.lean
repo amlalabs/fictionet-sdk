@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -587,7 +586,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         | false => exact ⟨_, _, rfl⟩
         | true =>
           simp only [↓reduceIte, lift, bind_ok]
-          obtain ⟨span, hspan, -⟩ := TcpEffect.max64_exists c.incarnation.send_cold.loss_flight 1#u64
+          obtain ⟨span, hspan, -⟩ := max64_spec c.incarnation.send_cold.loss_flight 1#u64
           rw [hspan, bind_ok]; exact ⟨_, _, rfl⟩
       obtain ⟨sc1, sc2, hsc_eq⟩ := hsc_ex
       obtain ⟨fl, hfl_eq, -⟩ := sub0_spec c.incarnation.send.max c.incarnation.send.una

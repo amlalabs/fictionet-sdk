@@ -1,7 +1,5 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Cubic
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,6 +169,32 @@ theorem cast_u128_to_u64_val (x : U128) (hx : x.val < 2 ^ 64) :
     (UScalar.cast .U64 x).val = x.val := by
   rw [UScalar.cast_val_eq]
   exact Nat.mod_eq_of_lt hx
+
+theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
+    c.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
+
+theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
+    c.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
 
 theorem sub0_eq {a b c : U64} (h : seq.sub0 a b = ok c) :
     c = core.num.U64.saturating_sub a b := by
@@ -401,7 +425,7 @@ theorem cubic_target_increase_le_largest_window (cwnd w_max k_ms mss t_ms rtt_ms
   obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
   obtain ⟨upper, hupper, h⟩ := bind_ok_inv h
   have hup : upper.val ≤ 65535 * 2 ^ 14 := by
-    rw [TcpEffect.min64_val hupper, largest_window_val hcap]
+    rw [min64_val hupper, largest_window_val hcap]
     exact Nat.min_le_right _ _
   split at h
   · rw [← ok_inj h] at hgrow
@@ -487,7 +511,7 @@ theorem cubic_ssthresh_rfc (flight mss out : U64)
   have hi3v : i3.val = 2 * mss.val := by
     rw [mul_ok_val hi3]; rfl
   have hout : out.val = max ((flight.val * 7) / 10) (2 * mss.val) := by
-    rw [TcpEffect.max64_val h, hscaled, hi3v]
+    rw [max64_val h, hscaled, hi3v]
   have hmul : (flight.val : ℝ) * ((7 : ℝ) / 10) = ((flight.val * 7 : Nat) : ℝ) / 10 := by
     push_cast; ring
   have h2m : (2 : ℝ) * (mss.val : ℝ) = ((2 * mss.val : Nat) : ℝ) := by push_cast; ring
@@ -527,7 +551,7 @@ theorem cubic_idle_restart_rfc (c c' : congestion.Congestion) (cb cb' : congesti
     have hiwR := initial_window_real hi
     have hminR : (i1.val : ℝ) =
         min (c.cwnd.val : ℝ) (TcpProtoSpec.Cubic.initialWindowBytes c.mss.val) := by
-      rw [TcpEffect.min64_val hi1, Nat.cast_min, hiwR, min_comm]
+      rw [min64_val hi1, Nat.cast_min, hiwR, min_comm]
     refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, fun hle => by omega⟩
     rw [ite_eq_left hgtR]
     exact ⟨hminR, fun _ => Or.inl rfl, fun _ => ⟨rfl, rfl⟩⟩
@@ -657,7 +681,7 @@ theorem cubic_update_est_le (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
   have hrem_le : (UScalar.cast .U64 i10).val ≤ num.val % den.val := by
     rw [UScalar.cast_val_eq, ← hi10_val]; exact Nat.mod_le _ _
   have hi9_le : i9.val ≤ cb.w_est.val + (UScalar.cast .U64 i6).val := by
-    rw [TcpEffect.min64_val hi9, sat_add_u64_val]; omega
+    rw [min64_val hi9, sat_add_u64_val]; omega
   have hdiv : num.val / den.val ≤ (acked.val * mss.val + cwnd.val - 1) / cwnd.val := by
     rw [hnum_val, hden_val, Nat.add_comm (alpha_num.val * acked.val * mss.val)]
     exact est_inc_le_ceil hpos hrem halpha_le
@@ -681,7 +705,7 @@ theorem cubic_target_increase_le_half (cwnd w_max k_ms mss t_ms rtt_ms target : 
   have hhv : half.val = cwnd.val / 2 := by
     rw [(div_ok_val hhalf).2]; rfl
   have hup : upper.val ≤ cwnd.val + cwnd.val / 2 := by
-    rw [TcpEffect.min64_val hupper, sat_add_u64_val, hhv]; omega
+    rw [min64_val hupper, sat_add_u64_val, hhv]; omega
   split at h
   · rw [← ok_inj h] at hgrow
     exact False.elim (Nat.lt_irrefl _ hgrow)

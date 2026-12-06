@@ -4,7 +4,6 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -15,7 +14,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSackInv
 
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok max64_val ok_of_spec)
 
 /-- **`assemble.prune_below`, what it does.** It drops the first `drop` runs,
 each starting at or below `ack` and ending at or below it or at the `cut` it
@@ -232,7 +231,7 @@ private theorem merge_at_inv {rows rows' : Slice assemble.Run} {len i left : Usi
     have := List.getElem?_eq_getElem hi_rlt
     rw [this] at hri_get; exact Option.some.inj hri_get
   obtain ⟨hi0, hhi0, hm⟩ := bind_ok_inv hm
-  have hhi0v : hi0.val = max stop.val ri.«end».val := TcpEffect.max64_val hhi0
+  have hhi0v : hi0.val = max stop.val ri.«end».val := max64_val hhi0
   obtain ⟨j0, hj0, hm⟩ := bind_ok_inv hm
   have hj0v : j0.val = i.val + 1 := add_ok i 1#usize j0 hj0
   obtain ⟨⟨hi1', gone⟩, hmloop, hm⟩ := bind_ok_inv hm

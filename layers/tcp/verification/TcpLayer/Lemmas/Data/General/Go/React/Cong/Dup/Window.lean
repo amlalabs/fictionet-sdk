@@ -20,7 +20,6 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Quiet
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
 import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the duplicate ACK's frame with the window changed or the same, and the fast round -/
 
@@ -171,8 +170,8 @@ private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
     (hi1 : seq.min64 c'.ssthresh c0.ssthresh = ok i1) :
     DupQuiet c0 { c' with cwnd := i, ssthresh := i1 } := by
   obtain ⟨heq, hdup, hle, hnf, hcap⟩ := hq
-  have hiv := TcpEffect.min64_val hi
-  have hi1v := TcpEffect.min64_val hi1
+  have hiv := TcpLayerCongestion.min64_val hi
+  have hi1v := TcpLayerCongestion.min64_val hi1
   have hss : c'.ssthresh = c0.ssthresh := by rw [heq]
   have hi1e : i1 = c0.ssthresh := UScalar.eq_of_val_eq (by rw [hi1v, hss]; exact Nat.min_self _)
   subst hi1e
@@ -311,7 +310,7 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
       rw [← ok_inj hE]
       refine ⟨dupQuiet_ece hq hi hi1, ?_⟩
       show _ ≤ i.val
-      rw [TcpEffect.min64_val hi]
+      rw [TcpLayerCongestion.min64_val hi]
       exact Nat.le_min.mpr ⟨hfl, Nat.min_le_left _ _⟩
   obtain ⟨hqE, hflE⟩ := hqE'
 

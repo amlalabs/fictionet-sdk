@@ -24,8 +24,6 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -203,6 +201,9 @@ theorem alive_idle_on_spec {B E : Type}
       ok (match c.incarnation.idle with | .Off => false | .On => true) := by
   rw [TcpLayerIdleOn.idle_on_eq]; rfl
 
+private theorem max64_ok (a b : U64) : ∃ m : U64, seq.max64 a b = ok m := by
+  unfold seq.max64; split <;> exact ⟨_, rfl⟩
+
 theorem alive_user_timeout_deadline_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -227,7 +228,7 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
             · simp only [lift, bind_ok]
               obtain ⟨r, hr, -⟩ := conn_rto_ms_spec bR bM eR eM c
               rw [hr, bind_ok]
-              obtain ⟨m, hm, -⟩ := TcpEffect.max64_exists _ _
+              obtain ⟨m, hm⟩ := max64_ok _ _
               exact ⟨m, hm, False.elim⟩
             · exact ⟨seq.FAR, rfl, False.elim⟩
 
@@ -312,7 +313,7 @@ theorem alive_arm_idle_spec {B E : Type}
         by_cases hp : c.incarnation.probes_unanswered > 0#u8
         · simp only [hp, ↓reduceIte, lift, bind_ok]
           rw [hr, bind_ok]
-          obtain ⟨m, hm, -⟩ := TcpEffect.max64_exists
+          obtain ⟨m, hm⟩ := max64_ok
             (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
             (core.num.U64.saturating_add c.incarnation.keep_alive_from r)
           rw [hm, bind_ok]
@@ -320,7 +321,7 @@ theorem alive_arm_idle_spec {B E : Type}
           · simp only [hl, ↓reduceIte]
             exact ⟨m, rfl, fun hfar => absurd hfar hne_far⟩
           · simp only [hl, ↓reduceIte, lift, bind_ok]
-            obtain ⟨m2, hm2, -⟩ := TcpEffect.max64_exists m (core.num.U64.saturating_add c.incarnation.last_keep_alive r)
+            obtain ⟨m2, hm2⟩ := max64_ok m (core.num.U64.saturating_add c.incarnation.last_keep_alive r)
             exact ⟨m2, hm2, fun hfar => absurd hfar hne_far⟩
         · simp only [hp, ↓reduceIte, bind_ok]
           by_cases hl : c.incarnation.last_keep_alive = seq.FAR
@@ -328,7 +329,7 @@ theorem alive_arm_idle_spec {B E : Type}
             exact ⟨_, rfl, fun hfar => absurd hfar hne_far⟩
           · simp only [hl, ↓reduceIte, lift, bind_ok]
             rw [hr, bind_ok]
-            obtain ⟨m2, hm2, -⟩ := TcpEffect.max64_exists
+            obtain ⟨m2, hm2⟩ := max64_ok
               (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
               (core.num.U64.saturating_add c.incarnation.last_keep_alive r)
             exact ⟨m2, hm2, fun hfar => absurd hfar hne_far⟩
@@ -343,7 +344,7 @@ theorem alive_arm_idle_spec {B E : Type}
     obtain ⟨ka1, hka1_eq, hka1_far⟩ := hka1
     obtain ⟨ut, hut, hut_far⟩ := alive_user_timeout_deadline_spec bR bM eR eM
       { c with incarnation.state := c.incarnation.state, incarnation.keep_alive_at := ka1 }
-    obtain ⟨i1, hi1, hi1v⟩ := TcpEffect.min64_exists ka1 ut
+    obtain ⟨i1, hi1, hi1v⟩ := min64_spec ka1 ut
     obtain ⟨t, ht, hteq, hwake⟩ := timers_settle_spec { c.incarnation.timers with idle := i1 }
     have htidle : t.idle = i1 := by rw [hteq]
     refine ⟨t, ka1, ut, ?_, by rw [hteq], by rw [hteq], by rw [hteq], by rw [hteq],

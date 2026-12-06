@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -174,8 +173,8 @@ private theorem take_text_in_order_min_spec {B E : Type}
       have := TcpLayerArrive.usize_lt count
       rw [hfrv]; unfold TcpLayerArrive.KeptFin at hnk; split <;> omega
     obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 count) fr = ok m := by
-      exact ⟨_, TcpEffect.min64_eq _ _⟩
-    have hmv := TcpEffect.min64_val hm
+      unfold seq.min64; split <;> exact ⟨_, rfl⟩
+    have hmv := TcpLayerArrive.min64_val _ _ _ hm
     have hmc : UScalar.cast .Usize m = count := by
       apply UScalar.eq_of_val_eq
       rw [UScalar.cast_val_eq, hmv, cast_usize_u64, Nat.min_eq_left hfr_ge]
@@ -440,9 +439,9 @@ theorem arrive_text_nofin_open_spec {B E : Type}
               simp only [hsk, ↓reduceIte]
               obtain ⟨rwin, hrwin, hrwinv⟩ := receive_window_spec bR bM eR eM c1
               obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
-              obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) rwin
+              obtain ⟨i2, hi2, hi2v⟩ := min64_spec (UScalar.cast .U64 off) rwin
               obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c1 hwf1.wf_rx
-              obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
+              obtain ⟨i4, hi4, hi4v⟩ := min64_spec i2 rm
               have hcnt_le_rm : i4.val ≤ (lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val := by
                 rw [hi4v, hrmv]; exact Nat.min_le_right _ _
               have hcnt_le_win : i4.val ≤ c1.incarnation.recv.edge.val - c1.incarnation.recv.next.val := by

@@ -23,7 +23,7 @@ set_option quotPrecheck false
 namespace TcpLayerNewReno
 
 open TcpLayerArrive (bind_ok_inv ok_inj)
-open TcpLayerCongestion (add_ok_val sub0_val mul_ok_val covers_val)
+open TcpLayerCongestion (add_ok_val min64_val sub0_val mul_ok_val covers_val)
 
 local notation "nr⟦" c "⟧" =>
   ({ cwnd := (congestion.Congestion.cwnd c).val,

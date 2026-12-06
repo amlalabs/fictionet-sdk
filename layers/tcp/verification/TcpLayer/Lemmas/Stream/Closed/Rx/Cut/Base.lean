@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Walk.HandleEceHoldClock
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Effect.Seq.Min64
 
 /-! # The ECN-Echo cut's congestion values (`TcpLayerTopStreamClosedRxCutBase`)
 
@@ -176,7 +175,7 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
           TcpLayerTopCloseArriveAckSpec.loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
         rw [thRun'] at thRun
         obtain rfl := ok_inj thRun
-        rw [TcpEffect.min64_val i3Run, TcpEffect.min64_val i2Run]
+        rw [TcpLayerCongestion.min64_val i3Run, TcpLayerCongestion.min64_val i2Run]
         simp only [isCubic, lossThresholdFor, lossThreshold, Bool.false_eq_true, ↓reduceIte]
         rw [← thVal]
         exact (Nat.min_le_left _ _).trans (Nat.min_le_right _ _)
@@ -187,7 +186,7 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
           TcpLayerCubic.cubic_on_ece_rfc _ _ _ _ flight hc1
         obtain ⟨-, -, -, hsss, -⟩ := hdec
         rw [hsss] at hss
-        rw [TcpEffect.min64_val i2Run]
+        rw [TcpLayerCongestion.min64_val i2Run]
         simp only [isCubic, lossThresholdFor, ↓reduceIte]
         refine (Nat.min_le_right _ _).trans (nat_le_beta_max ?_)
         have hm1 : self1.incarnation.congestion.mss = c.incarnation.congestion.mss := by rw [e1]

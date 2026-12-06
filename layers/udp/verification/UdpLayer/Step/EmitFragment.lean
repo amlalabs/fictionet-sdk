@@ -67,119 +67,121 @@ theorem emit_fragment_answers (hRows : RowsOk mem.fictionet_corelayerRowsSelf_Ro
   obtain ⟨g, hrows, -, -⟩ := hs.rows
   obtain ⟨es, met, pay, htx⟩ := (hrows s.chosen socket hlt at_.row).tx
   have hv := htx.view
-  rcases es with _ | ⟨m, es⟩
-  · have hz : socket.tx.len = 0#usize := UScalar.eq_of_val_eq (by rw [hv.len]; rfl)
+  cases es with
+  | nil =>
+    have hz : socket.tx.len = 0#usize := UScalar.eq_of_val_eq (by rw [hv.len]; rfl)
     exact answers (.refused row (.empty ((front_effect _ _ _ _ _ _).mpr (.empty hz))))
-  have front := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
-  -- The front datagram stands for a send: an outbound entry that fits UDP's length.
-  obtain ⟨p, hsend⟩ : ∃ p, SendOf c pay.val m p := by
-    have hsends := htx.sends
-    generalize g s.chosen.val = l at hsends
-    cases hsends with
-    | cons h _ => exact ⟨_, h⟩
-  obtain ⟨ob, hob⟩ := hsend.outbound
-  have hent := hob.entry
-  have hfits := hsend.fits
-  simp only [Udp.maxLength] at hfits
-  have hHv : HEADER.val = 8 := UdpLayerSend.header_val
-  have hmax := usize_holds_udp_lengths
-  obtain ⟨length, length_, hlenv⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := HEADER) (y := m.len) (by omega))
-  by_cases past : fragment.offset ≥ length
-  · exact answers (.refused row (.past front length_ past))
-  by_cases e0 : out.length = 0
-  · exact answers (.refused row (.nothing front length_ past (by simp [e0])))
-  have nonempty : core.slice.Slice.is_empty out = ok false := by simp [e0]
-  have hpast : ¬ length.val ≤ fragment.offset.val := past
-  obtain ⟨room, left, hroomv⟩ := TableProofs.ok_of_spec
-    (Usize.sub_spec (x := length) (y := fragment.offset) (by omega))
-  have hroom := hroomv.1
-  have hlen_out : (Slice.len out).val = out.length := by simp only [Slice.len_val]
-  by_cases over : Slice.len out > room
-  · exact answers (.refused row (.long front length_ past nonempty left over))
-  have within : Within fragment out length := .mk past nonempty left over
-  have hover : ¬ room.val < (Slice.len out).val := over
-  -- The front datagram's data: as long as its entry says.
-  have hne : socket.tx.len ≠ 0#usize := by
-    intro h
-    have := hv.len
-    rw [h] at this
-    simp at this
-  have hst : socket.tx.start.val < met.length := hv.start
-  have h0 := hv.slots 0 (by simp)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt hst, List.getElem?_eq_getElem hst, Option.some.injEq] at h0
-  have hmeq : met.val[socket.tx.start.val]'hst = m := h0
-  have hfit : m.offset.val + m.len.val ≤ pay.length :=
-    UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-  obtain ⟨d, data, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst socket.tx met pay hv.hmeta hv.hpay hne hst
-    (by rw [hmeq]; exact hfit) (by rw [hmeq, options_eq]; simp [optionsOf, hent])
-  rw [hmeq] at hdv
-  have hdl : d.length = m.len.val := by
-    have hfit' : m.offset.val + m.len.val ≤ pay.val.length := hfit
-    show d.val.length = _
-    rw [hdv]
-    simp only [List.length_take, List.length_drop]
-    omega
-  by_cases start : fragment.offset = 0#usize
-  · -- The first fragment: the UDP header and the data that fits.
-    by_cases short : Slice.len out < HEADER
-    · exact answers (.refused row (.short front length_ within data start short))
-    have addresses := UdpEffect.udp_addresses_eq fragment.source m.remote
-    rcases o2 : UdpEffect.udpAddressesOf fragment.source m.remote with _ | a
-    · rw [o2] at addresses
-      exact answers (.refused row (.families front length_ within data start short addresses))
-    rw [o2] at addresses
-    obtain ⟨out', prefix_⟩ :=
-      UdpDatagram.write_prefix_total a (sourcePort socket m) m.port d out
-    have wrote : Wrote mem socket m fragment out out' := .first data start short addresses prefix_
-    have hz : fragment.offset.val = 0 := by rw [start]; rfl
-    have hbound : out'.length ≤ Usize.max := out'.property
-    have hlen_out' : (Slice.len out').val = out'.length := by simp only [Slice.len_val]
-    obtain ⟨offset, next, -⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := fragment.offset) (y := Slice.len out') (by omega))
-    by_cases whole : offset = length
-    · obtain ⟨q', pop, -⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
-      obtain ⟨turn, turn_, -⟩ := TableProofs.ok_of_spec
-        (Usize.add_spec (x := s.chosen) (y := 1#usize) (next_place_fits s.chosen n hlt))
-      exact answers (.last row front length_ within wrote next whole pop turn_)
-    · exact answers (.more row front length_ within wrote next whole)
-  · -- A later fragment: the data from its offset on.
-    by_cases inside : fragment.offset < HEADER
-    · exact answers (.refused row (.inHeader front length_ within data start inside))
-    have hin : ¬ fragment.offset.val < HEADER.val := inside
-    obtain ⟨first, from_, hfirstv⟩ := TableProofs.ok_of_spec
-      (Usize.sub_spec (x := fragment.offset) (y := HEADER) (by omega))
-    have hfirst := hfirstv.1
-    obtain ⟨last, to_, hlastv⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := first) (y := Slice.len out) (by omega))
-    obtain ⟨piece, index, -, hpiece⟩ := TableProofs.ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-        ({ start := first, «end» := last } : core.ops.range.Range Usize) d
-        (by show first.val ≤ last.val; omega)
-        (by show last.val ≤ d.length; omega))
-    dsimp only at hpiece
-    obtain ⟨out', copy, hout'⟩ := TableProofs.ok_of_spec
-      (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 out piece (by omega))
-    subst hout'
-    have wrote : Wrote mem socket m fragment out out' :=
-      .later data start inside from_ to_ (by exact index) copy
-    obtain ⟨offset, next, -⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := fragment.offset) (y := Slice.len out') (by
-        have hlen_out' : (Slice.len out').val = out'.length := by simp only [Slice.len_val]
-        omega))
-    by_cases whole : offset = length
-    · obtain ⟨q', pop, -⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
-      obtain ⟨turn, turn_, -⟩ := TableProofs.ok_of_spec
-        (Usize.add_spec (x := s.chosen) (y := 1#usize) (next_place_fits s.chosen n hlt))
-      exact answers (.last row front length_ within wrote next whole pop turn_)
-    · exact answers (.more row front length_ within wrote next whole)
+  | cons m es =>
+    have front := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+    -- The front datagram stands for a send: an outbound entry that fits UDP's length.
+    obtain ⟨p, hsend⟩ : ∃ p, SendOf c pay.val m p := by
+      have hsends := htx.sends
+      generalize g s.chosen.val = l at hsends
+      cases hsends with
+      | cons h _ => exact ⟨_, h⟩
+    obtain ⟨ob, hob⟩ := hsend.outbound
+    have hent := hob.entry
+    have hfits := hsend.fits
+    simp only [Udp.maxLength] at hfits
+    have hHv : HEADER.val = 8 := UdpLayerSend.header_val
+    have hmax := usize_holds_udp_lengths
+    obtain ⟨length, length_, hlenv⟩ := TableProofs.ok_of_spec
+      (Usize.add_spec (x := HEADER) (y := m.len) (by omega))
+    by_cases past : fragment.offset ≥ length
+    · exact answers (.refused row (.past front length_ past))
+    by_cases e0 : out.length = 0
+    · exact answers (.refused row (.nothing front length_ past (by simp [e0])))
+    have nonempty : core.slice.Slice.is_empty out = ok false := by simp [e0]
+    have hpast : ¬ length.val ≤ fragment.offset.val := past
+    obtain ⟨room, left, hroomv⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := length) (y := fragment.offset) (by omega))
+    have hroom := hroomv.1
+    have hlen_out : (Slice.len out).val = out.length := by simp only [Slice.len_val]
+    by_cases over : Slice.len out > room
+    · exact answers (.refused row (.long front length_ past nonempty left over))
+    have within : Within fragment out length := .mk past nonempty left over
+    have hover : ¬ room.val < (Slice.len out).val := over
+    -- The front datagram's data: as long as its entry says.
+    have hne : socket.tx.len ≠ 0#usize := by
+      intro h
+      have := hv.len
+      rw [h] at this
+      simp at this
+    have hst : socket.tx.start.val < met.length := hv.start
+    have h0 := hv.slots 0 (by simp)
+    rw [Nat.add_zero, Nat.mod_eq_of_lt hst, List.getElem?_eq_getElem hst, Option.some.injEq] at h0
+    have hmeq : met.val[socket.tx.start.val]'hst = m := h0
+    have hfit : m.offset.val + m.len.val ≤ pay.length :=
+      UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+    obtain ⟨d, data, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst socket.tx met pay hv.hmeta hv.hpay hne hst
+      (by rw [hmeq]; exact hfit) (by rw [hmeq, options_eq]; simp [optionsOf, hent])
+    rw [hmeq] at hdv
+    have hdl : d.length = m.len.val := by
+      have hfit' : m.offset.val + m.len.val ≤ pay.val.length := hfit
+      show d.val.length = _
+      rw [hdv]
+      simp only [List.length_take, List.length_drop]
+      omega
+    by_cases start : fragment.offset = 0#usize
+    · -- The first fragment: the UDP header and the data that fits.
+      by_cases short : Slice.len out < HEADER
+      · exact answers (.refused row (.short front length_ within data start short))
+      have addresses := UdpEffect.udp_addresses_eq fragment.source m.remote
+      rcases o2 : UdpEffect.udpAddressesOf fragment.source m.remote with _ | a
+      · rw [o2] at addresses
+        exact answers (.refused row (.families front length_ within data start short addresses))
+      rw [o2] at addresses
+      obtain ⟨out', prefix_⟩ :=
+        UdpDatagram.write_prefix_total a (sourcePort socket m) m.port d out
+      have wrote : Wrote mem socket m fragment out out' := .first data start short addresses prefix_
+      have hz : fragment.offset.val = 0 := by rw [start]; rfl
+      have hbound : out'.length ≤ Usize.max := out'.property
+      have hlen_out' : (Slice.len out').val = out'.length := by simp only [Slice.len_val]
+      obtain ⟨offset, next, -⟩ := TableProofs.ok_of_spec
+        (Usize.add_spec (x := fragment.offset) (y := Slice.len out') (by omega))
+      by_cases whole : offset = length
+      · obtain ⟨q', pop, -⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+        obtain ⟨turn, turn_, -⟩ := TableProofs.ok_of_spec
+          (Usize.add_spec (x := s.chosen) (y := 1#usize) (next_place_fits s.chosen n hlt))
+        exact answers (.last row front length_ within wrote next whole pop turn_)
+      · exact answers (.more row front length_ within wrote next whole)
+    · -- A later fragment: the data from its offset on.
+      by_cases inside : fragment.offset < HEADER
+      · exact answers (.refused row (.inHeader front length_ within data start inside))
+      have hin : ¬ fragment.offset.val < HEADER.val := inside
+      obtain ⟨first, from_, hfirstv⟩ := TableProofs.ok_of_spec
+        (Usize.sub_spec (x := fragment.offset) (y := HEADER) (by omega))
+      have hfirst := hfirstv.1
+      obtain ⟨last, to_, hlastv⟩ := TableProofs.ok_of_spec
+        (Usize.add_spec (x := first) (y := Slice.len out) (by omega))
+      obtain ⟨piece, index, -, hpiece⟩ := TableProofs.ok_of_spec
+        (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+          ({ start := first, «end» := last } : core.ops.range.Range Usize) d
+          (by show first.val ≤ last.val; omega)
+          (by show last.val ≤ d.length; omega))
+      dsimp only at hpiece
+      obtain ⟨out', copy, hout'⟩ := TableProofs.ok_of_spec
+        (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 out piece (by omega))
+      subst hout'
+      have wrote : Wrote mem socket m fragment out out' :=
+        .later data start inside from_ to_ (by exact index) copy
+      obtain ⟨offset, next, -⟩ := TableProofs.ok_of_spec
+        (Usize.add_spec (x := fragment.offset) (y := Slice.len out') (by
+          have hlen_out' : (Slice.len out').val = out'.length := by simp only [Slice.len_val]
+          omega))
+      by_cases whole : offset = length
+      · obtain ⟨q', pop, -⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+        obtain ⟨turn, turn_, -⟩ := TableProofs.ok_of_spec
+          (Usize.add_spec (x := s.chosen) (y := 1#usize) (next_place_fits s.chosen n hlt))
+        exact answers (.last row front length_ within wrote next whole pop turn_)
+      · exact answers (.more row front length_ within wrote next whole)
 
 end UdpLayerSim

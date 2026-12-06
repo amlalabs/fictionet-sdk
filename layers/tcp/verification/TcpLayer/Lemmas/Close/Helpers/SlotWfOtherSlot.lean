@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -506,14 +505,14 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
             c.send.una ≠ c.send.iss) →
         ((if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
           else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-            TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+            TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
               (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
           else seq.FAR) ≠ seq.FAR) →
         IdleEligibleOrUserTimeoutActive c' ∧
         ∃ t_arm, t_arm ≤ now1.val ∧
           t_arm < (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
             else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-              TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+              TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
             else seq.FAR).val := by
       intro hnot_zw hne2
@@ -547,20 +546,20 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
           have hfar : seq.FAR.val = 18446744073709551615 := by
             simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
           have hge_left : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val ≤
-              (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+              (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val := by
-            unfold TcpEffect.greater
+            unfold TcpLayerTopCloseSpec.max64Val
             split_ifs with hcmp
             · have : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val <
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c)).val := hcmp
               omega
             · exact Nat.le_refl _
-          have hlt_max : (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+          have hlt_max : (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
               (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val < 18446744073709551615 := by
-            have hne_val : (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+            have hne_val : (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val ≠ seq.FAR.val :=
               fun heq => hne2 (UScalar.eq_of_val_eq heq)
-            have hbd := (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+            have hbd := (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).hBounds
             change _ < 2 ^ 64 at hbd
             omega
@@ -610,8 +609,8 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
     rw [core.num.U64.saturating_add_val_eq, hmax, hfar]; omega
-  have hmax64 : ∀ a b : U64, (TcpEffect.greater a b).val = max a.val b.val := fun a b => by
-    unfold TcpEffect.greater
+  have hmax64 : ∀ a b : U64, (TcpLayerTopCloseSpec.max64Val a b).val = max a.val b.val := fun a b => by
+    unfold TcpLayerTopCloseSpec.max64Val
     by_cases h : a < b
     · have hv : a.val < b.val := h; simp only [h, ↓reduceIte]; omega
     · have hv : ¬ (a.val < b.val) := h; simp only [h, ↓reduceIte]; omega
@@ -623,7 +622,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     have hbranch :
         (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
          else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-           TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+           TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
              (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
          else seq.FAR).val =
         if c.send.una.val < c.send.max.val then

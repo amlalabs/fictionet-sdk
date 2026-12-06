@@ -19,8 +19,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,7 +26,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
 set_option autoImplicit false
@@ -89,9 +87,9 @@ theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
   split
   · exact ⟨none, rfl⟩
   · obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
-    obtain ⟨available, ha, _⟩ := TcpEffect.min64_exists unsent mss
+    obtain ⟨available, ha, _⟩ := min64_exists unsent mss
     obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
-    obtain ⟨text, ht, _⟩ := TcpEffect.min64_exists available room
+    obtain ⟨text, ht, _⟩ := min64_exists available room
     rw [hm, bind_ok, ha, bind_ok, hr, bind_ok, ht, bind_ok]
     have hmul : (2#u64).val * row.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
       rw [uscalar_u64_max]
@@ -101,7 +99,7 @@ theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
       (UScalar.mul_spec (x := 2#u64) (y := row.incarnation.congestion.mss) hmul)
     rw [hb, bind_ok]
     simp only [lift, bind_ok]
-    obtain ⟨limit, hl, _⟩ := TcpEffect.min64_exists row.incarnation.send.window
+    obtain ⟨limit, hl, _⟩ := min64_exists row.incarnation.send.window
       (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
     obtain ⟨left, hv, _⟩ := sub0_exists limit flight
     rw [hl, bind_ok, hv, bind_ok]
@@ -156,8 +154,8 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
       show (1#u64 : U64).val ≤ row.send_buffer.len.val
       have h1 : (1#u64 : U64).val = 1 := rfl
       omega
-    obtain ⟨m0, hm0, hm0v⟩ := TcpEffect.min64_exists row.incarnation.send_cold.rxt row.incarnation.send.max
-    obtain ⟨frm, hfrm, hfrmv⟩ := TcpEffect.max64_exists row.incarnation.send.una m0
+    obtain ⟨m0, hm0, hm0v⟩ := min64_exists row.incarnation.send_cold.rxt row.incarnation.send.max
+    obtain ⟨frm, hfrm, hfrmv⟩ := max64_exists row.incarnation.send.una m0
     obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm row.incarnation.send.max hsack.len_le
     rw [hm0, bind_ok, hfrm, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
     have hsa : ∃ st av : U64,
@@ -183,19 +181,19 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
         obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) i2
         obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
         have hi3v' : i3.val = he.val - hs.val := by simpa using hi3v.1
-        obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 held
+        obtain ⟨i4, hi4, hi4v⟩ := min64_exists i3 held
         have castVal := cast_usize_u64_val row.send_buffer.len
         exact ⟨hs, i4, by simp [lift, hi2, hheld, hi3, hi4], by omega, by omega⟩
       | false =>
         obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
-        obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists i1 (UScalar.cast .U64 row.send_buffer.len)
+        obtain ⟨i3, hi3, hi3v⟩ := min64_exists i1 (UScalar.cast .U64 row.send_buffer.len)
         have castVal := cast_usize_u64_val row.send_buffer.len
         exact ⟨row.incarnation.send.una, i3, by simp [lift, hi1, hi3], by omega, by omega⟩
     obtain ⟨st, av, hsa, hsum, avBound⟩ := hsa
     rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) st
-    obtain ⟨txt, htxt, htxtv⟩ := TcpEffect.min64_exists av d0
-    obtain ⟨txt', htxt', htxtv'⟩ := TcpEffect.min64_exists txt room
+    obtain ⟨txt, htxt, htxtv⟩ := min64_exists av d0
+    obtain ⟨txt', htxt', htxtv'⟩ := min64_exists txt room
     simp only [lift, bind_ok]
     rw [hroom, bind_ok, htxt, bind_ok, htxt', bind_ok]
     have hlim := seq.LIMIT_val
@@ -225,7 +223,7 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o ∧
       (∀ plan, o = some plan → plan.text.val ≤ row.send_buffer.len.val) := by
   unfold output.Conn.plan_lost
-  obtain ⟨frm, hfrm, _⟩ := TcpEffect.max64_exists row.incarnation.send.una row.incarnation.send_cold.rxt
+  obtain ⟨frm, hfrm, _⟩ := max64_exists row.incarnation.send.una row.incarnation.send_cold.rxt
   obtain ⟨edge, hedge, hedgel⟩ := lost_edge_total eR eM lwE row hsack hmss hspan
   obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm edge hsack.len_le
   rw [hfrm, bind_ok, hedge, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
@@ -240,10 +238,10 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) hs
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
     have hi2v' : i2.val = he.val - hs.val := by simpa using hi2v.1
-    obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists i2 held
+    obtain ⟨i3, hi3, hi3v⟩ := min64_exists i2 held
     obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
-    obtain ⟨i6, hi6, hi6v⟩ := TcpEffect.min64_exists i3 dm
-    obtain ⟨txt, htxt, htxtv⟩ := TcpEffect.min64_exists i6 room
+    obtain ⟨i6, hi6, hi6v⟩ := min64_exists i3 dm
+    obtain ⟨txt, htxt, htxtv⟩ := min64_exists i6 room
     have hlim := seq.LIMIT_val
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
