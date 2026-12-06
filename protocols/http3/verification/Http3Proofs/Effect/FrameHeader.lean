@@ -2,7 +2,6 @@ import Http3Proofs.Effect.Kinds
 import Http3Proofs.Effect.PutInt
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.FrameHeader` pair rules, parser, and emitter
 
@@ -58,7 +57,7 @@ theorem frameHeader_emitter_ok_eff (H : http3.FrameHeader)
     have : ¬ (OneInt H.kind.value.val ∧ ¬ (1 ≤ H.length.value.val ∧ H.length.value.val ≤ 8)) :=
       fun ⟨ho, hn⟩ => hn (hlen ho)
     simp only [this, ↓reduceIte]
-  simp only [FPI] at h1 h2
+  simp only at h1 h2
   simp only [http3.FrameHeader.emitter, http3.pair_emitter,
     http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.parts, bind_ok, uncurry_apply_pair,
     h1, h2, Library.result_branch_ok, hek, hel, hs]
@@ -88,19 +87,19 @@ theorem frameHeader_emitter_inv_eff (H : http3.FrameHeader)
     Nonempty (HeaderEmitInv H s) := by
   have h1 := header_first H.kind
   have h2 := header_second H.kind H.length
-  simp only [FPI] at h1 h2
+  simp only at h1 h2
   simp only [http3.FrameHeader.emitter, http3.pair_emitter,
     http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair.parts, bind_ok, uncurry_apply_pair,
     h1, h2] at h
   by_cases hr : Http3Spec.isReservedH2FrameType H.kind.value.val = true
   · simp [hr, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h
+      core.convert.FromSame.from] at h
   simp only [Bool.not_eq_true] at hr
   by_cases hn : OneInt H.kind.value.val ∧ ¬ (1 ≤ H.length.value.val ∧ H.length.value.val ≤ 8)
   · simp [hr, hn, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h
+      core.convert.FromSame.from] at h
   simp only [hr, hn, Bool.false_eq_true, ↓reduceIte, Library.result_branch_ok, bind_ok] at h
   obtain ⟨r1, h1', hrest1⟩ := bind_ok_inv h
   rcases r1 with p1 | e1

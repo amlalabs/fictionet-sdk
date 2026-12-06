@@ -1,7 +1,6 @@
 import Http3Proofs.Effect.ReadFrame
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.ReadFrame.byte` and `http3.ReadFrame.advance_byte`
 

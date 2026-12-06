@@ -2,7 +2,6 @@ import Http3Proofs.Effect.PutInt
 import CodecRfc.Span
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.id_then_bytes`, `PushPromise.emitter`, and `PriorityUpdate.emitter`
 

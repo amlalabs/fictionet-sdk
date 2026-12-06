@@ -2,9 +2,6 @@ import Http3Proofs.Effect.PayloadFits
 import Http3Proofs.Lemmas.Settings
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Effect lemmas for `http3.ReadFrame.{finish_frame, finish, finish_byte}`
 
@@ -84,8 +81,7 @@ theorem finish_spanned (S : http3.ReadFrame) (h : S.header.kind.value.val = 0 âˆ
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h13)
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h1)
       | (rename_i heq; exact absurd (by rw [heq]; rfl) h2)
-      | skip
-    simp [http3.ReadFrame.finish_frame, payload_fits_unknown_true _ _ hu]
+      | simp [http3.ReadFrame.finish_frame, payload_fits_unknown_true _ _ hu]
 
 /-- `finish` on `CANCEL_PUSH`, `GOAWAY` or `MAX_PUSH_ID`. -/
 theorem finish_one (S : http3.ReadFrame) (h : OneInt S.header.kind.value.val) :

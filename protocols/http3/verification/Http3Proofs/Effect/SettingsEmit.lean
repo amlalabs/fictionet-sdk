@@ -2,7 +2,6 @@ import Http3Proofs.Effect.ReadSettings
 import CodecRfc.Span
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.Settings.emitter_loop` and `http3.Settings.emitter`
 
@@ -99,11 +98,9 @@ theorem settings_emitter_inv_eff (st : http3.Settings) (bytes : Slice U8)
   · cases u
     simp only [Library.result_branch_ok, bind_ok, uncurry_apply_pair, readSettings_next_eq] at h2
     rcases hout : s2.out with _ | ⟨fed | e2⟩
-    · simp [hout, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
-        residual_flaw] at h2
+    · simp [hout, core.result.Result.Insts.CoreOpsTry.branch, residual_flaw] at h2
     · rcases fed with found | found
-      · simp only [hout, core.option.Option.ok_or, Library.result_branch_ok, bind_ok,
-          fed_found_more] at h2
+      · simp only [hout, Library.result_branch_ok, bind_ok, fed_found_more] at h2
         split at h2
         · simp at h2
         · obtain ⟨pb', hpb', -⟩ := putBytes_new_spec sl
@@ -114,8 +111,7 @@ theorem settings_emitter_inv_eff (st : http3.Settings) (bytes : Slice U8)
             s' := s', ran := hrun, s2 := s2, ended := hend, fed := .More found,
             out_eq := hout
           }⟩
-      · simp only [hout, core.option.Option.ok_or, Library.result_branch_ok, bind_ok,
-          fed_found_last] at h2
+      · simp only [hout, Library.result_branch_ok, bind_ok, fed_found_last] at h2
         split at h2
         · simp at h2
         · obtain ⟨pb', hpb', -⟩ := putBytes_new_spec sl
@@ -126,12 +122,11 @@ theorem settings_emitter_inv_eff (st : http3.Settings) (bytes : Slice U8)
             s' := s', ran := hrun, s2 := s2, ended := hend, fed := .Last found,
             out_eq := hout
           }⟩
-    · simp [hout, core.option.Option.ok_or, Library.result_branch_ok,
-        core.result.Result.Insts.CoreOpsTry.branch,
+    · simp [hout, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame, core.convert.FromSame.from] at h2
+        core.convert.FromSame.from] at h2
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h2
+      core.convert.FromSame.from] at h2
 
 end Http3Rfc.SettingsEmit

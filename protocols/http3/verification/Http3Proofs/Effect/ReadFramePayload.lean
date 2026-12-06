@@ -1,9 +1,6 @@
 import Http3Proofs.Effect.ReadFrame
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Effect lemmas for `http3.ReadFrame.payload_byte`
 
@@ -135,7 +132,6 @@ theorem pb_id_priority (S : http3.ReadFrame) (c : U8) (ha : S.at = .Id) (i : qui
       | (subst hx; exact ⟨_, _, rfl, fun h => nomatch h⟩)
       | (simp only [bind_ok, lift, core.num.U64.is_multiple_of, UScalar.is_multiple_of] at hx)
       | (split at hx))
-    all_goals (exfalso; simp_all (config := { decide := true }) [OneInt])
   exact key _ rfl
 
 end Http3Rfc.Frame

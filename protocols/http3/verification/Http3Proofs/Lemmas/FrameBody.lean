@@ -1,9 +1,6 @@
 import Http3Proofs.Lemmas.FrameSpec
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Reading a frame payload, octet by octet (RFC 9114 sections 7.1, 7.2)
 
@@ -714,7 +711,7 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
         must_nil := by rw [hchk]
         may_nil := by rw [hchk]
         kind_eq := by simp [hb.header, ht]
-        len_eq := by simp [hb.header, ← hlast, hplc, hpl]; omega
+        len_eq := by simp [hb.header, ← hlast, hpl]; omega
         spec_frame := .settings (ps ++ [st])
         frame_eq := by rw [hchk]
         means := by

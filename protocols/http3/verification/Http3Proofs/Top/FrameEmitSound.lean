@@ -1,7 +1,6 @@
 import Http3Proofs.Top.FrameEmitRfc
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Everything the frame writer writes is a frame a sender may send
 

@@ -1,9 +1,6 @@
 import Http3Proofs.Lemmas.FrameRun
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Reading a frame header, then the frame (RFC 9114 sections 7.1, 7.2)
 

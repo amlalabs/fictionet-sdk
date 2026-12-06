@@ -1,7 +1,6 @@
 import Http3Proofs.Lemmas.FrameEmit
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # The frame writer against RFC 9114 (sections 7.1, 7.2, 7.2.4, 7.2.8)
 
@@ -177,9 +176,7 @@ theorem frame_emit_rfc (f : http3.Frame) (bytes : Slice U8) (F : Http3Spec.Frame
     have hkv : f.header.kind.value = 0#u64 := UScalar.eq_of_val_eq (by rw [htype]; rfl)
     obtain ⟨he⟩ := header_emit f.header (by rw [htype]; rfl) (by
       rw [htype]; intro ho
-      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.data,
-        Http3Spec.FrameType.headers, Http3Spec.FrameType.settings,
-        Http3Spec.FrameType.pushPromise] at ho) hk hl
+      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.data] at ho) hk hl
     have hfits : http3.Payload.fits f.payload f.header.kind.value = ok true := by
       rw [hpl, Frame.payload_fits_data, hkv]; simp
     obtain ⟨es⟩ := emit_spanned f sp bytes he.s he.emitted (.data hpl) hfits ⟨h1, h2⟩
@@ -196,9 +193,7 @@ theorem frame_emit_rfc (f : http3.Frame) (bytes : Slice U8) (F : Http3Spec.Frame
     have hkv : f.header.kind.value = 1#u64 := UScalar.eq_of_val_eq (by rw [htype]; rfl)
     obtain ⟨he⟩ := header_emit f.header (by rw [htype]; rfl) (by
       rw [htype]; intro ho
-      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.data,
-        Http3Spec.FrameType.headers, Http3Spec.FrameType.settings,
-        Http3Spec.FrameType.pushPromise] at ho) hk hl
+      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.headers] at ho) hk hl
     have hfits : http3.Payload.fits f.payload f.header.kind.value = ok true := by
       rw [hpl, Frame.payload_fits_headers, hkv]; simp
     obtain ⟨es⟩ := emit_spanned f sp bytes he.s he.emitted (.headers hpl) hfits ⟨h1, h2⟩
@@ -239,9 +234,7 @@ theorem frame_emit_rfc (f : http3.Frame) (bytes : Slice U8) (F : Http3Spec.Frame
     have hkv : f.header.kind.value = 4#u64 := UScalar.eq_of_val_eq (by rw [htype]; rfl)
     obtain ⟨he⟩ := header_emit f.header (by rw [htype]; rfl) (by
       rw [htype]; intro ho
-      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.data,
-        Http3Spec.FrameType.headers, Http3Spec.FrameType.settings,
-        Http3Spec.FrameType.pushPromise] at ho) hk hl
+      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.settings] at ho) hk hl
     have hfits : http3.Payload.fits f.payload f.header.kind.value = ok true := by
       rw [hpl, Frame.payload_fits_settings, hkv]; simp
     have hL := sm.len_eq
@@ -271,9 +264,7 @@ theorem frame_emit_rfc (f : http3.Frame) (bytes : Slice U8) (F : Http3Spec.Frame
     have hkv : f.header.kind.value = 5#u64 := UScalar.eq_of_val_eq (by rw [htype]; rfl)
     obtain ⟨he⟩ := header_emit f.header (by rw [htype]; rfl) (by
       rw [htype]; intro ho
-      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.data,
-        Http3Spec.FrameType.headers, Http3Spec.FrameType.settings,
-        Http3Spec.FrameType.pushPromise] at ho) hk hl
+      simp [OneInt, Http3Spec.Frame.type, Http3Spec.FrameType.pushPromise] at ho) hk hl
     have hfits : http3.Payload.fits f.payload f.header.kind.value = ok true := by
       rw [hpl, Frame.payload_fits_pushPromise, hkv]; simp
     obtain ⟨iv⟩ := int_writes pp.push_id pm.id_valid

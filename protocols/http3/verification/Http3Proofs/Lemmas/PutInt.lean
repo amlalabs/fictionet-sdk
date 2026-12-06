@@ -4,7 +4,6 @@ import QuicProofs.Lemmas.WriterRfc
 import CodecMeaning.Emit
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Pure definitions and step adapters for QUIC's variable-length integer writer -/
 

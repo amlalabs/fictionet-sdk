@@ -1,9 +1,6 @@
 import Http3Proofs.Lemmas.FrameBody
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Reading a whole payload (RFC 9114 section 7.1)
 

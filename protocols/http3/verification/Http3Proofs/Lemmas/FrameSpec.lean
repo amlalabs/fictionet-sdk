@@ -3,7 +3,6 @@ import Http3Proofs.Effect.ReadFramePayload
 import Http3Proofs.Effect.ReadFrameByte
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # What the spec reads from a frame's octets (RFC 9114 sections 7.1, 7.2)
 

@@ -4,7 +4,6 @@ import Http3Proofs.Effect.PutPayload
 import Http3Proofs.Effect.FrameEmit
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Writing a frame (RFC 9114 sections 7.1, 7.2)
 

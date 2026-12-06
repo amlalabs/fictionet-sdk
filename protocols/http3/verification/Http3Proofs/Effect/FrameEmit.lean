@@ -4,7 +4,6 @@ import Http3Proofs.Effect.IdThenBytes
 import Http3Proofs.Effect.SettingsEmit
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.Frame.emitter`
 
@@ -183,7 +182,7 @@ theorem frame_emitter_prelude (f : http3.Frame) (bytes : Slice U8)
         }⟩
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at he1
+      core.convert.FromSame.from] at he1
 
 /-- Inversion of `http3.Frame.emitter` on a spanned payload. -/
 structure EmitSpannedInv (s : fictionet_codec.parse.Seq quic.varint.PutInteger quic.varint.PutInteger)
@@ -265,7 +264,7 @@ theorem frame_emitter_inv_settings (f : http3.Frame) (st : http3.Settings) (byte
     exact ⟨pb, h1, hq⟩
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h1'
+      core.convert.FromSame.from] at h1'
 
 theorem frame_emitter_inv_push (f : http3.Frame) (pp : http3.PushPromise) (bytes : Slice U8)
     (put : fictionet_codec.parse.Seq
@@ -289,7 +288,7 @@ theorem frame_emitter_inv_push (f : http3.Frame) (pp : http3.PushPromise) (bytes
     exact ⟨q, h1, hq'⟩
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h1'
+      core.convert.FromSame.from] at h1'
 
 theorem frame_emitter_inv_priority (f : http3.Frame) (p : http3.PriorityUpdate) (bytes : Slice U8)
     (put : fictionet_codec.parse.Seq
@@ -326,7 +325,7 @@ theorem frame_emitter_inv_priority (f : http3.Frame) (p : http3.PriorityUpdate) 
         exact ⟨q, h2, hq'⟩
       · simp [core.result.Result.Insts.CoreOpsTry.branch,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame, core.convert.FromSame.from] at h2'
+          core.convert.FromSame.from] at h2'
     · simp at he )
 
 end Http3Rfc.FrameEmit

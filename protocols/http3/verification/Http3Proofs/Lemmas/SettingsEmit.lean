@@ -2,7 +2,6 @@ import Http3Proofs.Lemmas.Settings
 import Http3Proofs.Effect.SettingsEmit
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Writing a SETTINGS payload (RFC 9114 section 7.2.4)
 

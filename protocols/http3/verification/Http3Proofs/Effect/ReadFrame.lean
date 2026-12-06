@@ -2,9 +2,6 @@ import Http3Proofs.Effect.FrameHeader
 import Http3Proofs.Effect.ReadSettings
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-! # Effect lemmas for `http3.Frame.parser` and `http3.ReadFrame` lifecycle methods
 
@@ -144,10 +141,8 @@ theorem begin_eq (s : http3.ReadFrame) (H : http3.FrameHeader) :
     | (rename_i heq; exact absurd (by rw [heq]; rfl) hq1)
     | (rename_i heq; exact absurd (by rw [heq]; rfl) hq2)
     | (rename_i heq; exact absurd (by rw [heq]; rfl) t4)
-    | skip
-  · simp only [bind_ok, hz, hn0, ↓reduceIte, hnid, t4]
-  · simp only [bind_ok, hz, hz0, ↓reduceIte, hnid, t4, at_eq]
-    rfl
+    | simp only [bind_ok, hz, hn0, ↓reduceIte, hnid, t4]
+    | (simp only [bind_ok, hz, hz0, ↓reduceIte, hnid, t4, at_eq]; rfl)
 
 /-- Fields of a fresh `ReadFrame` state from `Frame.parser` or `ReadFrame.reset`. -/
 structure FrameFresh (s : http3.ReadFrame) : Prop where

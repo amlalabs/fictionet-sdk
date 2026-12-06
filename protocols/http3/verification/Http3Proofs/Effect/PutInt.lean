@@ -1,7 +1,6 @@
 import Http3Proofs.Lemmas.PutInt
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for QUIC's `PutInteger` and `VarInt.emitter`
 
@@ -223,7 +222,7 @@ theorem emitter_ok (v : quic.varint.VarInt) (k : Fin 4) (hw : v.width.val = 2 ^ 
   have htrue : b = true := hbv.mpr ⟨k, hw, hv⟩
   subst htrue
   have hlt := QuicWriterRfc.tag_lt k v.value.val hv
-  simp only [quic.varint.VarInt.emitter, quic.varint.PutInteger.new, hb, ↓reduceIte]
+  simp only [quic.varint.VarInt.emitter, quic.varint.PutInteger.new, hb]
   fin_cases k
   · have hw1 : v.width = 1#u8 := UScalar.eq_of_val_eq (by rw [hw]; rfl)
     obtain ⟨z, hz, hzv⟩ := shl_val v.value 56 56#i32 rfl (by decide) (by decide)

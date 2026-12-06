@@ -2,7 +2,6 @@ import Http3Proofs.Effect.StreamHeaderEmit
 import Http3.Facts.ProtoSpec
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Writing a unidirectional stream header (RFC 9114 sections 6.2, 6.2.2, 6.2.3)
 
@@ -177,10 +176,10 @@ theorem stream_header_emit_rfc (h : http3.StreamHeader)
     · simp only [h0, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.control]
       rw [h0] at hvk; exact hvk
     by_cases h2 : h.kind.value.val = 2
-    · simp only [h0, h2, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.qpackEncoder]
+    · simp only [h2, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.qpackEncoder]
       rw [h2] at hvk; exact hvk
     by_cases h3 : h.kind.value.val = 3
-    · simp only [h0, h2, h3, ↓reduceIte, Http3Spec.EncodesUniHeader,
+    · simp only [h3, ↓reduceIte, Http3Spec.EncodesUniHeader,
         Http3Spec.StreamType.qpackDecoder]
       rw [h3] at hvk; exact hvk
     by_cases hg : Http3Spec.isGrease h.kind.value.val = true

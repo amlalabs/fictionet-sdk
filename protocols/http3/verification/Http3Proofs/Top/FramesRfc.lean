@@ -1,7 +1,6 @@
 import Http3Proofs.Top.FrameRfc
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Reading a stream of frames (RFC 9114 section 7.1)
 

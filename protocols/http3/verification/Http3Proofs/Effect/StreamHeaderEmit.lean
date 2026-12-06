@@ -1,7 +1,6 @@
 import Http3Proofs.Effect.PutInt
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! # Effect lemmas for `http3.StreamHeader.emitter` and `http3.PutStreamHeader.emit`
 
@@ -32,7 +31,7 @@ theorem putStreamHeader_emit_push
     http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit (.Push s) out =
       ok ((n, done), .Push s', out') := by
   simp only [http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit]
-  simp only [fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit] at h
+  simp only at h
   rw [h]
   simp only [bind_ok, uncurry_apply_pair]
 
