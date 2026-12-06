@@ -40,6 +40,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -224,12 +225,12 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
     arm_idle_spec bR bM eR eM
       ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } : conn.Conn B E) hiss
   have userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false := by
-    rw [seq_reached_eq, decide_eq_false (fun reached => hut_any (Or.inl reached))]
+    rw [TcpLayerTier1.seq_reached_eq, decide_eq_false (fun reached => hut_any (Or.inl reached))]
   have notAtFar : ¬ TcpEffect.UserTimeoutAtFar row now gap := fun far =>
     hut_any (Or.inr ((TcpLayerTopTimersTickRow.userTimeoutAtFar_iff row now gap gapVal).mp far))
   refine ⟨ka, ut, idle_t, wake_t, (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
-    (.rearm gapCall userTimeoutReached (by rw [seq_reached_eq, decide_eq_true hidle_r]) notAtFar
-      (.keepAlive (by rw [seq_reached_eq, decide_eq_true hka_r])
+    (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
+      (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
         (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hst hmax) harm)),
     hka1, hut1, hidle1, hwake1⟩
 

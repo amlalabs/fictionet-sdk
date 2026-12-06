@@ -12,7 +12,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -399,8 +399,7 @@ theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
   rw [hnow]
   simp only [bind_ok, hdue]
   obtain ⟨b, hb⟩ : ∃ b, seq.reached c.timers.wake now = ok b := by
-    unfold seq.reached
-    by_cases h1 : c.timers.wake < seq.FAR <;> by_cases h2 : now ≥ c.timers.wake <;> simp [h1, h2]
+    exact TcpLayerTier1.reached_ok _ _
   rw [hb]
   cases b <;> simp [close_row_spec]
 

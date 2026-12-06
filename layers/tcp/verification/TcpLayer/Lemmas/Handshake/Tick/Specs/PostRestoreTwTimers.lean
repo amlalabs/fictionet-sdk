@@ -24,6 +24,7 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,19 +99,6 @@ theorem unsent_exists {B E : Type}
   rw [bind_ok, hu]
   exact ⟨u, rfl⟩
 
-theorem reached_spec (deadline now : U64) :
-    seq.reached deadline now = ok ((deadline != seq.FAR) && (deadline <= now)) := by
-  unfold seq.reached
-  congr 1
-  have hfar := seq.FAR_val_max
-  have hle : deadline.val ≤ U64.max := by scalar_tac
-  by_cases h1 : deadline = seq.FAR
-  · subst h1; simp [hfar]
-  · have hlt : deadline.val < seq.FAR.val := by
-      have hne : deadline.val ≠ seq.FAR.val := fun hv => h1 (UScalar.eq_of_val_eq hv)
-      omega
-    have hlt' : deadline < seq.FAR := hlt
-    simp [h1, hlt']
 
 private theorem hand_val (a b : U8) : (a.val &&& b.val) = (a.bv &&& b.bv).toNat := by
   change a.bv.toNat &&& b.bv.toNat = (a.bv &&& b.bv).toNat
@@ -291,7 +279,7 @@ theorem idle_due_syn_spec {B E : Type}
     exact Iff.rfl
   by_cases hut : UtDueSyn c now
   · refine ⟨true, _, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-      (.close hel (reached_spec _ _) (reached_spec _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl rfl ?_),
+      (.close hel (TcpLayerTier1.reached_eq_ne_far _ _) (TcpLayerTier1.reached_eq_ne_far _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl rfl ?_),
       fun _ => ⟨rfl, { saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
       fun hn => absurd hut hn⟩
     have hrst' : c.reset = conn.Reset.None := hrst
@@ -300,13 +288,13 @@ theorem idle_due_syn_spec {B E : Type}
     rw [hrst']
     simp [bind_ok, TcpEffect.closeReport]
   · have utReached : seq.reached c.incarnation.user_timeout_at now = ok false := by
-      rw [reached_spec, Bool.eq_false_iff.mpr (fun h => hut (dueIff.mp (.inl h)))]
+      rw [TcpLayerTier1.reached_eq_ne_far, Bool.eq_false_iff.mpr (fun h => hut (dueIff.mp (.inl h)))]
     have notFar : ¬ TcpEffect.UserTimeoutAtFar c now el := fun far => hut (dueIff.mp (.inr far))
     by_cases hi : ((c.incarnation.timers.idle != seq.FAR) && (c.incarnation.timers.idle <= now)) = true
     · have hi_p : c.incarnation.timers.idle ≠ seq.FAR ∧ c.incarnation.timers.idle.val ≤ now.val := by
         simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hi; exact ⟨hi.1, hi.2⟩
       have idleReached : seq.reached c.incarnation.timers.idle now = ok true := by
-        rw [reached_spec, hi]
+        rw [TcpLayerTier1.reached_eq_ne_far, hi]
       have notEligible : ¬ (TcpEffect.KeepAliveEligible c.incarnation.state ∧
           c.incarnation.send.max = c.incarnation.send.una) := by
         rintro ⟨eligible, -⟩
@@ -336,9 +324,9 @@ theorem idle_due_syn_spec {B E : Type}
           fun _ => ⟨rfl, ka, ut, idle1, w, rfl, hka_far, ?_, hid_ut, hw_eq⟩⟩⟩
       · cases hkb : ((c.incarnation.keep_alive_at != seq.FAR) && (c.incarnation.keep_alive_at <= now))
         · simp only [c1, hkb, Bool.false_eq_true, ↓reduceIte] at harm ⊢
-          exact .noKeepAlive (by rw [reached_spec, hkb]) harm
+          exact .noKeepAlive (by rw [TcpLayerTier1.reached_eq_ne_far, hkb]) harm
         · simp only [c1, hkb, ↓reduceIte] at harm ⊢
-          exact .keepAlive (by rw [reached_spec, hkb])
+          exact .keepAlive (by rw [TcpLayerTier1.reached_eq_ne_far, hkb])
             (TcpEffect.keep_alive_due_restart_eq bR bM eR eM c now notEligible) harm
       · rw [hut_dl (fun _ => by dsimp only [c1]; rw [huna'])]
         unfold userTimeoutDeadline
@@ -349,7 +337,7 @@ theorem idle_due_syn_spec {B E : Type}
         · exact Or.inl h1
         · right; have hle : ¬ (c.incarnation.timers.idle.val ≤ now.val) := hi h1; omega
       have idleReached : seq.reached c.incarnation.timers.idle now = ok false := by
-        rw [reached_spec, Bool.eq_false_iff.mpr hi]
+        rw [TcpLayerTier1.reached_eq_ne_far, Bool.eq_false_iff.mpr hi]
       refine ⟨false, c, TcpEffect.idle_due_quiet_eq bR bM eR eM c now el hel utReached idleReached notFar,
         (fun h => absurd h hut),
         fun _ => ⟨fun _ => ⟨rfl, rfl⟩,

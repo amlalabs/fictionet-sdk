@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,7 +119,7 @@ theorem take_with_ce_due_to_general_received
       have hbr : seq.reached row.timers.wake now1 = ok true := by
         have h1 : row.timers.wake ≤ now1 := hdue.1
         have h2 : row.timers.wake < seq.FAR := hdue.2
-        unfold seq.reached
+        rw [TcpLayerTier1.reached_eq_le_lt]
         simp [h1, h2]
       have hsame_t : SameRows mem (back (some row)) s.rows := by
         obtain ⟨hcnt, hget⟩ := (laws.rows).2.1 sClk.rows i row back hmut row

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Seq.Reached
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -200,7 +201,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
-          unfold seq.reached; exact ⟨_, rfl⟩
+          exact TcpLayerTier1.reached_ok _ _
         have hmut1_s1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
             ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).rows at_ =
             ok (o1, back) := hmut1

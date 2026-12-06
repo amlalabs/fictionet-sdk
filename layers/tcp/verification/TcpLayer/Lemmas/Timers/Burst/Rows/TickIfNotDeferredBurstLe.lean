@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.TickBodyBurstLe
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -332,7 +333,7 @@ theorem tick_burst_le {B E : Type}
     cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at htw
     all_goals try (obtain rfl := ok_inj htw; simp [hst])
     obtain ⟨b1, hb1, htw⟩ := bind_ok_inv htw
-    have hb1_iff := reached_iff row.incarnation.timers.time_wait now b1 hb1
+    have hb1_iff := TcpLayerTier1.reached_iff row.incarnation.timers.time_wait now b1 hb1
     cases b1 with
     | true =>
       simp only [↓reduceIte] at htw; obtain rfl := ok_inj htw

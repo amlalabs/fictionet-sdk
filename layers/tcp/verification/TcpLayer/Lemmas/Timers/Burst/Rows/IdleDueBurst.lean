@@ -30,6 +30,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
+import TcpLayer.Effect.Seq.Reached
 
 /-! # `idle_due` does not raise a row's burst measure
 
@@ -82,7 +83,7 @@ theorem idle_due_burst {B E : Type}
     | noKeepAlive reached arm => exact ⟨false, c0, reached, rfl, arm⟩
   cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
   | quiet _ _ hb3 _ =>
-    have hb3_iff := reached_iff row.incarnation.timers.idle now false hb3
+    have hb3_iff := TcpLayerTier1.reached_iff row.incarnation.timers.idle now false hb3
     have ht0 : timerReached row.incarnation.timers.idle now = 0 :=
       timerReached_of_not _ _ (fun ⟨h1, h2⟩ => by have := hb3_iff.2 ⟨h2, h1⟩; cases this)
     exact ⟨le_refl _, (fun hc => by cases hc),
@@ -91,11 +92,11 @@ theorem idle_due_burst {B E : Type}
   | answered _ hb2 _ hzwp' rearm =>
     have hut_r : row.incarnation.user_timeout_at.val ≤ now.val ∧
         row.incarnation.user_timeout_at.val < seq.FAR.val :=
-      (reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
+      (TcpLayerTier1.reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
     have ht1 : timerReached row.incarnation.timers.idle now = 1 := by
       have hm := hidle.1; unfold timerReached; simp; omega
     obtain ⟨b4, self1, hb4, hself1, harm⟩ := rearm_steps _ _ rearm
-    have hb4_iff := reached_iff row.incarnation.keep_alive_at now b4 hb4
+    have hb4_iff := TcpLayerTier1.reached_iff row.incarnation.keep_alive_at now b4 hb4
     have hka_res : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
         (self1.reopen = row.reopen ∧ self1.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧ self1.incarnation.probe_answered = row.incarnation.probe_answered ∧
         self1.incarnation.timers = row.incarnation.timers ∧ self1.incarnation.send = row.incarnation.send ∧
@@ -157,18 +158,18 @@ theorem idle_due_burst {B E : Type}
        a12.trans (by rw [hka_res.2.2.2.2.1]), a13.trans (by rw [hka_res.2.2.2.2.1]),
        a14.trans (by rw [hka_res.2.2.2.2.1]), hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
   | rearm _ hb2 hb3 _ rearm =>
-    have hb3_iff := reached_iff row.incarnation.timers.idle now true hb3
+    have hb3_iff := TcpLayerTier1.reached_iff row.incarnation.timers.idle now true hb3
     have hidle_reached : row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val :=
       hb3_iff.1 rfl
     have ht1 : timerReached row.incarnation.timers.idle now = 1 := by
       unfold timerReached; simp [hidle_reached.1, hidle_reached.2]
     have hnot_ut : ¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧
         row.incarnation.user_timeout_at.val < seq.FAR.val) := fun h1 => by
-      have := (reached_iff row.incarnation.user_timeout_at now false hb2).2 h1; cases this
+      have := (TcpLayerTier1.reached_iff row.incarnation.user_timeout_at now false hb2).2 h1; cases this
     have hka_reached : row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val := by
       have hm := hidle.1; omega
     obtain ⟨b4, self1, hb4, hka_due, harm⟩ := rearm_steps _ _ rearm
-    have hb4_true : b4 = true := (reached_iff row.incarnation.keep_alive_at now b4 hb4).2 hka_reached
+    have hb4_true : b4 = true := (TcpLayerTier1.reached_iff row.incarnation.keep_alive_at now b4 hb4).2 hka_reached
     subst hb4_true
     simp only [↓reduceIte] at hka_due
     have hka1_props : self1.incarnation.state = row.incarnation.state ∧ self1.incarnation.cold_mask = row.incarnation.cold_mask ∧
@@ -233,7 +234,7 @@ theorem idle_due_burst {B E : Type}
       rcases timedOut with hb2t | far
       · left
         subst hb2t
-        have hut_r := (reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
+        have hut_r := (TcpLayerTier1.reached_iff row.incarnation.user_timeout_at now true hb2).1 rfl
         have hm := hidle.1; unfold timerReached; simp; omega
       · right; intro hcl; have active := far.active; simp [TcpEffect.inactive, hcl] at active
     exact ⟨c1, (fun _ => ⟨c2, hdisj, c3⟩), (fun hc => by cases hc)⟩

@@ -60,6 +60,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1133,7 +1134,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
   have hwk_rch : seq.reached row.timers.wake eff = ok false := by
-    unfold seq.reached; rw [hwk_far]; simp
+    rw [hwk_far]; exact TcpLayerTier1.reached_far _
   let row1 : conn.Conn Bf Rn := { row with now := eff }
   obtain ⟨o_mut, back, ho_mut, hmut⟩ := laws.rows.1 s0.rows at_
   rw [hrow0] at ho_mut; obtain rfl := ok_inj ho_mut

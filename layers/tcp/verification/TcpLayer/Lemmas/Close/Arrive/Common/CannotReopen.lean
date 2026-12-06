@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -710,14 +711,6 @@ theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
   simp only [isTimeWaitDue, tw, Bool.true_and, Bool.or_eq_false_iff] at notDue
   exact notDue.2
 
-theorem seq_reached_eq (a now : U64) :
-    seq.reached a now = ok (decide (a.val < seq.FAR.val ∧ a.val ≤ now.val)) := by
-  unfold seq.reached
-  by_cases h1 : a < seq.FAR <;> by_cases h2 : now ≥ a
-  · have h1v : a.val < seq.FAR.val := h1; have h2v : a.val ≤ now.val := h2; simp [h1, h2, h1v, h2v]
-  · have h2v : ¬ (a.val ≤ now.val) := h2; simp [h1, h2, h2v]
-  · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
-  · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
 
 theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -735,7 +728,7 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
   unfold arrive_row_with
   have clock : (if now > row.now then ok now else ok row.now) = ok now := by
     rw [time]; simp
-  rw [clock, bind_ok, seq_reached_eq, bind_ok, tick, bind_ok, state]
+  rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
   simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte, findEnds, bind_ok]
 
 end liveTw

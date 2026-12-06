@@ -33,7 +33,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
 import TcpLayer.Lemmas.Timers.Burst.Rows.IdleDueBurst
 import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 /-! # `output.Conn.tick` does not raise a row's burst measure
 
@@ -201,7 +201,7 @@ theorem tick_body_burst_le {B E : Type}
         | true =>
           simp only [↓reduceIte] at hb4
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hb4)
-          have hr := (reached_iff self2.incarnation.timers.ack now true hb3).1 rfl
+          have hr := (TcpLayerTier1.reached_iff self2.incarnation.timers.ack now true hb3).1 rfl
           have ht1 : timerReached self2.incarnation.timers.ack now = 1 := by unfold timerReached; simp [hr.1, hr.2]
           exact ⟨by rw [timerReached_far]; exact Nat.zero_le _,
             fun _ => ⟨timerReached_far now, ht1⟩, fun hc => by cases hc⟩
@@ -239,7 +239,7 @@ theorem tick_body_burst_le {B E : Type}
         | true =>
           simp only [↓reduceIte] at hself2
           have hret1 : timerReached row.incarnation.timers.retransmit now = 1 := by
-            have hr := (reached_iff self1.incarnation.timers.retransmit now true hb2).1 rfl
+            have hr := (TcpLayerTier1.reached_iff self1.incarnation.timers.retransmit now true hb2).1 rfl
             rw [s1_ret] at hr; unfold timerReached; simp [hr.1, hr.2]
           by_cases held : (decide (self1.incarnation.send.max = self1.incarnation.send.una) &&
               self1.incarnation.ecn.timer_hold) = true
@@ -285,7 +285,7 @@ theorem tick_body_burst_le {B E : Type}
               have waiting : timerReached ready.incarnation.timers.retransmit now = 0 := by
                 apply timerReached_of_not
                 intro hr
-                have := (reached_iff _ now false readyDue).2 ⟨hr.2, hr.1⟩
+                have := (TcpLayerTier1.reached_iff _ now false readyDue).2 ⟨hr.2, hr.1⟩
                 cases this
               exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], by rw [hcm, s1_cm]; exact hnodef,
                 by rw [hm_eq]; exact s1_st, by rw [hm_eq]; exact s1_reo,

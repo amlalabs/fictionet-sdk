@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Recv
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +105,7 @@ theorem take_general_synSent_reset_ack
       mem ticked i stepped sg lookup hst huna
     simp only [native, rstSet, ↓reduceIte]
   have reachable : seq.reached stepped.timers.wake clock = ok false := by
-    unfold seq.reached
+    rw [TcpLayerTier1.reached_eq_le_lt]
     apply congrArg ok
     apply Bool.eq_false_iff.mpr
     intro due

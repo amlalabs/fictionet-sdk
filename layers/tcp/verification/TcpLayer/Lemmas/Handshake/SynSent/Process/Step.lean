@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Reached
 
 /-! # SYN-SENT arrivals carrying a SYN to process: the native host steps
 
@@ -196,7 +197,7 @@ private theorem no_reset_of_process
 private theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR)) :
     seq.reached row.timers.wake clock = ok false := by
-  unfold seq.reached
+  rw [TcpLayerTier1.reached_eq_le_lt]
   apply congrArg ok
   apply Bool.eq_false_iff.mpr
   intro due

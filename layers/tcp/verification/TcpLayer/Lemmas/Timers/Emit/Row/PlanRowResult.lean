@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -404,10 +404,10 @@ theorem plan_row_denied_shape {B E : Type}
   by_cases hit : row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
   · obtain ⟨wake, settled, wakeEq⟩ := TcpEffect.settle_exists { row.incarnation.timers with persist := seq.FAR }
     refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
-    rw [operational, seq_reached_eq, bind_ok]
+    rw [operational, TcpLayerTier1.seq_reached_eq, bind_ok]
     simp [hit, settled]
   · refine ⟨row.incarnation.timers.wake, fun present => False.elim (hit present), fun _ => rfl, ?_⟩
-    rw [operational, seq_reached_eq, bind_ok]
+    rw [operational, TcpLayerTier1.seq_reached_eq, bind_ok]
     simp [hit]
 
 /-- Planning retains or seats the fresh ISS even when the row has no packet ready. -/

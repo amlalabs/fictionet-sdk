@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -390,9 +391,9 @@ theorem idle_due_spec {B E : Type}
          IdleRearmed row row' now)) := by
   obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.outstanding_since
   have atFarIff := userTimeoutAtFar_iff row now el helv
-  have utReached := seq_reached_eq row.incarnation.user_timeout_at now
-  have idleReached := seq_reached_eq row.incarnation.timers.idle now
-  have kaReached := seq_reached_eq row.incarnation.keep_alive_at now
+  have utReached := TcpLayerTier1.seq_reached_eq row.incarnation.user_timeout_at now
+  have idleReached := TcpLayerTier1.seq_reached_eq row.incarnation.timers.idle now
+  have kaReached := TcpLayerTier1.seq_reached_eq row.incarnation.keep_alive_at now
   by_cases hut_any : (row.incarnation.user_timeout_at.val ≤ now.val ∧
       row.incarnation.user_timeout_at.val < seq.FAR.val) ∨ idleUtAtFar row now
   · have hpost_and_quiet :

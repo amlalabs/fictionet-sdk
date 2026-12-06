@@ -21,7 +21,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,11 +58,22 @@ Pure row-level properties shared by `wake_step`, `progress_step`, and `prepare_s
 theorem sub0_exists (a b : U64) : ∃ v, seq.sub0 a b = ok v ∧ v.val = a.val - b.val := by
   exact seq_sub0_spec a b
 
-theorem reached_exists (a b : U64) :
-    ∃ r, seq.reached a b = ok r ∧ (r = true ↔ a.val ≤ b.val ∧ a.val < seq.FAR.val) := by
-  unfold seq.reached
-  refine ⟨(a <= b) && (a < seq.FAR), rfl, ?_⟩
-  simp [UScalar.le_equiv, UScalar.lt_equiv]
+theorem min64_exists (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a.val < b.val
+  · have h' : a < b := h
+    refine ⟨a, by simp [h'], by omega⟩
+  · have h' : ¬ (a < b) := h
+    refine ⟨b, by simp [h'], by omega⟩
+
+theorem max64_exists (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
+  unfold seq.max64
+  by_cases h : a.val < b.val
+  · have h' : a < b := h
+    refine ⟨b, by simp [h'], by omega⟩
+  · have h' : ¬ (a < b) := h
+    refine ⟨a, by simp [h'], by omega⟩
+
 
 theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
   rw [UScalar.cast_val_eq]
@@ -342,7 +353,7 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
     obtain ⟨fl, hfl⟩ := hfl
     rw [hfl, bind_ok]
     cases fin <;> simp [lift]
-  · obtain ⟨b, hb, _⟩ := reached_exists r0.incarnation.timers.persist r0.now
+  · obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok r0.incarnation.timers.persist r0.now
     rw [hb, bind_ok]
     split
     · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin

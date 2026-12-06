@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -407,7 +408,7 @@ theorem take_general_synSent_drop_quiet
         simp only [reset, hasAck, Bool.false_eq_true, ↓reduceIte, good]
       · simp [reset, hasAck]
   have hreach : seq.reached row.timers.wake clock = ok false := by
-    unfold seq.reached
+    rw [TcpLayerTier1.reached_eq_le_lt]
     apply congrArg ok
     apply Bool.eq_false_iff.mpr
     intro h
@@ -550,7 +551,7 @@ theorem take_general_synSent_ack_reply_reset
   let replyRow : conn.Conn Bf Rn := { stepped with owes := true }
   obtain ⟨ack, lift, _⟩ := ok_of_spec (lift_seq_spec stepped.send.una sg.ack huna)
   have wakeNotReached : seq.reached stepped.timers.wake clock = ok false := by
-    unfold seq.reached
+    rw [TcpLayerTier1.reached_eq_le_lt]
     apply congrArg ok
     apply Bool.eq_false_iff.mpr
     intro due

@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Reached
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -230,7 +231,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
   have hback : ∀ r', r' = row → TcpObsEq mem { s1 with rows := back (some r') } s1 := by
     intro r' h; subst h; exact obs_back mem laws s1 at_ r' back hmut
-  simp only [hwire, TcpLayerTopDataTick.seq_reached_spec, bind_ok, uncurry_apply_pair] at htk
+  simp only [hwire, TcpLayerTier1.reached_eq_le_lt, bind_ok, uncurry_apply_pair] at htk
   cases hst : row.state <;> simp only [hst, bind_ok, uncurry_apply_pair] at htk
   all_goals try
     (cases hfin : row.send.fin <;> cases hidl : row.idle <;>

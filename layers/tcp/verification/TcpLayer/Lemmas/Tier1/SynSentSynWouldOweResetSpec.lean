@@ -382,7 +382,7 @@ theorem time_wait_due_spec {B E : Type}
   unfold conn.Conn.time_wait_due
   cases hs : row.incarnation.state with
   | TimeWait =>
-    simp only [bind_ok, ↓reduceIte, seq_reached_eq]
+    simp only [bind_ok, ↓reduceIte, TcpLayerTier1.seq_reached_eq]
     by_cases h1 : row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val
     · refine ⟨true, by simp [h1], by simp [h1]⟩
     · refine ⟨(now = seq.FAR) && row.incarnation.tw_at_far, by simp [h1], ?_⟩

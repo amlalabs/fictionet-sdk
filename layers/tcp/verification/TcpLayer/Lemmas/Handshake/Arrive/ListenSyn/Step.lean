@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Seq.Reached
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -208,7 +209,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     · rfl
     · congr 1; apply UScalar.eq_of_val_eq; rename_i hng; change ¬ (row.now.val < eff.val) at hng; omega
   have hwk_rch : seq.reached row.timers.wake eff = ok false := by
-    unfold seq.reached; rw [hwk_far]; simp
+    rw [hwk_far]; exact TcpLayerTier1.reached_far _
   let row1 : conn.Conn Bf Rn := { row with now := eff }
   obtain ⟨ts_off, hts_off, -⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec s0.key ends
   obtain ⟨row', hacc_syn, hr'_st, -, -, -, -, -, -, -, -, -, -, hr'_rep, -⟩ :=

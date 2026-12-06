@@ -20,8 +20,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -207,7 +206,7 @@ theorem arm_persist_spec {B E : Type}
       exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by have positive := h.2.1; omega⟩
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
       simp only [hu_ne, ↓reduceIte]
-      rw [seq_reached_eq, bind_ok]
+      rw [TcpLayerTier1.seq_reached_eq, bind_ok]
       by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
           row.incarnation.timers.persist.val ≤ now.val
       · have hlt_f : row.incarnation.timers.persist.val < seq.FAR.val := by

@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -500,7 +500,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
   simp only [hngt, ↓reduceIte, bind_ok]
   rw [time_wait_due_spec, bind_ok]
   have htw_f : isTimeWaitDue { c with now := now1 } now1 = false := hnot_tw
-  simp only [htw_f, seq_reached_eq, bind_ok]
+  simp only [htw_f, TcpLayerTier1.reached_eq_set_first, bind_ok]
   by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
     have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
@@ -510,11 +510,11 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       obtain ⟨gap, gapCall, -⟩ :=
         TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.outstanding_since
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
-        (by rw [seq_reached_eq, decide_eq_false hnot_ut])
-        (by rw [seq_reached_eq, decide_eq_false hnot_idle])
+        (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])
+        (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_idle])
         (fun far => by have active := far.active; simp [TcpEffect.inactive, htw] at active)
     rw [hidle_due, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq, bind_ok,
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_set_first, bind_ok,
       and_self, decide_true]
     have noRetry : ¬ (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
         c.incarnation.timers.retransmit.val ≤ now1.val) := by

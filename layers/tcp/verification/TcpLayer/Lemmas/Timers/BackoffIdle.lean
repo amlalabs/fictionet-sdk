@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Effect.Seq.Reached
 
 /-! # The idle tail of `output.Conn.backoff_waiting_first`
 
@@ -74,7 +75,7 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
   have hka := TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline backed
   obtain ⟨i1, w1, h1, -, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM backed
   rw [h1, bind_ok] at run
-  unfold seq.reached at run
+  rw [TcpLayerTier1.reached_eq_le_lt] at run
   rw [bind_ok] at run
   dsimp only at run
   have hself : ({ backed with incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) =
@@ -126,7 +127,7 @@ theorem backoff_idle_tail_ok (backed : conn.Conn B E) (now : U64) :
         else ok s1) = ok after := by
   obtain ⟨i1, w1, h1, -, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM backed
   rw [h1, bind_ok]
-  unfold seq.reached
+  rw [TcpLayerTier1.reached_eq_le_lt]
   rw [bind_ok]
   split
   · have total : ∀ s1 : conn.Conn B E, ∃ kept, alive.Conn.keep_alive_due iR iM eR eM s1 now = ok kept := by

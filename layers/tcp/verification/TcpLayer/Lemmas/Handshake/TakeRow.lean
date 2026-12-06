@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Seq.Reached
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -350,9 +351,7 @@ theorem take_general_after_tick_listen_ignore
       · congr 1
         exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
     have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
-      rw [wakeFar]
-      unfold seq.reached
-      simp
+      rw [wakeFar]; exact TcpLayerTier1.reached_far _
     rw [bump, bind_ok, wake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ready, show row.incarnation.state = .Listen from listens, readEnds]
   have silent : listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale

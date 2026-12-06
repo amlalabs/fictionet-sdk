@@ -32,9 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -195,7 +193,7 @@ private theorem sent_finish_after_cold {B E : Type}
         else ok (self8, false)) = ok (self9, more_text) ∧
       SentCorePreserved c self9 := by
     split
-    · obtain ⟨b9, hb9, _⟩ := TcpLayerTopTimersPlan.reached_exists self8.incarnation.timers.persist self8.now
+    · obtain ⟨b9, hb9⟩ := TcpLayerTier1.reached_ok self8.incarnation.timers.persist self8.now
       cases hnag : self8.settings.nagle
       · simp only [bind_ok, uncurry_apply_pair, hb9]
         rw [conn_nagle_id self8 .On hnag]; exact ⟨self8, _, rfl, hp8⟩

@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -325,7 +326,7 @@ theorem no_reset_of_process
 theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR)) :
     seq.reached row.timers.wake clock = ok false := by
-  unfold seq.reached
+  rw [TcpLayerTier1.reached_eq_le_lt]
   apply congrArg ok
   apply Bool.eq_false_iff.mpr
   intro due

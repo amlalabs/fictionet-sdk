@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Reached
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEarly`): `Conn::tick` when nothing is due
 
@@ -25,7 +26,7 @@ of the row, so it also covers LISTEN and CLOSED rows.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopTimersTickRow (seq_reached_eq time_wait_due_spec)
+open TcpLayerTopTimersTickRow (time_wait_due_spec)
 
 set_option autoImplicit false
 
@@ -51,7 +52,7 @@ theorem output_tick_early_spec {B E : Type}
   rw [hi, bind_ok]
   obtain ⟨b, hb, hiff⟩ := time_wait_due_spec bR bM eR eM
     { row with now := if now > row.now then now else row.now } now
-  rw [hb, bind_ok, seq_reached_eq, bind_ok]
+  rw [hb, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok]
   have hbf : b = false := by
     cases b with
     | false => rfl

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Reached
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -110,7 +111,7 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
         { row with now := if now > row.now then now else row.now } decoded sg bytes ends ce now := by
   unfold arrive_row_with
   have hrch : seq.reached row.incarnation.timers.wake now = ok false := by
-    unfold seq.reached
+    rw [TcpLayerTier1.reached_eq_le_lt]
     simp only [ok.injEq]
     by_contra hne
     apply hwake

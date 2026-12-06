@@ -38,7 +38,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -131,14 +131,6 @@ theorem TwLiveStep.trans {B E : Type} {r0 r1 r2 : conn.Conn B E} {now1 : U64}
       h2.same.2.2.2.2.1.trans h1.same.2.2.2.2.1, h2.same.2.2.2.2.2.1.trans h1.same.2.2.2.2.2.1,
       h2.same.2.2.2.2.2.2.trans h1.same.2.2.2.2.2.2⟩ }
 
-private theorem seq_reached_eq_tw (a now : U64) :
-    seq.reached a now = ok (decide (a.val < seq.FAR.val ∧ a.val ≤ now.val)) := by
-  unfold seq.reached
-  by_cases h1 : a < seq.FAR <;> by_cases h2 : now ≥ a
-  · have h1v : a.val < seq.FAR.val := h1; have h2v : a.val ≤ now.val := h2; simp [h1, h2, h1v, h2v]
-  · have h2v : ¬ (a.val ≤ now.val) := h2; simp [h1, h2, h2v]
-  · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
-  · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
 
 private theorem tick_timeWait_live_step {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -165,7 +157,7 @@ private theorem tick_timeWait_live_step {B E : Type}
   simp only [hngt, ↓reduceIte, bind_ok]
   rw [time_wait_due_spec, bind_ok]
   have htw_f : isTimeWaitDue { c with now := now1 } now1 = false := hnot_tw
-  simp only [htw_f, seq_reached_eq_tw, bind_ok]
+  simp only [htw_f, TcpLayerTier1.reached_eq_set_first, bind_ok]
   by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
     have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
@@ -175,11 +167,11 @@ private theorem tick_timeWait_live_step {B E : Type}
       obtain ⟨gap, gapCall, -⟩ :=
         TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.outstanding_since
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
-        (by rw [seq_reached_eq_tw, decide_eq_false hnot_ut])
-        (by rw [seq_reached_eq_tw, decide_eq_false hnot_idle])
+        (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])
+        (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_idle])
         (fun far => by have active := far.active; simp [TcpEffect.inactive, htw] at active)
     rw [hidle_due, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq_tw, bind_ok]
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_set_first, bind_ok]
     have hNotRto : ¬ (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
         c.incarnation.timers.retransmit.val ≤ now1.val) := by
       rw [farRto]
@@ -637,7 +629,7 @@ theorem take_general_tw_no_reopen_spec
     have hi_eq : (if now1 > row1.now then ok now1 else ok row1.now) = ok now1 := by
       rw [hst1.pres.now]; simp
     have state : row1b.incarnation.state = .TimeWait := hst1b.pres.state
-    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, state]
+    rw [hi_eq, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, hrun1b, bind_ok, state]
     simp only [htw_far_f, Bool.false_eq_true, ↓reduceIte, hends, bind_ok, haow]
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false :=

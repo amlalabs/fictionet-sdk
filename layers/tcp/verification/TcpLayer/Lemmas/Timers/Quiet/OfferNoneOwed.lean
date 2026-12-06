@@ -29,9 +29,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -422,7 +420,7 @@ theorem hold_quiet_timers {B E : Type}
           · rename_i hnot_ap
             obtain rfl := ok_inj hs1
             refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
-            rw [TcpLayerTopTimersTickRow.seq_reached_eq] at hb_ap
+            rw [TcpLayerTier1.reached_eq_le_lt] at hb_ap
             obtain rfl := ok_inj hb_ap
             have hne_far : row.incarnation.timers.persist ≠ seq.FAR := fun hf =>
               hnot_ap (by simp [hf])

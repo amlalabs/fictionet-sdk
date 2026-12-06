@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,7 +74,7 @@ theorem offer_not_due_persist_not_reached
     rintro ⟨due, finite⟩
     have future : (effNow s now).val < row.timers.wake.val := notDue (Nat.lt_of_le_of_lt wake finite)
     exact (Nat.not_lt_of_ge (wake.trans (due.trans rowClock))) future
-  simp [TcpLayerTopTimersTickRow.seq_reached_eq, notReached]
+  simp [TcpLayerTier1.seq_reached_eq, notReached]
 
 #print axioms offer_not_due_persist_not_reached
 

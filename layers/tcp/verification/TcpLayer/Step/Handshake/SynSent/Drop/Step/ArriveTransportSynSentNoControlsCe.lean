@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,7 +116,7 @@ theorem take_general_synSent_no_controls
   have hrw : Tcp.row_would_owe_reset mem s2 i sg = ok false := by
     simpa only [hnrst, hnack, Bool.false_eq_true, ↓reduceIte] using hreset
   have hreach : seq.reached row.timers.wake row.now = ok false := by
-    unfold seq.reached
+    rw [TcpLayerTier1.reached_eq_le_lt]
     apply congrArg ok
     apply Bool.eq_false_iff.mpr
     intro h

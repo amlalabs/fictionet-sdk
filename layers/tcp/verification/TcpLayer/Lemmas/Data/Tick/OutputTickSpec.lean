@@ -23,9 +23,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
-import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -461,7 +459,7 @@ theorem output_tick_spec {B E : Type}
     · have : ¬ c.now.val < now.val := h
       exact ⟨c.now, by simp only [h, ↓reduceIte], by omega⟩
   obtain ⟨tw_due, htw_due⟩ := conn_time_wait_due_ok bR bM eR eM { c with now := now' } now
-  rw [hnow', bind_ok, htw_due, bind_ok, seq_reached_spec, bind_ok]
+  rw [hnow', bind_ok, htw_due, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]
   have hclose_tw : ∃ c',
       arrive.Conn.close_row bR bM eR eM
         { c with owes := true, now := now',
@@ -506,7 +504,7 @@ theorem output_tick_spec {B E : Type}
         alive_idle_due_spec lwB lwE { c with owes := true, now := now' } now hwf_tx hwf_rx
       simp only [hidle, bind_ok, uncurry_apply_pair]
       cases closed
-      · simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
+      · simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_le_lt, bind_ok]
         have hc1eq := (hcl_f rfl).row_eq
         have hc1_tw := (hcl_f rfl).time_wait
         refine bind_cont (P := fun c2 : conn.Conn B E =>

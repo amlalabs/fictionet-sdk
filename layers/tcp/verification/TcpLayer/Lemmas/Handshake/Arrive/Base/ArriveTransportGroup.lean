@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -698,7 +699,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
             obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
               unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
             obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
-              unfold seq.reached; exact ⟨_, rfl⟩
+              exact TcpLayerTier1.reached_ok _ _
             obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows at_ row back hmut1 row
             have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
               refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩

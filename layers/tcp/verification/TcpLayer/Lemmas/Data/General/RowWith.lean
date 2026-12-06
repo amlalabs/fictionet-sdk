@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Reached
 
 /-! # `arrive_row_with` on a synchronized row (`TcpLayerTopDataGeneralRowWith`)
 
@@ -68,7 +69,7 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
     by_cases h : now > row.now <;> simp only [h, ↓reduceIte]
-  rw [hi, bind_ok, TcpLayerTopDataTick.seq_reached_spec, bind_ok]
+  rw [hi, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]
   unfold rowTick at htick
   dsimp only at htick
   rw [htick, bind_ok]
@@ -99,7 +100,7 @@ theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std
   have clock : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
     split <;> rfl
-  rw [clock, bind_ok, TcpLayerTopDataTick.seq_reached_spec, bind_ok]
+  rw [clock, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]
   unfold rowTick at tick
   dsimp only at tick
   rw [tick, bind_ok]

@@ -24,8 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 /-! # Phase 4 `output.Conn.tick` specification (`TcpLayerTopTimersTickRto`)
 
@@ -153,7 +152,7 @@ theorem tickEcnRelease_no_handoff {B E : Type}
   have finite : ¬ (seq.FAR.val ≤ now.val ∧ seq.FAR.val < seq.FAR.val) :=
     fun h => Nat.lt_irrefl _ h.2
   simp only [tickEcnRelease, none, Bool.false_eq_true, ↓reduceIte, bind_ok,
-    seq_reached_eq, decide_eq_false finite, Bool.not_false, Bool.true_or]
+    TcpLayerTier1.seq_reached_eq, decide_eq_false finite, Bool.not_false, Bool.true_or]
   obtain ⟨_, refreshed, _⟩ := refresh_cold_mask_spec bR bM eR eM
     { row with incarnation.timers.retransmit := seq.FAR, incarnation.ecn := releasedEcn row }
   rw [refreshed, bind_ok]
@@ -204,7 +203,7 @@ theorem tickEcnRelease_deferred_step {B E : Type}
   · have hRto' : conn.Conn.rto_ms bR bM eR eM
         { row with incarnation.ecn.timer_hold := false } = ok rto := hRto
     have read : seq.reached deadline now =
-        ok (decide (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val)) := seq_reached_eq _ _
+        ok (decide (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val)) := TcpLayerTier1.seq_reached_eq _ _
     have deadlineEq : deadline = core.num.U64.saturating_add row.retrans.retry_since rto := rfl
     dsimp only [pre] at hMask
     by_cases due : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val
@@ -312,7 +311,7 @@ theorem output_tick_spec {B E : Type}
   set row0 : conn.Conn B E := { row with now := now' }
   obtain ⟨tw_b, htw_eq, htw_iff⟩ := time_wait_due_spec bR bM eR eM row0 now
   rw [htw_eq, bind_ok]
-  rw [seq_reached_eq, bind_ok]
+  rw [TcpLayerTier1.seq_reached_eq, bind_ok]
   set twDue : Prop := row.incarnation.state = conn.State.TimeWait ∧
     ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
      (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
@@ -428,7 +427,7 @@ theorem output_tick_spec {B E : Type}
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         obtain ⟨row2, hrow2_spec⟩ := hcont rfl
-        rw [seq_reached_eq, bind_ok]
+        rw [TcpLayerTier1.seq_reached_eq, bind_ok]
         have hstep2 :
             (if decide (row1.incarnation.timers.retransmit.val ≤ now.val ∧ row1.incarnation.timers.retransmit.val < seq.FAR.val) = true
              then
@@ -443,7 +442,7 @@ theorem output_tick_spec {B E : Type}
             simp only [decide_eq_false_iff_not.mpr hret, Bool.false_eq_true, ↓reduceIte, hrow2_spec]
         have hrelease := tickEcnRelease_native_eq bR bM eR eM row1 now
         unfold tickEcnReleaseNative at hrelease
-        simp only [seq_reached_eq, bind_ok] at hrelease ⊢
+        simp only [TcpLayerTier1.seq_reached_eq, bind_ok] at hrelease ⊢
         conv =>
           enter [1, row', 1, 1, 1, 2, 2]
           tactic => exact hrelease

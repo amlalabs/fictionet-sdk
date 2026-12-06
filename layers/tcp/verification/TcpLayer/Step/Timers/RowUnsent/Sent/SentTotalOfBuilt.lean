@@ -30,9 +30,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -276,7 +274,7 @@ private theorem sent_tail_total
       rw [hn, bind_ok]
       simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [uncurry_apply_pair]
       have hrc : ∃ b9, seq.reached self8.incarnation.timers.persist self8.now = ok b9 := by
-        unfold seq.reached; exact ⟨_, rfl⟩
+        exact TcpLayerTier1.reached_ok _ _
       obtain ⟨b9, hrc⟩ := hrc
       rw [hrc, bind_ok]
       exact ⟨_, _, rfl⟩

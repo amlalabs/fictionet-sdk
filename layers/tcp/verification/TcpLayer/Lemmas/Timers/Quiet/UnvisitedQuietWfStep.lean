@@ -33,7 +33,7 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,7 +160,7 @@ theorem idle_due_false_gt {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte] at hc1
       obtain rfl := ok_inj hc1
       have hgt_ka : now.val < row.incarnation.keep_alive_at.val := by
-        unfold seq.reached at hb4
+        rw [TcpLayerTier1.reached_eq_le_lt] at hb4
         have hf := ok_inj hb4
         simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
         rcases hf with h1 | h2
@@ -228,7 +228,7 @@ theorem idle_due_false_gt {B E : Type}
             rw [hkm, hs, hsn, hko, hrtt]
             exact hcore _ _
         have hle_kf : row.incarnation.keep_alive_from.val ≤ now.val := by
-          unfold seq.reached at hb4
+          rw [TcpLayerTier1.reached_eq_le_lt] at hb4
           have ht := ok_inj hb4
           simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, UScalar.lt_equiv] at ht
           cases hi : row.incarnation.idle with
@@ -286,7 +286,7 @@ theorem idle_due_false_gt {B E : Type}
   cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
   | quiet _ _ hb3 _ =>
     have hgt : now.val < row.incarnation.timers.idle.val := by
-      unfold seq.reached at hb3
+      rw [TcpLayerTier1.reached_eq_le_lt] at hb3
       have hf := ok_inj hb3
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
       rcases hf with h1 | h2
@@ -322,7 +322,7 @@ theorem idle_due_false_gt {B E : Type}
       hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
-      unfold seq.reached at hb2
+      rw [TcpLayerTier1.reached_eq_le_lt] at hb2
       have hf := ok_inj hb2
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
       rcases hf with h1 | h2
@@ -349,7 +349,7 @@ theorem idle_due_false_gt {B E : Type}
       cases hi : row.incarnation.idle with
       | Off =>
         exfalso
-        unfold seq.reached at hb3
+        rw [TcpLayerTier1.reached_eq_le_lt] at hb3
         have ht := ok_inj hb3
         simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv] at ht
         have h1 := hie.1
@@ -537,7 +537,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               have hpers_gt : eff.val < seq.FAR.val → eff.val < row2.incarnation.timers.persist.val := by
                 intro hlt
-                unfold seq.reached at hb_p
+                rw [TcpLayerTier1.reached_eq_le_lt] at hb_p
                 have hf := ok_inj hb_p
                 have hle := TcpLayerTopTimersTickRow.u64_val_le_far row2.incarnation.timers.persist
                 by_cases h1 : row2.incarnation.timers.persist.val ≤ eff2.val

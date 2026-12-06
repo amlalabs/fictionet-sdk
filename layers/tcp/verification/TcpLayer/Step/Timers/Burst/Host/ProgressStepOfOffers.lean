@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareMixedQuietResetRows
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,12 +59,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
-private theorem reached_true_of_ok (a b : U64) (h : seq.reached a b = ok true) :
-    a.val ≤ b.val ∧ a.val < seq.FAR.val := by
-  unfold seq.reached at h
-  have := ok_inj h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, UScalar.lt_equiv] at this
-  exact this
 
 variable {M Bf Rn Rw Ow : Type}
 

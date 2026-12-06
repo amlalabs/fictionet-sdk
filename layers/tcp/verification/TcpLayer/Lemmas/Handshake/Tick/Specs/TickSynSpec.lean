@@ -23,9 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
-import TcpLayer.Lemmas.Timers.Min5Perm
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -150,11 +148,11 @@ set_option hygiene false in
 /-- The ACK, persist and settle steps at the end of `tick` on the row `s2`.
 Uses `ackDue`, `b4`, `i1`, `perDue`, `i3`, `hu`, `hw_out`, `hst2`, `hsyn'`. -/
 local macro "tick_tail" : tactic => `(tactic| (
-  rw [reached_spec, bind_ok]
+  rw [TcpLayerTier1.reached_eq_ne_far, bind_ok]
   apply bind_ok_congr (a := (b4, i1))
   · simp only [b4, i1, ackDue]; split <;> rfl
   simp only [uncurry_apply_pair]
-  rw [reached_spec, bind_ok, hu, bind_ok]
+  rw [TcpLayerTier1.reached_eq_ne_far, bind_ok, hu, bind_ok]
   apply bind_ok_congr (a := (s2.incarnation.state, true))
   · rw [hst2]; rcases hsyn' with h | h <;> rw [h]
   simp only [uncurry_apply_pair, Bool.or_true, Bool.and_true]
@@ -347,7 +345,7 @@ theorem tick_syn_spec {B E : Type}
   have htw : conn.Conn.time_wait_due bR bM eR eM { c with now := now } now = ok false := by
     unfold conn.Conn.time_wait_due
     rcases hsyn' with h | h <;> simp [h, bind_ok]
-  rw [htw, bind_ok, reached_spec, bind_ok]
+  rw [htw, bind_ok, TcpLayerTier1.reached_eq_ne_far, bind_ok]
   by_cases hw : ((c.incarnation.timers.wake != seq.FAR) && (c.incarnation.timers.wake <= now)) = true
   · have hw_p : c.timers.wake ≠ seq.FAR ∧ c.timers.wake.val ≤ now.val := by
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hw
@@ -422,7 +420,7 @@ theorem tick_syn_spec {B E : Type}
         hs1_rst, hs1_tbs, hs1_tml, hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_sc, hs1_twf,
         hs1_sb, hs1_rb, hs1_ear, hs1_cms⟩ := hs1_facts
       rw [hb1, ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
-      rw [reached_spec, bind_ok, hs1_ret]
+      rw [TcpLayerTier1.reached_eq_ne_far, bind_ok, hs1_ret]
       obtain ⟨hR1cm, hR1rt, hR1rep, hR1fire, hR1on, hR1cnt⟩ :=
         synR1Row_congr c s1 hs1_cm hs1_rtr hs1_rep hs1_set
       have hR2iff := synR2Due_congr c s1 now hs1_rtr
@@ -459,7 +457,7 @@ theorem tick_syn_spec {B E : Type}
         obtain ⟨s2, hs2_call, hs2_r2, hs2_nf, hs2_fl⟩ :=
           retransmit_timeout_syn_spec bR bM eR eM s1 now hsyn1 huna1 hrst1 hval1 hbnd1 hcg1
         rw [hs2_call, bind_ok]
-        have hfar_r : seq.reached seq.FAR now = ok false := by simp [seq.reached]
+        have hfar_r : seq.reached seq.FAR now = ok false := TcpLayerTier1.reached_far now
         have htimers_none : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
             conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
             conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
@@ -859,7 +857,7 @@ theorem tick_syn_spec {B E : Type}
               let deadline := core.num.U64.saturating_add s1.incarnation.retrans.retry_since rto
               refine syn_bind_cont
                 (P := fun due => due = ((deadline != seq.FAR) && (deadline <= now)))
-                ⟨_, reached_spec _ _, rfl⟩ ?_
+                ⟨_, TcpLayerTier1.reached_eq_ne_far _ _, rfl⟩ ?_
               intro due deadlineDue
               simp only [not_true_eq_false, decide_false, Bool.false_eq_true, Bool.false_or]
               let reduced := if due then TcpLayerTier1.eceDataEnd s1.send else s1.ecn.reduced_until
@@ -944,7 +942,7 @@ theorem tick_syn_spec {B E : Type}
               exact ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend, hrun, ready, r2,
                 f1, f2, f3, f4, f5, f6, f7, t1, t2, t3, t4, t5, t6⟩
           simp only [hmark, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-            reached_spec seq.FAR now, bne_self_eq_false, Bool.false_and, not_false_eq_true, decide_true,
+            TcpLayerTier1.reached_eq_ne_far seq.FAR now, bne_self_eq_false, Bool.false_and, not_false_eq_true, decide_true,
             Bool.true_or]
           obtain ⟨m2, hm2, hm2_def⟩ := refresh_cold_mask_spec bR bM eR eM
             { s1 with

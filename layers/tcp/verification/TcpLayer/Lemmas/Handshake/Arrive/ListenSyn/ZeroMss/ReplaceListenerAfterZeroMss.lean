@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -246,9 +247,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       · rename_i notLater
         exact congrArg Result.ok (UScalar.eq_of_val_eq (Nat.le_antisymm rowTime (Nat.le_of_not_gt notLater)))
     have idle : seq.reached row.incarnation.timers.wake eff = ok false := by
-      unfold seq.reached
-      rw [wake]
-      simp
+      rw [wake]; exact TcpLayerTier1.reached_far _
     simp only [current, bind_ok, idle, Bool.false_eq_true, ↓reduceIte, listening, endsRead]
     exact returned
   have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by

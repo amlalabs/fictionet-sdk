@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +84,7 @@ theorem tick_quiet_timers {B E : Type}
   have hnot_reached : ∀ t : U64, seq.reached t now = ok false →
       (t ≠ seq.FAR → now.val < t.val) ∧ (now.val < seq.FAR.val → now.val < t.val) := by
     intro t hr
-    unfold seq.reached at hr
+    rw [TcpLayerTier1.reached_eq_le_lt] at hr
     have hf := ok_inj hr
     simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
     have hle : t.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
@@ -109,7 +109,7 @@ theorem tick_quiet_timers {B E : Type}
       rcases hcl_or_li with h1 | h1 <;> simp [h1] at htw_due <;> exact htw_due
     obtain ⟨bw, hbw, htick⟩ := bind_ok_inv htick
     have hbw_f : bw = false := by
-      unfold seq.reached at hbw; rw [hwake_far] at hbw
+      rw [TcpLayerTier1.reached_eq_le_lt] at hbw; rw [hwake_far] at hbw
       have := ok_inj hbw; simp at this; exact this
     subst htw_f; subst hbw_f
     simp only [Bool.false_eq_true, ↓reduceIte] at htick

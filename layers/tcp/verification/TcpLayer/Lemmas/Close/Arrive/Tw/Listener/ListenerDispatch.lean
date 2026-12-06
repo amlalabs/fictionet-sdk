@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,9 +142,7 @@ theorem listener_row_reads {B E : Type}
     · congr 1
       exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
   have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
-    rw [wakeFar]
-    unfold seq.reached
-    simp
+    rw [wakeFar]; exact TcpLayerTier1.reached_far _
   rw [bump, bind_ok, wake, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok,
     show row.incarnation.state = .Listen from listens, readEnds]

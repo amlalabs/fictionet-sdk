@@ -19,7 +19,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -261,7 +261,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)) = ok p := by
       intro r0 in_fast hold hs ht hn hk
-      obtain ⟨b, hb, _⟩ := reached_exists row.incarnation.timers.persist row.now
+      obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.persist row.now
       rw [hb, bind_ok]
       split
       · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 unsent mss (by rw [hs]; exact hwin)

@@ -33,8 +33,7 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +84,7 @@ theorem tick_preserves_ft_wf {B E : Type}
         rcases hcl_or_li with inactive | inactive <;> rw [inactive] at tw <;> cases tw
     obtain ⟨bw, hbw, h⟩ := bind_ok_inv h
     have hbw_f : bw = false := by
-      unfold seq.reached at hbw; rw [hwake] at hbw
+      rw [TcpLayerTier1.reached_eq_le_lt] at hbw; rw [hwake] at hbw
       have := ok_inj hbw; simp at this; exact this
     subst htw_f; subst hbw_f
     simp only [Bool.false_eq_true, ↓reduceIte] at h

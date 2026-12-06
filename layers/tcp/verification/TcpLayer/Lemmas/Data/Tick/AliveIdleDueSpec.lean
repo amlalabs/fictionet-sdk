@@ -25,6 +25,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -65,8 +66,6 @@ theorem usize_max_ge : 2 ^ 32 - 1 ≤ Usize.max := by
   rw [Usize.max_def]
   rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
 
-theorem seq_reached_spec (at_ now : U64) :
-    seq.reached at_ now = ok ((at_ <= now) && (at_ < seq.FAR)) := rfl
 
 /-! ## `congestion.{flight, loss_threshold, timeout, cubic_ssthresh, cubic_timeout}` -/
 
@@ -225,15 +224,15 @@ theorem alive_idle_due_spec {B E : Type}
     intro r0 hr0
     cases hk : ((r0.incarnation.keep_alive_at <= now) && (r0.incarnation.keep_alive_at < seq.FAR))
     · obtain ⟨c2, harm, kept⟩ := armed r0 (by rw [hr0])
-      exact ⟨c2, .noKeepAlive (by rw [seq_reached_spec, hk]) harm, kept⟩
+      exact ⟨c2, .noKeepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) harm, kept⟩
     · by_cases owed : TcpEffect.KeepAliveEligible r0.incarnation.state ∧
           r0.incarnation.send.max = r0.incarnation.send.una
       · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
           (by rw [hr0])
-        exact ⟨c2, .keepAlive (by rw [seq_reached_spec, hk])
+        exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
           (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2) harm, kept⟩
       · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now } (by rw [hr0])
-        exact ⟨c2, .keepAlive (by rw [seq_reached_spec, hk])
+        exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
           (TcpEffect.keep_alive_due_restart_eq bR bM eR eM r0 now owed) harm, kept⟩
   by_cases timedOut :
       ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true ∨
@@ -244,7 +243,7 @@ theorem alive_idle_due_spec {B E : Type}
         timedOut.resolve_right (fun far => far.not_answered answered)
       obtain ⟨c2, rearm, kept⟩ := rearmed { c with incarnation.outstanding_since := now } rfl
       exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-          (.answered gapCall (by rw [seq_reached_spec, utTrue]) (seq_reached_spec _ _) answered rearm),
+          (.answered gapCall (by rw [TcpLayerTier1.reached_eq_le_lt, utTrue]) (TcpLayerTier1.seq_reached_eq _ _) answered rearm),
         fun h => absurd h (by decide), fun _ => kept⟩
     · obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
       obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
@@ -256,7 +255,7 @@ theorem alive_idle_due_spec {B E : Type}
           recv_buffer := rrx
           early := { c.early with len := 0#usize, dropped := 0#u64 } }
       exact ⟨true, c1, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-          (.close gapCall (seq_reached_spec _ _) (seq_reached_spec _ _) timedOut answered hrtx hrrx
+          (.close gapCall (TcpLayerTier1.seq_reached_eq _ _) (TcpLayerTier1.seq_reached_eq _ _) timedOut answered hrtx hrrx
             rfl rfl hc1),
         fun _ =>
           { state_closed := by rw [hc1eq]
@@ -280,17 +279,17 @@ theorem alive_idle_due_spec {B E : Type}
             now := by rw [hc1eq] },
         fun h => absurd h (by decide)⟩
   · have utFalse : seq.reached c.incarnation.user_timeout_at now = ok false := by
-      rw [seq_reached_spec, Bool.eq_false_iff.mpr (fun h => timedOut (.inl h))]
+      rw [TcpLayerTier1.reached_eq_le_lt, Bool.eq_false_iff.mpr (fun h => timedOut (.inl h))]
     have notFar : ¬ TcpEffect.UserTimeoutAtFar c now gap := fun far => timedOut (.inr far)
     cases hi : ((c.incarnation.timers.idle <= now) && (c.incarnation.timers.idle < seq.FAR))
     · exact ⟨false, c, TcpEffect.idle_due_quiet_eq bR bM eR eM c now gap gapCall utFalse
-          (by rw [seq_reached_spec, hi]) notFar,
+          (by rw [TcpLayerTier1.reached_eq_le_lt, hi]) notFar,
         fun h => absurd h (by decide),
         fun _ => { row_eq := rfl, retransmit := rfl, ack := rfl, time_wait := rfl, persist := rfl,
                    wake := Or.inr rfl }⟩
     · obtain ⟨c2, rearm, kept⟩ := rearmed c rfl
       exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-          (.rearm gapCall utFalse (by rw [seq_reached_spec, hi]) notFar rearm),
+          (.rearm gapCall utFalse (by rw [TcpLayerTier1.reached_eq_le_lt, hi]) notFar rearm),
         fun h => absurd h (by decide), fun _ => kept⟩
 
 /-! ## `output.Conn.retransmit_timeout` and `output.Conn.tick` -/
@@ -330,7 +329,7 @@ theorem conn_time_wait_due_ok {B E : Type}
   unfold conn.Conn.time_wait_due
   cases c.incarnation.state <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   all_goals try exact ⟨false, rfl⟩
-  rw [seq_reached_spec, bind_ok]
+  rw [TcpLayerTier1.seq_reached_eq, bind_ok]
   split <;> exact ⟨_, rfl⟩
 
 /-! ## `Tcp.row_would_owe_reset` (for `IsOpenDataState`) -/

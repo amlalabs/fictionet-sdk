@@ -37,8 +37,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,7 +82,7 @@ theorem output_tick_open_spec {B E : Type}
     unfold conn.Conn.time_wait_due
     have hos := hwf.open_state
     cases hst : c.incarnation.state <;> simp [IsOpenDataState, hst] at hos ⊢
-  rw [hnow', bind_ok, htw_due, bind_ok, seq_reached_spec, bind_ok]
+  rw [hnow', bind_ok, htw_due, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]
   by_cases hw : ((c.incarnation.timers.wake <= now) && (c.incarnation.timers.wake < seq.FAR)) = true
   · simp only [hw, Bool.false_eq_true, ↓reduceIte]
     · obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
@@ -111,7 +110,7 @@ theorem output_tick_open_spec {B E : Type}
           hgen1, hends1, fun _ => hrep1, Or.inl hst1⟩,
           by rw [hnow1]; exact hnow'v⟩
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_le_lt, bind_ok]
         have hc1eq := (hcl_f rfl).row_eq
         have hc1_rt := (hcl_f rfl).retransmit
         have hwf1 : OpenRowWf lwB lwE c1 :=

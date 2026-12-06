@@ -20,8 +20,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,12 +46,6 @@ theorem rto_ms_pos {B E : Type}
   have h1000' : 1000 ≤ c.incarnation.rtt.rto.val := h1000
   omega
 
-theorem reached_iff (t now : U64) (b : Bool) (h : seq.reached t now = ok b) :
-    (b = true ↔ (t.val ≤ now.val ∧ t.val < seq.FAR.val)) := by
-  unfold seq.reached at h
-  obtain rfl := ok_inj h
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨h1, h2⟩
 
 theorem rowSendProgress_lt_of_next_lt {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
     (hsyn : synUnsentBit r2 ≤ synUnsentBit r1)
