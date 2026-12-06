@@ -47,7 +47,7 @@ structure UnsentSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (f : Nr)
 theorem unsent_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} {hd : fictionet_core.layer.Header Rd}
-    (hs : Sim mem c s1 q ups n) (hready : Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd)
+    (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
     (now : U64) (f : Nr)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2, Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f) s2

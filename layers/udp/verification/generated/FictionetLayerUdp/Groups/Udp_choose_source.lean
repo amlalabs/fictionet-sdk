@@ -114,10 +114,9 @@ def Udp.send
           let tos ← match req.tos with
                       | none => ok 0#u8
                       | some t => ok t
-          let a1 ←
-            memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-              self.addresses
-          let sc ← check self.source4 self.source6 a1 a
+          let sc ←
+            check memoryMemoryInst.AddressListInst self.source4 self.source6
+              self.addresses a
           let (queued, self1) ←
             Udp.queue_anywhere memoryMemoryInst self a req.destination
               req.dst_port (Entry.Outbound req.src_port sc tos req.ttl

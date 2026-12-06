@@ -77,7 +77,7 @@ def bigRx : Queue (Slice Meta) (Slice U8) :=
 /-- A socket bound to port 53 on every local address. -/
 def sock53 : Sock := UdpBuild.socket 53#u16 bigRx emptyTx
 
-def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.udp (some sock53) noAddrs 1500#usize 1500#usize (chosen := 0#usize))
 
 /-- The receive port the socket stands for. -/

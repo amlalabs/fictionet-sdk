@@ -34,7 +34,7 @@ namespace UdpLayerAcceptance
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 #rfc_acceptance take_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
     ex_addr, ex_facts, ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
@@ -53,7 +53,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-! ## Send -/
 
 #rfc_acceptance send_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne,
     .Off, sendLayer, rfl, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, send_addrs, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun {X M P R AD} _ self _ out => ok (self, out))
@@ -105,7 +105,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 2426243207693199813)
+  (pin := 12990178997477026486)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -121,7 +121,7 @@ theorem net_default_8192_meets_rfc :
 #print axioms net_default_8192_meets_rfc
 
 #rfc_acceptance UdpLayerTop.udp_meets_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne, lawfulS Meta, lawfulS U8,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne, lawfulS Meta, lawfulS U8,
     oneRow_lawful, defaultConfig, defaultHost, defaultArenas, initLayer, udp_new_net_default, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
     fun {X M P R AD} inst =>
@@ -284,7 +284,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 7087855828346253523)
+  (pin := 1429103263954076634)
 
 end UdpLayerAcceptance
 

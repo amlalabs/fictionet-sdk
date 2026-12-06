@@ -25,7 +25,7 @@ def exTx : Queue (Slice Meta) (Slice U8) :=
 def sock1234 : Sock := UdpBuild.socket 1234#u16 emptyTx exTx
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
-def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.udp (some sock1234) noAddrs 1500#usize 1500#usize (chosen := 0#usize) (source4 := 3221225985#u32))
 
 theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
@@ -91,21 +91,22 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
 
 /-- `sendLayer`'s address set and its queued datagram's source: no other
 address, and the worked datagram goes from the interface's address. -/
-theorem send_addrs : ∃ ad, refAd.as_ref sendLayer.addresses = ok ad ∧
-    (∀ x ∈ ad.v4.val, group4 x = ok false ∧ (sendLayer.source4 = 0#u32 → x = 0#u32)) ∧
-    (∀ x ∈ ad.v6.val, group6 x = ok false) ∧
+theorem send_addrs : ∃ v4 v6, listAd.ipv4 sendLayer.addresses = ok v4 ∧
+    listAd.ipv6 sendLayer.addresses = ok v6 ∧
+    (∀ x ∈ v4.val, group4 x = ok false ∧ (sendLayer.source4 = 0#u32 → x = 0#u32)) ∧
+    (∀ x ∈ v6.val, group6 x = ok false) ∧
     ∀ i s met m, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
       s.tx.len ≠ 0#usize → (refS Meta).as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
       ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ Bootstrap.Off = .Acquiring) ∨
       source_ok m.local m.remote sendLayer.source4 sendLayer.source6 = ok true ∨
         (match (generalizing := false) m.local, m.remote with
           | .V4 u, .V4 _ =>
-              core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
+              core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ v4.val
           | .V6 u, .V6 _ =>
-              core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
+              core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ v6.val
           | _, _ => False) := by
-  obtain ⟨ad, had, h4, h6⟩ := noAddrs_ok sendLayer.source4
-  refine ⟨ad, had, h4, h6, fun i s met m hi hrow _ hmet hmm => Or.inr (Or.inl ?_)⟩
+  obtain ⟨v4, v6, hv4, hv6, h4, h6⟩ := noAddrs_ok sendLayer.source4
+  refine ⟨v4, v6, hv4, hv6, h4, h6, fun i s met m hi hrow _ hmet hmm => Or.inr (Or.inl ?_)⟩
   obtain ⟨-, hs⟩ := oneRow_some hi hrow
   simp only [sendLayer, Option.some.injEq] at hs
   subst hs

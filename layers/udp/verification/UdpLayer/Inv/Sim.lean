@@ -229,7 +229,7 @@ structure Cfg where
   cap : Nat
   ephemeralKey : Std.Array U8 32#usize
   slotCount : Nat
-  addrs : memory.Addresses
+  addrs : UdpEffect.AddressLists
   boot : Bootstrap
 
 /-- Valid configuration of the UDP layer: each receive queue holds at least
@@ -681,7 +681,7 @@ structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) (
   /-- IPv6's `MMS_S`. -/
   size6_max : z6 = c.z6
   /-- The host's other addresses. -/
-  addresses : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref ad = ok c.addrs
+  addresses : UdpEffect.ReadsAs mem.AddressListInst ad c.addrs
   /-- No pending IP SEND error, or one not at `UNFIT`. -/
   send_error : se = none ∨ seAt ≠ UNFIT
   /-- The configuration is valid. -/

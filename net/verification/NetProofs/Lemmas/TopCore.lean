@@ -1300,20 +1300,17 @@ def netUdpApi {UX UM UP UR UAD : Type}
     ok ((x, out'), s')
   admits := fun _ _ => True
 
-unseal fictionet_layer_udp.memory.ADDRESSES in
 noncomputable def netUdpRfc {UX UM UP UR UAD : Type}
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
     (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig)
     (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD) :=
-  let ad := Udp.Host.readOr
-    (umem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref uarenas.addresses)
-    fictionet_layer_udp.memory.Addresses.NONE
-  let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of uhost.source4 ad) uhost.source4
+  let v4 := Udp.Host.readOr ((fun a => a.val) <$> umem.AddressListInst.ipv4 uarenas.addresses) []
+  let v6 := Udp.Host.readOr ((fun a => a.val) <$> umem.AddressListInst.ipv6 uarenas.addresses) []
+  let s4 := Udp.Host.readOr
+    (fictionet_layer_udp.source4_of umem.AddressListInst uhost.source4 uarenas.addresses) uhost.source4
   Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-    (Udp.Host.udpLayerFacts s4 uhost.source6
-      (@Std.Array.val U32 fictionet_layer_udp.memory.ADDRESSES ad.v4)
-      (@Std.Array.val U128 fictionet_layer_udp.memory.ADDRESSES ad.v6)
+    (Udp.Host.udpLayerFacts s4 uhost.source6 v4 v6
       uhost.size4_max uhost.size6_max ucfg.payload_bytes uhost.ephemeral_key
       (Udp.Host.udpSlotCount umem.fictionet_corelayerRowsSelf_RowsSocketInst uarenas.rows)
       fictionet_layer_udp.ephemeral_draw)

@@ -196,7 +196,9 @@ theorem send_sim
       set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
       have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
       have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
-      obtain ⟨sc, hsc⟩ := UdpQueue.check_total c.s4 c.s6 c.addrs loc
+      obtain ⟨sc, hscv⟩ : ∃ sc, UdpEffect.checkOf c.s4 c.s6 c.addrs loc = sc := ⟨_, rfl⟩
+      have hsc : check mem.AddressListInst c.s4 c.s6 s.addresses loc = ok sc := by
+        rw [UdpEffect.check_eq hsA, hscv]
       obtain ⟨t', bq, hqa⟩ :=
         queue_anywhere_loop_spec (X := X) mem hM hP hRows req.destination loc
           req.dst_port (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data n n.val 0#usize s.rows
@@ -216,8 +218,8 @@ theorem send_sim
             ok (.Sent (.Refused .BufferFull), { s with rows := t' }) := by
           unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
           cases ht' : req.tos with
-          | none => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop]
-          | some t => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop]
+          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop]
+          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop]
         have href_bf : Udp.Host.RefusalAllowed (stepF)
             (sendOf req) .bufferFull := by
           rw [heffBusy]
@@ -304,8 +306,8 @@ theorem send_sim
             ok (.Sent (.Sent o (some loc)), { s with rows := t' }) := by
           unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
           cases ht' : req.tos with
-          | none => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef]
-          | some t => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef]
+          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef]
+          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef]
         have h0 := hg j s0 hjn hjs0
         obtain ⟨es0, met0, pay0, htq0⟩ := h0.tx
         have hv0 := htq0.view
@@ -329,12 +331,11 @@ theorem send_sim
             { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := req.dont_fragment },
                 { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := rfl
                   source := Or.inl
-                    { specified := fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc,
+                    { specified := fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hscv,
                       resolved := hres,
                       held := hsok.imp id (fun ho => ⟨ho, by
-                        rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
-                          Result.ok.injEq] at hsc
-                        exact hsc.symm⟩) } }⟩
+                        rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1] at hscv
+                        exact hscv.symm⟩) } }⟩
               destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
               source := hssrc, fits := hsmall_req }
           · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]

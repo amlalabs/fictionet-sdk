@@ -223,7 +223,7 @@ theorem toAddress_v6_not_zero (u : Std.Array U8 16#usize)
 /-- What a source `x` among the host's other addresses (`OtherAddr`) is:
 `l` itself, of the remote's family, one of the host's nonzero addresses, not
 a group address and not the unspecified address. -/
-structure OtherFacts (l r : fictionet_core.addresses.Address) (ad : memory.Addresses)
+structure OtherFacts (l r : fictionet_core.addresses.Address) (ad : UdpEffect.AddressLists)
     (x : fictionet_core.addresses.Address) : Prop where
   /-- The source is `l`. -/
   eq : x = l
@@ -243,7 +243,7 @@ gives it: itself, of the remote's family, nonzero, not a group address when
 none of the host's addresses is one, and not an initialization send when the
 host holds no IPv4 address of its own while the interface has none. -/
 theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128)
-    (ad : memory.Addresses) (hoth : OtherAddr ad l r)
+    (ad : UdpEffect.AddressLists) (hoth : OtherAddr ad l r)
     (hg4 : ∀ x ∈ ad.v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32))
     (hg6 : ∀ x ∈ ad.v6.val, group6 x = ok false)
     (x : fictionet_core.addresses.Address) (hx : resolved l s4 s6 = ok x) :

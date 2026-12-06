@@ -221,7 +221,7 @@ theorem v4_eq_zero_iff (a : Std.Array U8 4#usize) :
 
 theorem choose_source_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
-    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs)
+    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
     (st : Udp.Host.State) (busy : Bool)
     (hnb : ∀ a, req.source = some a →

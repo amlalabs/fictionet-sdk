@@ -24,7 +24,10 @@ namespace fictionet_stack
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.impl.addresses
-  (self : Stack) : Result fictionet_layer_udp.memory.Addresses := do
+  (self : Stack) :
+  Result (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
+    Std.U128 4#usize))
+  := do
   ok self.addresses
 
 end fictionet_stack

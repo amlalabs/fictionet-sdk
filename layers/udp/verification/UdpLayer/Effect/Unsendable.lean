@@ -48,12 +48,12 @@ inductive Rechecked (s : Udp X M P R AD) (at_ : Usize) : R → Prop
   | none {back : Option (Socket M P) → R}
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at_ = ok (none, back)) :
       Rechecked s at_ (back none)
-  | some {back : Option (Socket M P) → R} {sk sk' : Socket M P} {a : memory.Addresses}
+  | some {back : Option (Socket M P) → R} {sk sk' : Socket M P}
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at_ = ok (some sk, back))
-      (addresses : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok a)
       (check : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        mem.coreconvertAsMutSelf_PayloadSliceU8Inst sk s.source4 s.source6 a = ok sk') :
+        mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sk s.source4 s.source6
+        s.addresses = ok sk') :
       Rechecked s at_ (back (some sk'))
 
 /-- What `unsendable` answers once the socket's sources are checked again. -/
@@ -156,11 +156,10 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
       · simp only [Result.ok.injEq] at ht
         subst ht
         exact .none hrm
-      · obtain ⟨a, ha, ht⟩ := Library.bind_ok_inv ht
-        obtain ⟨sk', hck, ht⟩ := Library.bind_ok_inv ht
+      · obtain ⟨sk', hck, ht⟩ := Library.bind_ok_inv ht
         simp only [Result.ok.injEq] at ht
         subst ht
-        exact .some hrm ha hck
+        exact .some hrm hck
     obtain ⟨rfl, rfl⟩ : r = answerOf held notLocal ∧ s' = { s2 with rows := t } := by
       cases held <;> cases notLocal <;>
         simp only [answerOf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h ⊢ <;>

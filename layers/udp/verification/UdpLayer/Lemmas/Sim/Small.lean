@@ -67,45 +67,26 @@ theorem socket_bind_bound
           bootstrap := Bootstrap.Off }) := by
   simp [Socket.bind, Socket.receive_port, h0]
 
-/-- A source among the host's other addresses passes `check`. -/
-theorem check_held_of_other (s4 : U32) (s6 : U128) (ad : memory.Addresses)
-    (l r : fictionet_core.addresses.Address) (h : OtherAddr ad l r) :
-    check s4 s6 ad l = ok SourceCheck.Held ∧ same_family l r = ok true := by
+/-- A source among the host's other addresses passes the source check. -/
+theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (l r : fictionet_core.addresses.Address) (h : OtherAddr a l r) :
+    UdpEffect.checkOf s4 s6 a l = SourceCheck.Held ∧ same_family l r = ok true := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
   · obtain ⟨h0, hm⟩ := h
-    obtain ⟨b, hb, hbv⟩ := held4_spec ad.v4 (core.num.U32.from_be_bytes u)
-    have hb' : b = true := hbv.2 ⟨h0, hm⟩
-    subst hb'
-    obtain ⟨g, hg, -⟩ := group4_spec s4
-    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes u)
+    have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
     refine ⟨?_, rfl⟩
-    unfold check holds
-    simp [lift, h0, hg, hg', hb]
+    simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
   · obtain ⟨h0, hm⟩ := h
-    obtain ⟨b, hb, hbv⟩ := held6_spec ad.v6 (core.num.U128.from_be_bytes u)
-    have hb' : b = true := hbv.2 ⟨h0, hm⟩
-    subst hb'
-    obtain ⟨g, hg, -⟩ := group6_spec s6
-    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes u)
+    have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
     refine ⟨?_, rfl⟩
-    unfold check holds
-    simp [lift, h0, hg, hg', hb]
+    simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
 
-/-- `check` never answers the bootstrap mark. -/
-theorem check_not_unspecified (s4 : U32) (s6 : U128) (ad : memory.Addresses)
-    (a : fictionet_core.addresses.Address) : check s4 s6 ad a ≠ ok SourceCheck.Unspecified := by
-  intro h
-  rcases a with o | o
-  · obtain ⟨b, hb⟩ := holds_total s4 s6 ad (.V4 o)
-    obtain ⟨g, hg, -⟩ := group4_spec s4
-    unfold check at h
-    by_cases h0 : core.num.U32.from_be_bytes o = 0#u32 <;>
-      simp only [lift, bind_ok, h0, ↓reduceIte, hb, hg] at h <;> split at h <;> simp at h
-  · obtain ⟨b, hb⟩ := holds_total s4 s6 ad (.V6 o)
-    obtain ⟨g, hg, -⟩ := group6_spec s6
-    unfold check at h
-    by_cases h0 : core.num.U128.from_be_bytes o = 0#u128 <;>
-      simp only [lift, bind_ok, h0, ↓reduceIte, hb, hg] at h <;> split at h <;> simp at h
+/-- The source check never answers the bootstrap mark. -/
+theorem check_not_unspecified (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (x : fictionet_core.addresses.Address) :
+    UdpEffect.checkOf s4 s6 a x ≠ SourceCheck.Unspecified := by
+  unfold UdpEffect.checkOf
+  split <;> simp
 
 /-- A queued entry with only its source check changed stands for the same send. -/
 theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
@@ -142,7 +123,7 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
         exact absurd this (check_not_unspecified c.s4 c.s6 c.addrs m.local)
       · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth
         have := hchk hsf
-        rw [hck, Result.ok.injEq] at this
+        rw [hck] at this
         exact Or.inl { specified := (by rw [← this]; intro h; cases h), resolved := hres,
                        held := Or.inr ⟨hoth, this.symm⟩ }
     · exact absurd hb.unspecified hnu
@@ -182,11 +163,12 @@ theorem check_source_row
     (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
     {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
     (htx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay)
+    {AD' : Type} (inst : memory.AddressList AD') (ad : AD') (reads : UdpEffect.ReadsAs inst ad c.addrs)
     (s4 : U32) (s6 : U128) (h4 : s4 = c.s4) (h6 : s6 = c.s6) :
-    ∃ s', Socket.check_source refM mutM refP mutP s s4 s6 c.addrs = ok s' ∧
+    ∃ s', Socket.check_source refM mutM refP mutP inst s s4 s6 ad = ok s' ∧
       CheckSourceOut refM refP c s s' g := by
   obtain ⟨es, met, pay, ht⟩ := htx
-  obtain ⟨s', es', met', hcso⟩ := UdpQueue.check_source_view refM mutM refP mutP hM s ht.view s4 s6 c.addrs
+  obtain ⟨s', es', met', hcso⟩ := UdpQueue.check_source_view refM mutM refP mutP inst hM s ht.view s4 s6 ad c.addrs reads
   have hck := hcso.call
   have hp := hcso.port
   have ha := hcso.address

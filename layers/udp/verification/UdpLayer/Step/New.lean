@@ -29,9 +29,13 @@ theorem new_sim
     (s₀ : Udp X M P R AD) {b : Bootstrap} (hBOOT : mem.BOOTSTRAP = ok b)
     (hnew : Udp.new mem config host arenas =
       ok (some s₀)) :
-    let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses) memory.Addresses.NONE
+    let ad : UdpEffect.AddressLists :=
+      { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
+        v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
+        any_ip := Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false }
     let c : Cfg :=
-          { s4 := Udp.Host.readOr (source4_of host.source4 ad) host.source4,
+          { s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses)
+              host.source4,
             s6 := host.source6,
             z4 := host.size4_max,
             z6 := host.size6_max,
@@ -41,7 +45,8 @@ theorem new_sim
             addrs := ad,
             boot := b }
     ∃ n, CfgOk c ∧
-      Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
+      Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n ∧
+      UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad := by
   dsimp only
   unfold Udp.new at hnew
   split at hnew; · simp at hnew
@@ -80,11 +85,35 @@ theorem new_sim
     | true =>
       exfalso; apply hg6_ok
       simp [hne]
-  obtain ⟨ad, had, hnew⟩ := bind_eq_ok hnew
-  have hadOf : Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
-    Udp.Host.readOr_ok _ had
-  obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec host.source4 ad
-  have hs4Of : Udp.Host.readOr (source4_of host.source4 ad) host.source4 = i4 :=
+  obtain ⟨bg, hbg, hnew1⟩ := bind_eq_ok hnew
+  obtain ⟨v4, v6, h4r, h6r⟩ := UdpEffect.any_group_ok hbg
+  obtain ⟨bi, hbi, hnew⟩ := bind_eq_ok hnew1
+  clear hnew1
+  cases bi with
+  | true => simp at hnew
+  | false =>
+  have had : UdpEffect.ReadsAs mem.AddressListInst arenas.addresses
+      { v4 := v4, v6 := v6, any_ip := false } := ⟨h4r, h6r, hbi⟩
+  rw [UdpEffect.any_group_eq had, Result.ok.injEq] at hbg
+  subst hbg
+  cases hg : UdpEffect.anyGroupOf { v4 := v4, v6 := v6, any_ip := false } with
+  | true => simp [hg] at hnew
+  | false =>
+  simp only [hg, Bool.false_eq_true, Bool.false_or, Bool.or_false, ↓reduceIte] at hnew
+  set ad : UdpEffect.AddressLists := { v4 := v4, v6 := v6, any_ip := false } with haddef
+  have hany : ad.any_ip = false := rfl
+  have hbgv := anyGroupOf_false ad hg
+  have hadOf : ({ v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32)
+                  v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128)
+                  any_ip := Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false } :
+        UdpEffect.AddressLists) = ad := by
+    rw [Udp.Host.readOr_ok _ h4r, Udp.Host.readOr_ok _ h6r, Udp.Host.readOr_ok _ hbi]
+  have hi4 := UdpEffect.source4_of_eq had host.source4
+  have hi4a := (source4Of_spec host.source4 ad).1
+  have hi4b := (source4Of_spec host.source4 ad).2
+  set i4 := UdpEffect.source4Of host.source4 ad with hi4def
+  have hs4Of : Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses)
+      host.source4 = i4 :=
     Udp.Host.readOr_ok _ hi4
   rw [hadOf, hs4Of]
   set c : Cfg :=
@@ -98,15 +127,6 @@ theorem new_sim
           addrs := ad,
           boot := b }
     with hcdef
-  obtain ⟨bg, hbg, hbgv⟩ := any_group_spec ad
-  rw [hbg, bind_ok] at hnew
-  cases bg with
-  | true => simp at hnew
-  | false =>
-  cases hany : ad.any_ip with
-  | true => simp [hany] at hnew
-  | false =>
-  simp only [Bool.false_eq_true, Bool.false_or, hany, ↓reduceIte] at hnew
   have hi4ok : i4 ≠ 0#u32 → group4 i4 = ok false := by
     intro hne
     by_cases hh : host.source4 = 0#u32
@@ -118,11 +138,11 @@ theorem new_sim
       by_contra hh; exact absurd (hi4a hh ▸ h0) hh
     rcases (hi4b hh).2 h0 x hx with h | h
     · exact h
-    · rw [(hbgv rfl).1 x hx, Result.ok.injEq] at h; cases h
+    · rw [hbgv.1 x hx, Result.ok.injEq] at h; cases h
   have hcfgok : CfgOk c :=
     { min_receive_buffer := hmin_cap, s4_not_group := hi4ok, s6_not_group := hs6_ok,
-      addrs4 := fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩,
-      addrs6_not_group := (hbgv rfl).2, no_any_ip := hany }
+      addrs4 := fun x hx => ⟨hbgv.1 x hx, fun h0 => hv4 h0 x hx⟩,
+      addrs6_not_group := hbgv.2, no_any_ip := hany }
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok hnew
   have hneed_fields : need.entries = config.entries ∧ need.payload_bytes = config.payload_bytes := by
     unfold memory.layout at hlay
@@ -154,7 +174,7 @@ theorem new_sim
     have hcnt' := hnl.row_count
     have hslots' := hnl.slots
     have hpost := hnl.after
-    rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
+    rw [hloop, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
         mem =
         ok (UdpBuild.bootstrapMode b) := by
@@ -164,7 +184,7 @@ theorem new_sim
       simp only [Bind.bind, bind_ok]
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
-    refine ⟨n, hcfgok, ?_⟩
+    refine ⟨n, hcfgok, ?_, had⟩
     -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
     refine
       { config :=

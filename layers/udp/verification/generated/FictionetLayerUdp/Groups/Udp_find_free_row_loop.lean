@@ -117,16 +117,14 @@ def Udp.bind_ephemeral
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
             { req with port }
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self.addresses
         let s2 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1
-            self.source4 self.source6 a
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s1 self.source4 self.source6
+            self.addresses
         let t := row_mut_back (some s2)
         ok (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome o,
           { self with rows := t, ephemeral_binds := i })

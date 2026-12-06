@@ -73,7 +73,10 @@ partial_fixpoint
 /-- [fictionet_stack::{fictionet_stack::Stack}::all_addresses]:
     Source: 'stack/src/lib.rs' -/
 def Stack.all_addresses
-  (self : Stack) : Result fictionet_layer_udp.memory.Addresses := do
+  (self : Stack) :
+  Result (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
+    Std.U128 4#usize))
+  := do
   let v4 := Array.repeat 4#usize 0#u32
   let v6 := Array.repeat 4#usize 0#u128
   let (host, v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize

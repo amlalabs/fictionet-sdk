@@ -367,12 +367,12 @@ theorem sim_check_source
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at' = ok (some sock, back)) :
-    ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock c.s4 c.s6 c.addrs = ok sock' ∧
+    ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock c.s4 c.s6 s.addresses = ok sock' ∧
       Sim mem c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
   obtain ⟨sock', hck, hcs⟩ :=
-    check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock hr0.tx c.s4 c.s6 rfl rfl
+    check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock hr0.tx mem.AddressListInst s.addresses hs.config.addresses c.s4 c.s6 rfl rfl
   have hp := hcs.port
   have ha := hcs.address
   have hr := hcs.remote
@@ -459,15 +459,15 @@ theorem awaits_source_false
 
 /-- `held_source` answers `false` for a datagram that does not fit. -/
 theorem held_source_false_of_unfit
-    (self : Udp X M P R AD) (m : Meta) (ad : memory.Addresses)
-    (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad)
+    (self : Udp X M P R AD) (m : Meta) (a : UdpEffect.AddressLists)
+    (hA : UdpEffect.ReadsAs mem.AddressListInst self.addresses a)
     (hf : fits_family m.remote m.len self.size4_max self.size6_max = ok false) :
     Udp.held_source mem self m = ok false := by
   obtain ⟨b, hb⟩ := UdpQueue.same_family_total m.local m.remote
-  obtain ⟨sc, hsc⟩ := UdpQueue.check_total self.source4 self.source6 ad m.local
+  have hsc := UdpEffect.check_eq hA self.source4 self.source6 m.local
   unfold Udp.held_source
-  simp only [hb, hA, hsc, hf, bind_ok]
-  cases sc <;> simp
+  simp only [hb, hsc, hf, bind_ok]
+  cases UdpEffect.checkOf self.source4 self.source6 a m.local <;> simp
 
 theorem runs_of_runSteps {facts : Udp.Host.Facts} {l es : List (Udp.Host.Ev Msg)}
     {q q' : Udp.Host.Run}

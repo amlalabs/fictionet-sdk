@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.BootstrapMode
@@ -40,8 +40,7 @@ structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
     (Slice Std.U8)
   fictionet_corelayerRowsSelf_RowsSocketInst : fictionet_core.layer.Rows
     Self_Rows (Socket Self_Meta Self_Payload)
-  coreconvertAsRefSelf_AddressesAddressesInst : core.convert.AsRef
-    Self_Addresses memory.Addresses
+  AddressListInst : memory.AddressList Self_Addresses
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::BootstrapMode<M>}::configured]:
     Source: 'layers/udp/src/lib.rs'

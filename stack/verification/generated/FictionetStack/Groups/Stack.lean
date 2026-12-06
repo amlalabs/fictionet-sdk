@@ -43,7 +43,8 @@ structure Stack where
   config_gen : Std.U64
   generation : Std.U64
   sources : (Std.U32 × Std.U128)
-  addresses : fictionet_layer_udp.memory.Addresses
+  addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+    (Array Std.U128 4#usize)
   sizes : (Std.Usize × Std.Usize)
   addrs6 : Array fictionet_layer_ip.Cidr6 5#usize
   addrs6_len : Std.Usize

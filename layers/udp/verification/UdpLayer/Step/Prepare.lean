@@ -49,7 +49,7 @@ structure PrepareOut (s : Udp X M P R AD) (now : U64) (c : Cfg) (q : Udp.Host.Ru
       sock.tx.len = 0#usize ∨
         (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true))
   /-- A prepared datagram is at most 65535 octets and `Ready`. -/
-  ready : ∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd
+  ready : ∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready mem s1 n hd
 
 /-- `Layer.prepare` holds back while an IP SEND error is waiting to be pulled,
 when all remaining queued sends are deferred at `now`, or while the next
@@ -163,7 +163,7 @@ theorem prepare_sim
                     { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
                 have hb' : Udp.sendable_unspecified mem { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                  { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
+                  { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
                 obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
                 have hr2 := hrowAt.row
                 have hrm2 := hrowAt.row_mut
@@ -181,7 +181,7 @@ theorem prepare_sim
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size6_max = ok fit := hfit
                   cases fit <;>
                     exact ⟨_, _, (unsendable_effect mem _ _ _ _ _).mpr
-                      (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst') hus hfit') (.dropped href) (.some hrm2 hA0 hck))⟩
+                      (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst') hus hfit') (.dropped href) (.some hrm2 hck))⟩
                 have hpull' := hpull
                 rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
                 dsimp only at hpull'
@@ -281,7 +281,7 @@ theorem prepare_sim
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
+                { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
               obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
               have hr2 := hrowAt.row
               have hrm2 := hrowAt.row_mut
@@ -295,7 +295,7 @@ theorem prepare_sim
                   ok (.Up (.Sent (.Refused .DoesNotFit)),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
                 exact (unsendable_effect mem _ _ _ _ _).mpr
-                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw) (.dropped href) (.some hrm2 hA0 hck))
+                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw) (.dropped href) (.some hrm2 hck))
               have hpull' := hpull
               rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
               dsimp only at hpull'

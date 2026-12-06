@@ -198,7 +198,6 @@ theorem boots_false_of (s : Udp X M P R AD)
 
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
 def Ready
-    (_refA : core.convert.AsRef AD memory.Addresses)
     (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=
   s.send_error = none ∧
   ∃ at' sock met pay m rest addrR initializing,

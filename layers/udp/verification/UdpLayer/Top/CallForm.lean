@@ -72,14 +72,14 @@ structure CallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize) (s : Udp X M P 
   /-- The layer state simulates `q`. -/
   sim : Sim mem c s q (ups h) n
 
-unseal memory.ADDRESSES in
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
 built by `Udp.new`, for every lawful storage instance. The RFC spec's facts
 read the host's other addresses from the configured arena, as `Udp::new` reads
-them through `AsRef` (`ad`), each family's `memory::ADDRESSES` places, and the
-interface's IPv4 source as `Udp::new` takes it (`s4`, `source4_of`): the
-configured one, or while that is 0 the first held IPv4 address. -/
+them through `AddressList`: the IPv4 and IPv6 lists of any length (`v4`,
+`v6`), and the interface's IPv4 source as `Udp::new` takes it (`s4`,
+`source4_of`): the configured one, or while that is 0 the first held IPv4
+address. -/
 theorem udp_meets_rfc
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -89,9 +89,9 @@ theorem udp_meets_rfc
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD)
     (start : Udp.new mem config host arenas = ok (some s₀)) :
-    let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses)
-      memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (source4_of host.source4 ad) host.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
+    let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -106,8 +106,7 @@ theorem udp_meets_rfc
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts s4 host.source6 (@Std.Array.val U32 memory.ADDRESSES ad.v4)
-            (@Std.Array.val U128 memory.ADDRESSES ad.v6) host.size4_max host.size6_max
+          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_key
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
@@ -120,9 +119,29 @@ theorem udp_meets_rfc
   rcases mem with mem
   set b := s₀.bootstrap.mode
   have hb : mem.BOOTSTRAP = ok b := captured
-  intro ad s4
-  have hv4eq : (@Std.Array.val U32 memory.ADDRESSES ad.v4) = ad.v4.val := rfl
-  have hv6eq : (@Std.Array.val U128 memory.ADDRESSES ad.v6) = ad.v6.val := rfl
+  intro v4 v6 s4
+  have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst :=
+    Lawful.of_chain hM
+  have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst :=
+    Lawful.of_chain hP
+  obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
+  have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
+    { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
+  obtain ⟨n, hcfg, hsim0, hreads⟩ := new_sim mem hRows' config host arenas s₀ hb start
+  set ad : UdpEffect.AddressLists :=
+    { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
+      v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
+      any_ip := Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false } with haddef
+  have hv4eq : v4 = ad.v4.val := by
+    show Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) [] = _
+    rw [hreads.ipv4]
+    exact Udp.Host.readOr_ok _ (by
+      rw [show (ok ad.v4 : Result _) = pure ad.v4 from rfl, map_pure]; rfl)
+  have hv6eq : v6 = ad.v6.val := by
+    show Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) [] = _
+    rw [hreads.ipv6]
+    exact Udp.Host.readOr_ok _ (by
+      rw [show (ok ad.v6 : Result _) = pure ad.v6 from rfl, map_pure]; rfl)
   rw [hv4eq, hv6eq]
   set c : Cfg :=
     { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
@@ -147,14 +166,6 @@ theorem udp_meets_rfc
   have hf_view := hlf.host
   have hf_ef := hlf.ephemeral
   have hf_draw := hlf.ephemeral_draw
-  have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst :=
-    Lawful.of_chain hM
-  have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst :=
-    Lawful.of_chain hP
-  obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
-  have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
-    { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
-  obtain ⟨n, hcfg, hsim0⟩ := new_sim mem hRows' config host arenas s₀ hb start
   have hcoh : facts.Coherent :=
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)

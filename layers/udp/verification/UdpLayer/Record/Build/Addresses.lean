@@ -14,10 +14,11 @@ namespace UdpBuild
 
 /-- The host's other addresses (not every address, by default). -/
 @[simp] abbrev addresses
-    (v4 : Std.Array U32 4#usize)
-    (v6 : Std.Array U128 4#usize)
+    {V4 V6 : Type}
+    (v4 : V4)
+    (v6 : V6)
     (any_ip : Bool := false) :
-    memory.Addresses :=
+    memory.Addresses V4 V6 :=
   { v4 := v4,
     v6 := v6,
     any_ip := any_ip }

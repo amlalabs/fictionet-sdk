@@ -33,9 +33,9 @@ theorem init_bind53 :
       ok (.Bound (UdpBuild.receivePort 53#u16), sock53Bound) := by
     unfold Socket.bind Socket.receive_port
     simp only [sock0, sock53Bound, h53ne0, ↓reduceIte, bind_ok]
-  have hck : Socket.check_source (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Bound 167772161#u32
+  have hck : Socket.check_source (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd sock53Bound 167772161#u32
       0#u128 noAddrs = ok sock53Top := by
-    have hq : Queue.check_sources (refS Meta) (mutS Meta) (refS U8) (mutS U8) netQueue8192 167772161#u32
+    have hq : Queue.check_sources (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd netQueue8192 167772161#u32
         0#u128 noAddrs = ok netQueue8192 := by
       have hnlt : ¬ ((0#usize : Usize) < netQueue8192.len) := by
         rw [show netQueue8192.len = 0#usize from rfl]; decide
@@ -43,16 +43,21 @@ theorem init_bind53 :
       simp only [refS, bind_ok]
       rw [Queue.check_sources_loop]
       simp only [hnlt, ↓reduceIte, bind_ok]
-    have h4 : check 167772161#u32 0#u128 noAddrs (.V4 (Std.Array.repeat 4#usize 0#u8)) =
+    have h4 : check listAd 167772161#u32 0#u128 noAddrs (.V4 (Std.Array.repeat 4#usize 0#u8)) =
         ok SourceCheck.Held := by
       have hz : core.num.U32.from_be_bytes (Std.Array.repeat 4#usize 0#u8) = 0#u32 := by
         apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-      unfold check; simp [lift, hz, init_g4]
-    have h6 : check 167772161#u32 0#u128 noAddrs (.V6 (Std.Array.repeat 16#usize 0#u8)) =
+      have hg : UdpEffect.isGroup4 167772161#u32 = false := by
+        have h := UdpEffect.group4_eq 167772161#u32
+        rw [init_g4] at h; exact (Library.ok_inj h).symm
+      rw [UdpEffect.check_eq noAddrs_reads]
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, hz, hg]
+    have h6 : check listAd 167772161#u32 0#u128 noAddrs (.V6 (Std.Array.repeat 16#usize 0#u8)) =
         ok SourceCheck.Unchecked := by
       have hz : core.num.U128.from_be_bytes (Std.Array.repeat 16#usize 0#u8) = 0#u128 := by
         apply UScalar.eq_of_val_eq; rw [CodecMeaning.u128_from_be_bytes]; decide
-      unfold check; simp [lift, hz, init_g6]
+      rw [UdpEffect.check_eq noAddrs_reads]
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, hz]
     unfold Socket.check_source
     simp only [sock53Bound, h4, h6, hq, bind_ok]
     rfl
@@ -62,7 +67,7 @@ theorem init_bind53 :
     simp only [hnlt11, ↓reduceIte]
     dsimp only [memOne]
     rw [show oneRow.row_mut (some sock0) 0#usize = ok (some sock0, fun o => o) from rfl]
-    simp [hsb, show refAd.as_ref noAddrs = ok noAddrs from rfl, hck]
+    simp [hsb, hck]
   have hloop0 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize
       core.num.Usize.MAX 0#usize =
       ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
@@ -108,8 +113,8 @@ theorem bound53_not_owes :
   obtain ⟨o, self1, hprep, hrows1, hm⟩ :=
     send_rfc memOne .Off bound53Layer rfl 0#u64 1#usize
       (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl hq (by
-        obtain ⟨ad, had, h4, h6⟩ := noAddrs_ok bound53Layer.source4
-        refine ⟨ad, had, h4, h6, fun i s met m hi hrow hne _ _ => absurd ?_ hne⟩
+        obtain ⟨v4, v6, hv4, hv6, h4, h6⟩ := noAddrs_ok bound53Layer.source4
+        refine ⟨v4, v6, hv4, hv6, h4, h6, fun i s met m hi hrow hne _ _ => absurd ?_ hne⟩
         obtain ⟨-, hs⟩ := oneRow_some hi hrow
         simp only [bound53Layer, Option.some.injEq] at hs
         subst hs; rfl)

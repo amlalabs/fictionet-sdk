@@ -2,12 +2,13 @@ import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Rfc.Verdict
+import UdpLayer.Effect.AddressList
 
 /-! # The host's other addresses
 
 `Udp.addresses` holds every address of the host a datagram may go from
 besides the interface's (`source4`, `source6`); `0` marks an empty place
-(RFC 1122 3.3.4.2). `held4` and `held6` find a nonzero address among them.
+(RFC 1122 3.3.4.2).
 UDP checks a queued datagram's source against them when it is queued and when
 the host's addresses change (`check`), and keeps the answer in the entry
 (`Entry::Outbound`'s `source`). `sendable_spec`, `boots_spec`,
@@ -23,113 +24,9 @@ namespace UdpLayerRfc
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
   (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
 
-theorem held4_loop_spec (xs : Std.Array U32 4#usize) (a : U32) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ b, held4_loop xs a at' = ok b ∧
-        (b = true ↔ a ≠ 0#u32 ∧ ∃ j, at'.val ≤ j ∧ xs.val[j]? = some a) := by
-  have hlen : xs.val.length = 4 := xs.property
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨false, ?_, ?_⟩
-    · rw [held4_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-      simp only [this, ↓reduceIte]
-    · simp only [Bool.false_eq_true, false_iff, not_and, not_exists]
-      intro _ j hj hx
-      have := (List.getElem?_eq_some_iff.1 hx).1
-      omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt' : at'.val < xs.length := by simp [hlen]; scalar_tac
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Std.Array.index_usize_spec xs at' hlt')
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨r, hr, hrv⟩ := ih at1 (by simp at hat1v; omega)
-    by_cases hc : ((a != 0#u32) && (x = a)) = true
-    · refine ⟨true, ?_, ?_⟩
-      · rw [held4_loop]; simp only [hlt, ↓reduceIte, hx, bind_ok, hc]
-      · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hc
-        refine ⟨fun _ => ⟨hc.1, at'.val, le_refl _, ?_⟩, fun _ => rfl⟩
-        rw [List.getElem?_eq_getElem (by simpa using hlt'), ← hc.2, hxv]
-    · refine ⟨r, ?_, ?_⟩
-      · rw [held4_loop]; simp only [hlt, ↓reduceIte, hx, bind_ok, hc, Bool.false_eq_true, hat1, hr]
-      · rw [hrv]
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, not_and] at hc
-        constructor
-        · rintro ⟨h0, j, hj, hj'⟩; exact ⟨h0, j, by simp at hat1v; omega, hj'⟩
-        · rintro ⟨h0, j, hj, hj'⟩
-          refine ⟨h0, j, ?_, hj'⟩
-          by_cases e : j = at'.val
-          · subst e
-            rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hj'
-            exact absurd (by rw [hxv]; exact hj') (hc h0)
-          · simp at hat1v; omega
-
-theorem held6_loop_spec (xs : Std.Array U128 4#usize) (a : U128) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ b, held6_loop xs a at' = ok b ∧
-        (b = true ↔ a ≠ 0#u128 ∧ ∃ j, at'.val ≤ j ∧ xs.val[j]? = some a) := by
-  have hlen : xs.val.length = 4 := xs.property
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨false, ?_, ?_⟩
-    · rw [held6_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-      simp only [this, ↓reduceIte]
-    · simp only [Bool.false_eq_true, false_iff, not_and, not_exists]
-      intro _ j hj hx
-      have := (List.getElem?_eq_some_iff.1 hx).1
-      omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt' : at'.val < xs.length := by simp [hlen]; scalar_tac
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Std.Array.index_usize_spec xs at' hlt')
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨r, hr, hrv⟩ := ih at1 (by simp at hat1v; omega)
-    by_cases hc : ((a != 0#u128) && (x = a)) = true
-    · refine ⟨true, ?_, ?_⟩
-      · rw [held6_loop]; simp only [hlt, ↓reduceIte, hx, bind_ok, hc]
-      · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hc
-        refine ⟨fun _ => ⟨hc.1, at'.val, le_refl _, ?_⟩, fun _ => rfl⟩
-        rw [List.getElem?_eq_getElem (by simpa using hlt'), ← hc.2, hxv]
-    · refine ⟨r, ?_, ?_⟩
-      · rw [held6_loop]; simp only [hlt, ↓reduceIte, hx, bind_ok, hc, Bool.false_eq_true, hat1, hr]
-      · rw [hrv]
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, not_and] at hc
-        constructor
-        · rintro ⟨h0, j, hj, hj'⟩; exact ⟨h0, j, by simp at hat1v; omega, hj'⟩
-        · rintro ⟨h0, j, hj, hj'⟩
-          refine ⟨h0, j, ?_, hj'⟩
-          by_cases e : j = at'.val
-          · subst e
-            rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hj'
-            exact absurd (by rw [hxv]; exact hj') (hc h0)
-          · simp at hat1v; omega
-
-/-- `held4` finds `a` among the host's IPv4 addresses, `0` never. -/
-theorem held4_spec (xs : Std.Array U32 4#usize) (a : U32) :
-    ∃ b, held4 xs a = ok b ∧ (b = true ↔ a ≠ 0#u32 ∧ a ∈ xs.val) := by
-  obtain ⟨b, hb, hbv⟩ := held4_loop_spec xs a 4 0#usize rfl
-  refine ⟨b, hb, ?_⟩
-  rw [hbv, List.mem_iff_getElem?]
-  simp
-
-/-- The same for IPv6. -/
-theorem held6_spec (xs : Std.Array U128 4#usize) (a : U128) :
-    ∃ b, held6 xs a = ok b ∧ (b = true ↔ a ≠ 0#u128 ∧ a ∈ xs.val) := by
-  obtain ⟨b, hb, hbv⟩ := held6_loop_spec xs a 4 0#usize rfl
-  refine ⟨b, hb, ?_⟩
-  rw [hbv, List.mem_iff_getElem?]
-  simp
-
 /-- A datagram from `l` to `r` goes from one of `ad`'s addresses, of the
 remote's family, never `0`. -/
-def OtherAddr (ad : memory.Addresses) :
+def OtherAddr (ad : UdpEffect.AddressLists) :
     fictionet_core.addresses.Address → fictionet_core.addresses.Address → Prop
   | .V4 u, .V4 _ => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
   | .V6 u, .V6 _ =>

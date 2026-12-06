@@ -44,15 +44,13 @@ def Udp.check_sources_loop
       | none => ok (row_mut_back none)
       | some s =>
         do
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            t1
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s i i1 a
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s i i1 t1
         ok (row_mut_back (some s1))
     let at1 ← «at» + 1#usize
     Udp.check_sources_loop memoryMemoryInst t2 i i1 t1 count at1
@@ -69,10 +67,8 @@ def Udp.check_sources
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
-  let a ←
-    memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-      self.addresses
-  let i ← source4_of self.source4 a
+  let i ←
+    source4_of memoryMemoryInst.AddressListInst self.source4 self.addresses
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   let t ←

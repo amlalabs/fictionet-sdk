@@ -35,10 +35,9 @@ def Udp.held_source
   Result Bool
   := do
   let b ← same_family m.local m.remote
-  let a ←
-    memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-      self.addresses
-  let sc ← check self.source4 self.source6 a m.local
+  let sc ←
+    check memoryMemoryInst.AddressListInst self.source4 self.source6
+      self.addresses m.local
   let b1 ←
     match sc with
     | SourceCheck.Unchecked => ok false

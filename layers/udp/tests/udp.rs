@@ -2318,3 +2318,59 @@ fn ephemeral_ports_come_from_their_own_keystream() {
         );
     }
 }
+
+/// A memory whose host addresses are lists of any length.
+struct Wide;
+
+impl Memory for Wide {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = Vec<Row>;
+    type Addresses = Addresses<Vec<u32>, Vec<u128>>;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
+/// A host that holds six IPv4 addresses, more than `ADDRESSES`, sends from
+/// the sixth and still refuses a source it does not hold.
+#[test]
+fn a_datagram_goes_from_any_of_six_host_addresses() {
+    const FOREIGN: u32 = 0x0a00_0004;
+    let held: Vec<u32> = (1..=6).map(|k| 0x0a00_0100 + k).collect();
+    let (you, sixth) = (Address::v4(YOU), Address::v4(held[5]));
+    let host = HostConfig {
+        source4: ME,
+        size4_max: 1480,
+        ..HostConfig::ZERO
+    };
+    let mut u: Udp<Wide> = Udp::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(53), row(0)],
+            addresses: Addresses {
+                v4: held,
+                v6: Vec::new(),
+                any_ip: false,
+            },
+        },
+    )
+    .expect("the arenas fit the layout");
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::v4(FOREIGN), you, 4000, out(53), b"not ours")
+    );
+    assert!(u.rows[0].tx.push(sixth, you, 4000, out(53), b"sixth"));
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::DoesNotFit
+        )))
+    ));
+    let h = u.prepare(0).expect("the sixth address is the host's");
+    assert_eq!(h.requested.source, sixth);
+    let mut buf = vec![0u8; h.len];
+    u.emit(0, &mut buf);
+    assert_eq!(buf, udp(sixth, you, 53, 4000, b"sixth", Checksum::Computed));
+}

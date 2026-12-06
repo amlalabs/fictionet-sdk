@@ -4,6 +4,7 @@ import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.EphemeralDraw
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Effect.Own
 
 /-! # Bind: what the step reads
 
@@ -87,17 +88,19 @@ theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U
 
 theorem own_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
-    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs)
+    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
     (a : fictionet_core.addresses.Address) :
     ∃ b, Udp.own mem s a = ok b ∧
       (b = true ↔ toAddress a ∈ hostAddressesOf c) := by
   cases a with
   | V4 o =>
     obtain ⟨g, hg, -⟩ := group4_spec c.s4
-    obtain ⟨hb, hh, hhv⟩ := held4_spec c.addrs.v4 (core.num.U32.from_be_bytes o)
-    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes o)
-    refine ⟨(((c.s4 != 0#u32) && !g) && (core.num.U32.from_be_bytes o = c.s4)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.no_any_ip], ?_⟩
+    have hgi : UdpEffect.isGroup4 c.s4 = g := by
+      have h := UdpEffect.group4_eq c.s4
+      rw [hg] at h; exact (Library.ok_inj h).symm
+    have hhv := UdpEffect.any_heldTest4_iff c.addrs.v4.val (core.num.U32.from_be_bytes o)
+    refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs (.V4 o),
+      by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA (.V4 o), ?_⟩
     have hv4 : toAddress (.V4 o) ∈ (c.addrs.v4.val.filter (· != 0#u32)).map
           (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) ↔
         core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val := by
@@ -112,7 +115,8 @@ theorem own_spec
         (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) := by
       simp [toAddress_inj_iff]
     unfold hostAddressesOf
-    simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
+    simp only [UdpEffect.holdsOf, hcfg.no_any_ip, hgi, Bool.false_and, Bool.or_false,
+      Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
       decide_eq_true_eq, List.mem_append, hhv, hv4]
     constructor
     · rintro (⟨⟨hne, -⟩, heq⟩ | hoth)
@@ -129,7 +133,7 @@ theorem own_spec
           rw [hg, Result.ok.injEq] at hgf
           have ho : o = core.num.U32.to_be_bytes c.s4 := by
             have := toAddress_inj h4; cases this; rfl
-          exact ⟨⟨h40, hgf⟩, by rw [ho, from_to_u32]⟩
+          exact ⟨⟨h40, by rw [hgf]; simp⟩, by rw [ho, from_to_u32]⟩
       · exfalso
         by_cases h60 : c.s6 = 0#u128
         · simp [h60] at h6
@@ -139,10 +143,12 @@ theorem own_spec
       · exact absurd h6' hv6
   | V6 o =>
     obtain ⟨g, hg, -⟩ := group6_spec c.s6
-    obtain ⟨hb, hh, hhv⟩ := held6_spec c.addrs.v6 (core.num.U128.from_be_bytes o)
-    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes o)
-    refine ⟨(((c.s6 != 0#u128) && !g) && (core.num.U128.from_be_bytes o = c.s6)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.no_any_ip], ?_⟩
+    have hgi : UdpEffect.isGroup6 c.s6 = g := by
+      have h := UdpEffect.group6_eq c.s6
+      rw [hg] at h; exact (Library.ok_inj h).symm
+    have hhv := UdpEffect.any_heldTest6_iff c.addrs.v6.val (core.num.U128.from_be_bytes o)
+    refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs (.V6 o),
+      by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA (.V6 o), ?_⟩
     have hv6 : toAddress (.V6 o) ∈ (c.addrs.v6.val.filter (· != 0#u128)).map
           (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) ↔
         core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val := by
@@ -157,7 +163,8 @@ theorem own_spec
         (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) := by
       simp [toAddress_inj_iff]
     unfold hostAddressesOf
-    simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
+    simp only [UdpEffect.holdsOf, hcfg.no_any_ip, hgi, Bool.false_and, Bool.or_false,
+      Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
       decide_eq_true_eq, List.mem_append, hhv, hv6]
     constructor
     · rintro (⟨⟨hne, -⟩, heq⟩ | hoth)
@@ -179,7 +186,7 @@ theorem own_spec
           rw [hg, Result.ok.injEq] at hgf
           have ho : o = core.num.U128.to_be_bytes c.s6 := by
             have := toAddress_inj h6; cases this; rfl
-          exact ⟨⟨h60, hgf⟩, by rw [ho, from_to_u128]⟩
+          exact ⟨⟨h60, by rw [hgf]; simp⟩, by rw [ho, from_to_u128]⟩
       · exact absurd h4' hv4
       · right; exact hoth
 

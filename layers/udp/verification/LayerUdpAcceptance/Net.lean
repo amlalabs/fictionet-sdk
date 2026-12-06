@@ -37,8 +37,8 @@ def sock53Top : Sock := UdpBuild.socket 53#u16 netQueue8192 netQueue8192 (checke
 def sock53Bound : Sock := UdpBuild.socket 53#u16 netQueue8192 netQueue8192
 
 /-- The `Memory` dictionary on `oneRow` and slices. -/
-def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  (UdpBuild.memoryDict (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd)
+def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
+  (UdpBuild.memoryDict (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow listAd)
 
 /-- `net`'s real default UDP queue configuration: 1 socket, 8 `Meta` entries,
 8192-octet payload buffers. -/
@@ -50,15 +50,15 @@ ports' key all zero. -/
 def defaultHost : memory.HostConfig := UdpBuild.hostConfig 167772161#u32 0#u128 1480#usize 1460#usize
 
 /-- One-row arena holding the unbound socket `sock0`. -/
-def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses := UdpBuild.arenas (some sock0) noAddrs
+def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) Ads := UdpBuild.arenas (some sock0) noAddrs
 
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
-def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
-def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
@@ -205,9 +205,10 @@ theorem udp_new_net_default :
     unfold defaultConfig MIN_RECEIVE_BUFFER
     decide
   simp only [hcfg, Bool.false_eq_true, ↓reduceIte, defaultHost, defaultArenas, init_g4, init_g6, hlay, bind_ok]
-  rw [show memOne.coreconvertAsRefSelf_AddressesAddressesInst.as_ref noAddrs = ok noAddrs from rfl, bind_ok,
-    any_group_none, bind_ok]
-  simp only [show noAddrs.any_ip = false from rfl, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+  have hreads : UdpEffect.ReadsAs memOne.AddressListInst noAddrs noAddrs := noAddrs_reads
+  rw [UdpEffect.any_group_eq hreads, bind_ok, hreads.any_ip, bind_ok]
+  simp only [show UdpEffect.anyGroupOf noAddrs = false by simp [UdpEffect.anyGroupOf, noAddrs],
+    show noAddrs.any_ip = false from rfl, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
   have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count (some sock0) = ok 1#usize := rfl
   have hcnt_ok : ¬ ((1#usize : Usize) < 1#usize) := by decide
   simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, hc0, bind_ok, hcnt_ok]
@@ -215,8 +216,8 @@ theorem udp_new_net_default :
       memOne.coreconvertAsMutSelf_MetaSliceMetaInst memOne.coreconvertAsRefSelf_PayloadSliceU8Inst
       memOne.coreconvertAsMutSelf_PayloadSliceU8Inst memOne.fictionet_corelayerRowsSelf_RowsSocketInst
       (some sock0) (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true from hqf]
-  have hs4 : source4_of 167772161#u32 noAddrs = ok 167772161#u32 := by
-    unfold source4_of; simp
+  have hs4 : source4_of memOne.AddressListInst 167772161#u32 noAddrs = ok 167772161#u32 := by
+    rw [UdpEffect.source4_of_eq hreads]; simp [UdpEffect.source4Of]
   have bootstrap : BootstrapMode.configured memOne = ok (UdpBuild.bootstrapMode .Off) := by
     unfold BootstrapMode.configured
     change ((ok Bootstrap.Off : Result Bootstrap) >>= fun b => ok ((UdpBuild.bootstrapMode b) : BootstrapMode Unit)) = _

@@ -114,16 +114,14 @@ def Udp.unsendable
       | none => ok (row_mut_back none)
       | some s =>
         do
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self2.addresses
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
-            self2.source4 self2.source6 a
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s self2.source4 self2.source6
+            self2.addresses
         ok (row_mut_back (some s1))
     if held
     then ok (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })

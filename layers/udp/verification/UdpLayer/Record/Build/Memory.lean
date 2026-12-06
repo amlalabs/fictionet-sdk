@@ -20,7 +20,7 @@ namespace UdpBuild
     (coreconvertAsRefSelf_PayloadSliceU8Inst : core.convert.AsRef P (Slice U8))
     (coreconvertAsMutSelf_PayloadSliceU8Inst : core.convert.AsMut P (Slice U8))
     (fictionet_corelayerRowsSelf_RowsSocketInst : fictionet_core.layer.Rows R (Socket M P))
-    (coreconvertAsRefSelf_AddressesAddressesInst : core.convert.AsRef AD memory.Addresses)
+    (AddressListInst : memory.AddressList AD)
     (BOOTSTRAP : Result Bootstrap := ok Bootstrap.Off) :
     memory.Memory X M P R AD :=
   { BOOTSTRAP := BOOTSTRAP,
@@ -29,6 +29,6 @@ namespace UdpBuild
     coreconvertAsRefSelf_PayloadSliceU8Inst := coreconvertAsRefSelf_PayloadSliceU8Inst,
     coreconvertAsMutSelf_PayloadSliceU8Inst := coreconvertAsMutSelf_PayloadSliceU8Inst,
     fictionet_corelayerRowsSelf_RowsSocketInst := fictionet_corelayerRowsSelf_RowsSocketInst,
-    coreconvertAsRefSelf_AddressesAddressesInst := coreconvertAsRefSelf_AddressesAddressesInst }
+    AddressListInst := AddressListInst }
 
 end UdpBuild

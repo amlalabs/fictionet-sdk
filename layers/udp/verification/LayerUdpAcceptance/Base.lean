@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Rfc.Prepare
 import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Record.Build.Addresses
 import UdpLayer.Record.Build.Queue
+import UdpLayer.Effect.AddressList
 
 /-! # RFC acceptance of the UDP layer: the storage
 
@@ -24,44 +25,27 @@ def mutS (T : Type) : core.convert.AsMut (Slice T) (Slice T) := ⟨fun x => ok (
 
 abbrev Sock := Socket (Slice Meta) (Slice U8)
 
-/-- The identity view of the host's address set. -/
-def refAd : core.convert.AsRef memory.Addresses memory.Addresses := ⟨fun x => ok x⟩
+/-- The host's other addresses, as two lists. -/
+abbrev Ads := UdpEffect.AddressLists
+
+/-- The host's address lists, read through the identity views of their slices. -/
+def listAd : memory.AddressList Ads :=
+  memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList (refS U32) (refS U128)
 
 /-- A host with no other address. -/
-def noAddrs : memory.Addresses :=
-  (UdpBuild.addresses (Std.Array.make 4#usize [0#u32, 0#u32, 0#u32, 0#u32]) (Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128]))
+def noAddrs : Ads := UdpBuild.addresses (Slice.new U32) (Slice.new U128)
 
-theorem g4_zero : group4 0#u32 = ok false := by
-  obtain ⟨g, hg, hgv⟩ := group4_spec (0#u32)
-  have hg' : g = false := by
-    cases g
-    · rfl
-    · exact absurd (hgv.1 rfl) (by decide)
-  rw [hg, hg']
-
-theorem g6_zero : group6 0#u128 = ok false := by
-  obtain ⟨g, hg, hgv⟩ := group6_spec (0#u128)
-  have hg' : g = false := by
-    cases g
-    · rfl
-    · exact absurd (hgv.1 rfl) (by decide)
-  rw [hg, hg']
+/-- `noAddrs` reads as itself. -/
+theorem noAddrs_reads : UdpEffect.ReadsAs listAd noAddrs noAddrs := ⟨rfl, rfl, rfl⟩
 
 /-- `noAddrs` holds no group address and no IPv4 address. -/
-theorem noAddrs_ok (s4 : U32) : ∃ ad, refAd.as_ref noAddrs = ok ad ∧
-    (∀ x ∈ ad.v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32)) ∧
-    ∀ x ∈ ad.v6.val, group6 x = ok false := by
-  refine ⟨noAddrs, rfl, fun x hx => ?_, fun x hx => ?_⟩
-  · have : x = 0#u32 := by simpa [noAddrs, Std.Array.make] using hx
-    subst this; exact ⟨g4_zero, fun _ => rfl⟩
-  · have : x = 0#u128 := by simpa [noAddrs, Std.Array.make] using hx
-    subst this; exact g6_zero
-
-theorem any_group_none : any_group noAddrs = ok false := by
-  unfold any_group
-  obtain ⟨ad, had, h4, h6⟩ := noAddrs_ok 0#u32
-  simp only [refAd, Result.ok.injEq] at had; subst had
-  exact UdpLayerSim.any_group_loop_false noAddrs (fun x hx => (h4 x hx).1) h6 4 0#usize rfl
+theorem noAddrs_ok (s4 : U32) : ∃ v4 v6, listAd.ipv4 noAddrs = ok v4 ∧
+    listAd.ipv6 noAddrs = ok v6 ∧
+    (∀ x ∈ v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32)) ∧
+    ∀ x ∈ v6.val, group6 x = ok false := by
+  refine ⟨noAddrs.v4, noAddrs.v6, noAddrs_reads.ipv4, noAddrs_reads.ipv6, fun x hx => ?_,
+    fun x hx => ?_⟩ <;>
+    simp [noAddrs] at hx
 
 /-- One row of sockets, or none. -/
 def oneRow : fictionet_core.layer.Rows (Option Sock) Sock where

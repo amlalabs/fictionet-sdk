@@ -282,7 +282,7 @@ structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
 
 theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (s4 : U32) (ad : memory.Addresses) (b : Bootstrap) :
+    (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) :
     let c : Cfg :=
       { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
         cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,

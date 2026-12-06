@@ -84,7 +84,10 @@ partial_fixpoint
 /-- [fictionet_stack::addresses_hash]:
     Source: 'stack/src/lib.rs' -/
 def addresses_hash
-  (addresses : fictionet_layer_udp.memory.Addresses) : Result Std.U64 := do
+  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+  (Array Std.U128 4#usize)) :
+  Result Std.U64
+  := do
   let h ← addresses_hash_loop addresses.v4 addresses.v6 0#u64 0#usize
   let i ← lift (UScalar.cast_fromBool .U64 addresses.any_ip)
   ok (h ^^^ i)

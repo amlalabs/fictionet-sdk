@@ -5,9 +5,10 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.same_family
-public import FictionetLayerUdp.Groups.memory_ADDRESSES
+public import FictionetLayerUdp.Groups.held6_loop
+public import FictionetLayerUdp.Groups.held4_loop
 public import FictionetLayerUdp.Groups.group6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,7 +36,8 @@ def group4 (a : Std.U32) : Result Bool := do
 /-- [fictionet_layer_udp::holds]:
     Source: 'layers/udp/src/lib.rs' -/
 def holds
-  (source4 : Std.U32) (source6 : Std.U128) (addresses : memory.Addresses)
+  {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
+  (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)
   (a : fictionet_core.addresses.Address) :
   Result Bool
   := do
@@ -43,22 +45,27 @@ def holds
   | fictionet_core.addresses.Address.V4 o =>
     let n ← lift (core.num.U32.from_be_bytes o)
     let b ← group4 source4
-    let b1 ← held4 addresses.v4 n
-    let b2 ← group4 n
-    ok (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) ||
-      ((addresses.any_ip && (n != 0#u32)) && (¬ b2)))
+    let s ← memoryAddressListInst.ipv4 addresses
+    let b1 ← held4 s n
+    let b2 ← memoryAddressListInst.any_ip addresses
+    let b3 ← group4 n
+    ok (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) || ((b2 && (n
+      != 0#u32)) && (¬ b3)))
   | fictionet_core.addresses.Address.V6 o =>
     let n ← lift (core.num.U128.from_be_bytes o)
     let b ← group6 source6
-    let b1 ← held6 addresses.v6 n
-    let b2 ← group6 n
-    ok (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) ||
-      ((addresses.any_ip && (n != 0#u128)) && (¬ b2)))
+    let s ← memoryAddressListInst.ipv6 addresses
+    let b1 ← held6 s n
+    let b2 ← memoryAddressListInst.any_ip addresses
+    let b3 ← group6 n
+    ok (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) || ((b2 &&
+      (n != 0#u128)) && (¬ b3)))
 
 /-- [fictionet_layer_udp::check]:
     Source: 'layers/udp/src/lib.rs' -/
 def check
-  (source4 : Std.U32) (source6 : Std.U128) (addresses : memory.Addresses)
+  {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
+  (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)
   (a : fictionet_core.addresses.Address) :
   Result SourceCheck
   := do
@@ -70,14 +77,14 @@ def check
       if i = 0#u32
       then let b ← group4 source4
            ok ((source4 != 0#u32) && (¬ b))
-      else holds source4 source6 addresses a
+      else holds memoryAddressListInst source4 source6 addresses a
     | fictionet_core.addresses.Address.V6 o =>
       do
       let i ← lift (core.num.U128.from_be_bytes o)
       if i = 0#u128
       then let b ← group6 source6
            ok ((source6 != 0#u128) && (¬ b))
-      else holds source4 source6 addresses a
+      else holds memoryAddressListInst source4 source6 addresses a
   if held
   then ok SourceCheck.Held
   else ok SourceCheck.Unchecked
@@ -87,11 +94,12 @@ def check
     Visibility: public -/
 @[rust_loop]
 def Queue.check_sources_loop
-  {M : Type _} (coreconvertAsRefMSliceMetaInst : core.convert.AsRef M (Slice
-  Meta)) (coreconvertAsMutMSliceMetaInst : core.convert.AsMut M (Slice Meta))
-  (t : M) (i : Std.Usize) (i1 : Std.Usize) (source4 : Std.U32)
-  (source6 : Std.U128) (addresses : memory.Addresses) (entries : Std.Usize)
-  (seen : Std.Usize) :
+  {M : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :
+  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
+  core.convert.AsMut M (Slice Meta)) (memoryAddressListInst :
+  memory.AddressList T2) (t : M) (i : Std.Usize) (i1 : Std.Usize)
+  (source4 : Std.U32) (source6 : Std.U128) (addresses : T2)
+  (entries : Std.Usize) (seen : Std.Usize) :
   Result M
   := do
   if seen < i1
@@ -114,7 +122,7 @@ def Queue.check_sources_loop
           do
           let b1 ← same_family m.local m.remote
           if b1
-          then check source4 source6 addresses m.local
+          then check memoryAddressListInst source4 source6 addresses m.local
           else ok SourceCheck.Unchecked
       let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut t
       let (m1, index_mut_back) ← Slice.index_mut_usize s1 slot
@@ -129,13 +137,13 @@ def Queue.check_sources_loop
           }
       let t1 := as_mut_back s2
       Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
-        coreconvertAsMutMSliceMetaInst t1 i i1 source4 source6 addresses
-        entries seen1
+        coreconvertAsMutMSliceMetaInst memoryAddressListInst t1 i i1 source4
+        source6 addresses entries seen1
     | Entry.Datagram _ _ _ =>
       let seen1 ← seen + 1#usize
       Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
-        coreconvertAsMutMSliceMetaInst t i i1 source4 source6 addresses entries
-        seen1
+        coreconvertAsMutMSliceMetaInst memoryAddressListInst t i i1 source4
+        source6 addresses entries seen1
   else ok t
 partial_fixpoint
 
@@ -143,20 +151,21 @@ partial_fixpoint
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Queue.check_sources
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
+  {M : Type _} {P : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) (source4 : Std.U32)
-  (source6 : Std.U128) (addresses : memory.Addresses) :
+  core.convert.AsMut P (Slice Std.U8)) (memoryAddressListInst :
+  memory.AddressList T2) (self : Queue M P) (source4 : Std.U32)
+  (source6 : Std.U128) (addresses : T2) :
   Result (Queue M P)
   := do
   let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
   let entries := Slice.len s
   let t ←
     Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
-      coreconvertAsMutMSliceMetaInst self.meta self.start self.len source4
-      source6 addresses entries 0#usize
+      coreconvertAsMutMSliceMetaInst memoryAddressListInst self.meta 
+      self.start self.len source4 source6 addresses entries 0#usize
   ok { self with «meta» := t }
 
 end fictionet_layer_udp

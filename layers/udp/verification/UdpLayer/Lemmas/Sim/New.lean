@@ -3,12 +3,15 @@ import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Record.Build.BootstrapMode
 import UdpLayer.Effect.SocketClose
+import UdpLayer.Effect.AnyGroup
+import UdpLayer.Effect.Source4Of
 
 /-! # Constructor (`Udp::new`): its loops
 
-`queues_fit_loop_spec`, `new_loop_spec`, `any_group_loop_spec` and
-`source4_of_loop_spec` state the loops of `Udp::new`, and
-`new_configures_bootstrap` the bootstrap mode it sets. -/
+`queues_fit_loop_spec` and `new_loop_spec` state the loops of `Udp::new`,
+`anyGroupOf_false` and `source4Of_spec` what its reads of the host's
+addresses answer (`any_group`, `source4_of`), and `new_configures_bootstrap`
+the bootstrap mode it sets. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -228,149 +231,49 @@ theorem new_loop_spec
           rw [hrow1, ite_eq_right e] at hri
           exact hri
 
-theorem any_group_loop_spec (a : memory.Addresses) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ b, any_group_loop a at' = ok b ∧ (b = false →
-        ∀ j, at'.val ≤ j → (∀ x, a.v4.val[j]? = some x → group4 x = ok false) ∧
-          (∀ x, a.v6.val[j]? = some x → group6 x = ok false)) := by
-  have h4len : a.v4.val.length = 4 := a.v4.property
-  have h6len : a.v6.val.length = 4 := a.v6.property
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨false, ?_, fun _ j hj => ⟨fun x hx => ?_, fun x hx => ?_⟩⟩
-    · rw [any_group_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-      simp only [this, ↓reduceIte]
-    · have := (List.getElem?_eq_some_iff.1 hx).1; omega
-    · have := (List.getElem?_eq_some_iff.1 hx).1; omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt4 : at'.val < a.v4.length := by simp [h4len]; scalar_tac
-    have hlt6 : at'.val < a.v6.length := by simp [h6len]; scalar_tac
-    obtain ⟨x4, hx4, hx4v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v4 at' hlt4)
-    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v6 at' hlt6)
-    obtain ⟨g4, hg4, -⟩ := group4_spec x4
-    obtain ⟨g6, hg6, -⟩ := group6_spec x6
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨r, hr, hrv⟩ := ih at1 (by simp at hat1v; omega)
-    by_cases hc : (g4 || g6) = true
-    · refine ⟨true, ?_, fun h => by cases h⟩
-      rw [any_group_loop]; simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, hc]
-    · refine ⟨r, ?_, fun hrf j hj => ?_⟩
-      · rw [any_group_loop]
-        simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, hc, Bool.false_eq_true, hat1, hr]
-      · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
-        by_cases e : j = at'.val
-        · subst e
-          refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-          · rw [List.getElem?_eq_getElem (by simpa using hlt4), Option.some.injEq] at hx
-            have : x = x4 := by rw [← hx, hx4v]
-            rw [this, hg4, hc.1]
-          · rw [List.getElem?_eq_getElem (by simpa using hlt6), Option.some.injEq] at hx
-            have : x = x6 := by rw [← hx, hx6v]
-            rw [this, hg6, hc.2]
-        · exact hrv hrf j (by simp at hat1v; omega)
+/-- No host address is a group address when `any_group` says so. -/
+theorem anyGroupOf_false (a : UdpEffect.AddressLists) (h : UdpEffect.anyGroupOf a = false) :
+    (∀ x ∈ a.v4.val, group4 x = ok false) ∧ ∀ x ∈ a.v6.val, group6 x = ok false := by
+  simp only [UdpEffect.anyGroupOf, Bool.or_eq_false_iff, List.any_eq_false] at h
+  refine ⟨fun x hx => ?_, fun x hx => ?_⟩
+  · rw [UdpEffect.group4_eq]; simpa using h.1 x hx
+  · rw [UdpEffect.group6_eq]; simpa using h.2 x hx
 
-/-- `any_group` answers `false` on addresses none of which is a group address. -/
-theorem any_group_loop_false (a : memory.Addresses)
-    (h4 : ∀ x ∈ a.v4.val, group4 x = ok false) (h6 : ∀ x ∈ a.v6.val, group6 x = ok false) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k → any_group_loop a at' = ok false := by
-  have h4len : a.v4.val.length = 4 := a.v4.property
-  have h6len : a.v6.val.length = 4 := a.v6.property
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    rw [any_group_loop]
-    have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    simp only [this, ↓reduceIte]
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt4 : at'.val < a.v4.length := by simp [h4len]; scalar_tac
-    have hlt6 : at'.val < a.v6.length := by simp [h6len]; scalar_tac
-    obtain ⟨x4, hx4, hx4v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v4 at' hlt4)
-    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v6 at' hlt6)
-    have hg4 : group4 x4 = ok false := h4 x4 (by rw [hx4v]; exact List.getElem_mem _)
-    have hg6 : group6 x6 = ok false := h6 x6 (by rw [hx6v]; exact List.getElem_mem _)
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    rw [any_group_loop]
-    simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, Bool.or_self, Bool.false_eq_true, hat1]
-    exact ih at1 (by simp at hat1v; omega)
-
-/-- `any_group` finds no group address among the host's addresses. -/
-theorem any_group_spec (a : memory.Addresses) :
-    ∃ b, any_group a = ok b ∧ (b = false →
-      (∀ x ∈ a.v4.val, group4 x = ok false) ∧ ∀ x ∈ a.v6.val, group6 x = ok false) := by
-  obtain ⟨b, hb, hbv⟩ := any_group_loop_spec a 4 0#usize rfl
-  refine ⟨b, by unfold any_group; exact hb, fun hf => ⟨fun x hx => ?_, fun x hx => ?_⟩⟩
-  · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
-    exact (hbv hf j (Nat.zero_le _)).1 x hj
-  · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
-    exact (hbv hf j (Nat.zero_le _)).2 x hj
-
-theorem source4_of_loop_spec (ad : memory.Addresses) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ i, source4_of_loop ad at' = ok i ∧ (i ≠ 0#u32 → group4 i = ok false) ∧
-        (i = 0#u32 → ∀ j x, at'.val ≤ j → ad.v4.val[j]? = some x → x = 0#u32 ∨ group4 x = ok true) := by
-  have hlen : ad.v4.val.length = 4 := ad.v4.property
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk
-    refine ⟨0#u32, ?_, fun h => absurd rfl h, fun _ j x hj hx => ?_⟩
-    · rw [source4_of_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-      simp only [this, ↓reduceIte]
-    · have := (List.getElem?_eq_some_iff.1 hx).1
-      omega
-  | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt' : at'.val < ad.v4.length := by simp [hlen]; scalar_tac
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Std.Array.index_usize_spec ad.v4 at' hlt')
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨g, hg, -⟩ := group4_spec x
-    obtain ⟨r, hr, hr1, hr2⟩ := ih at1 (by simp at hat1v; omega)
-    by_cases hc : x ≠ 0#u32 ∧ g = false
-    · refine ⟨x, ?_, fun _ => by rw [hg, hc.2], fun h => absurd h hc.1⟩
-      have hxv0 : ¬ x.val = 0 := fun h => hc.1 (UScalar.eq_of_val_eq (by simpa using h))
-      rw [source4_of_loop]; simp [hlt, hx, hg, hc.1, hc.2, hxv0]
-    · refine ⟨r, ?_, hr1, fun h0 j y hj hy => ?_⟩
-      · rw [source4_of_loop]
-        have hcond : x = 0#u32 ∨ g = true := by
-          by_cases hx0 : x = 0#u32
-          · exact Or.inl hx0
-          · right; cases g
-            · exact absurd ⟨hx0, rfl⟩ hc
-            · rfl
-        rcases hcond with h | h
-        · subst h; simp [hlt, hx, hg, hat1, hr]
-        · simp [hlt, hx, hg, h, hat1, hr]
-      · by_cases e : j = at'.val
-        · subst e
-          rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
-          rw [← hy, ← hxv]
-          by_cases hx0 : x = 0#u32
-          · exact Or.inl hx0
-          · right; rw [hg]; cases g
-            · exact absurd ⟨hx0, rfl⟩ hc
-            · rfl
-        · exact hr2 h0 j y (by simp at hat1v; omega) hy
-
-theorem source4_of_spec (s4 : U32) (ad : memory.Addresses) :
-    ∃ i, source4_of s4 ad = ok i ∧ (s4 ≠ 0#u32 → i = s4) ∧
-      (s4 = 0#u32 → (i ≠ 0#u32 → group4 i = ok false) ∧
-        (i = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32 ∨ group4 x = ok true)) := by
+/-- The interface's IPv4 source `Udp::new` takes (`source4Of`): the
+configured one, or while that is `0` a held IPv4 address that is no group
+address, or `0` when every held one is `0` or a group address. -/
+theorem source4Of_spec (s4 : U32) (a : UdpEffect.AddressLists) :
+    (s4 ≠ 0#u32 → UdpEffect.source4Of s4 a = s4) ∧
+      (s4 = 0#u32 →
+        (UdpEffect.source4Of s4 a ≠ 0#u32 → group4 (UdpEffect.source4Of s4 a) = ok false) ∧
+        (UdpEffect.source4Of s4 a = 0#u32 → ∀ x ∈ a.v4.val, x = 0#u32 ∨ group4 x = ok true)) := by
+  unfold UdpEffect.source4Of
   by_cases h0 : s4 = 0#u32
-  · obtain ⟨i, hi, h1, h2⟩ := source4_of_loop_spec ad 4 0#usize rfl
-    refine ⟨i, by unfold source4_of; simp [h0, hi], fun h => absurd h0 h, fun _ => ⟨h1, fun hi0 x hx => ?_⟩⟩
-    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
-    exact h2 hi0 j x (Nat.zero_le _) hj
-  · exact ⟨s4, by unfold source4_of; simp [h0], fun _ => rfl, fun h => absurd h h0⟩
+  · have hne : (s4 != 0#u32) = false := by simp [h0]
+    simp only [hne, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨fun h => absurd h0 h, fun _ => ⟨fun hi => ?_, fun hi x hx => ?_⟩⟩
+    · rcases hf : a.v4.val.find? UdpEffect.source4Test with _ | y
+      · rw [hf] at hi; exact absurd rfl hi
+      · have ht := List.find?_some hf
+        simp only [UdpEffect.source4Test, Bool.and_eq_true, bne_iff_ne, ne_eq,
+          decide_eq_true_eq] at ht
+        simp only [Option.getD_some]
+        rw [UdpEffect.group4_eq]; simpa using ht.2
+    · by_cases hx0 : x = 0#u32
+      · exact Or.inl hx0
+      · right
+        rw [UdpEffect.group4_eq]
+        rcases hf : a.v4.val.find? UdpEffect.source4Test with _ | y
+        · have := List.find?_eq_none.1 hf x hx
+          simp only [UdpEffect.source4Test, Bool.and_eq_true, bne_iff_ne, ne_eq,
+            decide_eq_true_eq, not_and, Decidable.not_not] at this
+          simpa using this hx0
+        · rw [hf] at hi
+          simp only [Option.getD_some] at hi
+          have ht := List.find?_some hf
+          rw [hi] at ht
+          simp [UdpEffect.source4Test] at ht
+  · simp [h0]
 
 /-- Successful construction reads and records the memory's bootstrap capability. -/
 theorem new_configures_bootstrap
@@ -392,7 +295,6 @@ theorem new_configures_bootstrap
   obtain ⟨_, _, start⟩ := bind_eq_ok start
   split at start
   · obtain ⟨_, _, start⟩ := bind_eq_ok start
-    obtain ⟨_, _, start⟩ := bind_eq_ok start
     obtain ⟨_, _, start⟩ := bind_eq_ok start
     obtain ⟨mode, configured, start⟩ := bind_eq_ok start
     unfold BootstrapMode.configured at configured

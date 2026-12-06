@@ -145,7 +145,7 @@ def baseStack : Stack :=
     config_gen := 1#u64
     generation := 0#u64
     sources := (0#u32, 0#u128)
-    addresses := fictionet_layer_udp.memory.Addresses.NONE
+    addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
     sizes := (0#usize, 0#usize)
     addrs6 := Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR6
     addrs6_len := 0#usize
@@ -276,7 +276,7 @@ private theorem unresolved_ready_offset :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 4075449726762344383)
+  (pin := 10443108048046771532)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -290,7 +290,7 @@ private theorem unresolved_ready_offset :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 9949213428561681175)
+  (pin := 1073027094927812521)
 
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
@@ -305,7 +305,7 @@ private theorem unresolved_ready_offset :
     rw [unresolved_ready_offset, Result.ok.injEq] at hoff
     subst hoff
     simp [stackWithUnresolvedNd] at hlt)
-  (pin := 252271301550476963)
+  (pin := 15053625282638255746)
 
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 
@@ -372,7 +372,7 @@ private theorem want_wake_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 17073955243460471707)
+  (pin := 15283005329058618240)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 

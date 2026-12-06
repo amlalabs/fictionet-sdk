@@ -13,7 +13,7 @@ public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_HostConfig
 public import FictionetLayerUdp.Groups.source4_of_loop
-public import FictionetLayerUdp.Groups.any_group_loop
+public import FictionetLayerUdp.Groups.any_group4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,11 +93,9 @@ def Udp.new
       if (host.source6 != 0#u128) && b1
       then ok none
       else
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            arenas.addresses
-        let b2 ← any_group a
-        if b2 || a.any_ip
+        let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
+        let b3 ← memoryMemoryInst.AddressListInst.any_ip arenas.addresses
+        if b2 || b3
         then ok none
         else
           let need ← memory.layout config
@@ -107,7 +105,7 @@ def Udp.new
           if count < need.rows
           then ok none
           else
-            let b3 ←
+            let b4 ←
               memory.queues_fit
                 memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
                 memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -115,14 +113,13 @@ def Udp.new
                 memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
                 memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
                 arenas.rows need
-            if b3
+            if b4
             then
               let rows ←
                 Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-              let a1 ←
-                memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+              let i ←
+                source4_of memoryMemoryInst.AddressListInst host.source4
                   arenas.addresses
-              let i ← source4_of host.source4 a1
               let bm ← BootstrapMode.configured memoryMemoryInst
               ok (some
                 {

@@ -32,9 +32,7 @@ def Udp.own
   (a : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  let a1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-      self.addresses
-  holds self.source4 self.source6 a1 a
+  holds memoryMemoryInst.AddressListInst self.source4 self.source6
+    self.addresses a
 
 end fictionet_layer_udp

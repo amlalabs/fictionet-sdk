@@ -373,7 +373,6 @@ abbrev tcpHostApi {M Bf Rn Rw Ow : Type}
   { call := fun s now q => TcpProtoSpec.HostCalls.inPlaceCall mem s now q
     admits := fun _ _ => True }
 
-unseal fictionet_layer_udp.memory.ADDRESSES in
 /-- **Interface-shaped four-layer join (`Chain (Chain Link Ip) (Pair Tcp Udp)`)**,
 combining `IpLayerTop.ip_meets_rfc`, `UdpLayerTop.udp_meets_rfc`, any Link
 `MeetsRfc` proof matching `LinkLayerNdBridge.link_meets_rfc`, and any TCP
@@ -585,12 +584,12 @@ theorem iface_reach_joined_of_link_and_tcp
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -599,7 +598,7 @@ theorem iface_reach_joined_of_link_and_tcp
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ RfcFormIpReading.ipReading rTcp rdTcp r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  intro r₁ r₂ ad s4 r₄
+  intro r₁ r₂ v4 v6 s4 r₄
   obtain ⟨Rel₁, hRel₁, m₁⟩ := startLink
   obtain ⟨Rel₂, hRel₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas
@@ -626,7 +625,6 @@ theorem iface_reach_joined_of_link_and_tcp
       run hRel₁ hRel₂ hRel₃ hRel₄
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j₁₂, j₂₃₄⟩
 
-unseal fictionet_layer_udp.memory.ADDRESSES in
 /-- **Right-nested four-layer join (`Chain Link (Chain Ip (Pair Tcp Udp))`)**,
 combining `IpLayerTop.ip_meets_rfc`, `UdpLayerTop.udp_meets_rfc`, any Link
 `MeetsRfc` proof, and any TCP `MeetsRfc` proof via
@@ -815,12 +813,12 @@ theorem stack_reach_joined_of_link_and_tcp
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -829,7 +827,7 @@ theorem stack_reach_joined_of_link_and_tcp
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ RfcFormIpReading.ipReading rTcp rdTcp r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  intro r₁ r₂ ad s4 r₄
+  intro r₁ r₂ v4 v6 s4 r₄
   obtain ⟨Rel₁, hRel₁, m₁⟩ := startLink
   obtain ⟨Rel₂, hRel₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas
@@ -982,12 +980,12 @@ theorem iface_reach_joined_of_link_real
       RfcFormIpReading.ipHostChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -1115,12 +1113,12 @@ theorem stack_reach_joined_of_link_real
       RfcFormIpReading.ipHostChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -1259,12 +1257,12 @@ theorem iface_reach_joined_of_link_open_api
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
     let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -1387,12 +1385,12 @@ theorem stack_reach_joined_of_link_open_api
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
     let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey
-    let ad := Udp.Host.readOr
-      (udpMem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref udpArenas.addresses)
-      fictionet_layer_udp.memory.Addresses.NONE
-    let s4 := Udp.Host.readOr (fictionet_layer_udp.source4_of udpHost.source4 ad) udpHost.source4
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
+    let s4 := Udp.Host.readOr
+      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-      (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
+      (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
