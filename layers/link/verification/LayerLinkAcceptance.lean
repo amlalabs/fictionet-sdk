@@ -300,7 +300,10 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 6284502573050101638)
+  (pin := 6713128425034565061)
+
+#print axioms link_starts_net_default
+#print axioms LinkLayerNdBridge.link_meets_rfc
 
 /--
 info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted

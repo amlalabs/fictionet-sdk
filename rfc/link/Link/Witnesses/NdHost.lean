@@ -11,6 +11,19 @@ example : ¬ MulticastRaSpacing [0, 1000] := by unfold MulticastRaSpacing; decid
 example : SolicitedRaDelay 100 400 500 := by unfold SolicitedRaDelay; decide
 example : ¬ SolicitedRaDelay 100 600 700 := by unfold SolicitedRaDelay; decide
 
+/-- Advertised timers as the host takes them, on the values of the native
+test `advertised_neighbour_timers_are_kept_within_bounds`: Reachable Time
+and Retrans Timer of 1 ms set both to 100 ms (with a new ReachableTime
+drawn); a Reachable Time of `u32::MAX` sets BaseReachableTime to
+3,600,000 ms; zero keeps both. -/
+example :
+    raVariables ⟨1500, 64, reachableTimeDefault, 15000, retransTimerDefault⟩ 64 1 1 [] 1500 120
+        = ⟨1500, 64, 100, 120, 100⟩
+    ∧ (raVariables ⟨1500, 64, 100, 120, 100⟩ 64 4294967295 2000 [] 1500 2000000).baseReachableTime
+        = 3600000
+    ∧ raVariables ⟨1500, 64, 100, 120, 100⟩ 64 0 0 [] 1500 0 = ⟨1500, 64, 100, 120, 100⟩ := by
+  decide
+
 end Host
 end Nd
 namespace Arp

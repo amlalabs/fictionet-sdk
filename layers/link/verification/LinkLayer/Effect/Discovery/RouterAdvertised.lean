@@ -1,4 +1,5 @@
 import FictionetLayerLink.Groups.discovery_dad_deadline
+import LinkLayer.Effect.Discovery.ClampMs
 import ReceiveBufferProofs
 
 /-! # `discovery::Link::router_advertised`, the one place proofs read it
@@ -23,7 +24,9 @@ starts from a run reads it with
 and takes the calls by name (`steps.apply6`, `steps.report`); a proof that
 needs a run builds `(router_advertised_effect mem ..).mpr (.advertised { header := .., .. })`.
 
-Values the body computes inline are the definitions `raHop`, `raMtu`, `raReachableChanged`, `raTimingChanged`, `raSolicited` and `raTimes`
+Reachable Time and Retrans Timer are taken through `clamp_ms` (at least
+100 ms, Reachable Time at most 3,600,000 ms). Values the body computes
+inline are the definitions `raHop`, `raMtu`, `raReachableChanged`, `raTimingChanged`, `raSolicited` and `raTimes`
 (the 22 fields the translation carries through the Reachable Time step).
 -/
 
@@ -87,9 +90,10 @@ inductive RaReachable (n : nd.Nd M A N O N6 R6 Ow) (hop : U8) (reachable : U64) 
 /-- RetransTimer after an advertisement with Retrans Timer `retrans`, on a
 link whose RetransTimer is `cur`. -/
 inductive RaRetrans (retrans : U32) (cur : U64) : U64 → Prop
-  /-- A Retrans Timer: its value. -/
-  | taken (nonzero : retrans ≠ 0#u32) :
-      RaRetrans retrans cur (core.convert.num.FromU64U32.from retrans)
+  /-- A Retrans Timer: its value, through `clamp_ms` up to `u32::MAX`. -/
+  | taken {v : U64} (nonzero : retrans ≠ 0#u32)
+      (clamp : discovery.clamp_ms retrans (core.convert.num.FromU64U32.from core.num.U32.MAX) = ok v) :
+      RaRetrans retrans cur v
   /-- Unspecified: the link's. -/
   | kept (unspecified : retrans = 0#u32) : RaRetrans retrans cur cur
 
@@ -136,8 +140,9 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 Ow) (now : U64) (env : n
   learn : nd.ra_learn rd.slla before = ok after
   /-- The entry applied. -/
   apply6 : discovery.Link.apply6 mem s now env.source after nd.NO_ACTIONS discovery.Confirmed.No = ok s1
-  /-- The advertised BaseReachableTime. -/
-  reachable : core.convert.num.FromU64U32.from reachableTime = base
+  /-- The advertised BaseReachableTime, through `clamp_ms` up to
+  `MAX_REACHABLE_TIME_MS`. -/
+  reachable : discovery.clamp_ms reachableTime nd.MAX_REACHABLE_TIME_MS = ok base
   /-- The Reachable Time step, with the new Cur Hop Limit. -/
   draw : RaReachable mem s1.nd (raHop hop s1.nd.cur_hop_limit) base n1
   /-- The new RetransTimer. -/
@@ -182,8 +187,10 @@ private theorem mtu_ite (mtu cur : U32) :
 
 /-- The translation's RetransTimer is a `RaRetrans`. -/
 private theorem retrans_iff (retrans : U32) (cur r : U64) :
-    (if retrans != 0#u32 then ok (core.convert.num.FromU64U32.from retrans) else ok cur :
-      Result U64) = ok r ↔ RaRetrans retrans cur r := by
+    (if retrans != 0#u32 then do
+        let most ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+        discovery.clamp_ms retrans most
+      else ok cur : Result U64) = ok r ↔ RaRetrans retrans cur r := by
   constructor
   · intro h
     by_cases nonzero : retrans = 0#u32
@@ -191,12 +198,15 @@ private theorem retrans_iff (retrans : U32) (cur r : U64) :
       rw [ite_eq_right (by decide), ok.injEq] at h
       subst h
       exact .kept rfl
-    · rw [ite_eq_left (bne_iff_ne.mpr nonzero), ok.injEq] at h
-      subst h
-      exact .taken nonzero
+    · rw [ite_eq_left (bne_iff_ne.mpr nonzero)] at h
+      simp only [lift, Std.bind_ok] at h
+      exact .taken nonzero h
   · intro h
     cases h with
-    | taken nonzero => rw [ite_eq_left (bne_iff_ne.mpr nonzero)]
+    | taken nonzero clamp =>
+      rw [ite_eq_left (bne_iff_ne.mpr nonzero)]
+      simp only [lift, Std.bind_ok]
+      exact clamp
     | kept unspecified => subst unspecified; rw [ite_eq_right (by decide)]
 
 /-- The translation's solicitation step is `raSolicited`. -/
@@ -313,7 +323,6 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : 
     rw [hop_ite, ok.injEq] at hi
     subst hi
     obtain ⟨reachable, hreachable, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    simp only [lift, ok.injEq] at hreachable
     obtain ⟨t, ht, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨n1, draw, rfl⟩ := (reachable_iff mem _ _ _ _).mp ht
     dsimp only [raTimes] at h
@@ -358,10 +367,12 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : 
     dsimp only
     rw [steps.entry, Std.bind_ok, steps.learn, Std.bind_ok, steps.apply6, Std.bind_ok, hop_ite,
       Std.bind_ok]
-    simp only [lift, Std.bind_ok, steps.reachable]
+    rw [steps.reachable, Std.bind_ok]
     rw [(reachable_iff mem _ _ _ _).mpr ⟨_, steps.draw, rfl⟩, Std.bind_ok]
     show (do
-      let i14 ← if retransTimer != 0#u32 then ok (core.convert.num.FromU64U32.from retransTimer)
+      let i14 ← if retransTimer != 0#u32 then do
+          let most ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+          discovery.clamp_ms retransTimer most
         else ok n1.retrans_ms
       let i15 ← if (rd.mtu >= nd.MIN_LINK_MTU) && (rd.mtu <= nd.MAX_ETHERNET_MTU) then ok rd.mtu
         else ok n1.link_mtu

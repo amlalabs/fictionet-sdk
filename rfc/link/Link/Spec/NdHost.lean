@@ -31,7 +31,7 @@ in `Link.Arp`.
 | --- | --- | --- |
 | RFC 4861 10 | Protocol constants | `maxRtrSolicitationDelay`, `rtrSolicitationInterval`, `maxRtrSolicitations`, `maxMulticastSolicit`, `maxUnicastSolicit`, `maxAnycastDelayTime`, `maxNeighborAdvertisement`, `reachableTimeDefault`, `retransTimerDefault`, `delayFirstProbeTime` |
 | RFC 4861 5.1, 7.3.2 | The five reachability states; an entry's link-layer address and IsRouter flag | `Reach`, `Entry` |
-| RFC 4861 6.3.2, 6.3.4 | ReachableTime is between 0.5 and 1.5 times BaseReachableTime, recomputed when it changes; unspecified RA values keep the current value | `ReachableTimeOk`, `Variables`, `raVariables` |
+| RFC 4861 6.3.2, 6.3.4 | ReachableTime is between 0.5 and 1.5 times BaseReachableTime, recomputed when it changes; unspecified RA values keep the current value; advertised Reachable Time and Retrans Timer are floored at 100 ms and Reachable Time capped at MAX_REACHABLE_TIME (6.2.1; DEVIATIONS.md) | `ReachableTimeOk`, `Variables`, `advertisedTime`, `raBaseReachableTime`, `raVariables` |
 | RFC 4861 6.3.4, 2464 2 | The MTU option is copied into LinkMTU when within 1280 and the link maximum | `raVariables` |
 | RFC 4861 6.3.4, 6.3.5 | Default Router List: create, refresh, time out; retain at least two; removal makes dependent destinations redo next-hop determination | `routerUpdate`, `RouterRetention`, `DestinationCache.dropRouter` |
 | RFC 4861 6.3.4, 7.2, 7.3.3 | An RA's source link-layer address is recorded with IsRouter TRUE; a new or changed entry is STALE; without the option only IsRouter changes | `raLearn` |
@@ -1217,16 +1217,48 @@ other variables stay in the link. -/
 def Variables.parameters (v : Variables) : StackBoundary.LinkParameters :=
   ⟨v.linkMtu, v.curHopLimit⟩
 
+/-- The least Retrans Timer or Reachable Time a Router Advertisement sets,
+in milliseconds. Linux floors both at HZ/10 (`ndisc_router_discovery`); a
+deviation, `DEVIATIONS.md`, "Router Advertisement Retrans Timer and
+Reachable Time floors". -/
+def minAdvertisedTime : Nat := 100
+
+/-- MAX_REACHABLE_TIME (section 6.2.1): "MUST be no greater than 3,600,000
+milliseconds". -/
+def maxReachableTime : Nat := 3600000
+
+/-- The largest Retrans Timer the advertisement's 32-bit field carries. -/
+def maxRetransTimer : Nat := 4294967295
+
+/-- An advertised time `x` in milliseconds as the host takes it: zero
+(unspecified) stays zero, a time below `minAdvertisedTime` is raised to it,
+and one above `most` is lowered to `most`. -/
+def advertisedTime (x most : Nat) : Nat :=
+  if x = 0 then 0
+  else if x < minAdvertisedTime then minAdvertisedTime
+  else if most < x then most
+  else x
+
+/-- BaseReachableTime after a valid Router Advertisement with Reachable
+Time `reachable` (zero when unspecified, which keeps the current value),
+taken as `advertisedTime` within `maxReachableTime`. -/
+def raBaseReachableTime (v : Variables) (reachable : Nat) : Nat :=
+  let reachable := advertisedTime reachable maxReachableTime
+  if reachable = 0 then v.baseReachableTime else reachable
+
 /-- The variables after a valid Router Advertisement with Cur Hop Limit
 `hop`, Reachable Time `reachable`, Retrans Timer `retrans` (each zero when
 unspecified) and MTU options `mtus`, on a link whose largest LinkMTU is
 `maxMtu`, with `sample` the new random ReachableTime when BaseReachableTime
 changes (it must meet `ReachableTimeOk`). Unspecified values keep the
-current value. Each MTU option is processed in order, the most recent
+current value. Reachable Time and Retrans Timer are taken as
+`advertisedTime`: at least `minAdvertisedTime`, Reachable Time at most
+`maxReachableTime`. Each MTU option is processed in order, the most recent
 authoritative. -/
 def raVariables (v : Variables) (hop reachable retrans : Nat) (mtus : List Nat)
     (maxMtu sample : Nat) : Variables :=
-  let base := if reachable = 0 then v.baseReachableTime else reachable
+  let base := raBaseReachableTime v reachable
+  let retrans := advertisedTime retrans maxRetransTimer
   { linkMtu := mtus.foldl (fun m x => if minLinkMtu ≤ x ∧ x ≤ maxMtu then x else m) v.linkMtu
     curHopLimit := if hop = 0 then v.curHopLimit else hop
     baseReachableTime := base

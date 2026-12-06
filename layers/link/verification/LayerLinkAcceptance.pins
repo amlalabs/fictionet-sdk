@@ -62,7 +62,7 @@ spec Link.Spec.Wire Link.Arp.opRequest 4033374244608145070
 spec Link.Spec.HostRules Link.Arp.receive 3818044322050458958
 spec Link.Spec.HostRules Link.Arp.receiveWithLock 11598186731260669224
 framework RfcFormLinkCalls Link.Calls.Above 16034097681468910514
-framework RfcFormLinkCalls Link.Calls.Accepts 8082026259838294069
+framework RfcFormLinkCalls Link.Calls.Accepts 10429478538183583556
 framework RfcFormLinkCalls Link.Calls.Below 16819428355878686761
 framework RfcFormLinkCalls Link.Calls.CarriesNd 9634427357552847700
 framework RfcFormLinkCalls Link.Calls.Config 17497755941601071347
@@ -691,6 +691,7 @@ spec Link.Spec.NdHost Link.Nd.Host.TestEnds 10980372409565975342
 spec Link.Spec.NdHost Link.Nd.Host.TimerAfter 10347098409334508997
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
 spec Link.Spec.NdHost Link.Nd.Host.addressState 9093827699598532206
+spec Link.Spec.NdHost Link.Nd.Host.advertisedTime 12564974722428458588
 spec Link.Spec.NdHost Link.Nd.Host.age 8835015503014518227
 spec Link.Spec.NdHost Link.Nd.Host.dadDone 734088764904471987
 spec Link.Spec.NdHost Link.Nd.Host.dadOnNa 4542613654159386575
@@ -702,15 +703,19 @@ spec Link.Spec.NdHost Link.Nd.Host.instDecidableIdentifies 8911031593568202244
 spec Link.Spec.NdHost Link.Nd.Host.lifetimeOf 13421125384616989391
 spec Link.Spec.NdHost Link.Nd.Host.maxAnycastDelayTime 9336625717736773060
 spec Link.Spec.NdHost Link.Nd.Host.maxMulticastSolicit 10654481951765554580
+spec Link.Spec.NdHost Link.Nd.Host.maxReachableTime 16039028488865546547
+spec Link.Spec.NdHost Link.Nd.Host.maxRetransTimer 1430849702847713151
 spec Link.Spec.NdHost Link.Nd.Host.maxRtrSolicitationDelay 9336625717736773060
 spec Link.Spec.NdHost Link.Nd.Host.maxRtrSolicitations 10654481951765554580
 spec Link.Spec.NdHost Link.Nd.Host.maxUnicastSolicit 10654481951765554580
+spec Link.Spec.NdHost Link.Nd.Host.minAdvertisedTime 7647853436268385014
 spec Link.Spec.NdHost Link.Nd.Host.naReply 4945035692433077452
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate 16349646301696562456
 spec Link.Spec.NdHost Link.Nd.Host.nsLearn 10225457496955198894
 spec Link.Spec.NdHost Link.Nd.Host.nudStep 13085704385034163487
+spec Link.Spec.NdHost Link.Nd.Host.raBaseReachableTime 13120313162985808260
 spec Link.Spec.NdHost Link.Nd.Host.raLearn 1728198058119689422
-spec Link.Spec.NdHost Link.Nd.Host.raVariables 7313829798595163500
+spec Link.Spec.NdHost Link.Nd.Host.raVariables 3410728662051088420
 spec Link.Spec.NdHost Link.Nd.Host.redirectLearn 16269627398214489565
 spec Link.Spec.NdHost Link.Nd.Host.routerUpdate 7090014773862067825
 spec Link.Spec.NdHost Link.Nd.Host.rtrSolicitationInterval 13291909130200794463

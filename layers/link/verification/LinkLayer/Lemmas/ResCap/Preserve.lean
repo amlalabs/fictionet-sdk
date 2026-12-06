@@ -86,8 +86,8 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
       exact entry_some_pending (hb ▸ steps.entry) hbinc) steps.apply6).1
     have hcache := raReachable_cache steps.draw
     have hr2 := raReport_resCapInv steps.report hr1 hcache
-    have hrl := router_lifetime_fields steps.lifetime
-    have hr3 := resCapInv_frame hr2 hrl.1 hrl.2.1 (by rw [hrl.2.2])
+    obtain ⟨hrl_neighbours, hrl_cache, hrl_up_len⟩ := router_lifetime_fields steps.lifetime
+    have hr3 := resCapInv_frame hr2 hrl_neighbours hrl_cache (by rw [hrl_up_len])
     exact raDeadlines_resCapInv (raSolicited_resCapInv _ hr3) steps.deadlines
 
 private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}

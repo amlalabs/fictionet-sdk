@@ -361,7 +361,7 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
                    routerUpdate t lifetime (q₂.nd.routers ip.src) := by rw [h.routers_eq]
         have hmtu : v₁.linkMtu = v₂.linkMtu := by rw [hv1, hv2]; simp [raVariables, h.linkMtu_eq]
         have hhop : v₁.curHopLimit = v₂.curHopLimit := by rw [hv1, hv2]; simp [raVariables, h.curHopLimit_eq]
-        have hbase : v₁.baseReachableTime = v₂.baseReachableTime := by rw [hv1, hv2]; simp [raVariables, h.baseReachable_eq]
+        have hbase : v₁.baseReachableTime = v₂.baseReachableTime := by rw [hv1, hv2]; simp [raVariables, raBaseReachableTime, h.baseReachable_eq]
         have hret : v₁.retransTimer = v₂.retransTimer := by rw [hv1, hv2]; simp [raVariables, h.retransTimer_eq]
         have hpar1 : v₁.parameters = v₂.parameters := by simp [Variables.parameters, hmtu, hhop]
         have hpar0 : q₁.nd.vars.parameters = q₂.nd.vars.parameters := by

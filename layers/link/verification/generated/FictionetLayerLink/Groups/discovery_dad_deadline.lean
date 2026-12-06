@@ -24,7 +24,9 @@ public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
+public import FictionetLayerLink.Groups.nd_MAX_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.nd_ra_learn
+public import FictionetLayerLink.Groups.nd_MIN_ADVERTISED_MS
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
 @[expose] public section
@@ -221,7 +223,8 @@ def discovery.Link.router_advertised
       if cur_hop_limit != 0#u8
       then ok cur_hop_limit
       else ok self1.nd.cur_hop_limit
-    let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
+    let reachable ←
+      discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
     let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, s, i10, a, e, i11,
       i12, w, w1, i13) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
@@ -246,7 +249,10 @@ def discovery.Link.router_advertised
           self1.nd.last_rs, self1.nd.ns_unheld, self1.nd.dest_next)
     let i14 ←
       if retrans_timer != 0#u32
-      then ok (core.convert.num.FromU64U32.from retrans_timer)
+      then
+        do
+        let i15 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+        discovery.clamp_ms retrans_timer i15
       else ok i4
     let i15 ←
       if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)

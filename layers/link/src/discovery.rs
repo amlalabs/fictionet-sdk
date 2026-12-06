@@ -274,14 +274,17 @@ impl<M: Memory> Link<M> {
         if cur_hop_limit != 0 {
             self.nd.cur_hop_limit = cur_hop_limit;
         }
-        let reachable = u64::from(reachable_time);
+        // Both times are floored at 100 ms, as Linux floors them
+        // (ndisc_router_discovery, HZ/10), and Reachable Time capped at
+        // MAX_REACHABLE_TIME (RFC 4861 section 6.2.1).
+        let reachable = clamp_ms(reachable_time, nd::MAX_REACHABLE_TIME_MS);
         let reachable_changed = (reachable != 0) & (reachable != self.nd.base_reachable_ms);
         if reachable_changed {
             self.nd.base_reachable_ms = reachable;
             self.nd.reachable_ms = self.nd.sample_reachable(reachable);
         }
         if retrans_timer != 0 {
-            self.nd.retrans_ms = u64::from(retrans_timer);
+            self.nd.retrans_ms = clamp_ms(retrans_timer, u64::from(u32::MAX));
         }
         let timing_changed = reachable_changed | (retrans_timer != 0);
         if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
@@ -1376,4 +1379,19 @@ const fn same_reach(a: Reach, b: Reach) -> bool {
             | (Reach::Delay, Reach::Delay)
             | (Reach::Probe, Reach::Probe)
     )
+}
+
+/// An advertised time of `value` ms kept within [`nd::MIN_ADVERTISED_MS`]
+/// and `most`; 0 (unspecified) stays 0.
+const fn clamp_ms(value: u32, most: u64) -> u64 {
+    let value = value as u64;
+    if value == 0 {
+        0
+    } else if value < nd::MIN_ADVERTISED_MS {
+        nd::MIN_ADVERTISED_MS
+    } else if value > most {
+        most
+    } else {
+        value
+    }
 }

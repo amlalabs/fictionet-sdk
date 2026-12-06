@@ -498,8 +498,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
      Solicitations, each separated by RetransTimer milliseconds.
   -/
   | .ra hop _ _ lifetime reachable retrans, os, n' =>
-    ∃ sample vars', ReachableTimeOk ((if reachable.getD 0 = 0 then n.vars.baseReachableTime
-        else reachable.getD 0)) sample ∧
+    ∃ sample vars', ReachableTimeOk (raBaseReachableTime n.vars (reachable.getD 0)) sample ∧
       vars' = raVariables n.vars (hop.getD 0) (reachable.getD 0) (retrans.getD 0) (mtus os)
         maxEthernetMtu sample ∧
       let n1 := n.setObservedEntry t ip.src (raLearn (slla os) (n.cache ip.src)) false

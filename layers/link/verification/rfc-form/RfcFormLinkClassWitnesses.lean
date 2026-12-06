@@ -274,7 +274,8 @@ theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp 
     {os : List Option'}
     (h : Accepts c n t ip icmp (.ra hop m o lifetime reachable retrans) os n') :
     n'.retransChangedAt =
-      if (if retrans.getD 0 = 0 then n.vars.retransTimer else retrans.getD 0) ≠ n.vars.retransTimer
+      if (if advertisedTime (retrans.getD 0) maxRetransTimer = 0 then n.vars.retransTimer
+          else advertisedTime (retrans.getD 0) maxRetransTimer) ≠ n.vars.retransTimer
       then t else n.retransChangedAt := by
   obtain ⟨sample, vars', -, hv, rfl⟩ := h
   subst hv
@@ -287,7 +288,7 @@ theorem ra_new_retrans_moves_anchor {c : Config} {n n' : NdState} {ip : IpFields
     (h : Accepts c n 900 ip icmp (.ra none false false 1800 none (some 500)) os n') :
     n'.retransChangedAt = 900 := by
   rw [ra_anchor h, hn]
-  simp
+  simp [advertisedTime, minAdvertisedTime, maxRetransTimer]
 
 /-- Negative, R4-L5's trace: an RA at 900 repeating RetransTimer 1000 cannot
 move the anchor to 900 (which would postpone every DAD and NS deadline). -/
