@@ -49,10 +49,17 @@ pub const USAGE: &str = "cargo xtask land\n\
         after it wait for the next round. A verify that gave no verdict (killed by a signal, or\n\
         $XTASK_REMOTE exited 2, 75 or 255: the build machine or its connection; or the checkout\n\
         changed) answers no one:\n\
-        that request and those after it wait for the next round. A request for the same worktree and HEAD as an\n\
+        that request and those after it wait for the next round. A request whose verify gave no\n\
+        verdict in 2 rounds (counted in <request>.noverdict) is held as stuck: it is answered\n\
+        with exit code 1, nothing landed, and LAND_STUCK_<worktree name> goes on the board. An\n\
+        error of the round itself (git or a file) answers no one either: the round's worktrees go\n\
+        back where they asked to land from, the requests wait for the next round, and the error\n\
+        goes on the board as LAND_ROUND_ERROR, once while it repeats round after round. A request\n\
+        for the same worktree and HEAD as an\n\
         earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
         waiting pid has exited are dropped; one that does not read as a request is set aside\n\
-        as <request>.bad and reported (and appended to the board LAND_BOARD names, under its .lock).";
+        as <request>.bad and reported. The board is the file LAND_BOARD names, appended to\n\
+        under its .lock.";
 
 /// The branches a landing moves.
 const CANDIDATE: &str = "refs/heads/rel/main-candidate";
@@ -78,6 +85,10 @@ enum Verdict {
 /// signal gave none either.
 const NOT_RUN: [i32; 3] = [2, 75, 255];
 
+/// After this many rounds whose verify gave no verdict, a request is held
+/// as stuck.
+const STUCK_ROUNDS: usize = 2;
+
 /// One worktree to land, and its answer once it has one.
 struct Request {
     /// The request file, when queued.
@@ -85,6 +96,8 @@ struct Request {
     worktree: PathBuf,
     /// The worktree's HEAD when it asked.
     head: String,
+    /// Why each round's verify of it gave no verdict, so far.
+    stalls: Vec<String>,
     outcome: Option<Result<String, String>>,
 }
 
@@ -107,10 +120,17 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             file: None,
             worktree: root.to_path_buf(),
             head: git(root, &["rev-parse", "HEAD"])?,
+            stalls: Vec::new(),
             outcome: None,
         }];
         while batch[0].outcome.is_none() {
-            land(root, &mut batch, None, 1);
+            if let Err(error) = land(root, &mut batch, None, 1)
+                && batch[0].outcome.is_none()
+            {
+                return Err(Error::other(format!(
+                    "{error}; nothing landed and the worktree is as it was"
+                )));
+            }
         }
         return answer(batch[0].outcome.take());
     };
@@ -159,7 +179,24 @@ fn serve(root: &Path, file: &Path) -> io::Result<()> {
         names.join(", ")
     ))?;
     let mut twins = twins(&mut batch);
-    land(root, &mut batch, Some(&queue.join("logs")), verifies);
+    // The round errors posted since the last round that had none.
+    let posted = queue.join("round-errors");
+    match land(root, &mut batch, Some(&queue.join("logs")), verifies) {
+        Ok(()) => remove(&posted)?,
+        Err(error) => {
+            let error = error.to_string();
+            let line = format!(
+                "the round failed, so it answers no one; its worktrees are back where they asked to land from and the requests wait for the next round: {error}"
+            );
+            let before = fs::read_to_string(&posted).unwrap_or_default();
+            if before.split('\0').any(|text| text == error) {
+                say(&line)?;
+            } else {
+                post("LAND_ROUND_ERROR", &line)?;
+                fs::write(&posted, format!("{before}{error}\0"))?;
+            }
+        }
+    }
     for (twin, first) in &mut twins {
         twin.outcome.clone_from(&batch[*first].outcome);
     }
@@ -213,8 +250,17 @@ fn write_answers<'a>(requests: impl Iterator<Item = &'a mut Request>) -> io::Res
         fs::write(&temporary, format!("{code}\n{message}"))?;
         fs::rename(&temporary, file.with_extension("result"))?;
         fs::remove_file(file)?;
+        remove(&file.with_extension("noverdict"))?;
     }
     Ok(())
+}
+
+/// Removes `file` if it is there.
+fn remove(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 fn answer(outcome: Option<Result<String, String>>) -> io::Result<()> {
@@ -265,12 +311,15 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
                 "dropping the request of {worktree}: its waiter {pid} has exited"
             ))?;
             fs::remove_file(&file)?;
+            remove(&file.with_extension("noverdict"))?;
             continue;
         }
+        let stalls = fs::read_to_string(file.with_extension("noverdict")).unwrap_or_default();
         batch.push(Request {
             file: Some(file.clone()),
             worktree: PathBuf::from(worktree),
             head: head.to_owned(),
+            stalls: stalls.lines().map(str::to_owned).collect(),
             outcome: None,
         });
     }
@@ -282,12 +331,20 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
 fn skip(file: &Path) -> io::Result<()> {
     let bad = file.with_extension("bad");
     fs::rename(file, &bad)?;
-    let line = format!(
-        "{} is not a request (the worktree, its HEAD and the waiting pid, one a line); set aside as {}",
-        file.display(),
-        bad.display()
-    );
-    say(&line)?;
+    post(
+        "LAND_BAD_REQUEST",
+        &format!(
+            "{} is not a request (the worktree, its HEAD and the waiting pid, one a line); set aside as {}",
+            file.display(),
+            bad.display()
+        ),
+    )
+}
+
+/// Says `text` here and appends it, as a post of type `kind`, to the board
+/// `LAND_BOARD` names, if any, holding the board's lock.
+fn post(kind: &str, text: &str) -> io::Result<()> {
+    say(text)?;
     if let Some(board) = env::var_os("LAND_BOARD").filter(|value| !value.is_empty()) {
         let board = PathBuf::from(board);
         let lock = fs::File::create(board.with_extension("lock"))?;
@@ -296,14 +353,56 @@ fn skip(file: &Path) -> io::Result<()> {
             .append(true)
             .create(true)
             .open(&board)?
-            .write_all(format!("\n[LANDER] TYPE: LAND_BAD_REQUEST\n{line}\n").as_bytes())?;
+            .write_all(format!("\n[LANDER] TYPE: {kind}\n{text}\n").as_bytes())?;
+    }
+    Ok(())
+}
+
+/// Notes, for each request of `chain` whose verify this round gave no
+/// verdict, why; after `STUCK_ROUNDS` such rounds, holds it as stuck: answers
+/// it, and says so on the board.
+fn stall(batch: &mut [Request], chain: &[(usize, String)], verdicts: &[Verdict]) -> io::Result<()> {
+    for ((index, _), verdict) in chain.iter().zip(verdicts) {
+        let Verdict::NotRun(why) = verdict else {
+            continue;
+        };
+        let request = &mut batch[*index];
+        request.stalls.push(first_line(why).to_owned());
+        if let Some(file) = &request.file {
+            fs::write(file.with_extension("noverdict"), request.stalls.join("\n"))?;
+        }
+        if request.stalls.len() < STUCK_ROUNDS {
+            continue;
+        }
+        let name = request
+            .worktree
+            .file_name()
+            .unwrap_or(request.worktree.as_os_str())
+            .to_string_lossy();
+        let message = format!(
+            "held as stuck: the verify of {} at {} gave no verdict in {} rounds, so it is not tried again:\n{}\nnothing landed; the worktree is back at {}",
+            request.worktree.display(),
+            short(&request.head),
+            request.stalls.len(),
+            request.stalls.join("\n"),
+            short(&request.head)
+        );
+        post(&format!("LAND_STUCK_{name}"), &message)?;
+        request.outcome = Some(Err(message));
     }
     Ok(())
 }
 
 /// One round over `batch`: answers the requests it lands or fails; the
-/// others are back where they asked to land from, for the next round.
-fn land(root: &Path, batch: &mut [Request], logs: Option<&Path>, verifies: usize) {
+/// others are back where they asked to land from, for the next round. An
+/// error of the round itself answers no one it has not landed and puts
+/// their worktrees back.
+fn land(
+    root: &Path,
+    batch: &mut [Request],
+    logs: Option<&Path>,
+    verifies: usize,
+) -> io::Result<()> {
     let mut ready = Vec::new();
     for (index, request) in batch.iter_mut().enumerate() {
         match git(
@@ -329,14 +428,27 @@ fn land(root: &Path, batch: &mut [Request], logs: Option<&Path>, verifies: usize
             Err(error) => request.outcome = Some(Err(error.to_string())),
         }
     }
-    if let Err(error) = round(root, batch, &ready, logs, verifies) {
-        for &index in &ready {
-            let request = &mut batch[index];
-            if request.outcome.is_none() {
-                request.outcome = Some(Err(format!("{error}; nothing landed")));
-            }
+    let Err(error) = round(root, batch, &ready, logs, verifies) else {
+        return Ok(());
+    };
+    for &index in &ready {
+        let request = &mut batch[index];
+        if matches!(request.outcome, Some(Ok(_))) {
+            continue;
+        }
+        request.outcome = None;
+        if let Err(reset) = git(
+            &request.worktree,
+            &["reset", "--quiet", "--hard", &request.head],
+        ) {
+            say(&format!(
+                "could not put {} back at {}: {reset}",
+                request.worktree.display(),
+                short(&request.head)
+            ))?;
         }
     }
+    Err(error)
 }
 
 /// Stacks up to `verifies` of the requests `ready` onto the branches,
@@ -416,7 +528,7 @@ fn round(
             Verdict::Passed => {}
         }
     }
-    Ok(())
+    stall(batch, &chain[passed..], &verdicts[passed..])
 }
 
 /// Rebases up to `verifies` of the requests `ready` each onto the one before,
