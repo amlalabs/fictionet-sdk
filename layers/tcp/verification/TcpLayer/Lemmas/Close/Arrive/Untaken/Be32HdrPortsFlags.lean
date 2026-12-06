@@ -431,65 +431,6 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
     exact False.elim (matchFourTuple_ne_listener hm)
   all_goals exact False.elim (matchFourTuple_ne_listener hm)
 
-private theorem find_for_loop_result (mem : memory.Memory M Bf Rn Rw Ow)
-    (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
-    ∀ (k : Nat) (listener at_ : Usize), count.val - at_.val ≤ k →
-      (listener.val < count.val → ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t listener = ok (some r) ∧
-        matches_peer r net sp dp = ok Match.Listener) →
-      ∀ i : Usize, Tcp.find_for_loop mem t net sp dp count listener at_ = ok (some i) →
-        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some r) ∧
-          (matches_peer r net sp dp = ok Match.Connection ∨
-           matches_peer r net sp dp = ok Match.Listener)
-  | 0, listener, at_, hk, hlis, i, h => by
-    unfold Tcp.find_for_loop at h
-    have hge : ¬ at_ < count := fun hlt => by have : at_.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    by_cases hlt : listener < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain rfl := Option.some.inj (ok_inj h)
-      obtain ⟨r, hr, hm⟩ := hlis hlt
-      exact ⟨r, hr, Or.inr hm⟩
-    · simp only [hlt, ↓reduceIte] at h; cases ok_inj h
-  | k + 1, listener, at_, hk, hlis, i, h => by
-    unfold Tcp.find_for_loop at h
-    by_cases hlt : at_ < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      cases o with
-      | none =>
-        obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-        have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-        exact find_for_loop_result mem t net sp dp count k listener at1 (by omega) hlis i h
-      | some r =>
-        obtain ⟨m, hm, h⟩ := bind_ok_inv h
-        cases m with
-        | Connection =>
-          obtain rfl := Option.some.inj (ok_inj h)
-          exact ⟨r, ho, Or.inl hm⟩
-        | Listener =>
-          obtain ⟨l1, hl1, h⟩ := bind_ok_inv h
-          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-          have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-          refine find_for_loop_result mem t net sp dp count k l1 at1 (by omega) (fun hl1_lt => ?_) i h
-          by_cases heq : listener = count
-          · simp only [heq, ↓reduceIte] at hl1
-            obtain rfl := ok_inj hl1
-            exact ⟨r, ho, hm⟩
-          · simp only [heq, ↓reduceIte] at hl1
-            obtain rfl := ok_inj hl1
-            exact hlis hl1_lt
-        | No =>
-          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-          have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-          exact find_for_loop_result mem t net sp dp count k listener at1 (by omega) hlis i h
-    · simp only [hlt, ↓reduceIte] at h
-      by_cases hlt' : listener < count
-      · simp only [hlt', ↓reduceIte] at h
-        obtain rfl := Option.some.inj (ok_inj h)
-        obtain ⟨r, hr, hm⟩ := hlis hlt'
-        exact ⟨r, hr, Or.inr hm⟩
-      · simp only [hlt', ↓reduceIte] at h; cases ok_inj h
-
 theorem find_for_conn_ends (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (i : Usize) (row : conn.Conn Bf Rn)
@@ -498,16 +439,12 @@ theorem find_for_conn_ends (mem : memory.Memory M Bf Rn Rw Ow)
     (hft : HasFourTuple row.state) :
     row.ends.local_port = dp ∧ row.ends.remote_port = sp ∧
     NetMatches row.ends.network net := by
-  unfold Tcp.find_for at hfind
-  obtain ⟨n, hn, hloop⟩ := bind_ok_inv hfind
-  obtain ⟨r, hr, hm⟩ := find_for_loop_result mem s.rows net sp dp n n.val n 0#usize
-    (by simp) (fun h => by omega) i hloop
   obtain ⟨_, _, _, hrow⟩ := hslot
-  rw [hrow] at hr
-  obtain rfl := Option.some.inj (ok_inj hr)
-  rcases hm with hconn | hlis
-  · exact matches_peer_conn_ends hconn
-  · have hst := matches_peer_listener_is_listen hlis
+  obtain ⟨_, _, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hfind
+  cases picks with
+  | connection _ answers _ => exact matches_peer_conn_ends (TcpLayerFindFor.answers_row hrow answers)
+  | listener _ answers _ _ =>
+    have hst := matches_peer_listener_is_listen (TcpLayerFindFor.answers_row hrow answers)
     rw [hst] at hft; exact False.elim hft
 
 /-! ## Phase 3 fast-path bypass: `Tcp.take_with_ce` → `Tcp.take_general` -/

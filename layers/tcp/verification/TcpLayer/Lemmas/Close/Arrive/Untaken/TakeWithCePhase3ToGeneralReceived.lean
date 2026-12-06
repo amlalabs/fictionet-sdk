@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -263,7 +264,7 @@ theorem take_with_ce_phase3_to_general_received
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
     rw [TcpLayerTakeGeneral.take_general_step mem { s with rows := rows' }]; rfl
-  unfold Tcp.take_with_ce
+  rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
     unfold Tcp.take

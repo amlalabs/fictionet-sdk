@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,14 +73,11 @@ theorem no_opening_reset_of_flags
     (flags : ((sg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((sg.flags &&& arrive.RST) != 0#u8) = true) :
     Tcp.listen_syn_would_owe_reset mem s i sg mss = ok false := by
-  have hasFlag (flag : U8) : arrive.has sg.flags flag = ok ((sg.flags &&& flag) != 0#u8) := by
-    unfold arrive.has
-    simp [lift]
   unfold Tcp.listen_syn_would_owe_reset
   rcases flags with noSyn | rst
-  · simp [hasFlag, noSyn, bind_ok]
+  · simp [TcpLayerHas.has_eq sg.flags, noSyn, bind_ok]
   · cases syn : ((sg.flags &&& arrive.SYN) != 0#u8) <;>
-      simp [hasFlag, syn, rst, bind_ok]
+      simp [TcpLayerHas.has_eq sg.flags, syn, rst, bind_ok]
 
 /-- The native quiet tick and second row lookup shared by the drops and the
 queued reset reply. -/
@@ -353,8 +351,8 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
   rw [unsent, bind_ok]
   rcases noOpening with noSyn | rst
-  · simp [TcpLayerTopHandshakeSynSentTake.has_spec, noSyn, bind_ok]
-  · simp [TcpLayerTopHandshakeSynSentTake.has_spec, rst, bind_ok]
+  · simp [TcpLayerHas.has_eq, noSyn, bind_ok]
+  · simp [TcpLayerHas.has_eq, rst, bind_ok]
 
 /-- The actual selected SYN-SENT writer drops the segment selected by
 the native SYN, ACK, and RST branches. The native quiet tick sets the row clock to

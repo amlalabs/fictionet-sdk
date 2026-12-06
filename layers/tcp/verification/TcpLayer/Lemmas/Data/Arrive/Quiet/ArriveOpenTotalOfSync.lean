@@ -67,6 +67,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -157,7 +158,7 @@ theorem fin_bit_u8_false_of_nat (f : U8) (h : ((f.val &&& arrive.FIN.val) != 0) 
 theorem flags_fin_false_of_u8 (f : U8) (h : ((f &&& arrive.FIN) != 0#u8) = false) :
     (TcpProtoSpec.Flags.ofNat f.val).fin = false := by
   have h1 := TcpLayerArrive.has_fin f
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, h] at h1
+  rw [TcpLayerHas.has_eq, h] at h1
   exact (Result.ok_injective h1).symm
 
 variable {M Bf Rn Rw Ow : Type}

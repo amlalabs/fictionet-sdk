@@ -89,6 +89,8 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -162,7 +164,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     intro r after take
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
       syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using take
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -271,12 +273,12 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
   have synFlagSpec : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn sg.flags
     have hs : ((sg.flags &&& arrive.SYN) != 0#u8) = true := by rw [flags]; exact synSet
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, hs] at h1
+    rw [TcpLayerHas.has_eq, hs] at h1
     exact (ok_inj h1).symm
   have rstFlagSpec : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by
     have h1 := TcpLayerArrive.has_rst sg.flags
     have hr : ((sg.flags &&& arrive.RST) != 0#u8) = false := by rw [flags]; exact noRst
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, hr] at h1
+    rw [TcpLayerHas.has_eq, hr] at h1
     exact (ok_inj h1).symm
   have coldTrue : Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg

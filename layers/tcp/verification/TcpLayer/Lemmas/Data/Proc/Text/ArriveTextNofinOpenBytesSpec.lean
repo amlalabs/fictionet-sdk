@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -388,7 +389,7 @@ theorem arrive_text_open_bytes_marker {B E : Type}
     intro s hs; subst hs
     have hrec_id : { c with incarnation.state := c.state } = c := rfl
     have hfrom0 : core.convert.num.FromU64Bool.from false = 0#u64 := rfl
-    simp only [hpos_u, arrive_has_spec, hno_syn, bne_self_eq_false, hfrom0, hadd0, hrec_id,
+    simp only [hpos_u, TcpLayerHas.has_eq, hno_syn, bne_self_eq_false, hfrom0, hadd0, hrec_id,
       Bool.and_true, Bool.true_and, hnofin_row,
       Bool.false_eq_true, not_false_eq_true, decide_true, lift, bind_ok]
     have hurg : ∃ c1,

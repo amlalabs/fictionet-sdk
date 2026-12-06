@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

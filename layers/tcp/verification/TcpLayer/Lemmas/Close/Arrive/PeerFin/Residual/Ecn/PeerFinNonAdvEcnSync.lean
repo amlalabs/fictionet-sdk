@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -422,7 +423,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hfl]; exact hfinx)
   -- the tail: the CE and `<CWR>` steps on the ACK check's ECN state
   obtain ⟨tc1, tc2, tc3, tc4⟩ := TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg ce

@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -57,16 +58,6 @@ private theorem sub0_spec (a b : U64) :
   unfold seq.sub0
   exact ⟨core.num.U64.saturating_sub a b, rfl, TcpLayerScoreboard.sat_val a b⟩
 
-private theorem has_spec (flags bit : U8) :
-    ∃ b : Bool, arrive.has flags bit = ok b ∧
-      (b = true ↔ (flags &&& bit) ≠ 0#u8) ∧
-      (b = false ↔ (flags &&& bit) = 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  refine ⟨(flags &&& bit) != 0#u8, rfl, ?_, ?_⟩
-  · simp [bne_iff_ne]
-  · simp [bne_eq_false_iff_eq]
-
 theorem paws_rejects_fields_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -80,7 +71,7 @@ theorem paws_rejects_fields_spec {B E : Type}
           seq.lt32 v c.incarnation.ts_recent = ok true ∧
           c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs) := by
   unfold arrive.Conn.paws_rejects_fields
-  obtain ⟨br, hbr, hbr_t, hbr_f⟩ := has_spec flags arrive.RST
+  obtain ⟨br, hbr, hbr_t, hbr_f⟩ := TcpLayerHas.has_iff flags arrive.RST
   rw [hbr, bind_ok]
   cases br with
   | true =>

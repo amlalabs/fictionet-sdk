@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.Take.Fast
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -129,7 +130,7 @@ theorem arrive_selected_of_general_step_unicast
       step proto dg src dst net bytes sy true s now rfl addr network datagram unicast syns ce
         ⟨rfl, rfl⟩ (by simpa only [↓reduceIte, List.append_nil] using rel)
         (by simp only [↓reduceIte, List.append_nil]) target
-    exact done ce (by simpa only [Tcp.take_with_ce, ↓reduceIte] using take)
+    exact done ce (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using take)
       (by simpa only [↓reduceIte, List.append_nil] using post) atTime
       (by simpa only [↓reduceIte, List.append_nil] using onTime)
   case false =>
@@ -176,7 +177,7 @@ theorem arrive_selected_of_general_step_unicast
         rfl addr network datagram unicast syns ce ⟨baseObs, rfl⟩ baseRel baseClock baseTarget
     obtain ⟨folded, takeFolded, obs⟩ := fold (.Row i) after take
     refine done (es := clockEvents ++ es) ce
-      (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded)
+      (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         tcpTopRel_of_obsEq obs post) ?_ ?_
     · intro event member at' time

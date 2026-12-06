@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.WriteUncovered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at a kept FIN -/
 
@@ -262,7 +263,7 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       rw [take_text_cap_le iR iM eR eM c cnt hcapfin]
       simp only [hne0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-        hnxt1, arrive_has_spec, hjoin]
+        hnxt1, TcpLayerHas.has_eq, hjoin]
     obtain ⟨ao2, tm2, hrunS, htm⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
     have hdec : decide (cnt = offd) = true := decide_eq_true hhere.1
     rw [hdec] at hrunS
@@ -292,14 +293,14 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
       dsimp only [skip] at hsk hoffd hfr
       simp only [hsk, ↓reduceIte, hwin', bind_ok, hoffd, lift, hi2, hrm, hi4, hfr, hne0, hfrm, hm,
-        arrive_has_spec, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
+        TcpLayerHas.has_eq, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
         bne_self_eq_false, Bool.false_eq_true]
     · unfold arrive.Conn.take_text at h
       rw [hat, htext] at h
       simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift] at h
       dsimp only [skip] at hsk hoffd hfr
       simp only [hsk, ↓reduceIte, hwin', bind_ok, hoffd, lift, hi2, hrm, hi4, hfr, hne0, hfrm, hm,
-        arrive_has_spec, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
+        TcpLayerHas.has_eq, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
         bne_self_eq_false, Bool.false_eq_true] at h
       obtain ⟨⟨s1, t1⟩, hp, hrest⟩ := TcpLayerArrive.bind_ok_inv h
       have ht1 : t1 = UScalar.cast .Usize m := by

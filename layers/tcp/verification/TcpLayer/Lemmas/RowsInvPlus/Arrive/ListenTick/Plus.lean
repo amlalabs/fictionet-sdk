@@ -1,4 +1,38 @@
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenTick.Records
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import TcpSegment
+import Endpoints
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.Over
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
+import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ArriveTransportListenSynWithRecords
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Timestamps
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.ZeroMss.ReplaceListenerAfterZeroMss
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Handshake.TakeRow
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenSynAcceptPlusOf
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
+import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # A listener left by the arrival's tick takes the segment, carried
 

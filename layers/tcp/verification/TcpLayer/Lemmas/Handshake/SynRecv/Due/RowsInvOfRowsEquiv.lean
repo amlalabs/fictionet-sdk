@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -108,7 +109,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have noRstSpec : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (Result.ok_injective nativeRst).symm
@@ -134,7 +135,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
   rcases control with ⟨pos, rto⟩ | ack
   · exact Or.inr (Or.inr (Or.inl (by rw [rto]; rfl)))
   · have nativeAck := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ack] at nativeAck
+    rw [TcpLayerHas.has_eq, ack] at nativeAck
     have ackSpec : spec.header.flags.ack = true := by
       rw [header, ← flags]
       exact (Result.ok_injective nativeAck).symm

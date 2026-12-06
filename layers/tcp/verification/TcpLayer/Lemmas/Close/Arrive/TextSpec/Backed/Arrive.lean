@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text reaching a backed FIN -/
 
@@ -227,10 +228,10 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     simpa [fresh] using urgentRun
   unfold arrive.Conn.arrive_text
   refine (congrArg (fun result => Std.bind result _) stateRun).trans ?_
-  simp only [bind_ok, uncurry_apply_pair, positionRun, arrive_has_spec, lift, textPosRun, stateSelf]
+  simp only [bind_ok, uncurry_apply_pair, positionRun, TcpLayerHas.has_eq, lift, textPosRun, stateSelf]
   refine (congrArg (fun result => Std.bind result _) urgentRun').trans ?_
   simp only [bind_ok, nonempty, decide_true, Bool.true_and, ↓reduceIte, windowRun, openWindow,
-    taken, uncurry_apply_pair, arrive_has_spec, noNewFin, noFlag, Bool.false_and,
+    taken, uncurry_apply_pair, TcpLayerHas.has_eq, noNewFin, noFlag, Bool.false_and,
     Bool.false_eq_true, noReset]
 
 theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

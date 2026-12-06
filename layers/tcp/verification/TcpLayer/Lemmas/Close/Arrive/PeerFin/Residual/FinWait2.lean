@@ -109,6 +109,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: FIN-WAIT-2 to TIME-WAIT: ProcRowOk -/
 
@@ -204,7 +205,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
@@ -483,7 +484,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           TcpLayerTopDataArriveQuietInputs.sackUsed_ce_back c decoded sg arv.ce hc hecn)).symm
     have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
       have h1 := TcpLayerArrive.has_fin sg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      rw [TcpLayerHas.has_eq] at h1
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
     -- the ACK check: recovery kept (SND.UNA = SND.MAX refutes the SACK entry)
     have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧

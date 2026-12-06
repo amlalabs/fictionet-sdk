@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,7 +166,7 @@ theorem synSent_sent_controlOnly
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have noRstSpec : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (Result.ok_injective nativeRst).symm
@@ -323,9 +325,8 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
 theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
-    Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
-  unfold Tcp.row_would_owe_reset
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
+    Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg :=
+  TcpLayerRowWouldOweReset.eq_of_row mem sg (hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_)
 
 theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}

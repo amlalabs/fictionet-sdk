@@ -88,6 +88,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Class B on an ACK of nothing new (`TcpLayerTopCloseArriveClosingGoClassBNonadv`)
 
@@ -505,7 +506,7 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           H.env H.match0 hft hseg hiu rfl H.ackf H.syn (hwire.mpr positionEq)).mpr tests
     · have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
         have h1 := TcpLayerArrive.has_fin sg.flags
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+        rw [TcpLayerHas.has_eq] at h1
         exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfinb)
       rw [TcpLayerTopCloseArrivePeerFinInputs.peerFin_isDuplicateAck_false inc.agreed inc.proto X
         hfinb]

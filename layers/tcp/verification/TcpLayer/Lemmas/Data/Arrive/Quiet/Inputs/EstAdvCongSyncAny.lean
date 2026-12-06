@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -426,7 +427,7 @@ theorem runSack_arg_of_take {B E : Type} (row : conn.Conn B E)
   obtain ⟨_, _, hsr, _, _⟩ := TcpLayerTopCloseArriveClosingGo.takeSeg_facts hdec hsg
   exact TcpLayerTopCloseArriveClosingGo.runSack_arg row decoded sg ce (by
     have h1 := TcpLayerArrive.has_ack sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hack))
 
 #print axioms sackUsed_ce_back

@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -117,7 +118,7 @@ private theorem fourTuple_deferred_controlOnly_core
   rw [hseg] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, hnoRst] at nativeRst
+  rw [TcpLayerHas.has_eq, hnoRst] at nativeRst
   have rstFalse : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (Result.ok_injective nativeRst).symm

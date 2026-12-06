@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,10 +96,9 @@ private theorem listener_would_reset
     (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some row))
     (state : row.state = .Listen) (rst : (Flags.ofNat seg.flags.val).rst = false)
     (ack : (Flags.ofNat seg.flags.val).ack = true) :
-    Tcp.row_would_owe_reset mem host slot seg = ok true := by
-  unfold Tcp.row_would_owe_reset
-  simp only [selected, bind_ok, TcpLayerArrive.has_rst, rst, Bool.false_eq_true,
-    ↓reduceIte, state, TcpLayerArrive.has_ack, ack]
+    Tcp.row_would_owe_reset mem host slot seg = ok true :=
+  TcpLayerRowWouldOweReset.of_run mem (.listen selected (by rw [TcpLayerArrive.has_rst, rst]) state
+    (by rw [TcpLayerArrive.has_ack, ack]))
 
 /-- A LISTEN row that needs to send a reset and has a full reset ring keeps
 the transport offer blocked. The row clock still advances before refusal. -/
@@ -251,12 +251,14 @@ theorem arrive_listen_reset_full_of_guard_with
           decoded.options.mss rowRun state).symm.trans guard
       refine ⟨if (Flags.ofNat sg.flags.val).rst then false else (Flags.ofNat sg.flags.val).ack,
         ?_, fun _ => willReset, ?_⟩
-      · unfold Tcp.row_would_owe_reset
-        simp only [update.at_row, bind_ok, TcpLayerArrive.has_rst]
-        have listen : stepped.state = .Listen := state
-        cases (Flags.ofNat sg.flags.val).rst
-        · simp [listen, TcpLayerArrive.has_ack]
-        · rfl
+      · have listen : stepped.state = .Listen := state
+        have readRst := TcpLayerArrive.has_rst sg.flags
+        cases rst : (Flags.ofNat sg.flags.val).rst <;> rw [rst] at readRst
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          exact TcpLayerRowWouldOweReset.of_run mem (.listen update.at_row readRst listen
+            (TcpLayerArrive.has_ack sg.flags))
+        · simp only [↓reduceIte]
+          exact TcpLayerRowWouldOweReset.of_run mem (.reset update.at_row readRst)
       · rwa [below]
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
     apply UScalar.eq_of_val_eq

@@ -100,6 +100,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1147,10 +1148,10 @@ theorem arrive_phase3_timeWait_noRoom_taken
   obtain ⟨ackFlag, rstFlag⟩ := flagsOff
   have bitAck : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) :=
     TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack seg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.ACK))
+      (TcpLayerHas.has_eq seg.flags arrive.ACK))
   have bitRst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) :=
     TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst seg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.RST))
+      (TcpLayerHas.has_eq seg.flags arrive.RST))
   have noAckSeg : ((seg.flags &&& arrive.ACK) != 0#u8) = false := bitAck.symm.trans ackFlag
   have noRstSeg : ((seg.flags &&& arrive.RST) != 0#u8) = false := bitRst.symm.trans rstFlag
   have textBound : seg.text.val < 4294967296 := by omega

@@ -52,6 +52,8 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -162,11 +164,11 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have notGroup : discardsBroadcast arriving.arrival = false := broadcast.trans unicast
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ackBit : (Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     have test := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have wireRst : wireSegment.header.flags.rst = false := by
     rw [wireFlags, resetBit, noRst]
@@ -440,15 +442,15 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have notGroup : discardsBroadcast arriving.arrival = false := broadcast.trans unicast
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ackBit : (Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     have test := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have wireRst : wireSegment.header.flags.rst = false := by
     rw [wireFlags, resetBit, noRst]
@@ -717,15 +719,15 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have decodedFlags : wireSegment.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ackBit : (Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     have test := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have wireRst : wireSegment.header.flags.rst = false := by
     rw [decodedFlags, ← flags, resetBit, noRst]
@@ -829,13 +831,8 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) :=
     (listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime).trans listened
-  have hasFlag (flag : U8) : arrive.has seg.flags flag = ok ((seg.flags &&& flag) != 0#u8) := by
-    unfold arrive.has
-    simp [lift]
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
-    unfold Tcp.row_would_owe_reset
-    rw [readRow, bind_ok, hasFlag]
-    simp [noRst, show row.incarnation.state = .Listen from listens, hasFlag, noAck]
+    rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
   have quietOpening : Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens]
@@ -848,7 +845,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
       conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
     unfold conn.Conn.tx_tos
-    cases stamped.agreed.ecn <;> simp [arrive.has, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
+    cases stamped.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos stamped.hop_limit := by
     have state : stamped.incarnation.state = .SynReceived := acceptedState
     refine ⟨?_, fun _ => ⟨tosRun, rfl⟩⟩

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -341,14 +342,14 @@ theorem arrive_segment_length_spec (seg : arrive.Seg) (htxt : seg.text.val ≤ 6
         (if (seg.flags &&& arrive.FIN) != 0#u8 then 1 else 0) ∧
       len.val ≤ 65537 := by
   unfold arrive.segment_length
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   set syn : U64 := if (seg.flags &&& arrive.SYN) != 0#u8 then 1#u64 else 0#u64
   have hsyn : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true then ok 1#u64 else ok 0#u64) = ok syn := by
     by_cases h : ((seg.flags &&& arrive.SYN) != 0#u8) = true <;>
       simp only [h, Bool.false_eq_true, ↓reduceIte, syn]
   have hsynv : syn.val = if (seg.flags &&& arrive.SYN) != 0#u8 then 1 else 0 := by
     dsimp only [syn]; split <;> rfl
-  rw [hsyn, bind_ok, arrive_has_spec, bind_ok]
+  rw [hsyn, bind_ok, TcpLayerHas.has_eq, bind_ok]
   set fin : U64 := if (seg.flags &&& arrive.FIN) != 0#u8 then 1#u64 else 0#u64
   have hfin : (if ((seg.flags &&& arrive.FIN) != 0#u8) = true then ok 1#u64 else ok 0#u64) = ok fin := by
     by_cases h : ((seg.flags &&& arrive.FIN) != 0#u8) = true <;>
@@ -371,10 +372,10 @@ theorem arrive_reset_for_spec (seg : arrive.Seg) (htxt : seg.text.val ≤ 65535)
     ∃ r : arrive.Reply, arrive.reset_for seg = ok r ∧
       (((seg.flags &&& arrive.RST) != 0#u8) = true → r = .None) := by
   unfold arrive.reset_for
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · simp only [hrst, ↓reduceIte]; exact ⟨.None, rfl, fun _ => rfl⟩
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
+  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok]
     by_cases hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true
     · simp only [hack, ↓reduceIte]; exact ⟨.Reset seg.ack, rfl, fun h => False.elim h⟩
     · simp only [hack, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]

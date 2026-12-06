@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -639,7 +640,7 @@ theorem crossing_syn_ack_ecn
   · rw [← ok_inj h]
   · rw [← ok_inj h]
   · have hsyn : arrive.has sg.flags arrive.SYN = ok false := by
-      unfold arrive.has; simp only [lift, bind_ok]
+      rw [TcpLayerHas.has_eq]
       have hb : (sg.flags &&& arrive.SYN != 0#u8) = sg.flags.val.testBit 1 :=
         u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
       have hbit : sg.flags.val.testBit 1 = false := hno_syn

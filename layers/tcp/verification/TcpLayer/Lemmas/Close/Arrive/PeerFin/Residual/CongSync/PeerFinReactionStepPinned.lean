@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -318,7 +319,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
   have hle : ack.val ≤ c.send.una.val := Nat.not_lt.mp hnadv
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.2.1.fast_una_le hfin_u8 hgo hlift hle
   rw [burstEs_urg_eq]
@@ -570,7 +571,7 @@ theorem peerFin_nonAdv_reaction_step
   have hism : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   have hb : burstEs c.now.val none optUrg none false =
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) c.now.val (.urgent n)) := by

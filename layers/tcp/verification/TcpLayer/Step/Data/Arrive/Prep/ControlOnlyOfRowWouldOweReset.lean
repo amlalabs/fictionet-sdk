@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -162,77 +163,6 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem find_for_loop_some_open
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
-    (at_ : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
-    (hends : ends_of net sp dp = ok ends)
-    (hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok (some row))
-    (hopen : IsOpenDataState row.state) :
-    ∀ (fuel : Nat) (listener cur : Usize), count.val - cur.val ≤ fuel →
-      (listener ≠ count → listener ≠ at_) →
-      Tcp.find_for_loop mem t net sp dp count listener cur = ok (some at_) →
-      row.ends = ends
-  | 0, listener, cur, hfuel, hne_l, hloop => by
-    unfold Tcp.find_for_loop at hloop
-    have hge : ¬ (cur < count) := fun hlt => by have : cur.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at hloop
-    by_cases hl : listener < count
-    · simp only [hl, ↓reduceIte] at hloop
-      have heq := Option.some.inj (ok_inj hloop)
-      exact absurd heq (hne_l (fun hc => by subst hc; exact Nat.lt_irrefl _ hl))
-    · simp only [hl, ↓reduceIte] at hloop; cases ok_inj hloop
-  | fuel + 1, listener, cur, hfuel, hne_l, hloop => by
-    unfold Tcp.find_for_loop at hloop
-    by_cases hlt : cur < count
-    · simp only [hlt, ↓reduceIte] at hloop
-      obtain ⟨o, ho, hloop⟩ := bind_ok_inv hloop
-      cases o with
-      | none =>
-        obtain ⟨cur1, hcur1, hloop⟩ := bind_ok_inv hloop
-        have hcur1v := TcpLayerArrive.add_ok cur 1#usize cur1 hcur1
-        exact find_for_loop_some_open mem t net sp dp count at_ row ends hends hrow_at hopen
-          fuel listener cur1 (by simp at hcur1v; omega) hne_l hloop
-      | some r0 =>
-        obtain ⟨m, hm, hloop⟩ := bind_ok_inv hloop
-        cases m with
-        | Connection =>
-          have heq := Option.some.inj (ok_inj hloop)
-          subst heq
-          rw [hrow_at] at ho
-          obtain rfl := Option.some.inj (ok_inj ho)
-          obtain ⟨m', hm', hiff, -⟩ := matches_peer_open_iff row net sp dp ends hends hopen
-          rw [hm'] at hm; obtain rfl := ok_inj hm
-          exact hiff.mp rfl
-        | Listener =>
-          have hcur_ne : cur ≠ at_ := by
-            intro heq; subst heq
-            rw [hrow_at] at ho; obtain rfl := Option.some.inj (ok_inj ho)
-            obtain ⟨m', hm', -, hneL⟩ := matches_peer_open_iff row net sp dp ends hends hopen
-            rw [hm'] at hm; exact hneL (ok_inj hm)
-          obtain ⟨listener1, hlist1, hloop⟩ := bind_ok_inv hloop
-          obtain ⟨cur1, hcur1, hloop⟩ := bind_ok_inv hloop
-          have hcur1v := TcpLayerArrive.add_ok cur 1#usize cur1 hcur1
-          have hne_l1 : listener1 ≠ count → listener1 ≠ at_ := by
-            by_cases hlc : listener = count
-            · simp only [hlc, ↓reduceIte] at hlist1
-              obtain rfl := ok_inj hlist1; exact fun _ => hcur_ne
-            · simp only [hlc, ↓reduceIte] at hlist1
-              obtain rfl := ok_inj hlist1; exact hne_l
-          exact find_for_loop_some_open mem t net sp dp count at_ row ends hends hrow_at hopen
-            fuel listener1 cur1 (by simp at hcur1v; omega) hne_l1 hloop
-        | No =>
-          obtain ⟨cur1, hcur1, hloop⟩ := bind_ok_inv hloop
-          have hcur1v := TcpLayerArrive.add_ok cur 1#usize cur1 hcur1
-          exact find_for_loop_some_open mem t net sp dp count at_ row ends hends hrow_at hopen
-            fuel listener cur1 (by simp at hcur1v; omega) hne_l hloop
-    · simp only [hlt, ↓reduceIte] at hloop
-      by_cases hl : listener < count
-      · simp only [hl, ↓reduceIte] at hloop
-        have heq := Option.some.inj (ok_inj hloop)
-        exact absurd heq (hne_l (fun hc => by subst hc; exact Nat.lt_irrefl _ hl))
-      · simp only [hl, ↓reduceIte] at hloop; cases ok_inj hloop
-
 theorem find_for_some_open_ends
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
@@ -243,10 +173,19 @@ theorem find_for_some_open_ends
     ∃ ends, ends_of net sp dp = ok ends ∧ row.ends = ends := by
   obtain ⟨ends, hends, -, -⟩ := ends_of_spec net sp dp
   obtain ⟨n, hcnt, _, hrow_at⟩ := hslot
-  unfold Tcp.find_for at hfind
-  rw [hcnt, bind_ok] at hfind
-  exact ⟨ends, hends, find_for_loop_some_open mem s.rows net sp dp n at_ row ends hends
-    hrow_at hopen n.val n 0#usize (by simp) (fun h => absurd rfl h) hfind⟩
+  obtain ⟨m', hm', hiff, hneL⟩ := matches_peer_open_iff row net sp dp ends hends hopen
+  refine ⟨ends, hends, ?_⟩
+  obtain ⟨_, _, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hfind
+  cases picks with
+  | connection _ answers _ =>
+    have connects := TcpLayerFindFor.answers_row hrow_at answers
+    rw [hm'] at connects
+    obtain rfl := ok_inj connects
+    exact hiff.mp rfl
+  | listener _ answers _ _ =>
+    have listens := TcpLayerFindFor.answers_row hrow_at answers
+    rw [hm'] at listens
+    exact absurd (ok_inj listens) hneL
 
 /-! ## Fast-path checksum equivalence (`chk = 0#u16` whenever `segment.decode = ok (.Ok decoded)`) -/
 

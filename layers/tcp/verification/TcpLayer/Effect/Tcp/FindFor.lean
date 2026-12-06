@@ -66,6 +66,17 @@ theorem answers_unique {t : Rw} {net : fictionet_proto_tcp.segment.Network} {sp 
     rw [hm1] at hm2
     exact Result.ok_injective hm2
 
+/-- A slot holding a row answers what `matches_peer` answers for that row. -/
+theorem answers_row {t : Rw} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
+    {j : Usize} {m : Match} {r : conn.Conn Bf Rn}
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r))
+    (h : Answers mem t net sp dp j m) : matches_peer r net sp dp = ok m := by
+  rcases h with ⟨empty, -⟩ | ⟨r', slot', matched⟩
+  · rw [slot] at empty; cases Result.ok_injective empty
+  · rw [slot] at slot'
+    obtain rfl := Option.some.inj (Result.ok_injective slot')
+    exact matched
+
 /-- What the walk over `count` slots picks, given what each slot answers
 (`A j m`): the first `Connection`; else the first `Listener`, with no
 `Connection` anywhere; else none, every slot answering `No`. -/
@@ -343,6 +354,13 @@ theorem answers_of_rows {t1 t2 : Rw} {net : fictionet_proto_tcp.segment.Network}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j)
     (j : Usize) (m : Match) (h : Answers mem t1 net sp dp j m) : Answers mem t2 net sp dp j m := by
   unfold Answers; rw [hrow]; exact h
+
+/-- Hosts with the same row table answer the same. -/
+theorem find_for_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    Tcp.find_for mem s' net sp dp = Tcp.find_for mem s net sp dp := by
+  unfold Tcp.find_for
+  rw [sameRows]
 
 /-- Over lawful rows `find_for` always answers. -/
 theorem find_for_ok

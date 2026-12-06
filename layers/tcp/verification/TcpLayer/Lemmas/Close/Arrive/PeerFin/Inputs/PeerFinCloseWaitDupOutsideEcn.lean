@@ -67,6 +67,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -385,7 +386,7 @@ theorem arrive_text_closeWait_fin (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
   · exact stateRead
   have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by
     cases c; rfl
-  simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerTopCloseArriveSpec.arrive_has_spec, lift,
+  simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift,
     added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, unchanged,
     Bool.and_true, hfin, hrfin, Bool.true_or, hrun, hnr]
 
@@ -466,7 +467,7 @@ theorem peerFin_closeWait_dup_outside_ecn
   have hfin' : (Flags.ofNat sg.flags.val).fin = true := by rw [← hfl]; exact hfin
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans hfin'
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
@@ -684,7 +685,7 @@ theorem peerFin_est_bare_same_ack_cong_sync
     unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   obtain ⟨_, _, _, _, _, _, _, _, readRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong

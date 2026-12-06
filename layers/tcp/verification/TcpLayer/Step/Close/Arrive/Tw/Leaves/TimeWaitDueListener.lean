@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,7 +202,7 @@ theorem time_wait_due_full
       rw [segment] at readSegment
       obtain rfl := Result.ok_injective readSegment
       have nativeRst := TcpLayerArrive.has_rst seg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
+      rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]
         exact (Result.ok_injective nativeRst).symm

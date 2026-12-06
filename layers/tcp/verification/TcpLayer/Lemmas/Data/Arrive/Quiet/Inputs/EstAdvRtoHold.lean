@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -297,7 +298,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       exact (Prod.mk.inj (TcpLayerArrive.ok_inj he)).1.symm
   subst hee1
   obtain ⟨b3, hb3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at hb3
+  rw [TcpLayerHas.has_eq] at hb3
   obtain rfl := (TcpLayerArrive.ok_inj hb3).symm
   obtain ⟨self2, h2, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :

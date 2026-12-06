@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
@@ -53,7 +54,7 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataGeneralPredictedSpec
 
-open TcpLayerArrive (ok_inj bind_ok_inv has_bit ts_idle_limit_ms_eq)
+open TcpLayerArrive (ok_inj bind_ok_inv ts_idle_limit_ms_eq)
 open TcpLayerAcceptable (ok_of_spec)
 
 /-! ## Control bits -/
@@ -82,13 +83,13 @@ theorem pred_has (f : U8)
     simp only [Nat.testBit_and, hk, Bool.and_true] at this
     exact this
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [has_bit f _ 1 (by simp [arrive.SYN_eq]), hb 1 (by decide)]; rfl
-  · rw [has_bit f _ 2 (by simp [arrive.RST_eq]), hb 2 (by decide)]; rfl
-  · rw [has_bit f _ 0 (by simp [arrive.FIN_eq]), hb 0 (by decide)]; rfl
-  · rw [has_bit f _ 5 (by simp [arrive.URG_eq]), hb 5 (by decide)]; rfl
-  · rw [has_bit f _ 6 (by simp [arrive.ECE_eq]), hb 6 (by decide)]; rfl
-  · rw [has_bit f _ 7 (by simp [arrive.CWR_eq]), hb 7 (by decide)]; rfl
-  · rw [has_bit f _ 4 (by simp [arrive.ACK_eq]), hb 4 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 1 (by simp [arrive.SYN_eq]), hb 1 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 2 (by simp [arrive.RST_eq]), hb 2 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 0 (by simp [arrive.FIN_eq]), hb 0 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 5 (by simp [arrive.URG_eq]), hb 5 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 6 (by simp [arrive.ECE_eq]), hb 6 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 7 (by simp [arrive.CWR_eq]), hb 7 (by decide)]; rfl
+  · rw [TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq]), hb 4 (by decide)]; rfl
 
 /-! ## Arithmetic steps -/
 

@@ -55,6 +55,9 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,10 +121,6 @@ private theorem slot_row_eq
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
 
-private theorem has_flag (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 /-- A second `find_for` match after the selected `CLOSING` or `LAST-ACK` row
 closes is a listener at a different slot: any matching connection at an
@@ -361,8 +360,8 @@ theorem closing_after_closing_tick_lookup
     split <;> rfl
   have findBefore : Tcp.find_for mem steppedHost net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) := by
-    unfold Tcp.find_for at find ⊢
-    rwa [rowsSame]
+    rw [TcpLayerFindFor.find_for_of_rows rowsSame]
+    exact find
   refine ⟨proto, dg, src, dst, net, bytes, decoded, seg, sy, input, addresses, network,
     datagram, decode, segment, syns, keepSegment, findBefore, ?_⟩
   rcases TcpLayerTopHandshakeSynRecvTake.find_after_tick_spec laws after i current true net
@@ -521,10 +520,8 @@ theorem finish_closing_after_closing_tick
         obtain ⟨_, _, _, read⟩ := slot
         exact read
       have wouldReset : Tcp.row_would_owe_reset mem after index seg =
-          ok ((seg.flags &&& arrive.ACK) != 0#u8) := by
-        unfold Tcp.row_would_owe_reset
-        rw [readRow, bind_ok, has_flag]
-        simp [noRst, show listener.incarnation.state = .Listen from listening, has_flag]
+          ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
+        TcpLayerRowWouldOweReset.listen_eq mem readRow listening noRst
       have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
         decoded.options.mss readRow listening
       let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
@@ -579,11 +576,11 @@ theorem finish_closing_after_closing_tick
               slot listening noRst noAck synSet usable clockAfter clockBefore kept atTime onTime publicRun
           · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
               have test := TcpLayerArrive.has_rst seg.flags
-              rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+              rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
             have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
               have test := TcpLayerArrive.has_syn seg.flags
-              rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+              rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
             have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
                 TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
@@ -644,7 +641,7 @@ theorem finish_closing_after_closing_tick
       rw [segment] at readSegment
       obtain rfl := Result.ok_injective readSegment
       have nativeRst := TcpLayerArrive.has_rst seg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
+      rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]
         exact (Result.ok_injective nativeRst).symm

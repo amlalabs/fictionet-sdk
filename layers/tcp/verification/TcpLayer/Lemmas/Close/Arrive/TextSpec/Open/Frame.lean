@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text in an open frame and the ESTABLISHED timer mask -/
 
@@ -91,7 +92,7 @@ theorem arrive_text_open_frame
   subst hst
   subst htakes
   have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  simp only [bind_ok, uncurry_apply_pair, arrive_has_spec, lift, unchanged, Bool.and_true] at run
+  simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, lift, unchanged, Bool.and_true] at run
   obtain ⟨position, liftRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   obtain ⟨textPos, posRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   obtain ⟨input, urgentRun, run⟩ := TcpLayerArrive.bind_ok_inv run
@@ -123,7 +124,7 @@ theorem arrive_text_open_frame
     unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
     split at value <;> omega
   obtain ⟨⟨body, whole⟩, textRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair, bind_ok, arrive_has_spec] at run
+  simp only [uncurry_apply_pair, bind_ok, TcpLayerHas.has_eq] at run
   have bodyStep : OpenTextStep c body := by
     split at textRun
     · obtain ⟨wnd, _, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun

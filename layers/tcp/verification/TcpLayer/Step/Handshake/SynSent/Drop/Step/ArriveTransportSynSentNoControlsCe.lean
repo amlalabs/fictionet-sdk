@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -351,7 +352,7 @@ theorem arrive_transport_synSent_no_controls_ce
   obtain rfl := TcpLayerArrive.ok_inj hce0
   have ht : (if true then Tcp.take_with_ce mem s net bytes sy true now
       else Tcp.take mem s net bytes sy now) = ok (.Row at_, s') := by
-    simpa only [Tcp.take_with_ce, ↓reduceIte] using htake
+    simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htake
   have belowRx := below.symm.trans (by simpa only [hb_transport] using hb)
   have input := congrArg (fun event : CallsBelow Msg => match event with
     | .host (.segment _ _ item) => some item

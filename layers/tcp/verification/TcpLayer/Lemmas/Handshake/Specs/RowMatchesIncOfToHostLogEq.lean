@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,146 +35,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem find_for_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
-    (fuel : Nat) (listener at_ : Usize)
-    (hfuel : count.val - at_.val ≤ fuel)
-    (hlis_bound : listener = count ∨
-      (listener.val < at_.val ∧ listener.val < count.val ∧
-        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t listener = ok (some r) ∧
-          MatchesPeerListen r net dp))
-    (hno_conn : ∀ j : Usize, j.val < at_.val → ∀ r,
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-      ¬ MatchesPeerConn r net sp dp)
-    (hno_lis : listener = count → ∀ j : Usize, j.val < at_.val → ∀ r,
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-      ¬ MatchesPeerListen r net dp) :
-    ∃ res, Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ∧
-      (∀ i, res = some i → i.val < count.val ∧
-        ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
-          (MatchesPeerConn row net sp dp ∨
-            (MatchesPeerListen row net dp ∧
-              ∀ j : Usize, j.val < count.val → ∀ r',
-                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r') →
-                ¬ MatchesPeerConn r' net sp dp))) ∧
-      (res = none →
-        ∀ j : Usize, j.val < count.val → ∀ r,
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-          ¬ MatchesPeerConn r net sp dp ∧ ¬ MatchesPeerListen r net dp) := by
-  induction fuel generalizing listener at_ with
-  | zero =>
-    unfold Tcp.find_for_loop
-    have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
-    simp only [hge, ↓reduceIte]
-    have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hge; omega
-    rcases hlis_bound with rfl | ⟨_, hlt, r, hr, hml⟩
-    · simp only [lt_irrefl, ↓reduceIte]
-      exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r' hr' =>
-        ⟨hno_conn j (by omega) r' hr', hno_lis rfl j (by omega) r' hr'⟩)⟩
-    · have hlt' : listener < count := hlt
-      simp only [hlt', ↓reduceIte]
-      refine ⟨some listener, rfl, fun i hi => ?_, (fun h => by cases h)⟩
-      obtain rfl := Option.some.inj hi
-      exact ⟨hlt, r, hr, Or.inr ⟨hml, fun j hj r' hr' => hno_conn j (by omega) r' hr'⟩⟩
-  | succ fuel ih =>
-    unfold Tcp.find_for_loop
-    by_cases hlt : at_ < count
-    · simp only [hlt, ↓reduceIte]
-      have hat_lt : at_.val < count.val := hlt
-      obtain ⟨o, _, ho, -⟩ := hRows.1 t at_
-      rw [ho, bind_ok]
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
-        (by have := count.hBounds; simp; scalar_tac))
-      have hat1_eq : at1.val = at_.val + 1 := by simpa using hat1v
-      cases o with
-      | none =>
-        dsimp only
-        rw [hat1, bind_ok]
-        apply ih listener at1 (by omega)
-        · rcases hlis_bound with h | ⟨h1, h2, h3⟩
-          · exact Or.inl h
-          · exact Or.inr ⟨by omega, h2, h3⟩
-        · intro j hj r hr
-          by_cases hja : j.val < at_.val
-          · exact hno_conn j hja r hr
-          · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-            subst hjeq; rw [ho] at hr; cases ok_inj hr
-        · intro hlc j hj r hr
-          by_cases hja : j.val < at_.val
-          · exact hno_lis hlc j hja r hr
-          · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-            subst hjeq; rw [ho] at hr; cases ok_inj hr
-      | some row =>
-        dsimp only
-        obtain ⟨m, hm, hm_conn, hm_lis⟩ := matches_peer_spec row net sp dp
-        rw [hm, bind_ok]
-        cases m with
-        | Connection =>
-          refine ⟨some at_, rfl, fun i hi => ?_, (fun h => by cases h)⟩
-          obtain rfl := Option.some.inj hi
-          exact ⟨hat_lt, row, ho, Or.inl (hm_conn.mp rfl)⟩
-        | Listener =>
-          have hnc : ¬ MatchesPeerConn row net sp dp := by
-            rw [← hm_conn]; simp
-          have hml : MatchesPeerListen row net dp := hm_lis.mp rfl
-          let listener1 : Usize := if listener = count then at_ else listener
-          have hcond : (if listener = count then ok at_ else ok listener) = ok listener1 := by
-            simp only [listener1]; split <;> rfl
-          rw [hcond, bind_ok, hat1, bind_ok]
-          apply ih listener1 at1 (by omega)
-          · by_cases hlc : listener = count
-            · right; simp only [listener1, hlc, ↓reduceIte]
-              exact ⟨by omega, hat_lt, row, ho, hml⟩
-            · rcases hlis_bound with h | ⟨h1, h2, h3⟩
-              · exact absurd h hlc
-              · right; simp only [listener1, hlc, ↓reduceIte]
-                exact ⟨by omega, h2, h3⟩
-          · intro j hj r hr
-            by_cases hja : j.val < at_.val
-            · exact hno_conn j hja r hr
-            · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-              subst hjeq; rw [ho] at hr; obtain rfl := Option.some.inj (ok_inj hr)
-              exact hnc
-          · intro hl1
-            exfalso
-            by_cases hlc : listener = count
-            · simp only [listener1, hlc, ↓reduceIte] at hl1
-              have : at_.val = count.val := congrArg UScalar.val hl1
-              omega
-            · simp only [listener1, hlc, ↓reduceIte] at hl1
-        | No =>
-          have hnc : ¬ MatchesPeerConn row net sp dp := by rw [← hm_conn]; simp
-          have hnl : ¬ MatchesPeerListen row net dp := by rw [← hm_lis]; simp
-          rw [hat1, bind_ok]
-          apply ih listener at1 (by omega)
-          · rcases hlis_bound with h | ⟨h1, h2, h3⟩
-            · exact Or.inl h
-            · exact Or.inr ⟨by omega, h2, h3⟩
-          · intro j hj r hr
-            by_cases hja : j.val < at_.val
-            · exact hno_conn j hja r hr
-            · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-              subst hjeq; rw [ho] at hr; obtain rfl := Option.some.inj (ok_inj hr)
-              exact hnc
-          · intro hlc j hj r hr
-            by_cases hja : j.val < at_.val
-            · exact hno_lis hlc j hja r hr
-            · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-              subst hjeq; rw [ho] at hr; obtain rfl := Option.some.inj (ok_inj hr)
-              exact hnl
-    · simp only [hlt, ↓reduceIte]
-      have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hlt; omega
-      rcases hlis_bound with rfl | ⟨_, hlt_l, r, hr, hml⟩
-      · simp only [lt_irrefl, ↓reduceIte]
-        exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r' hr' =>
-          ⟨hno_conn j (by omega) r' hr', hno_lis rfl j (by omega) r' hr'⟩)⟩
-      · have hlt' : listener < count := hlt_l
-        simp only [hlt', ↓reduceIte]
-        refine ⟨some listener, rfl, fun i hi => ?_, (fun h => by cases h)⟩
-        obtain rfl := Option.some.inj hi
-        exact ⟨hlt_l, r, hr, Or.inr ⟨hml, fun j hj r' hr' => hno_conn j (by omega) r' hr'⟩⟩
-
 theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
@@ -188,23 +49,59 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
       (res = none →
         ∀ j r, SlotSome mem s j r →
           ¬ MatchesPeerConn r net sp dp ∧ ¬ MatchesPeerListen r net dp) := by
-  unfold Tcp.find_for
-  rw [hcnt, bind_ok]
-  obtain ⟨res, hres, hsome, hnone⟩ := find_for_loop_spec hRows s.rows net sp dp count
-    count.val count 0#usize (by simp) (Or.inl rfl)
-    (fun _ hj => by simp at hj) (fun _ _ hj => by simp at hj)
+  obtain ⟨res, hres⟩ := TcpLayerFindFor.find_for_ok hRows s net sp dp hcnt
+  have connects {r : conn.Conn Bf Rn} (h : matches_peer r net sp dp = ok .Connection) :
+      MatchesPeerConn r net sp dp := by
+    obtain ⟨m, hm, hc, -⟩ := matches_peer_spec r net sp dp
+    rw [hm] at h; obtain rfl := ok_inj h; exact hc.mp rfl
+  have listens {r : conn.Conn Bf Rn} (h : matches_peer r net sp dp = ok .Listener) :
+      MatchesPeerListen r net dp := by
+    obtain ⟨m, hm, -, hl⟩ := matches_peer_spec r net sp dp
+    rw [hm] at h; obtain rfl := ok_inj h; exact hl.mp rfl
+  have notConnection {j : Usize} {r : conn.Conn Bf Rn}
+      (passed : TcpLayerFindFor.Answers mem s.rows net sp dp j .Listener ∨
+        TcpLayerFindFor.Answers mem s.rows net sp dp j .No)
+      (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r)) :
+      ¬ MatchesPeerConn r net sp dp := by
+    obtain ⟨m, hm, hc, -⟩ := matches_peer_spec r net sp dp
+    intro conn
+    obtain rfl := hc.mpr conn
+    rcases passed with answered | answered <;>
+      cases Result.ok_injective (hm.symm.trans (TcpLayerFindFor.answers_row slot answered))
+  have unmatched {j : Usize} {r : conn.Conn Bf Rn}
+      (passed : TcpLayerFindFor.Answers mem s.rows net sp dp j .No)
+      (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r)) :
+      ¬ MatchesPeerConn r net sp dp ∧ ¬ MatchesPeerListen r net dp := by
+    obtain ⟨m, hm, hc, hl⟩ := matches_peer_spec r net sp dp
+    have no := TcpLayerFindFor.answers_row slot passed
+    rw [hm] at no; obtain rfl := ok_inj no
+    exact ⟨fun c => (by cases hc.mpr c), fun l => (by cases hl.mpr l)⟩
   refine ⟨res, hres, ?_, ?_⟩
   · intro i hi
-    obtain ⟨hi_lt, row, hrow, hmatch⟩ := hsome i hi
-    refine ⟨row, ⟨count, hcnt, hi_lt, hrow⟩, ?_⟩
-    rcases hmatch with hc | ⟨hl, hnoc⟩
-    · exact Or.inl hc
-    · refine Or.inr ⟨hl, fun j r' ⟨n, hn, hj_lt, hr'⟩ => ?_⟩
+    subst hi
+    obtain ⟨_, readCount, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hres
+    rw [hcnt] at readCount; obtain rfl := ok_inj readCount
+    cases picks with
+    | connection below answers _ =>
+      rcases answers with ⟨-, ⟨⟩⟩ | ⟨_, slot, connected⟩
+      exact ⟨_, ⟨_, hcnt, below, slot⟩, Or.inl (connects connected)⟩
+    | @listener i below answers before after =>
+      have listenerHere := answers
+      rcases answers with ⟨-, ⟨⟩⟩ | ⟨_, slot, listened⟩
+      refine ⟨_, ⟨_, hcnt, below, slot⟩, Or.inr ⟨listens listened, fun j r' ⟨n, hn, hj, hr'⟩ => ?_⟩⟩
       rw [hcnt] at hn; obtain rfl := ok_inj hn
-      exact hnoc j hj_lt r' hr'
-  · intro hn j r ⟨n, hcn, hj_lt, hr⟩
-    rw [hcnt] at hcn; obtain rfl := ok_inj hcn
-    exact hnone hn j hj_lt r hr
+      rcases Nat.lt_trichotomy j.val i.val with lt | same | gt
+      · exact notConnection (Or.inr (before j lt)) hr'
+      · obtain rfl : j = i := UScalar.eq_of_val_eq same
+        exact notConnection (Or.inl listenerHere) hr'
+      · exact notConnection (after j gt hj) hr'
+  · intro hn j r ⟨n, hcn, hj, hr⟩
+    subst hn
+    obtain ⟨_, readCount, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hres
+    cases picks with
+    | none all =>
+      rw [hcnt] at readCount hcn; obtain rfl := ok_inj readCount; obtain rfl := ok_inj hcn
+      exact unmatched (all j hj) hr
 
 private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

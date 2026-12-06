@@ -29,6 +29,7 @@ import LayerDeferred
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -746,7 +747,7 @@ theorem tcp_meets_rfc {Secret : Type}
             intro r s' unicast ht
             apply TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns ce r s'
               haddr hnet_of (by cases net <;> exact unicast) hbytes hsyns hce
-            cases ce <;> simpa [Tcp.take_with_ce] using ht
+            cases ce <;> simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht
           have htwc := take_with_ce_falls_to_general hRows' s n hcl net bytes syns ce now
           have hsrc_dst_net :
               (match toAddrN srcA, toAddrN dstA with

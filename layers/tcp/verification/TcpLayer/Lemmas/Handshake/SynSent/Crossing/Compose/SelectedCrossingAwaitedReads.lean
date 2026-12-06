@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -309,11 +310,11 @@ theorem selected_crossing_awaited_reads {B E : Type}
     change x.seg.header.flags.syn = true
     rw [headerRead, flags]
     exact (TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))).trans synSet
+      (TcpLayerHas.has_eq sg.flags arrive.SYN))).trans synSet
   have ack : x.seg.header.flags.ack = false := by
     rw [headerRead, flags]
     exact (TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))).trans noAck
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))).trans noAck
   have initial : x.seg.isInitialSyn = true := by
     simp [Segment.isInitialSyn, show x.seg.header.flags.syn = true from syn, ack]
   have processed : x.d.action = .process := by

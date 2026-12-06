@@ -681,9 +681,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-! ## Section 3: Closing-tick second-lookup `ArriveOblPlus` (`arrive_open_tick_closed_plus`) -/
 
-theorem has_flag' (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has; simp [lift]
 
 theorem bind_ok_congr {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (Std.bind x f) = r := by

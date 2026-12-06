@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # SYN-SENT arrivals that leave no send room (RFC 9293 §3.10.7.3, §3.7.1)
 
@@ -105,9 +106,9 @@ theorem reset_for_noAck_spec (sg : arrive.Seg)
         (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then 1 else 0) +
         (if (TcpProtoSpec.Flags.ofNat sg.flags.val).fin then 1 else 0))) % 4294967296 := by
   unfold arrive.reset_for
-  rw [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noAck, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
   obtain ⟨L, hL, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec sg textBound)
   rw [hL, bind_ok]
@@ -401,15 +402,15 @@ theorem arrive_synSent_zeroMss_bare
   have wireAck : spec.header.flags.ack = ((sg.flags &&& arrive.ACK) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))
   have wireRst : spec.header.flags.rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.RST))
+      (TcpLayerHas.has_eq sg.flags arrive.RST))
   have wireSyn : spec.header.flags.syn = ((sg.flags &&& arrive.SYN) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))
+      (TcpLayerHas.has_eq sg.flags arrive.SYN))
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourTuple
   have reverseNetwork : NetMatches net row.ends.network := by

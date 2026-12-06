@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Route 4 of the carried SYN-RECEIVED arrival: unsent, due, R2
 
@@ -491,7 +492,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact hunicast
   have rstBit : (Flags.ofNat decoded.fields.flags.val).rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     rw [← hsg_fl]
     exact (ok_inj test).symm
   cases outcome with

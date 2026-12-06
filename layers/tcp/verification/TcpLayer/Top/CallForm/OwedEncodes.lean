@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -224,50 +225,19 @@ theorem quoted_ends_ok (orig : Slice U8) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem find_for_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
-    ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
-      Tcp.find_for_loop mem t net sp dp n n at' = ok none
-  | 0, at', hk => by
-    unfold Tcp.find_for_loop
-    have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
-    simp only [hge, ↓reduceIte, lt_irrefl]
-  | k + 1, at', hk => by
-    unfold Tcp.find_for_loop
-    by_cases hlt : at' < n
-    · simp only [hlt, ↓reduceIte]
-      have hat : at'.val < n.val := hlt
-      obtain ⟨o, _, ho, -⟩ := hRows.1 t at'
-      rw [ho, bind_ok]
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize)
-        (by have := n.hBounds; simp; scalar_tac))
-      cases o with
-      | none =>
-        dsimp only
-        rw [hat1, bind_ok]
-        exact find_for_loop_closed hRows t n hcl net sp dp k at1 (by simp at hat1v; omega)
-      | some row =>
-        dsimp only
-        have hst := (hcl.2 at' row hat ho).1
-        have hmp : matches_peer row net sp dp = ok .No := by
-          unfold matches_peer matches_peer_early; simp [hst]
-        rw [hmp, bind_ok]
-        dsimp only
-        rw [hat1, bind_ok]
-        exact find_for_loop_closed hRows t n hcl net sp dp k at1 (by simp at hat1v; omega)
-    · simp only [hlt, ↓reduceIte, lt_irrefl]
-
 theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     Tcp.find_for mem s net sp dp = ok none := by
-  unfold Tcp.find_for
-  rw [hcl.1, bind_ok]
-  exact find_for_loop_closed hRows s.rows n hcl net sp dp n.val 0#usize (by simp)
+  refine (TcpLayerFindFor.find_for_effect _ _ _ _ _).mpr ⟨n, hcl.1, .none fun j hj => ?_⟩
+  obtain ⟨o, _, ho, -⟩ := hRows.1 s.rows j
+  cases o with
+  | none => exact Or.inl ⟨ho, rfl⟩
+  | some row =>
+    have hst := (hcl.2 j row hj ho).1
+    exact Or.inr ⟨row, ho, by unfold matches_peer matches_peer_early; simp [hst]⟩
 
 theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

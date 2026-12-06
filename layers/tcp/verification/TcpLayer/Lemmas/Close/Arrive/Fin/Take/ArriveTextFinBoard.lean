@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -467,7 +468,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       · have hts := textStage_open iR iM eR eM c1 sg bytes pos htx hopen
         have hts0 := textStage_open iR iM eR eM c1 (finFree sg) bytes pos htx hopen
         have hb : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
-          have h := (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN).symm.trans
+          have h := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans
             (TcpLayerArrive.has_fin sg.flags)
           rw [ok_inj h]; exact hfin
         rcases TcpLayerTopCloseArriveTextSpec.take_text_fin_split iR iM eR eM lwB lwE c1 sg

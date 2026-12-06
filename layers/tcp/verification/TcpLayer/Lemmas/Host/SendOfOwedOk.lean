@@ -255,22 +255,6 @@ theorem transport_destination_admitted
 
 /-! ## SYNs the address rules ignore -/
 
-theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  have hm : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
-  by_cases h : f &&& arrive.SYN = 0#u8
-  · have e : (f &&& arrive.SYN).val = 0 := by rw [h]; rfl
-    rw [UScalar.val_and, hm, Nat.and_two_pow] at e
-    simp only [h, ne_eq, not_true_eq_false, decide_false, ok.injEq]
-    simp only [TcpProtoSpec.Flags.ofNat]
-    cases hb : f.val.testBit 1 <;> simp_all
-  · have e : (f &&& arrive.SYN).val ≠ 0 := fun e => h (UScalar.eq_of_val_eq (by simpa using e))
-    rw [UScalar.val_and, hm, Nat.and_two_pow] at e
-    simp only [h, ne_eq, not_false_eq_true, decide_true, ok.injEq]
-    simp only [TcpProtoSpec.Flags.ofNat]
-    cases hb : f.val.testBit 1 <;> simp_all
-
 theorem syns_of_eq (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     syns_of d = ok (if (d.directed_broadcast || (match d.link with
         | .Unicast => false
@@ -295,7 +279,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
       syn_ignored f syns n = ok (TcpProtoSpec.discardsSyn (arrivalOf d n seg)) := by
   refine ⟨_, syns_of_eq d, ?_⟩
   unfold syn_ignored syn_ignored_at
-  rw [has_syn, bind_ok]
+  rw [TcpLayerArrive.has_syn, bind_ok]
   simp only [TcpProtoSpec.discardsSyn, hf]
   cases hs : (TcpProtoSpec.Flags.ofNat f.val).syn
   · simp

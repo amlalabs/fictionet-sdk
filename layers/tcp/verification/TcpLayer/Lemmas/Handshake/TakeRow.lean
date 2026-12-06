@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -360,25 +362,19 @@ theorem take_general_after_tick_listen_ignore
     rcases ignore with reset | ⟨notReset, notAck, notSyn⟩
     · exact spec.1 (bne_iff_ne.mpr reset)
     · exact spec.2.2.2 notReset notAck notSyn
-  have hasFlag (flag : U8) : arrive.has seg.flags flag = ok ((seg.flags &&& flag) != 0#u8) := by
-    unfold arrive.has
-    simp [lift]
   have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
-    unfold Tcp.row_would_owe_reset
-    rw [readRow, bind_ok, hasFlag]
-    simp only [bind_ok]
     rcases ignore with reset | ⟨notReset, notAck, _⟩
-    · simp [reset]
-    · simp [notReset, show row.incarnation.state = .Listen from listens, hasFlag, notAck]
+    · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
+    · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens notReset, notAck]; simp
   have second : Tcp.listen_syn_would_owe_reset mem ticked index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
       readRow listens]
     rcases ignore with reset | ⟨_, _, notSyn⟩
     · have bit := TcpLayerArrive.has_rst seg.flags
-      rw [hasFlag, bne_iff_ne.mpr reset] at bit
+      rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr reset] at bit
       simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false, Bool.false_and]
     · have bit := TcpLayerArrive.has_syn seg.flags
-      rw [hasFlag, notSyn] at bit
+      rw [TcpLayerHas.has_eq seg.flags, notSyn] at bit
       simp only [bne_self_eq_false] at bit
       simp only [← Result.ok_injective bit, Bool.false_and]
   obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg

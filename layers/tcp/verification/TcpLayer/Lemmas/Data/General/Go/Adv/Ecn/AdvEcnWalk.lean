@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -370,7 +371,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :
       conn.Conn B E) = self1 := rfl
   obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at hb3
+  rw [TcpLayerHas.has_eq] at hb3
   have hb3e := (ok_inj hb3).symm
   subst hb3e
   have hece : (ecnOn c && ((seg.flags &&& arrive.ECE) != 0#u8)) =

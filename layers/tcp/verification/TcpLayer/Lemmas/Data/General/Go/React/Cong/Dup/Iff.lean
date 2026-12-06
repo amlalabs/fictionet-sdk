@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
 import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the duplicate ACK test against the log -/
 
@@ -150,7 +151,7 @@ theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
     rfl
   have finFlag : ((sg.flags &&& arrive.FIN) != 0#u8) = x.seg.header.flags.fin := by
     have readFin := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ← segment.flags] at readFin
+    rw [TcpLayerHas.has_eq, ← segment.flags] at readFin
     exact TcpLayerArrive.ok_inj readFin
   constructor
   · rintro ⟨source, heard, window, notFast, count, point⟩

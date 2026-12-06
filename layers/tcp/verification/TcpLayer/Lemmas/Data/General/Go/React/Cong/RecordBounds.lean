@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the record's bounds from the actual ACK check -/
 
@@ -195,7 +196,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       -- `duplicate` handles no `<FIN>`
       have hfin : x.seg.header.flags.fin = false := by
         have readFin := TcpLayerArrive.has_fin seg.flags
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ← hseg.flags] at readFin
+        rw [TcpLayerHas.has_eq, ← hseg.flags] at readFin
         exact (TcpLayerArrive.ok_inj readFin).symm.trans hA.2.1
       have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una := by
         rintro ⟨g1, g2, g3⟩

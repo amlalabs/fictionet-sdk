@@ -14,13 +14,15 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: host-step `*_spec` lemmas
 
 Exact `*_spec` lemmas, each the only place its function's body is unfolded,
 for the host functions a segment for a `SynSent` row runs through:
 
-* `has_spec`: `arrive.has`.
+* `TcpLayerHas.has_eq`: `arrive.has`.
 * `row_would_owe_reset_synSent_spec`: `Tcp.row_would_owe_reset` on a
   `SynSent` slot (RFC 9293 section 3.10.7.3, the unacceptable-ACK reset).
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
@@ -38,10 +40,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentTake
 
-theorem has_spec (flags bit : U8) :
-    arrive.has flags bit = ok ((flags &&& bit) != 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
 
 /-! ## `Tcp.row_would_owe_reset` on a `SynSent` slot -/
 
@@ -61,17 +59,16 @@ theorem row_would_owe_reset_synSent_spec
             else false) := by
   obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack huna)
   refine ⟨ack, hack, ?_⟩
-  unfold Tcp.row_would_owe_reset
-  rw [hrow, bind_ok]
-  dsimp only
-  rw [has_spec, bind_ok]
-  by_cases hr : ((seg.flags &&& arrive.RST) != 0#u8) = true
-  · simp only [hr, ↓reduceIte]
-  · simp only [hr, ↓reduceIte, hst, Bool.false_eq_true]
-    rw [has_spec, bind_ok]
-    by_cases ha : ((seg.flags &&& arrive.ACK) != 0#u8) = true
-    · simp only [ha, ↓reduceIte, hack, bind_ok]
-    · simp only [ha, ↓reduceIte, Bool.false_eq_true]
+  have readRst := TcpLayerHas.has_eq seg.flags arrive.RST
+  have readAck := TcpLayerHas.has_eq seg.flags arrive.ACK
+  cases rst : ((seg.flags &&& arrive.RST) != 0#u8) <;> rw [rst] at readRst
+  · cases hasAck : ((seg.flags &&& arrive.ACK) != 0#u8) <;> rw [hasAck] at readAck
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact TcpLayerRowWouldOweReset.of_run mem (.synSentNoAck hrow readRst hst readAck)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact TcpLayerRowWouldOweReset.of_run mem (.synSent hrow readRst hst readAck hack)
+  · simp only [↓reduceIte]
+    exact TcpLayerRowWouldOweReset.of_run mem (.reset hrow readRst)
 
 /-! ## `user.Conn.syn_unsent` in `SynSent` -/
 
@@ -129,7 +126,7 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
   rw [hwake, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
   rw [unsentRun, bind_ok]
-  simp only [has_spec, bind_ok]
+  simp only [TcpLayerHas.has_eq, bind_ok]
   rcases seating with noUnsent | ack
   · simp only [noUnsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
   · simp [ack, bind_ok]
@@ -167,16 +164,16 @@ theorem arrive_syn_sent_badAck_spec {B E : Type}
       ok ((if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
            else arrive.Reply.Reset seg.ack), { c with owes := true }) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [hackf, ↓reduceIte]
   rw [hlift, bind_ok]
   simp only [hbad, ↓reduceIte]
   unfold arrive.reset_for
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   by_cases hr : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · simp only [hr, ↓reduceIte, bind_ok]
   · simp only [hr, ↓reduceIte, Bool.false_eq_true, bind_ok]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hackf, ↓reduceIte, bind_ok]
 
 /-- Second check with an acceptable `ACK`: a `RST` closes the connection (`reset`). -/
@@ -196,11 +193,11 @@ theorem arrive_syn_sent_rstAck_spec {B E : Type}
         let c' ← arrive.Conn.reset bR bM eR eM { c with owes := true }
         ok (arrive.Reply.None, c')) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [hackf, ↓reduceIte]
   rw [hlift, bind_ok]
   simp only [hgood, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [hrst, hacc, ↓reduceIte]
 
 /-- Second check: a `RST` without an acceptable `ACK` is dropped; the row only owes a pull. -/
@@ -218,19 +215,19 @@ theorem arrive_syn_sent_rstDrop_spec {B E : Type}
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (arrive.Reply.None, { c with owes := true }) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   rcases hnot with hna | ⟨hgood, hnacc⟩
   · simp only [hna, Bool.false_eq_true, ↓reduceIte]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hrst, ↓reduceIte]
   · by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
     · simp only [hackf, ↓reduceIte]
       rw [hlift, bind_ok]
       simp only [hgood, Bool.false_eq_true, ↓reduceIte]
-      rw [has_spec, bind_ok]
+      rw [TcpLayerHas.has_eq, bind_ok]
       simp only [hrst, hnacc, Bool.false_eq_true, ↓reduceIte]
     · simp only [hackf, Bool.false_eq_true, ↓reduceIte]
-      rw [has_spec, bind_ok]
+      rw [TcpLayerHas.has_eq, bind_ok]
       simp only [hrst, ↓reduceIte]
 
 /-- Fourth/fifth check: neither `SYN` nor `RST` (and no unacceptable `ACK`): dropped; the
@@ -249,19 +246,19 @@ theorem arrive_syn_sent_noSyn_spec {B E : Type}
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (arrive.Reply.None, { c with owes := true }) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
   · simp only [hackf, ↓reduceIte]
     rw [hlift, bind_ok]
     simp only [hgood hackf, Bool.false_eq_true, ↓reduceIte]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hnrst, Bool.false_eq_true, ↓reduceIte]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hnsyn, Bool.false_eq_true, ↓reduceIte]
   · simp only [hackf, Bool.false_eq_true, ↓reduceIte]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hnrst, Bool.false_eq_true, ↓reduceIte]
-    rw [has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hnsyn, Bool.false_eq_true, ↓reduceIte]
 
 end TcpLayerTopHandshakeSynSentTake

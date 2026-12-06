@@ -13,6 +13,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -251,35 +252,18 @@ theorem lt32_eq (s t : U32) :
     constructor <;> intro h <;> scalar_tac
   rw [decide_eq_decide.mpr h1, decide_eq_decide.mpr h2]
 
-private theorem has_bit (f m : U8) (k : Nat) (hm : m.val = 2 ^ k) :
-    arrive.has f m = ok (f.val.testBit k) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  congr 1
-  cases hb : f.val.testBit k
-  · have hv : (f &&& m).val = 0 := by
-      rw [UScalar.val_and, hm, Nat.and_two_pow, hb]; simp
-    have h0 : f &&& m = 0#u8 := UScalar.eq_of_val_eq hv
-    simp [h0]
-  · have hne : f &&& m ≠ 0#u8 := by
-      intro h0
-      have h0v : (f &&& m).val = 0 := by rw [h0]; rfl
-      rw [UScalar.val_and, hm, Nat.and_two_pow, hb] at h0v
-      simp only [Bool.toNat_true, one_mul] at h0v
-      exact absurd h0v (Nat.ne_of_gt (Nat.two_pow_pos k))
-    simp [hne]
 
 theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Flags.ofNat f.val).rst :=
-  has_bit f _ 2 (by simp [arrive.RST_eq])
+  TcpLayerHas.has_bit f _ 2 (by simp [arrive.RST_eq])
 
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
-  has_bit f _ 1 (by simp [arrive.SYN_eq])
+  TcpLayerHas.has_bit f _ 1 (by simp [arrive.SYN_eq])
 
 theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
-  has_bit f _ 0 (by simp [arrive.FIN_eq])
+  TcpLayerHas.has_bit f _ 0 (by simp [arrive.FIN_eq])
 
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
-  has_bit f _ 4 (by simp [arrive.ACK_eq])
+  TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq])
 
 /-- `hold_fin`'s scan over the held runs of the row `c`, from index `i` (the
 translated loop takes the row's fields one by one). -/

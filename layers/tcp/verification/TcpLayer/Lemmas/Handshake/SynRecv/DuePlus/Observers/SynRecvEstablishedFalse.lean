@@ -112,10 +112,6 @@ theorem slot_row_eq
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
 
-theorem has_flag (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 theorem far_or_gt_of_not_due {t eff : U64}
     (h : ¬ (t.val ≤ eff.val ∧ t.val < seq.FAR.val)) :

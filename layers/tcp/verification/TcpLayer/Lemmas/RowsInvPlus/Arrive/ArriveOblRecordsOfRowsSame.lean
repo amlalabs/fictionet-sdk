@@ -364,12 +364,6 @@ theorem take_falls_to_general_of_syn (s : Tcp M Bf Rn Rw Ow)
     simp [hne]
   · simp only [h20, ↓reduceIte]
 
-theorem has_ok_flag (flags flag : U8) :
-    ∃ b : Bool, arrive.has flags flag = ok b ∧
-      (b = true ↔ (flags &&& flag) ≠ 0#u8) ∧
-      (b = false ↔ (flags &&& flag) = 0#u8) := by
-  unfold arrive.has; simp only [lift, bind_ok]
-  refine ⟨((flags &&& flag) != 0#u8), rfl, ?_, ?_⟩ <;> simp
 
 theorem flag_test_iff_bit (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ k) (_hk : k < 8) :
     ((flags &&& flag) != 0#u8) = true ↔ flags.val.testBit k = true := by

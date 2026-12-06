@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -439,15 +441,6 @@ abbrev listen_again_spec := @TcpLayerTopTimersTickRto.listen_again_spec
 abbrev restore_time_wait_spec := @TcpLayerTopTimersTickRto.restore_time_wait_spec
 abbrev time_wait_due_spec := @TcpLayerTopTimersTickRow.time_wait_due_spec
 
-private theorem has_ok (flags bit : U8) :
-    ∃ b : Bool, arrive.has flags bit = ok b ∧
-      (b = true ↔ (flags &&& bit) ≠ 0#u8) ∧
-      (b = false ↔ (flags &&& bit) = 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  refine ⟨_, rfl, ?_, ?_⟩
-  · simp only [bne_iff_ne, ne_eq]
-  · simp only [bne_eq_false_iff_eq]
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -478,110 +471,100 @@ theorem row_would_owe_reset_spec
          (row.incarnation.state = .SynReceived → (seg.flags &&& arrive.ACK) ≠ 0#u8 →
            ∃ ack, seq.lift_seq row.send.una seg.ack = ok ack ∧
              ¬ (row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.una.val)))) := by
-  unfold Tcp.row_would_owe_reset
   obtain ⟨o, ho⟩ := hrow
-  rw [ho, bind_ok]
+  rw [ho]
   cases o with
   | none =>
-    exact ⟨false, rfl,
+    exact ⟨false, TcpLayerRowWouldOweReset.of_run mem (.vacant ho),
       fun _ h => absurd (TcpLayerScoreboard.ok_inj h) (by simp),
       fun _ h => absurd (TcpLayerScoreboard.ok_inj h) (by simp)⟩
   | some row =>
-    dsimp only
-    obtain ⟨br, hbr, hbr_t, hbr_f⟩ := has_ok seg.flags arrive.RST
-    rw [hbr, bind_ok]
-    cases br with
-    | true =>
-      simp only [↓reduceIte]
-      refine ⟨false, rfl, (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
+    by_cases hrst0 : (seg.flags &&& arrive.RST) = 0#u8
+    swap
+    · refine ⟨false, TcpLayerRowWouldOweReset.reset_eq mem ho hrst0,
+        (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
       obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-      exact Or.inl (hbr_t.mp rfl)
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hrst0 : (seg.flags &&& arrive.RST) = 0#u8 := hbr_f.mp rfl
-      cases hst : row.incarnation.state with
-      | Closed =>
-        refine ⟨true, rfl, fun row' h _ => ?_, fun _ _ h => absurd h (by decide)⟩
+      exact Or.inl hrst0
+    have noRst : arrive.has seg.flags arrive.RST = ok false := by
+      rw [TcpLayerHas.has_eq]; simp [hrst0]
+    obtain ⟨ba, hba, hba_t, hba_f⟩ := TcpLayerHas.has_iff seg.flags arrive.ACK
+    cases hst : row.incarnation.state with
+    | Closed =>
+      refine ⟨true, TcpLayerRowWouldOweReset.of_run mem (.closed ho noRst hst),
+        fun row' h _ => ?_, fun _ _ h => absurd h (by decide)⟩
+      obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+      exact ⟨hrst0, Or.inl hst⟩
+    | Listen =>
+      refine ⟨ba, TcpLayerRowWouldOweReset.of_run mem (.listen ho noRst hst hba),
+        fun row' h hbt => ?_, fun row' h hbf => ?_⟩
+      · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+        exact ⟨hrst0, Or.inr (Or.inl ⟨hst, hba_t.mp hbt⟩)⟩
+      · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+        exact Or.inr ⟨(by rw [hst]; intro hc; cases hc), fun _ => hba_f.mp hbf,
+          (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc)⟩
+    | SynSent =>
+      cases ba with
+      | false =>
+        refine ⟨false, TcpLayerRowWouldOweReset.of_run mem (.synSentNoAck ho noRst hst hba),
+          (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
         obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-        exact ⟨hrst0, Or.inl hst⟩
-      | Listen =>
-        dsimp only
-        obtain ⟨ba, hba, hba_t, hba_f⟩ := has_ok seg.flags arrive.ACK
-        rw [hba]
-        refine ⟨ba, rfl, fun row' h hbt => ?_, fun row' h hbf => ?_⟩
+        have ha0 : (seg.flags &&& arrive.ACK) = 0#u8 := hba_f.mp rfl
+        exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
+          (fun hc => by rw [hst] at hc; cases hc),
+          (fun _ hne => False.elim (hne ha0)), (fun hc => by rw [hst] at hc; cases hc)⟩
+      | true =>
+        obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack (huna row ho))
+        refine ⟨TcpLayerRowWouldOweReset.synSentUnacceptable row ack,
+          TcpLayerRowWouldOweReset.of_run mem (.synSent ho noRst hst hba hack),
+          fun row' h _ => ?_, fun row' h hbf => ?_⟩
         · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-          exact ⟨hrst0, Or.inr (Or.inl ⟨hst, hba_t.mp hbt⟩)⟩
+          exact ⟨hrst0, Or.inr (Or.inr (Or.inl ⟨hst, hba_t.mp rfl⟩))⟩
         · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-          exact Or.inr ⟨(by rw [hst]; intro hc; cases hc), fun _ => hba_f.mp hbf,
-            (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc)⟩
-      | SynSent =>
-        dsimp only
-        obtain ⟨ba, hba, hba_t, hba_f⟩ := has_ok seg.flags arrive.ACK
-        rw [hba, bind_ok]
-        cases ba with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine ⟨false, rfl, (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
-          obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-          have ha0 : (seg.flags &&& arrive.ACK) = 0#u8 := hba_f.mp rfl
-          exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
-            (fun hc => by rw [hst] at hc; cases hc),
-            (fun _ hne => False.elim (hne ha0)), (fun hc => by rw [hst] at hc; cases hc)⟩
-        | true =>
-          simp only [↓reduceIte]
-          obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack (huna row ho))
-          rw [hack, bind_ok]
-          refine ⟨(ack <= row.send.iss) || (ack > row.send.max), rfl, fun row' h _ => ?_, fun row' h hbf => ?_⟩
-          · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-            exact ⟨hrst0, Or.inr (Or.inr (Or.inl ⟨hst, hba_t.mp rfl⟩))⟩
-          · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-            refine Or.inr ⟨(by rw [hst]; intro hc; cases hc),
-              (fun hc => by rw [hst] at hc; cases hc), (fun _ _ => ⟨ack, hack, ?_⟩),
-              (fun hc => by rw [hst] at hc; cases hc)⟩
-            simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hbf
-            intro hbad
-            rcases hbad with h1 | h2
-            · exact hbf.1 (by scalar_tac)
-            · exact hbf.2 (by scalar_tac)
-      | SynReceived =>
-        dsimp only
-        obtain ⟨ba, hba, hba_t, hba_f⟩ := has_ok seg.flags arrive.ACK
-        rw [hba, bind_ok]
-        cases ba with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine ⟨false, rfl, (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
-          obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-          have ha0 : (seg.flags &&& arrive.ACK) = 0#u8 := hba_f.mp rfl
-          exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
-            (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
-            (fun _ hne => False.elim (hne ha0))⟩
-        | true =>
-          simp only [↓reduceIte]
-          obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack (huna row ho))
-          rw [hack, bind_ok]
-          unfold seq.sub0
-          simp only [bind_ok]
-          let low := core.num.U64.saturating_sub row.send.una row.send.max_window
-          have hlow_v : low.val = row.send.una.val - row.send.max_window.val :=
-            TcpLayerScoreboard.sat_val row.send.una row.send.max_window
-          refine ⟨(low <= ack) && (ack <= row.send.una), rfl, fun row' h _ => ?_, fun row' h hbf => ?_⟩
-          · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-            exact ⟨hrst0, Or.inr (Or.inr (Or.inr ⟨hst, hba_t.mp rfl⟩))⟩
-          · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-            refine Or.inr ⟨(by rw [hst]; intro hc; cases hc),
-              (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
-              (fun _ _ => ⟨ack, hack, ?_⟩)⟩
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hbf
-            rintro ⟨h1, h2⟩
-            rcases hbf with hf1 | hf2
-            · exact hf1 (by change low.val ≤ ack.val; rw [hlow_v]; exact h1)
-            · exact hf2 (by change ack.val ≤ row.send.una.val; exact h2)
-      | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-        refine ⟨false, rfl, (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
+          refine Or.inr ⟨(by rw [hst]; intro hc; cases hc),
+            (fun hc => by rw [hst] at hc; cases hc), (fun _ _ => ⟨ack, hack, ?_⟩),
+            (fun hc => by rw [hst] at hc; cases hc)⟩
+          simp only [TcpLayerRowWouldOweReset.synSentUnacceptable, Bool.or_eq_false_iff,
+            decide_eq_false_iff_not] at hbf
+          intro hbad
+          rcases hbad with h1 | h2
+          · exact hbf.1 (by scalar_tac)
+          · exact hbf.2 (by scalar_tac)
+    | SynReceived =>
+      cases ba with
+      | false =>
+        refine ⟨false, TcpLayerRowWouldOweReset.of_run mem (.synReceivedNoAck ho noRst hst hba),
+          (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
         obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+        have ha0 : (seg.flags &&& arrive.ACK) = 0#u8 := hba_f.mp rfl
         exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
           (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
-          (fun hc => by rw [hst] at hc; cases hc)⟩
+          (fun _ hne => False.elim (hne ha0))⟩
+      | true =>
+        obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack (huna row ho))
+        obtain ⟨low, lowRun, hlow_v⟩ :=
+          ok_of_spec (TcpLayerAcceptable.sub0_spec row.send.una row.send.max_window)
+        refine ⟨TcpLayerRowWouldOweReset.synReceivedAcceptable row ack low,
+          TcpLayerRowWouldOweReset.of_run mem (.synReceived ho noRst hst hba hack lowRun),
+          fun row' h _ => ?_, fun row' h hbf => ?_⟩
+        · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+          exact ⟨hrst0, Or.inr (Or.inr (Or.inr ⟨hst, hba_t.mp rfl⟩))⟩
+        · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+          refine Or.inr ⟨(by rw [hst]; intro hc; cases hc),
+            (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
+            (fun _ _ => ⟨ack, hack, ?_⟩)⟩
+          simp only [TcpLayerRowWouldOweReset.synReceivedAcceptable, Bool.and_eq_false_iff,
+            decide_eq_false_iff_not] at hbf
+          rintro ⟨h1, h2⟩
+          rcases hbf with hf1 | hf2
+          · exact hf1 (by change low.val ≤ ack.val; rw [hlow_v]; exact h1)
+          · exact hf2 (by change ack.val ≤ row.send.una.val; exact h2)
+    | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      refine ⟨false, TcpLayerRowWouldOweReset.of_run mem (.synchronized ho noRst
+          (by simp [hst]) (by simp [hst]) (by simp [hst]) (by simp [hst])),
+        (fun _ _ h => absurd h (by decide)), fun row' h _ => ?_⟩
+      obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+      exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
+        (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
+        (fun hc => by rw [hst] at hc; cases hc)⟩
 
 end TcpLayerTopHandshakeSynSentSpecs

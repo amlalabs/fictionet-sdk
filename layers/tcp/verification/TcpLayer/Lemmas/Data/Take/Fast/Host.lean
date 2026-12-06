@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -379,7 +380,7 @@ theorem fast_options_true (mem : memory.Memory M Bf Rn Rw Ow)
       obtain ⟨hnone, hsl⟩ := TcpLayerTopDataTakeFastDecode.fast_options_none net bytes d hdec hdo5
       refine ⟨by rw [hnone], hsl, ?_, Or.inr rfl⟩
       unfold arrive.Conn.paws_rejects_fields
-      rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
+      rw [TcpLayerHas.has_eq, bind_ok]
       split
       · rfl
       · simp only [hsa, bind_ok, Bool.false_eq_true, ↓reduceIte]

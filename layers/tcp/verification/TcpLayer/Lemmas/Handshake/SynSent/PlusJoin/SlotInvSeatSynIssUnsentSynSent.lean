@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,7 +138,7 @@ theorem synSent_unsent_deferred_controlOnly
   rw [segment] at read
   obtain rfl := ok_inj read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have noRstSpec : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (ok_inj nativeRst).symm
@@ -231,15 +232,15 @@ theorem synSent_unsent_zeroMss_controlOnly
   have wireAck : spec.header.flags.ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack seg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.ACK))
+      (TcpLayerHas.has_eq seg.flags arrive.ACK))
   have wireRst : spec.header.flags.rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst seg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.RST))
+      (TcpLayerHas.has_eq seg.flags arrive.RST))
   have wireSyn : spec.header.flags.syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn seg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.SYN))
+      (TcpLayerHas.has_eq seg.flags arrive.SYN))
   have ackOff : spec.header.flags.ack = false := wireAck.trans noAck
   have rstOff : spec.header.flags.rst = false := wireRst.trans noReset
   have synOn : spec.header.flags.syn = true := wireSyn.trans synSet

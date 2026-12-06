@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -311,7 +312,7 @@ theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
 theorem reopenTwScope_false_of_rst {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg)
     (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) : reopenTwScope row seg = false := by
   have bit := TcpLayerArrive.has_rst seg.flags
-  rw [arrive_has_spec] at bit
+  rw [TcpLayerHas.has_eq] at bit
   have flag : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = true :=
     (Result.ok_injective bit).symm.trans rst
   simp [reopenTwScope, TcpLayerTier1.timeWaitSynScope, flag]

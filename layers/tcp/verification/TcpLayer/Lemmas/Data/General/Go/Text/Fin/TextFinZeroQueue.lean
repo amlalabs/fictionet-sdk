@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -565,7 +566,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         have hfin0f : ((TcpLayerTopCloseArriveFinTake.finFree sg).flags &&& arrive.FIN) = 0#u8 :=
           and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg)
         have hbF : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
-          have h := (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN).symm.trans
+          have h := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans
             (TcpLayerArrive.has_fin sg.flags)
           rw [TcpLayerArrive.ok_inj h]; exact hfin'
         have hkept1 : TcpLayerArrive.KeptFin c1 := by

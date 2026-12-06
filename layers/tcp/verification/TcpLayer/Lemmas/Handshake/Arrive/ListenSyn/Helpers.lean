@@ -91,13 +91,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Local helpers -/
 
-theorem has_ok (flags flag : U8) :
-    ∃ b : Bool, arrive.has flags flag = ok b ∧
-      (b = true ↔ (flags &&& flag) ≠ 0#u8) ∧
-      (b = false ↔ (flags &&& flag) = 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  refine ⟨((flags &&& flag) != 0#u8), rfl, ?_, ?_⟩ <;> simp
 
 theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ k) (_hk : k < 8) :
     ((flags &&& flag) != 0#u8) = true ↔ flags.val.testBit k = true := by

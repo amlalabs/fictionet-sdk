@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,9 +375,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
-    ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    ⟨_, TcpLayerHas.has_eq _ _⟩
   obtain ⟨b2, hb2⟩ : ∃ b2 : Bool, arrive.has seg.flags arrive.CWR = ok b2 :=
-    ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    ⟨_, TcpLayerHas.has_eq _ _⟩
   rw [hb1, bind_ok, hb2, bind_ok] at h
   let a : conn.Agreed := if (b && b1) && b2 then { s2.agreed with ecn := .On } else s2.agreed
   have ha_step : (if (b && b1) && b2 then ok { s2.agreed with ecn := .On } else ok s2.agreed) = ok a := by

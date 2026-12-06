@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row -/
 
@@ -702,13 +703,13 @@ theorem accept_ack_stage_core
       simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.agreed.ecn, ecn_on))).trans ?_
       · dsimp only [self1, c0, ecn_on]; cases c.agreed.ecn <;> rfl
-      simp only [bind_ok, uncurry_apply_pair, arrive_has_spec]
+      simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self2)).trans ?_
       · exact hs2_ok
       rw [bind_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok acked)).trans ?_
       · dsimp only [ece_on] at hs3_ok
-        simpa only [arrive_has_spec, bind_ok] using hs3_ok
+        simpa only [TcpLayerHas.has_eq, bind_ok] using hs3_ok
       rw [bind_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self3)).trans ?_
       · exact recoveryRun

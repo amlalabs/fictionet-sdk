@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -282,7 +283,7 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.arrive_text at run
   rw [state] at run
-  simp only [bind_ok, uncurry_apply_pair, TcpLayerTopDataArriveText.arrive_has_spec, lift] at run
+  simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, lift] at run
   obtain ⟨position, liftRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   obtain ⟨textPos, posRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
@@ -316,7 +317,7 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   obtain ⟨inputShape, inputKeep, inputState, inputMask, inputNext, inputEdge, inputRing,
     inputEarly, inputFin, inputKept⟩ := inputFrame
   obtain ⟨⟨body, whole⟩, textRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair, bind_ok, TcpLayerTopDataArriveText.arrive_has_spec] at run
+  simp only [uncurry_apply_pair, bind_ok, TcpLayerHas.has_eq] at run
   -- The text.
   have bodyFrame : TextShape input body ∧ TextKeep lwB input body ∧
       body.incarnation.state = .Established ∧

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -436,10 +437,6 @@ theorem find_after_tick_spec {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨row, selectedSlot, _⟩ := found selected rfl
       exact Or.inl ⟨selected, row, selectedSlot, lookup⟩
 
-private theorem arrive_has_rst (seg : arrive.Seg) :
-    arrive.has seg.flags arrive.RST = ok ((seg.flags &&& arrive.RST) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 /-- After the selected row expires and the second lookup finds no match,
 the rest of the native take is exactly a closed-port take on the ticked host
@@ -468,7 +465,7 @@ theorem take_general_after_tick_no_match_eq
       Tcp.take_general mem ticked net bytes syns ce eff := by
   refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns ce
     now eff decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
-    ((owedLaw laws).as_ref ticked.owed) (arrive_has_rst seg) ?_
+    ((owedLaw laws).as_ref ticked.owed) (TcpLayerHas.has_eq seg.flags arrive.RST) ?_
   rcases guard with hRst | hSpace
   · exact Or.inl hRst
   · exact Or.inr hSpace
@@ -508,10 +505,10 @@ theorem take_general_after_tick_no_match_spec
   obtain ⟨rfl, rfl⟩ := stampMarks_eq stamps
   have view := (owedLaw laws).as_ref ticked.owed
   refine ⟨fun full rst => TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.gone selected tick noMatch view (arrive_has_rst seg) full rst)), ?_⟩
+    (.gone selected tick noMatch view (TcpLayerHas.has_eq seg.flags arrive.RST) full rst)), ?_⟩
   intro refuse ends reply after endsEq replyEq owe
   refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.goneClosed selected tick noMatch view (arrive_has_rst seg) ?_ endsEq replyEq owe))
+    (.goneClosed selected tick noMatch view (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsEq replyEq owe))
   rintro ⟨full, rst⟩
   rcases refuse with space | set
   · exact space full
@@ -545,7 +542,7 @@ theorem take_general_after_tick_no_match_rst_spec
     cases net <;> exact ⟨_, rfl⟩
   have resetRun : arrive.reset_for seg = ok .None := by
     unfold arrive.reset_for
-    simp [arrive_has_rst, rst, bind_ok]
+    simp [TcpLayerHas.has_eq, rst, bind_ok]
   obtain ⟨back, mutate, unchanged⟩ := (owedLaw laws).as_mut ticked.owed
   refine ⟨back ((owedLaw laws).view ticked.owed), unchanged _ rfl, ?_⟩
   apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff

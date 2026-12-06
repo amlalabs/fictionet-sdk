@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,11 +146,11 @@ theorem arrive_synSent_quiet_taken_plus
   have wireAck : spec.header.flags.ack = ((sg.flags &&& arrive.ACK) != 0#u8) := by
     rw [flagSpec]
     exact ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))
   have wireRst : spec.header.flags.rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
     rw [flagSpec]
     exact ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.RST))
+      (TcpLayerHas.has_eq sg.flags arrive.RST))
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourTuple
   have reverseNetwork : NetMatches net row.ends.network := by
@@ -251,7 +252,7 @@ theorem arrive_synSent_quiet_taken_plus
           have noSyn := drop.1.resolve_right (fun rst => by rw [nativeNotRst] at rst; cases rst)
           rw [flagSpec]
           exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noSyn]))
+            rw [TcpLayerHas.has_eq, noSyn]))
         by_cases ackEnabled : spec.header.flags.ack = true
         · have check := drop.2 (wireAck.symm.trans ackEnabled) ack lift
           simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
@@ -288,7 +289,7 @@ theorem arrive_synSent_quiet_taken_plus
           have nativeNoSyn := drop.1.resolve_right (fun rst => by rw [nativeNotRst] at rst; cases rst)
           rw [flagSpec]
           exact ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, nativeNoSyn]))
+            rw [TcpLayerHas.has_eq, nativeNoSyn]))
         by_cases rstEnabled : spec.header.flags.rst = true
         · simp [ActionOk, unsentPhase sent, x, Rx.seg, dgArrival, rstEnabled]
         · have noRst := Bool.eq_false_iff.mpr rstEnabled

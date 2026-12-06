@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
+import TcpLayer.Effect.Arrive.Has
 
 /-! # `arrive_row_with` on a synchronized row (`TcpLayerTopDataGeneralRowWith`)
 
@@ -154,7 +155,7 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
       case Awaited => exact (crossing tag).elim
       all_goals cases c.incarnation.state <;> rfl
   simp only [crossing_awaited_read, quiet,
-    TcpLayerTopDataArriveText.arrive_has_spec, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    TcpLayerHas.has_eq, bind_ok, Bool.false_eq_true, ↓reduceIte]
   have heta : ∀ (s : conn.Sack) (e : conn.Ecn), s = c.incarnation.agreed.sack →
       e = c.incarnation.agreed.ecn →
       ({ c with incarnation := { c.incarnation with

@@ -43,7 +43,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynSentEstText
 
 open TcpLayerTopHandshakeSynSentEstRow
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the text stage
 

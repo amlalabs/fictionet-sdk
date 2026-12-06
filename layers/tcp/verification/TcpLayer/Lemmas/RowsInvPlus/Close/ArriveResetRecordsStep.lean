@@ -64,6 +64,9 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -468,8 +471,8 @@ theorem arrive_time_wait_due_records
     split <;> rfl
   have findBefore : Tcp.find_for mem (TcpLayerStepClock.stepped start now) net
       decoded.fields.source_port decoded.fields.destination_port = ok (some i) := by
-    unfold Tcp.find_for at found ⊢
-    rwa [rowsSame]
+    rw [TcpLayerFindFor.find_for_of_rows rowsSame]
+    exact found
   have deadlineStart : isTimeWaitDue row (TcpLayerStepClock.effNow start now) = true := deadline
   obtain ⟨after, current, events, step, tick, frame, currentSlot, closed, kept, recStepStart, atTime, onTime⟩ :=
     time_wait_arrival_tick_records now startRel hR startRows startNB startDue startSlot deadlineStart
@@ -608,7 +611,7 @@ theorem arrive_time_wait_due_records
              else Tcp.take mem after net bytes sy (TcpLayerStepClock.effNow start now)) = ok (.Closed, next) →
             Tcp.take_with_ce mem after net bytes sy c (TcpLayerStepClock.effNow start now) = ok (.Closed, next) := by
           intro c run
-          cases c <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using run
+          cases c <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using run
         have took := toCe ce raw
         rw [TcpLayerTopCloseArriveUntaken.take_with_ce_no_match_eq mem after net bytes sy ce _
           decode noMatch] at took
@@ -627,7 +630,7 @@ theorem arrive_time_wait_due_records
           decoded seg i step decode segment keepSegment findBefore tick noMatch resetFlag
       have arrived := publicRun .Closed { after with owed := owed' } raw
       have nativeRst := TcpLayerArrive.has_rst seg.flags
-      rw [arrive_has_spec, resetFlag] at nativeRst
+      rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
       have wireRst : wireSeg.header.flags.rst = true := by
         rw [header, ← flags]
         exact (Result.ok_injective nativeRst).symm

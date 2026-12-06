@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -302,7 +303,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨rfl, rfl⟩ := hb2
   obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
   have hb3t : b3 = true := by
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.ECE] at hb3
+    rw [TcpLayerHas.has_eq seg.flags arrive.ECE] at hb3
     rw [← (ok_inj hb3), TcpLayerTopDataGeneralGoSameAckFields.ece_bit]
     exact hece
   subst hb3t

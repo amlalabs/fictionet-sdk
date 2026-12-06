@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,7 +186,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     rcases hnoece with hoff | hnoe
     · rw [hb2v, hoff]; rfl
     · have hb3' : b3 = (TcpProtoSpec.Flags.ofNat seg.flags.val).ece := by
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.ECE] at hb3
+        rw [TcpLayerHas.has_eq seg.flags arrive.ECE] at hb3
         rw [← TcpLayerTopDataGeneralGoSameAckFields.ece_bit]
         exact (ok_inj hb3).symm
       rw [hb3', hnoe, Bool.and_false]
@@ -402,7 +403,7 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
   obtain ⟨rfl, rfl⟩ := hb2
   obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
   have hb3t : b3 = true := by
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.ECE] at hb3
+    rw [TcpLayerHas.has_eq seg.flags arrive.ECE] at hb3
     rw [← (ok_inj hb3), ece_bit]
     exact hece
   subst hb3t

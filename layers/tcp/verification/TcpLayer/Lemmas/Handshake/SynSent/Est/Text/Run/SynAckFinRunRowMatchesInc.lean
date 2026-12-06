@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -397,15 +398,15 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
   -- The text stage.
   have synFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     rw [← ok_inj h1]; exact synSet
   have urgFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false := by
     have h1 := TcpLayerArrive.has_urg seg.flags
-    rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     rw [← ok_inj h1]; exact urgClear
   have finFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true := by
     have h1 := TcpLayerArrive.has_fin seg.flags
-    rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     rw [← ok_inj h1]; exact finSet
   have hbufO : offered.recv_buffer = c.recv_buffer := o_rbuf
   have hlenO : offered.recv_buffer.len.val = 0 := by rw [hbufO, hrbuf0]; rfl

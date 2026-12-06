@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text in order keeps a pending FIN -/
 
@@ -171,10 +172,10 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
   have executed : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok taken := by
     unfold arrive.Conn.arrive_text
     refine (congrArg (fun result => Std.bind result _) stateRun).trans ?_
-    simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, stateSelf]
+    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift, textLifted, stateSelf]
     refine (congrArg (fun result => Std.bind result _) urgentRun').trans ?_
     simp only [bind_ok, nonempty, decide_true, Bool.true_and, ↓reduceIte, readWindow, openWindow,
-      takeRun, uncurry_apply_pair, arrive_has_spec, noFin, noBit, Bool.false_and,
+      takeRun, uncurry_apply_pair, TcpLayerHas.has_eq, noFin, noBit, Bool.false_and,
       Bool.false_eq_true, noReset]
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
@@ -251,7 +252,7 @@ theorem arrive_text_inorder_keeps_pending_fin
     · change c.incarnation.state = _ at e
       rw [e] at same
       rw [e]
-      simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, same,
+      simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift, textLifted, same,
         noUrg, noFin, noBit, Bool.false_and, Bool.false_eq_true, ↓reduceIte, nonempty, decide_true,
         Bool.true_and, readWindow, openWindow, takeRun, noReset]
   rw [run] at executed

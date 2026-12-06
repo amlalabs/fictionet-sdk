@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,7 +92,7 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
               decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) := by
   unfold arrive.Conn.paws_rejects_fields
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   cases hrst : ((flags &&& arrive.RST) != 0#u8)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     cases hst : c.incarnation.agreed.stamps with

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at the FIN -/
 
@@ -432,7 +433,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [TcpLayerArrive.take_text_cap_nokept iR iM eR eM c cnt hcap_win hnk]
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-        hnxt1, arrive_has_spec, hjoin]
+        hnxt1, TcpLayerHas.has_eq, hjoin]
     obtain ⟨ao2, tm2, hrunS, htm⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
     have textEnd : nxt1.val = position.val + seg.text.val := by
       have := congrArg UScalar.val hhere.1
@@ -497,7 +498,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [TcpLayerArrive.take_text_cap_nokept iR iM eR eM c cnt hcap_win hnk]
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-        hnxt1, arrive_has_spec, hskip_join, Bool.false_eq_true, hje, c_mid]
+        hnxt1, TcpLayerHas.has_eq, hskip_join, Bool.false_eq_true, hje, c_mid]
     have hnot : ¬ ((((seg.flags &&& arrive.FIN) != 0#u8) && (cnt = offd)) && (nxt1 < c.recv.edge)) = true := by
       rw [hb]; simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]; exact hhere
     have hnot0 : ¬ ((((seg0.flags &&& arrive.FIN) != 0#u8) && (cnt = offd)) && (nxt1 < c.recv.edge)) = true := by

@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -268,20 +270,11 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome))) = false at guard
     rw [guard, Bool.and_false]
   have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
-    unfold Tcp.row_would_owe_reset
-    rw [hrowTicked, bind_ok]; dsimp only
-    obtain ⟨br, hbr, hbr_t, -⟩ := has_ok sg.flags arrive.RST
-    rw [hbr, bind_ok]
-    have hbf : br = false := by
-      cases br with
-      | false => rfl
-      | true => have := hrst_iff.mp (by simp [hbr_t.mp rfl]); rw [hrst] at this; cases this
-    simp only [hbf, Bool.false_eq_true, ↓reduceIte, row1, hlis]
-    obtain ⟨ba, hba, hba_t, -⟩ := has_ok sg.flags arrive.ACK
-    rw [hba]
-    cases ba with
-    | false => rfl
-    | true => exfalso; have := hack_iff.mp (by simp [hba_t.mp rfl]); rw [hack] at this; cases this
+    have noRst : (sg.flags &&& arrive.RST) = 0#u8 := by
+      by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this
+    have noAck : (sg.flags &&& arrive.ACK) = 0#u8 := by
+      by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this
+    rw [TcpLayerRowWouldOweReset.listen_eq mem hrowTicked hlis noRst, noAck]; simp
   have hrep_row_idem : (if row.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     cases hp : row.reports.pending with
     | false => rfl
@@ -354,7 +347,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_ts 0#u64 0#u64 arrive.RST = ok tos_r := by
     unfold conn.Conn.tx_tos
-    cases row_ts.agreed.ecn <;> simp [arrive.has, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
+    cases row_ts.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
   let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts), reports_owed := s0.reports_owed }
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by

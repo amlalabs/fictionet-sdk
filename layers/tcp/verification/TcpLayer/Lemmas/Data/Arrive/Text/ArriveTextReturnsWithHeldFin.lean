@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -212,7 +213,7 @@ private theorem take_text_branch_spec {B E : Type}
       show c1.recv_cold.early_fin = _; rw [hc1eq]
     have hc1b_edge : c1b.recv.edge = c.recv.edge := by show c1.recv.edge = _; rw [hc1eq]
     rw [hc1b_cold, hc1b_edge] at hc2
-    simp only [hi8, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hr1, hi7, arrive_has_spec, lift, bind_ok]
+    simp only [hi8, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hr1, hi7, TcpLayerHas.has_eq, lift, bind_ok]
     by_cases hfh : ((((seg.flags &&& arrive.FIN) != 0#u8) && decide (act = offered)) && decide (i7 < c1.recv.edge)) = true
     · simp only [hfh, ↓reduceIte, bind_ok]
       have hc1b_hi : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
@@ -677,10 +678,10 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
             quiet, urgentEdge, runsLen⟩
         · by_cases owes : ((seg.flags &&& arrive.FIN) != 0#u8) && (position > urgent.recv.next)
           · exact ⟨{ urgent with incarnation.ack_owed := true }, false,
-              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, arrive_has_spec,
+              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, TcpLayerHas.has_eq,
                 bind_ok, uncurry_apply_pair, owes], quiet, urgentEdge, runsLen⟩
           · exact ⟨{ urgent with incarnation.ack_owed := urgent.ack_owed }, false,
-              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, arrive_has_spec,
+              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, TcpLayerHas.has_eq,
                 bind_ok, uncurry_apply_pair, owes], quiet, urgentEdge, runsLen⟩
       · exact ⟨urgent, true, by simp only [receives, Bool.false_eq_true, ↓reduceIte],
           quiet, urgentEdge, runsLen⟩
@@ -724,10 +725,10 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
       cases c.incarnation.state <;> rfl
     have eta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by cases c; rfl
     dsimp only [syn] at positionRun
-    simp only [bind_ok, uncurry_apply_pair, liftRun, arrive_has_spec, lift, positionRun, eta]
+    simp only [bind_ok, uncurry_apply_pair, liftRun, TcpLayerHas.has_eq, lift, positionRun, eta]
     refine (congrArg (fun x => Std.bind x _) urgentRun).trans ?_
     simp only [bind_ok]
-    refine (congrArg (fun x => Std.bind x _) (by simpa only [arrive_has_spec, bind_ok] using textRun)).trans ?_
+    refine (congrArg (fun x => Std.bind x _) (by simpa only [TcpLayerHas.has_eq, bind_ok] using textRun)).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using finRun)).trans ?_
     rw [bind_ok]

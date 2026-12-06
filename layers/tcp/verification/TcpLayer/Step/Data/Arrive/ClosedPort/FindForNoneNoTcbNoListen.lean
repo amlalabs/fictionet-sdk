@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Data.Arrive.ClosedPort.HostQueueInvSnocClosedNone
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,14 +159,14 @@ theorem find_for_none_no_tcb_no_listen
     (hfind : Tcp.find_for mem s net sp dp = ok none) :
     endsToPair ends ∉ (held cs (toHostLog l)).tcbs ∧
     ∀ lw ∈ (held cs (toHostLog l)).listening, ¬ lw.takes (endsToPair ends) := by
-  unfold Tcp.find_for at hfind
-  obtain ⟨n, hcnt, hloop⟩ := bind_ok_inv hfind
   have hall_no : ∀ i row, SlotSome mem s i row → matches_row row ends = ok .No := by
     intro i row ⟨n', hcnt', hi, hrow⟩
-    rw [hcnt] at hcnt'; obtain rfl := ok_inj hcnt'
-    have hmp := find_for_loop_none_all_no mem s.rows net sp dp n n.val 0#usize
-      (by simp) hloop i (Nat.zero_le _) hi row hrow
-    rwa [← TcpLayerCalls.matches_peer_eq_matches_row row net sp dp ends hends]
+    obtain ⟨_, readCount, picks⟩ := (TcpLayerFindFor.find_for_effect _ _ _ _ _).mp hfind
+    cases picks with
+    | none unmatched =>
+      rw [readCount] at hcnt'; obtain rfl := ok_inj hcnt'
+      have hmp := TcpLayerFindFor.answers_row hrow (unmatched i hi)
+      rwa [← TcpLayerCalls.matches_peer_eq_matches_row row net sp dp ends hends]
   have hcur_owns : ∀ nm, nm ∈ names (toHostLog l) → ∀ c evs,
       current (cs nm) (subLog nm (toHostLog l)).length = some (c, evs) →
       ended (proj (entries evs)) = false →

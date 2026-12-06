@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -362,7 +363,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
   simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
     windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, early, finRoomRun, capRun,
     toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
-    writeRun, extendRun, newNextRun, arrive_has_spec, noNewFin, noFlag,
+    writeRun, extendRun, newNextRun, TcpLayerHas.has_eq, noNewFin, noFlag,
     Bool.false_eq_true, Bool.false_and, joined, uncurry_apply_pair, changed, textRun, final, capped]
 
 end ConnText

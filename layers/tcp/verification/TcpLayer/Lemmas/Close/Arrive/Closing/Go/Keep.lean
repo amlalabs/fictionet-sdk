@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 
@@ -224,7 +225,7 @@ theorem arrive_text_fin_keep (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
     refine (congrArg (fun result => Std.bind result _)
       (?_ : _ = ok (c.state, false))).trans ?_
     · exact stateRead
-    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerTopCloseArriveSpec.arrive_has_spec, lift,
+    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift,
       added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by
       cases c; rfl

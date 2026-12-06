@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SynSent.ArriveTextSynAck
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynSentEstText
 
 open TcpLayerTopHandshakeSynSentEstRow
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 
 /-- `arrive_syn_sent_synAck_run` with the rows of its steps named: for a
 `<SYN,ACK>` with an acceptable ACK, no RST and a nonzero effective send MSS,
@@ -223,7 +223,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     changed := true }, irs, nxt, hheard, by rw [hirsv, hcast], by rw [hnxtv]; rfl, hagree,
     hmasked, hack1, hacked, hoffered, ?_⟩
   unfold arrive.Conn.arrive_syn_sent
-  simp only [has_spec, lift, bind_ok]
+  simp only [TcpLayerHas.has_eq, lift, bind_ok]
   simp only [ackSet, ↓reduceIte]
   rw [lifted, bind_ok]
   simp only [good, Bool.false_eq_true, ↓reduceIte]
@@ -296,7 +296,7 @@ theorem arrive_text_established_shape {B E : Type}
   have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.arrive_text at run
   rw [state] at run
-  simp only [bind_ok, uncurry_apply_pair, TcpLayerTopDataArriveText.arrive_has_spec, lift] at run
+  simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, lift] at run
   obtain ⟨position, liftRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   obtain ⟨textPos, posRun, run⟩ := TcpLayerArrive.bind_ok_inv run
   have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
@@ -328,7 +328,7 @@ theorem arrive_text_established_shape {B E : Type}
   obtain ⟨inputShape, inputState, inputMask, inputNext, inputEdge, inputRing, inputEarly,
     inputFin, inputKept⟩ := inputFrame
   obtain ⟨⟨body, whole⟩, textRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair, bind_ok, TcpLayerTopDataArriveText.arrive_has_spec] at run
+  simp only [uncurry_apply_pair, bind_ok, TcpLayerHas.has_eq] at run
   -- The text.
   have bodyFrame : TextShape input body ∧ body.incarnation.state = .Established ∧
       body.incarnation.recv.fin = false ∧ body.recv.next.val ≤ c.recv.edge.val ∧
@@ -570,7 +570,7 @@ theorem synAck_after_facts {B E : Type}
     rw [hlim]; omega
   have synFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     rw [← ok_inj h1]; exact synSet
   exact synAck_text_stage_after lwB lwE o_st o_ackow (by rw [o_early]; exact hearly) finEq
     (by rw [nextEq, hnxtv, hirsv]) synFlag hlt sound (by rw [o_rbuf]; exact hwf)

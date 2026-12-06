@@ -42,6 +42,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.SlotInv
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -338,7 +339,7 @@ theorem seat_unsent_synSent_on_base
       rw [hstInc]
       dsimp only
       rw [hunsent, bind_ok]
-      simp only [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok, Bool.false_and,
+      simp only [TcpLayerHas.has_eq, bind_ok, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte]
       rfl
     exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -498,7 +499,7 @@ theorem seat_unsent_synSent_on_base
       rw [hstInc]
       dsimp only
       rw [hunsent, bind_ok]
-      simp only [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok, noAck, noRst, synSet]
+      simp only [TcpLayerHas.has_eq, bind_ok, noAck, noRst, synSet]
       rw [ite_eq_left (by decide), hSeatRun, bind_ok, hRow2AsSeat]
     exact ⟨baseSeated, rowSeat, ⟨relS, rowsS, nbS, dueS, slotS, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, ecount, hup.other, state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

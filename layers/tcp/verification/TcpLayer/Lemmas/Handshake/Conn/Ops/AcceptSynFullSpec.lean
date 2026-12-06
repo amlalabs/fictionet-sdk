@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -821,9 +822,9 @@ theorem accept_syn_full_spec {B E : Type}
   let b : Bool := match s2.ecn.enabled with | .Off => false | .On => true
   rw [bind_eq_ok (v := b) (by dsimp only [b]; cases s2.ecn.enabled <;> rfl)]
   have hece : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
-    ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    ⟨_, TcpLayerHas.has_eq _ _⟩
   have hcwr : ∃ b2 : Bool, arrive.has seg.flags arrive.CWR = ok b2 :=
-    ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    ⟨_, TcpLayerHas.has_eq _ _⟩
   obtain ⟨b1, hb1⟩ := hece
   obtain ⟨b2, hb2⟩ := hcwr
   rw [hb1, bind_ok, hb2, bind_ok]

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,7 +232,7 @@ theorem ack_stage_spec
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
-    simp only [hcond, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok]
     by_cases hdup : ((((ack = self2.send.una) && (seg.text = 0#usize)) &&
         (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
         (self2.send.una > self2.send.iss)

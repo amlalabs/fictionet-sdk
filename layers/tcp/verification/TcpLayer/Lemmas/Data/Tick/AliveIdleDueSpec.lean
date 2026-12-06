@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -352,13 +354,9 @@ theorem row_would_owe_reset_open_data_spec
     (hslot : SlotSome mem s at_ row)
     (hopen : TcpLayerTopAssembly.IsOpenDataState row.state) :
     Tcp.row_would_owe_reset mem s at_ seg = ok false := by
-  unfold Tcp.row_would_owe_reset
   obtain ⟨_, _, _, hrow⟩ := hslot
-  simp only [hrow, bind_ok, arrive_has_spec]
-  by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
-  · simp only [hrst, ↓reduceIte]
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-    cases hst : row.state <;> simp [TcpLayerTopAssembly.IsOpenDataState, hst] at hopen ⊢
+  apply TcpLayerRowWouldOweReset.synchronized_eq mem hrow <;> intro hs <;>
+    simp [TcpLayerTopAssembly.IsOpenDataState, hs] at hopen
 
 #print axioms congestion_flight_spec
 #print axioms congestion_loss_threshold_spec

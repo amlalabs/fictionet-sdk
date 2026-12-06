@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,8 +96,8 @@ variable {B E : Type}
 /-! ## `ecn_sync` on the same-ACK slice -/
 
 theorem ece_bit (f : U8) : ((f &&& arrive.ECE) != 0#u8) = (TcpProtoSpec.Flags.ofNat f.val).ece := by
-  have h1 := TcpLayerTopCloseArriveSpec.arrive_has_spec f arrive.ECE
-  rw [TcpLayerArrive.has_bit f arrive.ECE 6 (by simp [arrive.ECE_eq])] at h1
+  have h1 := TcpLayerHas.has_eq f arrive.ECE
+  rw [TcpLayerHas.has_bit f arrive.ECE 6 (by simp [arrive.ECE_eq])] at h1
   exact (TcpLayerArrive.ok_inj h1).symm
 
 /-- **On a row that takes text the data end passes ISS** (RFC 3168 section

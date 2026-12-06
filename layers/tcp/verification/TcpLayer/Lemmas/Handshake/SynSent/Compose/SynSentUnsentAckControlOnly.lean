@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,12 +176,12 @@ theorem synSent_unsent_ack_controlOnly
   rw [segment] at read
   obtain rfl := ok_inj read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have noRstSpec : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (ok_inj nativeRst).symm
   have nativeAck := TcpLayerArrive.has_ack seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ackSet] at nativeAck
+  rw [TcpLayerHas.has_eq, ackSet] at nativeAck
   have ackSpec : spec.header.flags.ack = true := by
     rw [header, ← flags]
     exact (ok_inj nativeAck).symm

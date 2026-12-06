@@ -24,6 +24,7 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -462,7 +463,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       rfl
     change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
     rw [hss_eq, hagree_ok, bind_ok]
-    simp only [c2, arrive_has_spec, lift, bind_ok]
+    simp only [c2, TcpLayerHas.has_eq, lift, bind_ok]
     cases hecn : c.settings.offer_ecn <;>
       by_cases hflags : (((seg.flags &&& arrive.ECE) != 0#u8) &&
         ((seg.flags &&& arrive.CWR) != 0#u8)) = true <;>

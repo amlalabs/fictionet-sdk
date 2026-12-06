@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -797,12 +798,12 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun _ enabled _ => by
         obtain ⟨eceRead, cwrRead⟩ := h2_ecn_flags enabled
         have eceBit : sg.flags.val.testBit 6 = true := by
-          obtain ⟨value, read, trueIff, _⟩ := has_ok sg.flags arrive.ECE
+          obtain ⟨value, read, trueIff, _⟩ := TcpLayerHas.has_iff sg.flags arrive.ECE
           have valueTrue : value = true := ok_inj (read.symm.trans eceRead)
           apply (flag_test_iff sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq]) (by decide)).mp
           simpa only [bne_iff_ne] using trueIff.mp valueTrue
         have cwrBit : sg.flags.val.testBit 7 = true := by
-          obtain ⟨value, read, trueIff, _⟩ := has_ok sg.flags arrive.CWR
+          obtain ⟨value, read, trueIff, _⟩ := TcpLayerHas.has_iff sg.flags arrive.CWR
           have valueTrue : value = true := ok_inj (read.symm.trans cwrRead)
           apply (flag_test_iff sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq]) (by decide)).mp
           simpa only [bne_iff_ne] using trueIff.mp valueTrue

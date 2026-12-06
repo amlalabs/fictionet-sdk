@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row when the reset ring is full
 
@@ -67,9 +68,8 @@ theorem row_would_owe_reset_now_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) (row : conn.Conn Bf Rn) (n : U64)
     (h1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (h2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some { row with now := n })) :
-    Tcp.row_would_owe_reset mem s' at_ sg = Tcp.row_would_owe_reset mem s at_ sg := by
-  unfold Tcp.row_would_owe_reset
-  rw [h1, h2, bind_ok, bind_ok]
+    Tcp.row_would_owe_reset mem s' at_ sg = Tcp.row_would_owe_reset mem s at_ sg :=
+  TcpLayerRowWouldOweReset.eq_of_incarnation mem sg h2 h1 rfl
 
 /-- Read the selected SYN-RECEIVED slot's native reset precheck. -/
 theorem synRecv_row_would_owe_reset_spec
@@ -81,19 +81,23 @@ theorem synRecv_row_would_owe_reset_spec
     ∃ b, Tcp.row_would_owe_reset mem s at_ sg = ok b ∧
       (b = true → (Flags.ofNat sg.flags.val).rst = false ∧
         (Flags.ofNat sg.flags.val).ack = true) := by
-  unfold Tcp.row_would_owe_reset
-  rw [read, bind_ok, TcpLayerArrive.has_rst]
+  have readRst := TcpLayerArrive.has_rst sg.flags
+  have readAck := TcpLayerArrive.has_ack sg.flags
   cases rst : (Flags.ofNat sg.flags.val).rst
-  · simp only [rst, Bool.false_eq_true, ↓reduceIte, state, TcpLayerArrive.has_ack, bind_ok]
+  · rw [rst] at readRst
     cases ack : (Flags.ofNat sg.flags.val).ack
-    · exact ⟨false, by simp [ack], fun h => nomatch h⟩
-    · obtain ⟨lifted, liftRun, _⟩ :=
+    · rw [ack] at readAck
+      exact ⟨false, TcpLayerRowWouldOweReset.of_run mem (.synReceivedNoAck read readRst state readAck),
+        fun h => nomatch h⟩
+    · rw [ack] at readAck
+      obtain ⟨lifted, liftRun, _⟩ :=
         TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.send.una sg.ack bound)
       obtain ⟨low, lowRun, _⟩ :=
         TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec row.incarnation.send.una row.incarnation.send.max_window)
-      refine ⟨decide (low ≤ lifted) && decide (lifted ≤ row.incarnation.send.una), ?_, fun _ => ⟨trivial, rfl⟩⟩
-      simp only [↓reduceIte, liftRun, bind_ok, lowRun]
-  · exact ⟨false, by simp [rst], fun h => nomatch h⟩
+      exact ⟨_, TcpLayerRowWouldOweReset.of_run mem (.synReceived read readRst state readAck liftRun lowRun),
+        fun _ => ⟨rfl, rfl⟩⟩
+  · rw [rst] at readRst
+    exact ⟨false, TcpLayerRowWouldOweReset.of_run mem (.reset read readRst), fun h => nomatch h⟩
 
 /-- A segment for a SYN-RECEIVED row that would owe a reset while the reset
 ring is full: `Untaken`, and `ArriveObl` by its second disjunct. -/

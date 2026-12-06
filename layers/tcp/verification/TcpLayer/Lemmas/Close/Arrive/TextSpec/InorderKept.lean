@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.RunsAddAtMemSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: an in-order take_text with a kept FIN in an open frame -/
 
@@ -255,7 +256,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
             ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_⟩), fun _ => rfl⟩
         intro noFin _
         have noFlag : finFlag = false := by
-          have decoded := TcpLayerTopDataArriveText.arrive_has_spec seg.flags arrive.FIN
+          have decoded := TcpLayerHas.has_eq seg.flags arrive.FIN
           have zero : ((0#u8) != 0#u8) = false := by decide
           rw [hadFin, noFin, zero] at decoded
           exact TcpLayerArrive.ok_inj decoded

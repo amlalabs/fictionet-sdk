@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -216,7 +217,7 @@ private theorem take_text_in_order_min_spec {B E : Type}
             show s2.incarnation.recv_cold.early_fin = _; rw [hs2eq]
           have hn : s2'.incarnation.recv.next.val = c1.incarnation.recv.next.val + count.val := hi7v'
           rw [he, hf, hn] at hk; omega)
-    rw [hs2, bind_ok, hr, bind_ok, hi7, bind_ok, arrive_has_spec, bind_ok]
+    rw [hs2, bind_ok, hr, bind_ok, hi7, bind_ok, TcpLayerHas.has_eq, bind_ok]
     simp only [hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     rw [hs3, bind_ok]
     have hs3_cap : (lwB.view s3.recv_buffer.storage).length = (lwB.view c1.recv_buffer.storage).length := by
@@ -314,7 +315,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
         c'.now = c.now := by
     intro s takes hs
     have heta : ({ c with incarnation.state := s } : conn.Conn B E) = c := by rw [hs]
-    rw [heta, hpos, bind_ok, arrive_has_spec, bind_ok, lift, bind_ok, htext_pos, bind_ok, arrive_has_spec, bind_ok]
+    rw [heta, hpos, bind_ok, TcpLayerHas.has_eq, bind_ok, lift, bind_ok, htext_pos, bind_ok, TcpLayerHas.has_eq, bind_ok]
     have hurg : ∃ c1,
         (if (((seg.flags &&& arrive.URG) != 0#u8) && takes) && decide (¬ c.incarnation.recv.fin = true) then
            arrive.Conn.note_urgent bR bM eR eM c seg c.incarnation.recv.next
@@ -489,7 +490,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
           · simp only [hpeq, ↓reduceIte, bind_ok, uncurry_apply_pair]
             exact ⟨c1, true, rfl, rfl, hwf1.wf_rx, rfl, rfl, Nat.le_refl _, hwf1.recv_nxt_edge,
               hwf1.early_inv, rfl, hsync1, fun h => h, Or.inr rfl⟩
-          · simp only [hpeq, ↓reduceIte, arrive_has_spec, hno_fin, bne_self_eq_false, Bool.false_and,
+          · simp only [hpeq, ↓reduceIte, TcpLayerHas.has_eq, hno_fin, bne_self_eq_false, Bool.false_and,
               Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
             exact ⟨c1, false, rfl, rfl, hwf1.wf_rx, rfl, rfl, Nat.le_refl _, hwf1.recv_nxt_edge,
               hwf1.early_inv, rfl, hsync1, fun h => h, Or.inr rfl⟩
@@ -497,7 +498,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
           exact ⟨c1, true, rfl, rfl, hwf1.wf_rx, rfl, rfl, Nat.le_refl _, hwf1.recv_nxt_edge,
             hwf1.early_inv, rfl, hsync1, fun h => h, Or.inr rfl⟩
     obtain ⟨c2, whole, hc2, hc2eq, hwf2, hcap2, hcapE2, hge2, hle2, hinv2, hdef2, hsync2, hack2, hwake2⟩ := htxt_step
-    rw [hc2, bind_ok, uncurry_apply_pair, arrive_has_spec, bind_ok]
+    rw [hc2, bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, bind_ok]
     simp only [hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hc2_st : c2.incarnation.state = c.incarnation.state := by rw [hc2eq, hc1eq]
     have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq, hc1eq]

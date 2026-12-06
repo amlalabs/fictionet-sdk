@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,8 +231,8 @@ theorem paws_rejects_fields_total {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flags : U8) (stamps : Option (U32 × U32)) :
     ∃ b : Bool, arrive.Conn.paws_rejects_fields bR bM eR eM c flags stamps = ok b := by
-  unfold arrive.Conn.paws_rejects_fields arrive.has
-  simp only [lift, bind_ok]
+  unfold arrive.Conn.paws_rejects_fields
+  simp only [TcpLayerHas.has_eq, lift, bind_ok]
   split
   · exact ⟨false, rfl⟩
   · cases c.agreed.stamps with

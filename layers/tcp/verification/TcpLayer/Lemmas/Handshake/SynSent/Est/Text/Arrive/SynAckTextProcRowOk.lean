@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -269,8 +270,8 @@ def SynAckTextProcRowOk : Prop :=
 
 theorem wire_bit (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
     f.val.testBit k = ((f &&& b) != 0#u8) :=
-  ok_inj ((TcpLayerArrive.has_bit f b k hb).symm.trans
-    (TcpLayerTopCloseArriveSpec.arrive_has_spec f b))
+  ok_inj ((TcpLayerHas.has_bit f b k hb).symm.trans
+    (TcpLayerHas.has_eq f b))
 
 theorem localAddress_of_network {p : Pair Address} {n : Network}
     (h : network p = some n) : p.localSocket.address = n.localAddress := by

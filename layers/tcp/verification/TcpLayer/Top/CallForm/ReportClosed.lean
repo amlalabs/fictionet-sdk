@@ -19,6 +19,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -456,7 +457,7 @@ theorem take_with_ce_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) :
     Tcp.take_with_ce mem s net bytes syns ce now =
       Tcp.take_general mem s net bytes syns ce now := by
-  unfold Tcp.take_with_ce
+  rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
     exact take_falls_to_general hRows s n hcl net bytes syns now

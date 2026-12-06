@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,32 +93,28 @@ theorem sub_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x - y = Result.ok z) :
 /-! ## Control bits -/
 
 theorem has_spec (f b : U8) : arrive.has f b ⦃ r => r = decide (f.val &&& b.val ≠ 0) ⦄ := by
-  unfold arrive.has
-  simp only [lift, bind_ok, WP.spec_ok]
+  rw [TcpLayerHas.has_eq]
+  simp only [WP.spec_ok]
   by_cases h : f &&& b = 0#u8
   · have : (f &&& b).val = 0 := by rw [h]; rfl
     rw [UScalar.val_and] at this; simp [h, this]
   · have : (f &&& b).val ≠ 0 := fun e => h (UScalar.eq_of_val_eq (by simpa using e))
     rw [UScalar.val_and] at this; simp [h, this]
 
-theorem has_bit (f m : U8) (k : Nat) (hm : m.val = 2 ^ k) : arrive.has f m = ok (f.val.testBit k) := by
-  obtain ⟨r, hr, hp⟩ := ok_of_spec (has_spec f m)
-  rw [hr, hp, hm, Nat.and_two_pow]
-  cases f.val.testBit k <;> simp
 
 theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Flags.ofNat f.val).rst :=
-  has_bit f _ 2 (by simp [arrive.RST_eq])
+  TcpLayerHas.has_bit f _ 2 (by simp [arrive.RST_eq])
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
-  has_bit f _ 1 (by simp [arrive.SYN_eq])
+  TcpLayerHas.has_bit f _ 1 (by simp [arrive.SYN_eq])
 theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
-  has_bit f _ 0 (by simp [arrive.FIN_eq])
+  TcpLayerHas.has_bit f _ 0 (by simp [arrive.FIN_eq])
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
-  has_bit f _ 4 (by simp [arrive.ACK_eq])
+  TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq])
 theorem has_cwr (f : U8) : arrive.has f arrive.CWR = ok (TcpProtoSpec.Flags.ofNat f.val).cwr :=
-  has_bit f _ 7 (by simp [arrive.CWR_eq])
+  TcpLayerHas.has_bit f _ 7 (by simp [arrive.CWR_eq])
 
 theorem has_urg (f : U8) : arrive.has f arrive.URG = ok (TcpProtoSpec.Flags.ofNat f.val).urg :=
-  has_bit f _ 5 (by simp [arrive.URG_eq])
+  TcpLayerHas.has_bit f _ 5 (by simp [arrive.URG_eq])
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l

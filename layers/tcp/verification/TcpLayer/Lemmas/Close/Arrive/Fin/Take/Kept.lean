@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # A FIN taken in order on a row that may keep one (`TcpLayerTopCloseArriveFinTakeKept`)
 
@@ -362,7 +363,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
           TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin _)
             (TcpLayerTopCloseArriveFinTake.finFree_fin sg)
         have hbF : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
-          have h := (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN).symm.trans
+          have h := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans
             (TcpLayerArrive.has_fin sg.flags)
           rw [TcpLayerArrive.ok_inj h]; exact hfin
         have hkept1 : TcpLayerArrive.KeptFin c1 := by

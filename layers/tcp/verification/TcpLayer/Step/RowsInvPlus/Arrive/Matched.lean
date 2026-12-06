@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 /-! # Carried matched arrivals
 
@@ -170,7 +171,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
   | true =>
     obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have took : Tcp.take_with_ce mem s net bytes sy true now = ok (.Dropped, { s with clock := eff }) := by
-      unfold Tcp.take_with_ce
+      rw [TcpLayerTakeWithCe.take_with_ce_eq]
       simp only [↓reduceIte]
       exact TcpLayerTakeGeneral.of_run mem (.dropped clock decode)
     exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H

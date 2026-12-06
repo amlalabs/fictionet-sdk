@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the non-advancing ACK bundle: AdvReactionOk, RTO, Karn and urgent fields -/
 
@@ -229,7 +230,7 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
   have hskip : ((sg.flags &&& arrive.FIN) != 0#u8) = true ∨ sg.text ≠ 0#usize := by
     rcases hfin with hfin | htext
     · have h1 := TcpLayerArrive.has_fin sg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      rw [TcpLayerHas.has_eq] at h1
       exact Or.inl ((TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin))
     · exact Or.inr htext
   by_cases hfw1 : c.state = .FinWait1

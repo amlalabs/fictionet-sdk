@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -680,7 +681,7 @@ theorem closing_due_kept_plus
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
           (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+            rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2)))
       have hb : tcpReading.below (downs h) (.record b) =
           .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
@@ -721,7 +722,7 @@ theorem closing_due_kept_plus
           (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd hact (by omega)
           hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+            rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
         (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'

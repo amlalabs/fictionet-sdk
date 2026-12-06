@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -225,7 +226,7 @@ theorem arrive_selected_of_general_step_unicast_records
         (by simpa only [↓reduceIte, List.append_nil] using notBefore)
         (by simpa only [↓reduceIte, List.append_nil] using due) id
         (by simp only [↓reduceIte, List.append_nil]) target
-    exact done ce (by simpa only [Tcp.take_with_ce, ↓reduceIte] using take)
+    exact done ce (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using take)
       (by simpa only [↓reduceIte, List.append_nil] using post)
       (by simpa only [↓reduceIte, List.append_nil] using records) atTime
       (by simpa only [↓reduceIte, List.append_nil] using onTime)
@@ -282,7 +283,7 @@ theorem arrive_selected_of_general_step_unicast_records
       TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
         due'
     refine done (es := clockEvents ++ es) ce
-      (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded)
+      (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         foldedRel) ?_ ?_ ?_
     · refine ⟨cs', ?_, ?_, ?_, ?_, fun hold =>
@@ -445,7 +446,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         (by simp only [↓reduceIte, List.append_nil]) target
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s after now proto dg addr network datagram syns ce
-      (by simpa only [Tcp.take_with_ce, ↓reduceIte] using take) unicast
+      (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using take) unicast
     exact ⟨after, es, harr,
       TcpTopInvPlus.of_step (by simpa only [↓reduceIte, List.append_nil] using post)
         (by simpa only [↓reduceIte, List.append_nil] using recStep) records,
@@ -504,7 +505,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         due'
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s folded now proto dg addr network datagram syns ce
-      (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast
+      (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast
     have foldedPlus : TcpTopInvPlus mem laws config key folded (l ++ (clockEvents ++ es))
         (h ++ [.below (.Upward (.Transport proto dg))]) := by
       refine ⟨?_, ?_, ?_, ⟨cs', ?_, ⟨?_, ?_⟩, ?_, ?_⟩, ?_, ?_, ?_⟩

@@ -81,6 +81,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.FindFor
 
 /-! # TcpLayerTopDataArriveDuePlus: dataStillDue_plus and open_data_kept_arm_plus -/
 
@@ -272,7 +274,7 @@ theorem dataStillDue_plus
     change segSpec.header.flags.fin = false
     rw [hfl, hseg_fl]
     have h1 := TcpLayerArrive.has_fin decoded.fields.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     have h0 : ((decoded.fields.flags &&& arrive.FIN) != 0#u8) = false := by
       apply Bool.eq_false_iff.mpr
       intro ht

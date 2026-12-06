@@ -83,6 +83,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: arrive_synRecv_due_sent_plus and the due arrival -/
 
@@ -450,13 +452,7 @@ theorem arrive_synRecv_due_selected_plus
       have hnoRst' : ((sg.flags &&& arrive.RST) != 0#u8) = false := by
         have hflEq : sg'.flags = sg.flags := F.sg_fields.2.2.1.trans hsg_fl.symm
         rw [← hflEq]
-        unfold Tcp.row_would_owe_reset at hwr_ok
-        rw [F.at2, bind_ok] at hwr_ok
-        dsimp only at hwr_ok
-        rw [has_flag] at hwr_ok
-        cases h0 : ((sg'.flags &&& arrive.RST) != 0#u8)
-        · rfl
-        · simp [h0] at hwr_ok
+        exact TcpLayerRowWouldOweReset.noRst_of_owes mem hwr_ok
       exact arriveObl_of_open_tick_owed_pos hpos_s prepare hs0_clk
         hafter_clk heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
         hfind_s0 htick hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hRel_after

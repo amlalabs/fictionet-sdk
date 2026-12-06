@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,7 +99,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [hfast, ↓reduceIte]
       obtain ⟨o, hfind, -, -⟩ := find_for_spec hRows s1 n hn net _ _
       have hfind_s : Tcp.find_for mem s net (UScalar.cast .U16 i2) (UScalar.cast .U16 (w0 &&& 65535#u32)) = ok o := by
-        simpa [Tcp.find_for, s1] using hfind
+        rw [← TcpLayerFindFor.find_for_of_rows (show s1.rows = s.rows from rfl)]; exact hfind
       rw [hfind, bind_ok]
       cases o with
       | none => exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩

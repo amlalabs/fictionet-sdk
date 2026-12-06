@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 /-! # The replyRst arm of a SYN-RECEIVED row's arrival: `ArriveObl`
 
@@ -87,7 +88,7 @@ theorem take_with_ce_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (sy : Syns) (ce : Bool) (now : U64) :
     Tcp.take_with_ce mem s net bytes sy ce now =
       if ce then Tcp.take_with_ce mem s net bytes sy true now else Tcp.take mem s net bytes sy now := by
-  cases ce <;> simp [Tcp.take_with_ce]
+  cases ce <;> simp [TcpLayerTakeWithCe.take_with_ce_eq]
 
 theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

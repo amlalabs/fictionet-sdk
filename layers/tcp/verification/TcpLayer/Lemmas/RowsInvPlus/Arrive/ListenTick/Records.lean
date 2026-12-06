@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import TcpSegment
 import Endpoints
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -31,6 +32,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # A listener left by the arrival's tick takes the segment, at a named witness
 
@@ -61,7 +63,6 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopArriveOver (ArriveOblOver)
 open TcpLayerArrive (ok_inj)
-open TcpLayerTopHandshakeSynRecvDuePlus (has_flag)
 
 set_option autoImplicit false
 
@@ -208,25 +209,23 @@ theorem listen_tick_records
   have notGroup : discardsBroadcast arriving.arrival = false := broadcast.trans hunicast
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ackBit : (Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     have test := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
   · -- Ignored segment (RST, or neither ACK nor SYN).
     have hwrF : Tcp.row_would_owe_reset mem after slot seg = ok false := by
-      unfold Tcp.row_would_owe_reset
-      rw [readRow, bind_ok, has_flag]
       rcases ignore with hr | ⟨hnr, hna, _⟩
-      · simp [bne_iff_ne.mpr hr]
-      · simp [hnr, show current.incarnation.state = .Listen from hlistens, has_flag, hna]
+      · exact TcpLayerRowWouldOweReset.reset_eq mem readRow hr
+      · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow hlistens hnr, hna]; rfl
     have howF : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss = ok false := by
       rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after slot current seg decoded.options.mss
         readRow hlistens]
@@ -270,9 +269,7 @@ theorem listen_tick_records
       rw [wireFlags, resetBit, noRst]; rfl
     have wouldReset : Tcp.row_would_owe_reset mem after slot seg =
         ok ((seg.flags &&& arrive.ACK) != 0#u8) := by
-      unfold Tcp.row_would_owe_reset
-      rw [readRow, bind_ok, has_flag]
-      simp [noRst, show current.incarnation.state = .Listen from hlistens, has_flag]
+      exact TcpLayerRowWouldOweReset.listen_eq mem readRow hlistens noRst
     have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after slot current seg
       decoded.options.mss readRow hlistens
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&

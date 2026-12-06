@@ -44,6 +44,8 @@ import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -375,8 +377,8 @@ theorem time_wait_arrival_after_tick
     split <;> rfl
   have findBefore : Tcp.find_for mem steppedHost net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) := by
-    unfold Tcp.find_for at find ⊢
-    rwa [rowsSame]
+    rw [TcpLayerFindFor.find_for_of_rows rowsSame]
+    exact find
   obtain ⟨after, current, events, step, tick, frame, currentSlot, closed, kept, atEvents, onTime⟩ :=
     time_wait_arrival_tick now rel slot deadline
   refine ⟨proto, dg, src, dst, net, bytes, decoded, seg, sy, input, addresses, network,
@@ -470,7 +472,7 @@ private theorem time_wait_due_control
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   exact TcpLayerTopCloseArriveTimeWait.timeWait_controlOnly (h := h) (proto := proto)
     reads active split state addr network data (TcpLayerTopCloseArriveCommon.received_netSwap wire)
     (pair ▸ local_) (pair ▸ remote)
@@ -658,7 +660,7 @@ theorem arrive_time_wait_due_rst
     rw [segment] at readSegment
     obtain rfl := Result.ok_injective readSegment
     have nativeRst := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, rst] at nativeRst
+    rw [TcpLayerHas.has_eq, rst] at nativeRst
     have wireRst : wireSegment.header.flags.rst = true := by
       rw [header, ← flags]
       exact (Result.ok_injective nativeRst).symm

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text on a non-receiving row -/
 
@@ -131,10 +132,10 @@ theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
     refine (congrArg (fun result => Std.bind result _)
       (?_ : _ = ok (c.state, false))).trans ?_
     · exact stateRead
-    simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, added,
+    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift, added,
       Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     have unchanged : ({ c with incarnation.state := c.state } : conn.Conn B E) = c := by cases c; rfl
-    simp only [unchanged, bind_ok, uncurry_apply_pair, arrive_has_spec, Bool.and_true, pendingRun]
+    simp only [unchanged, bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, Bool.and_true, pendingRun]
   by_cases reset : next.recv.next >= seq.LIMIT
   · have notSynReceived : next.state ≠ .SynReceived := by
       rw [sameState]

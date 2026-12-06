@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -203,7 +204,7 @@ theorem closing_due_controlOnly_of_log
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have rstFalse : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (Result.ok_injective nativeRst).symm

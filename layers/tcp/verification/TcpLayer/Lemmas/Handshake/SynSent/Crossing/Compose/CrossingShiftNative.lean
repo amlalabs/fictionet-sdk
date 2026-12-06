@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,8 +281,8 @@ theorem rcvUpOffset_crossing {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
 
 theorem wire_bit (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
     f.val.testBit k = ((f &&& b) != 0#u8) :=
-  ok_inj ((TcpLayerArrive.has_bit f b k hb).symm.trans
-    (TcpLayerTopCloseArriveSpec.arrive_has_spec f b))
+  ok_inj ((TcpLayerHas.has_bit f b k hb).symm.trans
+    (TcpLayerHas.has_eq f b))
 
 theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
     {r : fictionet_proto_tcp.segment.Network} (h : NetMatches n r) :

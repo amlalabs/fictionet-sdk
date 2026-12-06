@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -683,7 +684,7 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     | true =>
       have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
         have h1 := TcpLayerArrive.has_fin sg.flags
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+        rw [TcpLayerHas.has_eq] at h1
         exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfx)
       refine iff_of_false ?_ (fun h => by rw [hfinB] at h; exact Bool.noConfusion h.2.1)
       rw [TcpLayerTopCloseArriveOpenFinRfc.isDuplicateAck_fin_false inc.agreed inc.proto X hfx]

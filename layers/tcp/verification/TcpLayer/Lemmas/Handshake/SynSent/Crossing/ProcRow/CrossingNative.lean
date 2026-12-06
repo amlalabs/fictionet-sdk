@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,7 +40,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerAcceptable (ok_of_spec)
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 open TcpLayerTopHandshakeConnOps (fromU64U16_val fromU64U32_val)
 open TcpLayerTopHandshakeSynSentCrossingRow (CrossingEcnSetup)
 open TcpLayerTopHandshakeSynSentEstFacts (agreeWs)
@@ -241,7 +241,7 @@ theorem crossing_spec_sound {B E : Type}
       ok (.None, crossingRow c2 c1.incarnation.congestion.recovery (mk x4) seg.flags wnd wl2) := by
     unfold crossingRow
     unfold arrive.Conn.arrive_syn_sent
-    simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
+    simp only [TcpLayerHas.has_eq, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
       ↓reduceIte, hheard, lift, hirs, hnxt]
     have hbind : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α},
         m = ok v → (do let x ← m; f x) = f v := fun h => by rw [h, bind_ok]

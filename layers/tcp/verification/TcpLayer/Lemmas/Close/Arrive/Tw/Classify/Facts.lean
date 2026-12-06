@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -294,8 +295,8 @@ theorem optionChoice_head_map {α : Type} (l : List α) :
 
 theorem flags_bit_of_val (f : U8) (flag : U8) (k : Nat) (hk : flag.val = 2 ^ k) :
     ((f &&& flag) != 0#u8) = f.val.testBit k := by
-  have h1 := arrive_has_spec f flag
-  have h2 := TcpLayerArrive.has_bit f flag k hk
+  have h1 := TcpLayerHas.has_eq f flag
+  have h2 := TcpLayerHas.has_bit f flag k hk
   rw [h1] at h2
   exact Result.ok_injective h2
 

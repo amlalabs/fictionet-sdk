@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text on an open row: total spec with timers and frame -/
 
@@ -196,7 +197,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           dsimp only [ao2]; split <;> rfl
         have hcms2 : ColdMaskSound { s1 with incarnation.ack_owed := ao2 } := by constructor <;> [exact h1_cms.1; exact h1_cms.2]
         refine ⟨{ s1 with incarnation.ack_owed := ao2 }, false,
-          by simp only [htxt, Bool.false_eq_true, ↓reduceIte, heq, arrive_has_spec, bind_ok, hao2, uncurry_apply_pair],
+          by simp only [htxt, Bool.false_eq_true, ↓reduceIte, heq, TcpLayerHas.has_eq, bind_ok, hao2, uncurry_apply_pair],
           h1_st, hcms2, h1_def, by rw [h1_buf]; exact hwfB, by rw [h1_buf], h1_ed,
           by rw [h1_nxt, h1_ed]; exact hnext_le, h1_fin.trans hno_fin,
           Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sbuf, h1_sk, h1_persist, h1_retransmit, h1_now, h1_rtt⟩
@@ -465,12 +466,12 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
     unfold arrive.Conn.arrive_text
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.state, true))).trans ?_
     · exact hst_m
-    simp only [bind_ok, uncurry_apply_pair, hpos, arrive_has_spec, lift, htpos, hc_st]
+    simp only [bind_ok, uncurry_apply_pair, hpos, TcpLayerHas.has_eq, lift, htpos, hc_st]
     refine (congrArg (fun x => Std.bind x _) hs1_ok).trans ?_
     rw [bind_ok]
     simp only [ite_true]
-    refine (congrArg (fun x => Std.bind x _) (by simpa only [arrive_has_spec, bind_ok] using hs2_ok)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair, arrive_has_spec]
+    refine (congrArg (fun x => Std.bind x _) (by simpa only [TcpLayerHas.has_eq, bind_ok] using hs2_ok)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq]
     refine (congrArg (fun x => Std.bind x _) hs3_ok).trans ?_
     rw [bind_ok]
   by_cases hge : s3.recv.next >= seq.LIMIT

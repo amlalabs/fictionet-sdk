@@ -100,6 +100,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,19 +186,19 @@ theorem arrive_synSent_synAck_bare_taken_plus
     decode_received_ok_spec_facts decode segment
   have wireAck : spec.header.flags.ack = ((sg.flags &&& arrive.ACK) != 0#u8) := by
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))
   have wireRst : spec.header.flags.rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.RST))
+      (TcpLayerHas.has_eq sg.flags arrive.RST))
   have wireSyn : spec.header.flags.syn = ((sg.flags &&& arrive.SYN) != 0#u8) := by
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))
+      (TcpLayerHas.has_eq sg.flags arrive.SYN))
   have wireUrg : spec.header.flags.urg = ((sg.flags &&& arrive.URG) != 0#u8) := by
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_urg sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.URG))
+      (TcpLayerHas.has_eq sg.flags arrive.URG))
   have wireFin : spec.header.flags.fin = ((sg.flags &&& arrive.FIN) != 0#u8) := by
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_fin sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN))
+      (TcpLayerHas.has_eq sg.flags arrive.FIN))
   have wireEce : spec.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
     rw [flagSpec]; exact wire_bit_loc sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])
   have wireCwr : spec.header.flags.cwr = ((sg.flags &&& arrive.CWR) != 0#u8) := by

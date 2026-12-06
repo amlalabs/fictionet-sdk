@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -387,7 +388,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
   -- Extract `SYN` bit from `syn_ignored = ok true` so `Tcp.take` falls through to `take_general`
   have hsyn_bit : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true := by
     unfold syn_ignored at hign
-    rw [TcpLayerHost.has_syn, bind_ok] at hign
+    rw [TcpLayerArrive.has_syn, bind_ok] at hign
     cases hs : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn with
     | true => rfl
     | false => simp [hs] at hign
@@ -429,7 +430,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     cases ce with
     | true =>
       simp only [↓reduceIte]
-      unfold Tcp.take_with_ce
+      rw [TcpLayerTakeWithCe.take_with_ce_eq]
       simp only [↓reduceIte]
       exact htg_s
     | false =>
@@ -509,7 +510,7 @@ theorem takes_arrive_of_take_with_ce
   apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'
     haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
   cases ce
-  · simpa [Tcp.take_with_ce] using ht
+  · simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht
   · exact ht
 
 end TcpLayerTopCloseArriveUntaken

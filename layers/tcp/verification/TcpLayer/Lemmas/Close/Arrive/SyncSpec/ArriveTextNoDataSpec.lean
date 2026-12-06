@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +85,7 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
     unfold arrive.Conn.arrive_text
     rcases hstate with hst | hst | hst | hst <;> (
       rw [hst]
-      simp only [bind_ok, uncurry_apply_pair, lift, hpos, arrive_has_spec, htp, hfin,
+      simp only [bind_ok, uncurry_apply_pair, lift, hpos, TcpLayerHas.has_eq, htp, hfin,
         Bool.and_false, Bool.false_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
       have statePreserved (st : conn.State) (eq : c.incarnation.state = st) :
           ({ c with incarnation.state := st } : conn.Conn B E) = c := by

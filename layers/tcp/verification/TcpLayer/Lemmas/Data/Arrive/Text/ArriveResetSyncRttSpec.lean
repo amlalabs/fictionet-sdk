@@ -83,10 +83,6 @@ theorem runsInv_clear {E : Type}
   · intro x hx
     simp [TcpLayerSackInv.boardOf] at hx
 
-theorem arrive_has_spec (flags bit : U8) :
-    arrive.has flags bit = ok ((flags &&& bit) != 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
 
 /-! ## Closing and resetting a connection -/
 

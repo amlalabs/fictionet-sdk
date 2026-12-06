@@ -39,7 +39,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopDataGeneralProcRow
 open TcpLayerAcceptable (ok_of_spec)
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 open TcpLayerTopHandshakeConnOps (fromU64U16_val fromU64U32_val)
 open TcpLayerTopHandshakeSynSentCrossingRow (CrossingEcnSetup)
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc)

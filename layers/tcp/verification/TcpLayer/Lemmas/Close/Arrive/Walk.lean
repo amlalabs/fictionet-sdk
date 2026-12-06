@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,7 +83,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     ∃ reply row, arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sackLen ce =
       ok (reply, row) := by
   unfold arrive.Conn.arrive_open_general_with
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   by_cases rst : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · obtain ⟨row, run⟩ := reset
     simp only [rst, ↓reduceIte, run, bind_ok]
@@ -120,7 +121,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     obtain ⟨pos, posRun, _⟩ := ok_of_spec
       (lift_seq_spec c.incarnation.recv.next seg.seq (by rwa [← limit]))
     rw [lenRun, bind_ok, paws_rejects_spec, bind_ok, wndRun, bind_ok, accRun, bind_ok,
-      posRun, bind_ok, arrive_has_spec, bind_ok, arrive_has_spec, bind_ok, arrive_has_spec, bind_ok]
+      posRun, bind_ok, TcpLayerHas.has_eq, bind_ok, TcpLayerHas.has_eq, bind_ok, TcpLayerHas.has_eq, bind_ok]
     have satRun : (lift (core.num.U64.saturating_add c.incarnation.recv.next 1#u64) : Result U64) =
         ok (core.num.U64.saturating_add c.incarnation.recv.next 1#u64) := rfl
     rw [satRun, bind_ok]
@@ -219,7 +220,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
               refine receive_bind_total (actual := (stamped.incarnation.agreed.ecn, onEcn)) ?_ ?_
               · dsimp only [onEcn]
                 cases stamped.incarnation.agreed.ecn <;> rfl
-              simp only [uncurry_apply_pair, arrive_has_spec, bind_ok]
+              simp only [uncurry_apply_pair, TcpLayerHas.has_eq, bind_ok]
               let cleared := if onEcn && ((seg.flags &&& arrive.CWR) != 0#u8) then
                 { stamped.incarnation.ecn with ece_owed := false } else stamped.incarnation.ecn
               have clearRun : (if onEcn && ((seg.flags &&& arrive.CWR) != 0#u8) then

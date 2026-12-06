@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -540,7 +541,7 @@ theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
   cases ce with
   | true =>
     have htk : Tcp.take_with_ce mem s net bytes syns true now = ok (.Dropped, s1) := by
-      unfold Tcp.take_with_ce
+      rw [TcpLayerTakeWithCe.take_with_ce_eq]
       simp only [↓reduceIte]
       exact TcpLayerTakeGeneral.of_run mem (.dropped hclk hdec)
     exact hfinish_equiv s1 (tcpRowsEquiv_refl mem s1) (by simpa using htk)

@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +200,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
       hgo hlift hhi htk.send htk.congestion (by rw [hcw']; trivial) hrep
       (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
         have h1 := TcpLayerArrive.has_ack sg.flags
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+        rw [TcpLayerHas.has_eq] at h1
         exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
       (fun at' h0 => absurd h0 (hnsent at')) htime hsmssCap
       (fun _ _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft hfin_un).1)
@@ -271,7 +272,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
       hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv hack_le htk.send htk.congestion hft' hrep
       (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
         have h1 := TcpLayerArrive.has_ack sg.flags
-        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+        rw [TcpLayerHas.has_eq] at h1
         exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
       (fun at' h => by rw [hfin_none] at h; cases h) htime hsmssCap
     obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna⟩ :=
@@ -469,7 +470,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
           (fun h0 => by rw [hfw1] at h0; cases h0) hseg hsyn hack hfin hgo hlift hack_le htk.send htk.congestion hft' hrep
           (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
             have h1 := TcpLayerArrive.has_ack sg.flags
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+            rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
           (fun at' h0 => (hfin_flight at' h0).2) htime hsmssCap
           (fun _ _ => hla)

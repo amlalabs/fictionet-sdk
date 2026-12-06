@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.WriteUncovered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text total spec -/
 
@@ -207,7 +208,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
               Or.inl ⟨hsp.1.1, decide_eq_true hsp.1.2, hsp.2⟩, rfl, rfl, hcms_mid, fun h => h⟩
             simp only [he0, ↓reduceIte, hto, bind_ok,
               core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, arrive_has_spec, hskip_join]
+              hnxt1, TcpLayerHas.has_eq, hskip_join]
           · obtain ⟨cm', nxt', buf', early', hje, hge', hle', hst', hstart', hlen', hwf', hearly', hcapE', hdef', hcms'⟩ :=
               join_early_held_total_spec iR iM eR eM lwB lwE c_mid c.recv.next.val hcms_mid hwf2
                 (by change TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val _; rw [hhi_eq]; exact hearly)
@@ -232,7 +233,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
               Or.inr hearly', hcapE', hdef', hcms', fun _ => rfl⟩
             simp only [he0, ↓reduceIte, hto, bind_ok,
               core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, arrive_has_spec, hskip_join, Bool.false_eq_true, hje, c_mid]
+              hnxt1, TcpLayerHas.has_eq, hskip_join, Bool.false_eq_true, hje, c_mid]
       obtain ⟨ao1, cm1, nxt', buf', early', hmid_ok, hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms1,
         hmono1⟩ := hmid
       let c1 : conn.Conn B E := { c with

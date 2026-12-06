@@ -102,6 +102,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -354,15 +355,15 @@ theorem crossingRowOk_of
   have wireAck : x.seg.header.flags.ack = ((sg.flags &&& arrive.ACK) != 0#u8) := by
     rw [xHeader, flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))
   have wireRst : x.seg.header.flags.rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
     rw [xHeader, flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.RST))
+      (TcpLayerHas.has_eq sg.flags arrive.RST))
   have wireSyn : x.seg.header.flags.syn = ((sg.flags &&& arrive.SYN) != 0#u8) := by
     rw [xHeader, flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))
+      (TcpLayerHas.has_eq sg.flags arrive.SYN))
   have wireEce : x.seg.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
     rw [xHeader, flagSpec]
     exact wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])
@@ -870,11 +871,11 @@ theorem selected_crossing_row_reads {B E : Type}
     change x.seg.header.flags.syn = true
     rw [headerRead, flags]
     exact (ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))).trans synSet
+      (TcpLayerHas.has_eq sg.flags arrive.SYN))).trans synSet
   have ack : x.seg.header.flags.ack = false := by
     rw [headerRead, flags]
     exact (ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
-      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))).trans noAck
+      (TcpLayerHas.has_eq sg.flags arrive.ACK))).trans noAck
   have initial : x.seg.isInitialSyn = true := by
     simp [Segment.isInitialSyn, show x.seg.header.flags.syn = true from syn, ack]
   have processed : x.d.action = .process := by rw [congrArg Rx.d hx]; rfl

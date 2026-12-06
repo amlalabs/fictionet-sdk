@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,7 +121,7 @@ theorem arrive_time_wait_again_ne_spec {B E : Type}
   cases hst : c.incarnation.state with
   | TimeWait => exact absurd hst hne
   | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    simp only [bind_ok, uncurry_apply_pair, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     rw [← hst]
 
 theorem be32_spec (bytes : Slice U8) (at_ : Usize) (hfit : at_.val + 4 ≤ bytes.length) :

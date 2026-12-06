@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -220,7 +221,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
     (fun h0 => by rw [hest] at h0; cases h0) hseg hsyn hack hfin hgo hlift hnadv htk.send htk.congestion hrep
     (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
       have h1 := TcpLayerArrive.has_ack sg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      rw [TcpLayerHas.has_eq] at h1
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
     htime hsmssCap (fun _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft (Or.inl hfin_none)).1)
 
@@ -312,7 +313,7 @@ theorem peerFin_finWait2_reaction :
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
@@ -389,7 +390,7 @@ theorem peerFin_finWait2_reaction :
     (fun _ => hum) hseg hsyn hack hfin hgo hlift hnadv htk.send htk.congestion hrep
     (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
       have h1 := TcpLayerArrive.has_ack sg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      rw [TcpLayerHas.has_eq] at h1
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
     htime hsmssCap (fun _ => hla)
   rw [hq] at hstep

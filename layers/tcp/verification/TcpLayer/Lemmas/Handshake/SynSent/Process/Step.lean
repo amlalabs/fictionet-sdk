@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Has
 
 /-! # SYN-SENT arrivals carrying a SYN to process: the native host steps
 
@@ -59,8 +60,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentProcessStep
 
-open TcpLayerTopHandshakeSynSentTake (has_spec arrive_row_with_synSent_spec
-  row_would_owe_reset_synSent_spec)
+open TcpLayerTopHandshakeSynSentTake (arrive_row_with_synSent_spec row_would_owe_reset_synSent_spec)
 
 /-! ## `arrive.Conn.arrive_syn_sent` with no send room -/
 
@@ -82,11 +82,11 @@ theorem arrive_syn_sent_zeroMss_bare_spec {B E : Type}
         let r ← arrive.reset_for seg
         ok (r, { c with owes := true })) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noAck, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [synSet, ↓reduceIte]
   rw [zero, bind_ok]
   simp only [↓reduceIte]
@@ -114,13 +114,13 @@ theorem arrive_syn_sent_zeroMss_synAck_spec {B E : Type}
         let r ← arrive.reset_for seg
         ok (r, c')) := by
   unfold arrive.Conn.arrive_syn_sent
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [ackSet, ↓reduceIte]
   rw [lifted, bind_ok]
   simp only [good, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [synSet, ↓reduceIte]
   rw [zero, bind_ok]
   simp only [accepts, ↓reduceIte]
@@ -131,9 +131,9 @@ theorem reset_for_ack_spec (seg : arrive.Seg)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     arrive.reset_for seg = ok (.Reset seg.ack) := by
   unfold arrive.reset_for
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [ackSet, ↓reduceIte]
 
 /-- `reset_for` of a segment with neither ACK nor RST is a `ResetAck`
@@ -144,9 +144,9 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
     (textBound : sg.text.val < 4294967296) :
     ∃ reply, arrive.reset_for sg = ok (.ResetAck reply) := by
   unfold arrive.reset_for
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [noAck, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
   obtain ⟨L, hL, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec sg textBound)
   rw [hL, bind_ok]

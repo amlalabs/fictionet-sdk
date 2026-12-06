@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -282,7 +283,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
         ok (c1, cnt))
       let self2 ← arrive.Conn.text_taken bR bM eR eM { self1 with changed := true }
       ok (decide (taken = off), self2)) = ok (decide (cnt = off), c3) := by
-    simp only [hc_u, hr1, hi7, arrive_has_spec, hno_fin, bne_self_eq_false, Bool.false_and,
+    simp only [hc_u, hr1, hi7, TcpLayerHas.has_eq, hno_fin, bne_self_eq_false, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, hc_j, hc3, bind_ok, uncurry_apply_pair]
   have hc3_c : c3 = { c with
       incarnation.ack_owed := c3.ack_owed
@@ -626,7 +627,7 @@ theorem arrive_text_empty_open_spec {B E : Type}
         if self3.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM self3 else ok self3) =
         ok c1 := by
     intro s hs; subst hs
-    simp only [hpos_u, arrive_has_spec, hno_syn, bne_self_eq_false, hfrom0, hadd0, hrec_id,
+    simp only [hpos_u, TcpLayerHas.has_eq, hno_syn, bne_self_eq_false, hfrom0, hadd0, hrec_id,
       Bool.and_true, Bool.true_and, hnofin_row,
       Bool.false_eq_true, not_false_eq_true, decide_true, lift, bind_ok]
     rw [hc1, bind_ok]
@@ -665,7 +666,7 @@ theorem arrive_text_nofin_after_fin_spec {B E : Type}
   have hnot_lim : ¬ (c.recv.next >= seq.LIMIT) := fun h => by have : seq.LIMIT.val ≤ c.recv.next.val := h; omega
   unfold arrive.Conn.arrive_text
   rcases hstate with h | h | h | h <;>
-    (simp only [h, hpos_u, arrive_has_spec, show core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = syn_inc from rfl,
+    (simp only [h, hpos_u, TcpLayerHas.has_eq, show core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = syn_inc from rfl,
       htp, hno_fin, bne_self_eq_false, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair, hnot_lim];
      show ok { c with incarnation.state := _ } = ok c; rw [← h])

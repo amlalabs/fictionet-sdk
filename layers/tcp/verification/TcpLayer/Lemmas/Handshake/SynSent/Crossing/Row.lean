@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -55,7 +56,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingRow
 
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 open TcpLayerTopHandshakeConnOps (fromU64U16_val fromU64U32_val)
 
 /-- The ECN setup test of a crossing `<SYN>`: ECN wanted on the row and the
@@ -173,7 +173,7 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
         have l3 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x3 _ (hmk x3)
         exact l4.trans l3⟩, ?_⟩
   unfold arrive.Conn.arrive_syn_sent
-  simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
+  simp only [TcpLayerHas.has_eq, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]
   have hbind : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α},
       m = ok v → (do let x ← m; f x) = f v := fun h => by rw [h, bind_ok]

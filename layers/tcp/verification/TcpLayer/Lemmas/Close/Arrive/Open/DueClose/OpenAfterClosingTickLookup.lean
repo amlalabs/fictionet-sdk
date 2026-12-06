@@ -51,6 +51,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,10 +112,6 @@ private theorem slot_row_eq
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
 
-theorem has_flag (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 theorem open_four {st : conn.State} (h : IsOpenDataState st) : HasFourTuple st := by
   cases st <;> trivial
@@ -256,7 +254,7 @@ theorem open_due_controlOnly
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   have rstFalse : spec.header.flags.rst = false := by
     rw [header, ← flags]
     exact (Result.ok_injective nativeRst).symm
@@ -362,8 +360,8 @@ theorem open_after_closing_tick_lookup
     split <;> rfl
   have findBefore : Tcp.find_for mem steppedHost net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) := by
-    unfold Tcp.find_for at find ⊢
-    rwa [rowsSame]
+    rw [TcpLayerFindFor.find_for_of_rows rowsSame]
+    exact find
   refine ⟨proto, dg, src, dst, net, bytes, decoded, seg, sy, input, addresses, network,
     datagram, decode, segment, syns, keepSegment, findBefore, ?_⟩
   rcases TcpLayerTopHandshakeSynRecvTake.find_after_tick_spec laws after i current true net

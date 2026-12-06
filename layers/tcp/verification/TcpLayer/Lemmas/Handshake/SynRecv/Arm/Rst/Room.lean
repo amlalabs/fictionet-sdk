@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # A bad ACK on a SYN-RECEIVED row is a row that would owe a reset
 
@@ -64,10 +65,9 @@ theorem row_would_owe_reset_synRecv_true
     change low.val ≤ ack.val
     rwa [lowVal]
   have upper' : ack ≤ c.send.una := upper
-  unfold Tcp.row_would_owe_reset
-  rw [hrow, bind_ok]
-  simp only [TcpLayerArrive.has_rst, bind_ok, hrst, Bool.false_eq_true, ↓reduceIte,
-    hst, TcpLayerArrive.has_ack, hack, liftRun, lowRun, lower', upper', decide_true, Bool.and_self]
+  rw [TcpLayerRowWouldOweReset.of_run mem (.synReceived hrow (by rw [TcpLayerArrive.has_rst, hrst]) hst
+    (by rw [TcpLayerArrive.has_ack, hack]) liftRun lowRun)]
+  simp only [TcpLayerRowWouldOweReset.synReceivedAcceptable, lower', upper', decide_true, Bool.and_self]
 
 /-- In `take_spec`'s taken branch (not: ring full and the row would owe a
 reset), a segment the SYN-RECEIVED row answers with a reset finds room in the

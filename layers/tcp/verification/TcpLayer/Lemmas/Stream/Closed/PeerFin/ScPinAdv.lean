@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -531,7 +532,7 @@ theorem fin_u8_of {sg : arrive.Seg} {s : Segment}
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s) (hf : s.header.flags.fin = true) :
     ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
   have h1 := TcpLayerArrive.has_fin sg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+  rw [TcpLayerHas.has_eq] at h1
   exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hf)
 
 /-- The receive tail changes only `ece_owed` of the ACK check's ECN state (`tailEcnCe`). -/

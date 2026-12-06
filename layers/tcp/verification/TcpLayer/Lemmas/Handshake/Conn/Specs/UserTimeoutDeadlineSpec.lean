@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -526,8 +527,8 @@ theorem listen_spec {B E : Type}
             else ok (.None, stamped))) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) = 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) := by
-  have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f => by
-    unfold arrive.has; simp [lift]
+  have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f =>
+    TcpLayerHas.has_eq _ _
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hrst; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst]
   · intro hrst hack; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack]

@@ -89,6 +89,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -870,10 +871,10 @@ theorem unsent_quiet_tick_carried
       rwa [frame.owed_len.trans hs0_owed_len] at positive
     have nativeAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true := by
       apply ok_inj
-      rw [← TcpLayerTopCloseArriveSpec.arrive_has_spec, TcpLayerArrive.has_ack, hsg_fl, ack]
+      rw [← TcpLayerHas.has_eq, TcpLayerArrive.has_ack, hsg_fl, ack]
     have nativeNotReset : ((sg.flags &&& arrive.RST) != 0#u8) = false := by
       apply ok_inj
-      rw [← TcpLayerTopCloseArriveSpec.arrive_has_spec, TcpLayerArrive.has_rst, hsg_fl, notReset]
+      rw [← TcpLayerHas.has_eq, TcpLayerArrive.has_rst, hsg_fl, notReset]
     have control := synRecv_controlOnly_of_sent_or_ack (proto := proto) rel hslot hsr
       haddr hnet hbytes hdec hsg hfind (Or.inr nativeAck) nativeNotReset
     exact arriveOblPlus_of_open_tick_owed_pos owed prepare control hs0_clk clockAfter heff_clk

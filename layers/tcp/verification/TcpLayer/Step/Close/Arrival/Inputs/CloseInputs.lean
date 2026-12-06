@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,7 +60,7 @@ private theorem seg_rst {net : fictionet_proto_tcp.segment.Network} {bytes : Sli
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have bit := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at bit
+  rw [TcpLayerHas.has_eq] at bit
   rw [Result.ok_injective bit, flags]
   rfl
 

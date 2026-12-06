@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.DuplicateEpoch
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,7 +395,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
     rw [huna]; simp
   rw [hnoadv] at h3
-  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
     bind_ok] at h3
   have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from

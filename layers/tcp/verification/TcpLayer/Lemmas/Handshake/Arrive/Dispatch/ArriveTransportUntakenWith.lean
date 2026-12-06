@@ -42,6 +42,8 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -418,13 +420,6 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Complete `ArriveObl` for `Listen` non-SYN (`RST`, `ACK`, or non-`SYN`) -/
 
-private theorem has_ok (flags flag : U8) :
-    ∃ b : Bool, arrive.has flags flag = ok b ∧
-      (b = true ↔ (flags &&& flag) ≠ 0#u8) ∧
-      (b = false ↔ (flags &&& flag) = 0#u8) := by
-  unfold arrive.has
-  simp only [lift, bind_ok]
-  refine ⟨((flags &&& flag) != 0#u8), rfl, ?_, ?_⟩ <;> simp
 
 private theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ k) (_hk : k < 8) :
     ((flags &&& flag) != 0#u8) = true ↔ flags.val.testBit k = true := by
@@ -755,28 +750,15 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
           (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this)
           (by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
     have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
-      unfold Tcp.row_would_owe_reset
       have hrow_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
         dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
-      rw [hrow_t, bind_ok]; dsimp only
-      obtain ⟨br, hbr, hbr_t, hbr_f⟩ := has_ok sg.flags arrive.RST
-      rw [hbr, bind_ok]
       rcases hcase with hr | ⟨hr, ha, -⟩
-      · have hbt : br = true := by
-          cases br with
-          | true => rfl
-          | false => exact absurd (hrst_iff.mpr hr) (by simp [hbr_f.mp rfl])
-        simp [hbt]
-      · have hbf : br = false := by
-          cases br with
-          | false => rfl
-          | true => have := hrst_iff.mp (by simp [hbr_t.mp rfl]); rw [hr] at this; cases this
-        simp only [hbf, Bool.false_eq_true, ↓reduceIte, row1, hlis]
-        obtain ⟨ba, hba, hba_t, -⟩ := has_ok sg.flags arrive.ACK
-        rw [hba]
-        cases ba with
-        | false => rfl
-        | true => exfalso; have := hack_iff.mp (by simp [hba_t.mp rfl]); rw [ha] at this; cases this
+      · exact TcpLayerRowWouldOweReset.reset_eq mem hrow_t (by simpa using hrst_iff.mpr hr)
+      · have noRst : (sg.flags &&& arrive.RST) = 0#u8 := by
+          by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hr] at this; cases this
+        have noAck : (sg.flags &&& arrive.ACK) = 0#u8 := by
+          by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this
+        rw [TcpLayerRowWouldOweReset.listen_eq mem hrow_t hlis noRst, noAck]; simp
     have opening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
         ok false := by
       have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ =
@@ -1036,23 +1018,14 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
       have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hack_ne])
       exact Or.inl ⟨Or.inr (Or.inl hph), by rw [hph_hdr]; exact hack_t⟩
   · have hlis := hlis_m.1
-    unfold Tcp.row_would_owe_reset at hrwor
-    rw [hrow_at, bind_ok] at hrwor; dsimp only at hrwor
-    obtain ⟨br, hbr, hbr_t, hbr_f⟩ := has_ok sg.flags arrive.RST
-    rw [hbr, bind_ok] at hrwor
-    have hbr_false : br = false := by
-      cases br with
-      | false => rfl
-      | true => simp at hrwor
+    have noRst : (sg.flags &&& arrive.RST) = 0#u8 := by
+      simpa using TcpLayerRowWouldOweReset.noRst_of_owes mem hrwor
     have hrst_f : seg.header.flags.rst = false := by
-      have hr0 := hbr_f.mp hbr_false
       cases h1 : seg.header.flags.rst with
       | false => rfl
-      | true => exfalso; have := hrst_iff.mpr h1; simp [hr0] at this
-    rw [hbr_false] at hrwor; simp only [Bool.false_eq_true, ↓reduceIte, hlis] at hrwor
-    obtain ⟨ba, hba, hba_t, -⟩ := has_ok sg.flags arrive.ACK
-    rw [hba] at hrwor; obtain rfl := ok_inj hrwor
-    have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hba_t.mp rfl])
+      | true => exfalso; have := hrst_iff.mpr h1; simp [noRst] at this
+    rw [TcpLayerRowWouldOweReset.listen_eq mem hrow_at hlis noRst] at hrwor
+    have hack_t : seg.header.flags.ack = true := hack_iff.mp (ok_inj hrwor)
     refine ⟨cs, hreads, Or.inr (Or.inl (Or.inl ⟨by rw [hph_hdr]; exact hrst_f,
       by rw [hph_hdr]; exact hack_t, ?_, ?_⟩))⟩
     · intro p hp heqs

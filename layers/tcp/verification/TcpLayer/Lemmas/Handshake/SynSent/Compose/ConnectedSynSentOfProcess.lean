@@ -65,6 +65,8 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,7 +143,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     intro r after take
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
       syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using take
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -357,7 +359,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
     intro r after take
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
       syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using take
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -480,12 +482,12 @@ theorem arrive_synSent_zeroMss_full_reset_with
   have synFlagSpec : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn sg.flags
     have hs : ((sg.flags &&& arrive.SYN) != 0#u8) = true := by rw [flags]; exact synSet
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, hs] at h1
+    rw [TcpLayerHas.has_eq, hs] at h1
     exact (ok_inj h1).symm
   have rstFlagSpec : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by
     have h1 := TcpLayerArrive.has_rst sg.flags
     have hr : ((sg.flags &&& arrive.RST) != 0#u8) = false := by rw [flags]; exact noRst
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, hr] at h1
+    rw [TcpLayerHas.has_eq, hr] at h1
     exact (ok_inj h1).symm
   have coldTrue : Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg
@@ -676,7 +678,7 @@ theorem arrive_synSent_zeroMss_bare_taken
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after) := by
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := .Row slot)
       addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
   refine takenArriveObl_of_arriveObl_of_queued_reset rel harr
     (by rw [hq.2.1, owedLen]) ?_ hobl
   intro i r ends seqNo tos hop ts_p ts_v ts_e hslot_i hreset_i
@@ -817,7 +819,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after) := by
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := .Row slot)
       addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
   refine takenArriveObl_of_arriveObl_of_queued_reset rel harr
     (by rw [hq.2.1, owedLen]) ?_ hobl
   intro i r ends seqNo tos hop ts_p ts_v ts_e hslot_i hreset_i
@@ -961,7 +963,7 @@ theorem arrive_synSent_crossing_taken
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, afterHost) := by
     refine takes_arrive_of_take_with_ce mem s afterHost now proto dg (r := .Row slot)
       addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
   have afterSlot : SlotSome mem afterHost slot afterRow :=
     ⟨count, hcnt.trans (startCount.trans countRun), indexBound, hatRow⟩
   exact takenArriveObl_of_arriveObl_of_synSent_crossing rel
@@ -1166,7 +1168,7 @@ private theorem synAck_native_after_est
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, afterHost) := by
     refine takes_arrive_of_take_with_ce mem s afterHost now proto dg (r := .Row slot)
       addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
   have afterSlot : SlotSome mem afterHost slot afterRow :=
     ⟨count, hcnt.trans (startCount.trans countRun), indexBound, hatRow⟩
   exact ⟨afterHost, afterRow, harr, afterSlot, hst', hgen'⟩

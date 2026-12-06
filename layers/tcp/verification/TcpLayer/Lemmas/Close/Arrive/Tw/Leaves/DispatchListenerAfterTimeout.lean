@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +123,7 @@ theorem due_control
   rw [segment] at read
   obtain rfl := Result.ok_injective read
   have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset] at nativeRst
+  rw [TcpLayerHas.has_eq, noReset] at nativeRst
   exact TcpLayerTopCloseArriveTimeWait.timeWait_controlOnly (h := h) (proto := proto)
     reads active split state addr network data (TcpLayerTopCloseArriveCommon.received_netSwap wire)
     (pair ▸ local_) (pair ▸ remote)
@@ -129,10 +131,6 @@ theorem due_control
     (by rw [← pair, header]; unfold endsToPair; rw [remotePort])
     (by rw [header, ← flags]; exact (Result.ok_injective nativeRst).symm)
 
-private theorem has_flag (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
 options and available reset-ring space. -/
@@ -182,10 +180,8 @@ theorem dispatch_listener_after_timeout
       obtain ⟨_, _, _, read⟩ := slot
       exact read
     have wouldReset : Tcp.row_would_owe_reset mem after index seg =
-        ok ((seg.flags &&& arrive.ACK) != 0#u8) := by
-      unfold Tcp.row_would_owe_reset
-      rw [readRow, bind_ok, has_flag]
-      simp [noRst, show listener.incarnation.state = .Listen from listening, has_flag]
+        ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
+        TcpLayerRowWouldOweReset.listen_eq mem readRow listening noRst
     have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
       decoded.options.mss readRow listening
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
@@ -232,11 +228,11 @@ theorem dispatch_listener_after_timeout
         · exact onAccept noRst noAck synSet usable
         · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
             have test := TcpLayerArrive.has_rst seg.flags
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+            rw [TcpLayerHas.has_eq] at test
             exact (Result.ok_injective test).symm
           have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
             have test := TcpLayerArrive.has_syn seg.flags
-            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+            rw [TcpLayerHas.has_eq] at test
             exact (Result.ok_injective test).symm
           have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
               TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by

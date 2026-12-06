@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -115,7 +116,7 @@ theorem arrive_open_with_synReceived_run {B E : Type}
     simp [arrive.Conn.time_wait_syn_freshness, hsr]
   rw [absent, bind_ok, TcpLayerTopDataGeneralRowWith.crossing_awaited_read, hsr, bind_ok]
   obtain ⟨ha, hha⟩ : ∃ ha, arrive.has sg.flags arrive.ACK = ok ha := by
-    unfold arrive.has; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    exact ⟨_, TcpLayerHas.has_eq _ _⟩
   rw [hha, bind_ok]
   have hag : ∀ (e : conn.Ecn) (k : conn.Sack), c.incarnation.agreed.ecn = e → c.incarnation.agreed.sack = k →
       ({ c with incarnation.agreed := { c.incarnation.agreed with sack := k, ecn := e } } : conn.Conn B E) = c := by
@@ -188,8 +189,8 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8) :
     ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c sg = ok row := by
   by_cases marked : c.incarnation.send_cold.crossing = .Arrived
-  · have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) := by
-      unfold arrive.has; simp only [lift, bind_ok]
+  · have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) :=
+      TcpLayerHas.has_eq _ _
     have capacity : ring.Ring.capacity bR bM c.recv_buffer = ok (lw.view c.recv_buffer.storage).len := by
       unfold ring.Ring.capacity
       rw [lw.as_ref, bind_ok]

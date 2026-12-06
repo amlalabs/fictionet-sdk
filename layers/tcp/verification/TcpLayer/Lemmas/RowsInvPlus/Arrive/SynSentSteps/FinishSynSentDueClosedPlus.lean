@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -397,7 +398,7 @@ theorem finish_synSent_due_closed_plus
             hseg_data_len hseg_txt_lt
         have hrst : wireSegment.header.flags.rst = false := by
           have nativeRst := TcpLayerArrive.has_rst seg.flags
-          rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
+          rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
           rw [header, ← gfl]; exact (ok_inj nativeRst).symm
         have hrep_ne : rep ≠ .None := by
           cases ha : wireSegment.header.flags.ack with
@@ -545,7 +546,7 @@ theorem finish_synSent_due_closed_plus
       obtain ⟨rawSeg, readSeg, _, _, flags, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
       rw [hseg] at readSeg; obtain rfl := ok_inj readSeg
       have nativeRst := TcpLayerArrive.has_rst seg.flags
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
+      rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]; exact (ok_inj nativeRst).symm
       obtain ⟨csA, readsA, rowsA, nbA, dueA, recA⟩ := hPlus_after.witness_records

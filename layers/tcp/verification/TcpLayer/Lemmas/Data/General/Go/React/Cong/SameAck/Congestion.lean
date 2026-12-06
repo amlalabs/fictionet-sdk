@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.SackEntry
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 /-! # TcpLayerTopDataGeneralGoReactCong: same_ack_congestion: the congestion state after the ACK check on the same-ACK slice -/
 
@@ -364,7 +365,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     have hna' : ¬ (c.send.una < a) := hna
     rw [huna]; simp [hna']
   rw [hnoadv] at h3
-  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
     bind_ok] at h3
   have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from

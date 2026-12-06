@@ -80,6 +80,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -355,7 +356,7 @@ abbrev SackArg (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decode
 theorem fin_u8_false {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
     (h : s.header.flags.fin = false) : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
   have h1 := TcpLayerArrive.has_fin sg.flags
-  rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+  rw [TcpLayerHas.has_eq] at h1
   exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact h)
 
 end Defs

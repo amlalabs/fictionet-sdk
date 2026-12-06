@@ -37,6 +37,8 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.TakeWithCe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,7 +112,7 @@ theorem finish_time_wait_due_closed
       inputBytes inputLocal localAddress broadcast sourceValid pairNet below
       (fun r next => finish after next clock r localAddress)
   have took : Tcp.take_with_ce mem after net bytes sy ce clock = ok (.Closed, next) := by
-    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using raw
+    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using raw
   rw [take_with_ce_no_match_eq mem after net bytes sy ce clock decode unmatched] at took
   have arrived := resume .Closed next took
   rw [suffixClock] at atTime onTime
@@ -289,15 +291,15 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     Bool.or_eq_false_iff.mpr ⟨broadcast.trans unicast, noSynDiscard⟩
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
     have test := TcpLayerArrive.has_rst seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ackBit : (Flags.ofNat seg.flags.val).ack = ((seg.flags &&& arrive.ACK) != 0#u8) := by
     have test := TcpLayerArrive.has_ack seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+    rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
   have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore := by
     rcases ignore with reset | ⟨notReset, notAck, notSyn⟩

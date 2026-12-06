@@ -16,6 +16,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1359,8 +1360,7 @@ theorem send_urgent_rfc {B E : Type}
   have hsyn_bit : ((plan.flags &&& arrive.SYN) != 0#u8) =
       (TcpProtoSpec.Flags.ofNat plan.flags.val).syn := by
     have hh := has_syn plan.flags
-    unfold arrive.has at hh
-    simp only [lift, bind_ok] at hh
+    rw [TcpLayerHas.has_eq] at hh
     exact ok_inj hh
   rw [hsyn_bit] at hurg_eq
   have hucond_iff :

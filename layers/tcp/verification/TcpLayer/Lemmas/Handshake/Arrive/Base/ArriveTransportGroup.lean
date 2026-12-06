@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -580,7 +582,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
   cases ce with
   | true =>
     refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
-    simp only [↓reduceIte, Tcp.take_with_ce]
+    simp only [↓reduceIte, TcpLayerTakeWithCe.take_with_ce_eq]
     have hstep := TcpLayerStepClock.step_clock_eq mem s now
     rw [hclk] at hstep
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hstep)
@@ -673,7 +675,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
       · simp only [hfast, ↓reduceIte, hsp_eq, hdp_eq]
         obtain ⟨o, hfind, -, -⟩ := find_for_spec laws.rows s1 n_cnt hcnt net decoded.fields.source_port decoded.fields.destination_port
         have hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok o := by
-          simpa [Tcp.find_for, s1] using hfind
+          rw [← TcpLayerFindFor.find_for_of_rows (show s1.rows = s.rows from rfl)]; exact hfind
         rw [hfind, bind_ok]
         cases o with
         | none => exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩

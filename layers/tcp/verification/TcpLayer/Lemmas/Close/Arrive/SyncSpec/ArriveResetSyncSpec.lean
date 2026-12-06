@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem segment_length_spec_sync (seg : arrive.Seg) (htext : seg.text.val ≤ 65
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0) := by
   unfold arrive.segment_length
-  simp only [arrive_has_spec, bind_ok, lift]
+  simp only [TcpLayerHas.has_eq, bind_ok, lift]
   have hcast : (UScalar.cast .U64 seg.text).val = seg.text.val := by
     rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by

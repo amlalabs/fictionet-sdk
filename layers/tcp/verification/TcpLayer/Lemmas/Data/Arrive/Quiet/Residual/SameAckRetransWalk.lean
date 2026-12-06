@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -273,7 +274,7 @@ theorem same_ack_retrans_walk {B E : Type}
     have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :
         conn.Conn B E) = self1 := rfl
     obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at hb3
+    rw [TcpLayerHas.has_eq] at hb3
     have hb3e := (ok_inj hb3).symm
     subst hb3e
     obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
@@ -288,7 +289,7 @@ theorem same_ack_retrans_walk {B E : Type}
       rw [rk2.2.2.2.2.1]
       simp only [hna2, decide_false, Bool.false_and]
     rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
       bind_ok] at h3
     have rk3 : RetKeep c self3 := by
       split at h3

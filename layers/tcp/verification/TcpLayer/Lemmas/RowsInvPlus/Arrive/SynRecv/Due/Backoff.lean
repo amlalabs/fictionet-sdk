@@ -84,6 +84,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # The carried SYN-RECEIVED due RTO backoff route (`TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff`)
 
@@ -305,10 +307,6 @@ private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow}
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
 
-private theorem has_flag (flags flag : U8) :
-    arrive.has flags flag = ok ((flags &&& flag) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 /-- **The backed-off row stays `SYN-RECEIVED`.** On a due sent `SYN-RECEIVED` row that the
 tick neither idle-closes nor R2-ends while its retransmission timer is due, the tick is the
@@ -600,13 +598,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       have hnoRst' : ((sg.flags &&& arrive.RST) != 0#u8) = false := by
         have hflEq : sg'.flags = sg.flags := F.sg_fields.2.2.1.trans hsg_fl.symm
         rw [← hflEq]
-        unfold Tcp.row_would_owe_reset at hwr_ok
-        rw [F.at2, bind_ok] at hwr_ok
-        dsimp only at hwr_ok
-        rw [has_flag] at hwr_ok
-        cases h0 : ((sg'.flags &&& arrive.RST) != 0#u8)
-        · rfl
-        · simp [h0] at hwr_ok
+        exact TcpLayerRowWouldOweReset.noRst_of_owes mem hwr_ok
       exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_owed_pos hpos_s prepare
         (hcontrol hnoRst') hs0_clk
         hafter_clk heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,7 +125,7 @@ theorem paws_mono {B E : Type}
     (h : arrive.Conn.paws_rejects_fields iR iM eR eM x flags st = ok false) :
     arrive.Conn.paws_rejects_fields iR iM eR eM { x with now := n } flags st = ok false := by
   unfold arrive.Conn.paws_rejects_fields at h ⊢
-  rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok] at h ⊢
+  rw [TcpLayerHas.has_eq, bind_ok] at h ⊢
   split
   · rfl
   rename_i hrst

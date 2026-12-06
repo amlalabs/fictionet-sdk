@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,7 +38,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstRow
 
-open TcpLayerTopHandshakeSynSentTake (has_spec)
 
 /-! # SYN-SENT `<SYN,ACK>` with an acceptable ACK: the native steps to ESTABLISHED
 
@@ -140,7 +140,7 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
         then arrive.Conn.arrive_text bR bM eR eM offered seg bytes = ok after
         else after = offered) := by
   unfold arrive.Conn.arrive_syn_sent at h
-  simp only [has_spec, lift, bind_ok] at h
+  simp only [TcpLayerHas.has_eq, lift, bind_ok] at h
   simp only [ackSet, ↓reduceIte] at h
   rw [lifted, bind_ok] at h
   simp only [good, Bool.false_eq_true, ↓reduceIte] at h
@@ -490,7 +490,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
       ack_owed := true, recv := { acked.incarnation.recv with edge := edge } },
     changed := true }, ?_⟩
   unfold arrive.Conn.arrive_syn_sent
-  simp only [has_spec, lift, bind_ok]
+  simp only [TcpLayerHas.has_eq, lift, bind_ok]
   simp only [ackSet, ↓reduceIte]
   rw [lifted, bind_ok]
   simp only [good, Bool.false_eq_true, ↓reduceIte]

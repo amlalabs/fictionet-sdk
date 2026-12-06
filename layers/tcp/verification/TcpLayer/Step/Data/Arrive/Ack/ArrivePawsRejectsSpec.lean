@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -209,7 +210,7 @@ theorem arrive_paws_rejects_fields_spec {B E : Type}
     (c : conn.Conn B E) (flags : U8) (stamps : Option (U32 × U32)) :
     ∃ b : Bool, arrive.Conn.paws_rejects_fields bR bM eR eM c flags stamps = ok b := by
   unfold arrive.Conn.paws_rejects_fields
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   by_cases hrst : ((flags &&& arrive.RST) != 0#u8) = true
   · simp only [hrst, ↓reduceIte]; exact ⟨false, rfl⟩
   · simp only [hrst, Bool.false_eq_true, ↓reduceIte]

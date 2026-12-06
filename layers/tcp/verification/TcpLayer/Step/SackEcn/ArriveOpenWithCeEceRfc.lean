@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.SackEcn.FillSackRfc
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,7 +121,7 @@ theorem arrive_open_with_ce_ece_rfc
   unfold arrive.Conn.arrive_open_general_with at h
   obtain ⟨has_rst, hrst, h⟩ := bind_ok_inv h
   have hrst_f : has_rst = false := by
-    unfold arrive.has at hrst; simp only [lift, bind_ok] at hrst
+    rw [TcpLayerHas.has_eq] at hrst
     have hb : (seg.flags &&& arrive.RST != 0#u8) = seg.flags.val.testBit 2 :=
       u8_and_bit_ne_zero seg.flags arrive.RST 2 (by simp [arrive.RST_eq])
     have hbit : seg.flags.val.testBit 2 = false := hno_rst
@@ -149,7 +150,7 @@ theorem arrive_open_with_ce_ece_rfc
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨has_syn, hsyn, h⟩ := bind_ok_inv h
   have hsyn_f : has_syn = false := by
-    unfold arrive.has at hsyn; simp only [lift, bind_ok] at hsyn
+    rw [TcpLayerHas.has_eq] at hsyn
     have hb : (seg.flags &&& arrive.SYN != 0#u8) = seg.flags.val.testBit 1 :=
       u8_and_bit_ne_zero seg.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
     have hbit : seg.flags.val.testBit 1 = false := hno_syn
@@ -159,7 +160,7 @@ theorem arrive_open_with_ce_ece_rfc
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok, uncurry_apply_pair, not_true_eq_false, decide_false, Bool.not_true, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at h
   have hack_eq2 : has_ack2 = (TcpProtoSpec.Flags.ofNat seg.flags.val).ack := by
-    unfold arrive.has at hack2; simp only [lift, bind_ok] at hack2
+    rw [TcpLayerHas.has_eq] at hack2
     have hb : (seg.flags &&& arrive.ACK != 0#u8) = seg.flags.val.testBit 4 :=
       u8_and_bit_ne_zero seg.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
     rw [hb] at hack2; exact (ok_inj hack2).symm

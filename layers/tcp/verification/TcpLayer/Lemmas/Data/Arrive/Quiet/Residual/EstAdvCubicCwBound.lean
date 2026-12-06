@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -595,7 +596,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
     have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :
         conn.Conn B E) = self1 := rfl
     obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at hb3
+    rw [TcpLayerHas.has_eq] at hb3
     have hb3e := (ok_inj hb3).symm
     subst hb3e
     have hece : eceBlock c seg = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) := by
@@ -635,7 +636,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       have noAdvance : ¬ c.send.una < position := notAdvanced
       simp [noAdvance]
     rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
       bind_ok] at h3
     have hmss1 : self1.congestion.mss.val ≤ 65535 := by rw [e1cong]; exact hwf.1
     have h3facts : self3.state = c.state ∧

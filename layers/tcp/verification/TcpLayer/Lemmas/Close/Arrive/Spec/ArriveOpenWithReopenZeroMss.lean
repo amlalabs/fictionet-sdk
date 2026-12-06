@@ -27,6 +27,8 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,10 +47,6 @@ variable {B E : Type}
 
 /-! ## `seq.lt32`, `arrive.has`, and general `alive.Conn.arm_idle` -/
 
-theorem arrive_has_spec (flags bit : U8) :
-    arrive.has flags bit = ok ((flags &&& bit) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
 
 theorem seq_lt32_spec (a b : U32) :
     seq.lt32 a b = ok (TcpProtoSpec.lt32 (UInt32.ofNat a.val) (UInt32.ofNat b.val)) := by
@@ -226,7 +224,7 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
         tm.wake = tm.time_wait) ∧
       (¬ fires → c' = c) := by
   unfold arrive.Conn.time_wait_again
-  simp only [arrive_has_spec, bind_ok]
+  simp only [TcpLayerHas.has_eq, bind_ok]
   cases hst : c.incarnation.state with
   | TimeWait =>
     have heta : { c with incarnation.state := conn.State.TimeWait } = c := by rw [← hst]
@@ -713,14 +711,8 @@ theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (hst : IsClosingState row.state ∨ IsOpenDataState row.state) :
     Tcp.row_would_owe_reset mem s at_ seg = ok false := by
-  unfold Tcp.row_would_owe_reset
-  rw [hrow, bind_ok]
-  dsimp only
-  rw [arrive_has_spec, bind_ok]
-  cases ((seg.flags &&& arrive.RST) != 0#u8)
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rcases hst with h | h <;> cases hs : row.incarnation.state <;> simp [IsClosingState, IsOpenDataState, hs] at h ⊢
-  · rfl
+  apply TcpLayerRowWouldOweReset.synchronized_eq mem hrow <;> intro hs <;>
+    rcases hst with h | h <;> simp [IsClosingState, IsOpenDataState, hs] at h
 
 end host
 

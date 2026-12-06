@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,7 +54,7 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
               decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) := by
   unfold arrive.Conn.paws_rejects_fields
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   cases hrst : ((flags &&& arrive.RST) != 0#u8)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     cases hst : c.incarnation.agreed.stamps with
@@ -217,7 +218,7 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     case SynReceived => exact (hns state).elim
     all_goals
       cases c.incarnation.send_cold.crossing <;> simp only [bind_ok, Bool.false_and]
-  simp only [notAwaited, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
+  simp only [notAwaited, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok]
   have restoreOrder (run : Result (arrive.Reply × conn.Conn B E)) :
       (do
         let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
@@ -313,13 +314,13 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
   have hnot_zw : decide (¬ zwAllow = true) = (!zwAllow) := by cases zwAllow <;> rfl
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   unfold arrive.Conn.arrive_open_general_with
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
   refine (congrArg (fun x => Std.bind x _)
     (show _ = ok (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false) from by
       cases c.incarnation.agreed.stamps <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, hmiss_bool, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
-    hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+    hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
     hnot_acc, hnot_zw]
   rw [hrej_f]
   simp only [Bool.false_eq_true, ↓reduceIte, hsyn, hack_b, haa, bind_ok,
@@ -341,7 +342,7 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
   refine (congrArg (fun x => Std.bind x _)
     (show _ = ok (c4.incarnation.agreed.ecn, match c4.incarnation.agreed.ecn with | .On => true | .Off => false) from by
       cases c4.incarnation.agreed.ecn <;> rfl)).trans ?_
-  simp only [bind_ok, uncurry_apply_pair, arrive_has_spec]
+  simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok es)).trans ?_
   · by_cases h : ((match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
         ((seg.flags &&& arrive.CWR) != 0#u8)) = true <;>
@@ -460,13 +461,13 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
   have hnot_zw : decide (¬ zwAllow = true) = (!zwAllow) := by cases zwAllow <;> rfl
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   unfold arrive.Conn.arrive_open_general_with
-  rw [arrive_has_spec, bind_ok]
+  rw [TcpLayerHas.has_eq, bind_ok]
   simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
   refine (congrArg (fun x => Std.bind x _)
     (show _ = ok (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false) from by
       cases c.incarnation.agreed.stamps <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, hmiss_bool, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
-    hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+    hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
     hnot_acc, hnot_zw]
   rw [hrej_f]
   simp only [Bool.false_eq_true, ↓reduceIte, hsyn, hack, bind_ok, uncurry_apply_pair]
@@ -592,7 +593,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       (fun h => absurd (hrst_b.symm.trans h) (by decide)),
       (fun h => absurd (hrst_b.symm.trans h) (by decide))⟩
     unfold arrive.Conn.arrive_open_general_with
-    rw [arrive_has_spec, bind_ok]
+    rw [TcpLayerHas.has_eq, bind_ok]
     simp only [hrst_b, ↓reduceIte, har, bind_ok]
   · have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := Bool.eq_false_iff.mpr hrst_b
     have hst_eta : ∀ st : conn.Stamps, c.incarnation.agreed.stamps = st →
@@ -604,7 +605,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         (fun _ h => absurd hmiss h),
         (fun _ h => absurd hmiss h)⟩
       unfold arrive.Conn.arrive_open_general_with
-      rw [arrive_has_spec, bind_ok]
+      rw [TcpLayerHas.has_eq, bind_ok]
       have hnone : core.option.Option.is_none (none : Option (U32 × U32)) = true := rfl
       simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte, hmiss.1, hmiss.2, uncurry_apply_pair,
         hnone, Bool.and_self]
@@ -714,13 +715,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               · rw [hp] at h; cases h
               · rcases hor with h | h <;> simp_all))⟩
           unfold arrive.Conn.arrive_open_general_with
-          rw [arrive_has_spec, bind_ok]
+          rw [TcpLayerHas.has_eq, bind_ok]
           simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
           cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
-              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
               hnot_acc, hnot_zw]
             rw [hrej_b]
             simp only [↓reduceIte, hp, Bool.false_eq_true]
@@ -733,13 +734,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
             (fun _ _ _ => ⟨fun _ => rfl, (fun h => by cases h)⟩),
             (fun _ _ hpf _ => by cases hpf)⟩
           unfold arrive.Conn.arrive_open_general_with
-          rw [arrive_has_spec, bind_ok]
+          rw [TcpLayerHas.has_eq, bind_ok]
           simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
           cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
-              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
               hnot_acc, hnot_zw]
             rw [hrej_b]
             simp only [↓reduceIte, hp]
@@ -765,13 +766,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               fun h => absurd (hsyn_b.symm.trans h) (by decide),
               fun h => absurd (hsyn_b.symm.trans h) (by decide)⟩)⟩
           unfold arrive.Conn.arrive_open_general_with
-          rw [arrive_has_spec, bind_ok]
+          rw [TcpLayerHas.has_eq, bind_ok]
           simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
           cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
-              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+              hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
               hnot_acc, hnot_zw]
             rw [hrej_f]
             simp only [Bool.false_eq_true, ↓reduceIte, hsyn_b, hsyn_ok, bind_ok, uncurry_apply_pair])
@@ -793,13 +794,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   fun _ h => absurd (hack_b.symm.trans h) (by decide),
                   fun _ _ => ⟨.Drop, c2, haa, Or.inl ⟨rfl, rfl⟩⟩⟩)⟩
               unfold arrive.Conn.arrive_open_general_with
-              rw [arrive_has_spec, bind_ok]
+              rw [TcpLayerHas.has_eq, bind_ok]
               simp only [hrst, hunsent, bind_ok, not_false_eq_true, decide_true, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
               cases hst : c.incarnation.agreed.stamps <;> (
                 have hmb := hmiss_bool; rw [hst] at hmb
                 have he := hst_eta _ hst
                 simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
-                  hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
+                  hlen, he, hpaws_eq, hwnd, hacc_eq, hlifted, TcpLayerHas.has_eq, lift, hzw_eq,
                   hnot_acc, hnot_zw]
                 rw [hrej_f]
                 simp only [Bool.false_eq_true, ↓reduceIte, hsyn, hack_b, haa, bind_ok,
