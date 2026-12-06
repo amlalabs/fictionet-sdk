@@ -25,10 +25,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -499,7 +495,7 @@ theorem wrapping6_loop_spec (out : Slice U8) :
           calc 256 ^ i.val * 256 = 256 ^ (i.val + 1) := by rw [Nat.pow_succ]
             _ ≤ 256 ^ 16 := Nat.pow_le_pow_right (by omega) this
         have h2 : (256 : Nat) ^ 16 = U128.size := by
-          simp [U128.size, UScalar.size, U128.numBits, UScalarTy.numBits]
+          simp [U128.size, U128.numBits, UScalarTy.numBits]
         omega
       have hval : s1.val = (acc.val <<< 8) % U128.size := by
         simpa [U128.size, UScalar.size, UScalarTy.numBits] using hs1v
@@ -509,7 +505,7 @@ theorem wrapping6_loop_spec (out : Slice U8) :
     have hb128 : b128.val = bval.val := by
       rw [UScalar.cast_val_eq]
       have := bval.hBounds
-      simp [U128.size, UScalar.size, UScalarTy.numBits] at this ⊢; omega
+      simp [UScalarTy.numBits] at this ⊢; omega
     have hor : (s1 ||| b128).val = acc.val * 256 + bval.val := by
       rw [UScalar.val_or, hs1v, hb128]
       have hlt : bval.val < 2 ^ 8 := bval.hBounds
@@ -575,7 +571,7 @@ theorem wrapping6_dst_spec (out : Slice U8) :
 
 /-- Loop invariant for `discovery.Link.withdraw_own_loop`: shifts `t[at+1 .. i)` left by 1 into
 `t[at .. i-1)`, leaving indices `< at` and `≥ i` untouched. -/
-theorem withdraw_own_loop_spec (t : Std.Array nd.Own 4#usize) (i : Usize) (hi : i.val ≤ 4) :
+theorem withdraw_own_loop_spec (i : Usize) (hi : i.val ≤ 4) :
     ∀ (k : Nat) (at' : Usize) (cur : Std.Array nd.Own 4#usize),
       i.val - 1 - at'.val = k → at'.val < i.val →
       ∃ t', discovery.Link.withdraw_own_loop Mem cur i at' = ok t' ∧
@@ -633,7 +629,6 @@ equals filtering out that key. -/
 private theorem take_remove_at_eq_filter {α : Type} (key : α → U128) (l : List α)
     (len at_ : Nat) (a : U128) (hlen : len ≤ l.length) (hat : at_ < len)
     (hnodup : ((l.take len).map key).Nodup)
-    (hget : l[at_]? = some (l[at_]'(by omega)))
     (hkey : key (l[at_]'(by omega)) = a) :
     l.take at_ ++ (l.take len).drop (at_ + 1) = (l.take len).filter (fun o => key o != a) := by
   have htl : (l.take len).length = len := by rw [List.length_take]; omega
@@ -711,7 +706,7 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
     have hex : ∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address :=
       ⟨at0.val, hat_lt, by rw [hof_get, Option.map_some, hof_addr]⟩
     obtain ⟨t, ht_exec, ht_pre, ht_mid, ht_post⟩ :=
-      withdraw_own_loop_spec s.nd.own s.nd.own_len hlen (s.nd.own_len.val - 1 - at0.val) at0 s.nd.own rfl hat_lt
+      withdraw_own_loop_spec s.nd.own_len hlen (s.nd.own_len.val - 1 - at0.val) at0 s.nd.own rfl hat_lt
     obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := s.nd.own_len) (y := 1#usize) (by have h1 : (1#usize).val = 1 := rfl; omega))
     have hlen1v' : len1.val = s.nd.own_len.val - 1 := by
@@ -761,7 +756,7 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
       have hkey_at : (s.nd.own.val[at0.val]'(by rw [hown_len4]; omega)).address = address := by
         rw [hof_get] at hget_at; cases hget_at; exact hof_addr
       exact take_remove_at_eq_filter nd.Own.address s.nd.own.val s.nd.own_len.val at0.val address
-        (by rw [hown_len4]; exact hlen) hat_lt hnodup hget_at hkey_at
+        (by rw [hown_len4]; exact hlen) hat_lt hnodup hkey_at
     let gen1 := core.num.U64.wrapping_add s.nd.generation 1#u64
     let s2_pre : ArrayLink := { s with nd := { s.nd with own := t1, own_len := len1, generation := gen1 } }
     obtain ⟨d2, hd2, hd2_bound, _⟩ := next_due_spec s2_pre (by change len1.val ≤ 4; omega)
@@ -802,13 +797,13 @@ theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet) (address : U1
     · unfold discovery.Link.new_own
       rw [hmed]; simp only [Std.bind_ok, uncurry_apply_pair, hb_exec, Bool.true_and, ↓reduceIte, hdl]
       rw [hmed_eq, hsch]; simp only [Std.bind_ok, hmed]
-    · simp only [hnd, ↓reduceIte]; exact ⟨dl, hdlv, rfl, rfl⟩
+    · simp only [↓reduceIte]; exact ⟨dl, hdlv, rfl, rfl⟩
   | false =>
     rw [hnd] at hb_eq; subst hb_eq
     refine ⟨{ nd.NO_OWN with address := address, anycast := anycast, state := .Assigned }, s, ?_, ?_⟩
     · unfold discovery.Link.new_own
       rw [hmed]; simp only [Std.bind_ok, uncurry_apply_pair, hb_exec, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hmed_eq]
-    · simp [hnd]
+    · simp
 
 private theorem nodup_eraseDupsBy_loop {α : Type} [BEq α] [LawfulBEq α]
     (l acc : List α) (hacc : acc.Nodup) :
@@ -946,7 +941,7 @@ theorem own_filterMap_set_assigned (l : List nd.Own) (k : Nat) (o : nd.Own) (dl 
       obtain ⟨z, hz, hfz⟩ := List.mem_filterMap.mp hy
       have hne : z.address ≠ x.address := fun e => hnd.1 (e ▸ List.mem_map_of_mem hz)
       have hne_ip : ip6Of z.address ≠ ip6Of x.address := fun e => hne (ip6Of_inj e)
-      cases hzs : z.state <;> simp only [f, hzs, Option.some.injEq] at hfz
+      cases hzs : z.state <;> simp only [hzs, Option.some.injEq] at hfz
       · subst hfz; exact hne_ip
       · subst hfz; exact hne_ip
       · cases hfz

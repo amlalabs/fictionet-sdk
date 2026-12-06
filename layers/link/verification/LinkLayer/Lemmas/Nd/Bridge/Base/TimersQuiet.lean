@@ -28,10 +28,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCor
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -175,7 +171,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                 | cons b t ih =>
                   intro k x hk hpx hp0
                   cases k with
-                  | zero => simp at hk; subst hk; simp [List.find?_cons, hpx, hp0]
+                  | zero => simp at hk; subst hk; simp [hpx, hp0]
                   | succ k =>
                     simp only [List.set_cons_succ, List.find?_cons]
                     cases p b <;> simp [ih k x (by simpa using hk) hpx hp0]
@@ -283,7 +279,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
 no `want_ns` is unsendable, `timers_loop1` only clears due `failed = true` rows, updating only
 `cache` and `ns_unheld` and preserving `StateInv c s' q` with zero RFC steps (`q' = q`). -/
 private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize),
+    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (place : Usize),
       place.val ≤ 8 → 8 - place.val = m →
       (∀ j, place.val ≤ j → j < 8 → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ 0#u128 →
         (nb.failed = false → nb.want_ns = .Nothing → LiveRowQuiet s nb) ∧
@@ -307,7 +303,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
     have hpl8 : place.val < 8 := by omega
     have hlt : place < 8#usize := hpl8
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
     have hn_get : s.nd.cache.val[place.val]? = some n := by
       rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     obtain ⟨asrc, hasrc⟩ := assigned_source_pure s.nd inv.own_len_le
@@ -339,7 +335,6 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
         StateInv c s1 q := by
       by_cases hnz : n.address ≠ 0#u128
       · have hnz_b : (n.address != 0#u128) = true := by simp [hnz]
-        have hd_nt : decide (¬ true = true) = false := by decide
         have hd_nf : decide (¬ false = true) = true := by decide
         have hq_n := hall place.val (le_refl _) hpl8 n hn_get hnz
         cases hwn : n.want_ns with
@@ -368,8 +363,8 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
               have hd_nT : decide (¬ True) = false := by decide
               have hn_eq' : nd.Neighbour6.mk n.address n.entry n.since n.deadline n.sent true nd.Solicit.Nothing n.ns_spaced_from = n := by
                 cases n; simp only at hwn hfl; subst hwn; subst hfl; rfl
-              simp only [hnz_b, ↓reduceIte, hwn, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hasrc,
-                hd_nt, hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
+              simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc,
+                hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
               exact hnt
             | false =>
               have hs1_id : s1 = s := hnoop1 hfl (hq_n.1 hfl hwn)
@@ -379,8 +374,8 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
               have hd_nT : decide (¬ True) = false := by decide
               have hn_eq' : nd.Neighbour6.mk n.address n.entry n.since n.deadline n.sent false nd.Solicit.Nothing n.ns_spaced_from = n := by
                 cases n; simp only at hwn hfl; subst hwn; subst hfl; rfl
-              simp only [hnz_b, ↓reduceIte, hwn, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hasrc,
-                hd_nt, hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
+              simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc,
+                hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
               exact hnt
           · refine ⟨s, by simp [hnz_b, hasrc, hdl, uncurry_apply_pair],
               by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
@@ -419,7 +414,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
       intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'
     apply hbind_eq
     rw [← hs1_exec]
-    cases n.want_ns <;> cases n.entry.reach <;> simp only [Std.bind_ok, bind_tc_ok] <;> rfl
+    cases n.want_ns <;> cases n.entry.reach <;> simp only [Std.bind_ok] <;> rfl
 
 /-- What `timers_quiescent_full` gives about `s'`, `es`, `q'`. -/
 structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -499,25 +494,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have htim_u := htim
   unfold discovery.Link.timers at htim_u
   rw [hs1_l0, Std.bind_ok] at htim_u
-  have hs1_repack : ({
-      medium := s1.medium, address := s1.address, addresses := s1.addresses,
-      addresses_len := s1.addresses_len, ipv4_broadcasts := s1.ipv4_broadcasts,
-      neighbours := s1.neighbours, keep_ms := s1.keep_ms,
-      nd := {
-        own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
-        base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
-        retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
-        link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
-        loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
-        solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
-        dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
-        rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
-        dest_next := s1.nd.dest_next }
-      owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
-      owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
-      now := s1.now, due := s1.due, unheld_since := s1.unheld_since, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-    cases s1 with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ => cases nd1; rfl
-  simp only [uncurry_apply_pair, hs1_repack, ← hs1_now, hl1, Std.bind_ok] at htim_u
+  simp only [uncurry_apply_pair, ← hs1_now, hl1, Std.bind_ok] at htim_u
   have hl2_ok : ∃ n3 : ArrayNd, discovery.Link.timers_loop2 Mem s2.nd s1.now 0#usize = ok n3 ∧
       n3.own = s2.nd.own ∧ n3.own_len = s2.nd.own_len ∧ n3.cache = s2.nd.cache ∧
       n3.retrans_ms = s2.nd.retrans_ms ∧ n3.reachable_ms = s2.nd.reachable_ms ∧
@@ -560,7 +537,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
         now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
         { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; rfl
-    simp only [h1001, Std.bind_ok, bind_tc_ok, elapsed_spec, h1001v] at htim_u
+    simp only [h1001, Std.bind_ok, elapsed_spec, h1001v] at htim_u
     have hsol_if : (if (((decide (n3.solicit_at ≤ s1.now) && decide (n3.solicitations = 0#u8)) &&
         decide (n3.enabled_at.val + 1001 ≤ s1.now.val)) = true) then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
       dsimp only [sol3]; split_ifs <;> rfl
@@ -692,28 +669,10 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · rw [h]; exact hdb2.2.2.2 r (hnd_s' ▸ hr) hnz
       have hd1_eq : d1 = s'.due := UScalar.eq_of_val_eq (by omega)
       rwa [hd1_eq] at hd1
-    have hs'_repack : ({
-        medium := s'.medium, address := s'.address, addresses := s'.addresses,
-        addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts,
-        neighbours := s'.neighbours, keep_ms := s'.keep_ms,
-        nd := {
-          own := s'.nd.own, own_len := s'.nd.own_len, cache := s'.nd.cache, routers := s'.nd.routers,
-          base_reachable_ms := s'.nd.base_reachable_ms, reachable_ms := s'.nd.reachable_ms,
-          retrans_ms := s'.nd.retrans_ms, cur_hop_limit := s'.nd.cur_hop_limit,
-          link_mtu := s'.nd.link_mtu, dad_transmits := s'.nd.dad_transmits,
-          loopback := s'.nd.loopback, solicitations := s'.nd.solicitations,
-          solicit_at := s'.nd.solicit_at, random := s'.nd.random, generation := s'.nd.generation,
-          dests := s'.nd.dests, enabled := s'.nd.enabled, enabled_at := s'.nd.enabled_at,
-          rs_delay := s'.nd.rs_delay, last_rs := s'.nd.last_rs, ns_unheld := s'.nd.ns_unheld,
-          dest_next := s'.nd.dest_next }
-        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
-        owed_up := s'.owed_up, owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len,
-        now := s'.now, due := s'.due, unheld_since := s'.unheld_since, arp_due := s'.arp_due } : ArrayLink) = s' := by
-      cases s' with | mk _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
     have h1001v : (1001#u64).val = 1001 := rfl
     unfold discovery.Link.timers
     rw [hl'0, Std.bind_ok]
-    simp only [uncurry_apply_pair, hs'_repack, hl'1, Std.bind_ok, bind_tc_ok, hl'2, h1001, elapsed_spec, h1001v, hsol_noop]
+    simp only [uncurry_apply_pair, hl'1, Std.bind_ok, hl'2, h1001, elapsed_spec, h1001v, hsol_noop]
     have hs'_repack2 : ({
         medium := s'.medium, address := s'.address, addresses := s'.addresses,
         addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts,

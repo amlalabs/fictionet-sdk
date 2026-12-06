@@ -22,10 +22,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -65,8 +61,8 @@ structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   inv : StateInv c s' q'
 
 theorem prune_owed_loop0_spec {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-      (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
+    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       ∃ s' es q', PruneOwedLoop0SpecPost c s q k s' es q' := by
   intro m s q inv k hk hm
   obtain ⟨s', es, q', prune_owed_loop0_with_up_post⟩ :=
@@ -93,8 +89,8 @@ theorem prune_owed_loop0_spec {c : _root_.Link.Calls.Config} :
 /-- `prune_owed_loop0` only modifies `nd.cache`, `nd.ns_unheld`, and `due`, and every non-empty
 cache row after the loop either already existed in `s.nd.cache` or has `since = s.now`. -/
 theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-      (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
+    ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
@@ -130,7 +126,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
       (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
     have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
     rw [discovery.Link.prune_owed_loop0, ite_eq_left hlt] at hrun
-    simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem] at hrun
+    simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem] at hrun
     have hstep : ∃ s1 q1,
         (match item with
          | Owed.Arp _ => ok s
@@ -273,7 +269,7 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
           ih inv j1 (by omega) (by omega) hnoexp hmax_cache hkp1
         refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩
         rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-        simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, hj1]
+        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, hj1]
         exact hloop
       | Nd out =>
         have hout_mem_all : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
@@ -297,7 +293,7 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
             ih inv j1 (by omega) (by omega) hnoexp hmax_cache hkp1
           refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩
           rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, hall, bne_self_eq_false,
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, hall, bne_self_eq_false,
             Bool.false_eq_true, ↓reduceIte, hj1]
           exact hloop
         · obtain ⟨ores, hores_exec, hores_some, hores_none⟩ := resolved_iff_cache inv out.destination
@@ -446,18 +442,18 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
               hnoexp1 hmax_cache1 hkp1
           refine ⟨s', es, q', ?_, hruns, hsil, by rw [hs'_eq], hqc, hnoexp', hknown', hmax', hinv'⟩
           rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, bne_iff_ne, ne_eq, hall,
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, bne_iff_ne, ne_eq, hall,
             not_false_eq_true, ↓reduceIte, hores_exec]
           cases ores with
           | none =>
             simp only [ok.injEq, Prod.mk.injEq] at hmatch
             obtain ⟨rfl, rfl⟩ := hmatch
-            simp only [Std.bind_ok, uncurry_apply_pair, mem_owed_mut, array_as_mut_eq]
+            simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq]
             rw [hsl2, Std.bind_ok, hj1, Std.bind_ok]; exact hloop
           | some link =>
             simp only [ok.injEq, Prod.mk.injEq] at hmatch
             obtain ⟨rfl, rfl⟩ := hmatch
-            simp only [Std.bind_ok, uncurry_apply_pair, mem_owed_mut, array_as_mut_eq]
+            simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq]
             rw [hsl2, Std.bind_ok, hj1, Std.bind_ok]; exact hloop
     · have hge : ¬ (j < s.owed_len) := hlt
       have hj_eq : j.val = s.owed_len.val := by have : ¬ (j.val < s.owed_len.val) := hlt; omega
@@ -546,7 +542,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have hlen8 : s2.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   obtain ⟨s3, es3, q3, prune_owed_loop0_with_up_post⟩ :=
     prune_owed_loop0_with_up_spec s2.owed_len.val hinv2 0#usize (Nat.zero_le _) (by simp)
   have hloop0 := prune_owed_loop0_with_up_post.run
@@ -644,7 +640,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   ·
     unfold discovery.Link.prune_owed
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec, Std.bind_ok, ← hs2_now]
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hloop0, uncurry_apply_pair, hloop1]
+    simp only [array_as_ref_eq, Std.bind_ok, hlen8, hloop0, uncurry_apply_pair, hloop1]
     rw [hs'_eq]
   · intro early
     have up4 : s'.owed_up_len = s3.owed_up_len := by rw [hs'_eq]

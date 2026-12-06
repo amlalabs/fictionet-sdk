@@ -20,10 +20,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -47,13 +43,13 @@ structure RouterPlaceSpecPost (s : ArrayLink) (router : U128) (idx : Aeneas.Std.
 theorem router_place_spec (s : ArrayLink) (router : U128) :
     ∃ idx, RouterPlaceSpecPost s router idx := by
   obtain ⟨idx, hpost⟩ :=
-    router_place_loop_spec s.nd.routers.to_slice router (by simp [Array.val_to_slice, routers_len_2]) 2 0#usize (by decide) (by decide)
+    router_place_loop_spec s.nd.routers.to_slice router (by simp [Array.val_to_slice]) 2 0#usize (by decide) (by decide)
   have hlt := hpost.found
   have hne := hpost.skipped
   refine ⟨idx, { run := ?_, le := hpost.le, found := fun h => by simpa [Array.val_to_slice] using hlt h,
                  before := fun j hj r hr => hne j (Nat.zero_le _) hj r (by simpa [Array.val_to_slice] using hr) }⟩
   unfold discovery.Link.router_place
-  simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   exact hpost.run
 
 theorem router_victim_spec (s : ArrayLink) :
@@ -76,19 +72,19 @@ theorem router_victim_spec (s : ArrayLink) :
     have hemp2 : emp.val = 2 := by
       have : ¬ (emp.val < 2) := fun h => hlt (by scalar_tac)
       omega
-    simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     obtain ⟨r0, hr0, hr0v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.routers.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice, routers_len_2]))
+      (Slice.index_usize_spec s.nd.routers.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice]))
     rw [hr0, Std.bind_ok]
     -- Unroll `router_victim_loop` for 2 iterations (`r = 1`, then `r = 2`)
     rw [discovery.Link.router_victim_loop.eq_1]
     have hlen2 : s.nd.routers.to_slice.len = 2#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, routers_len_2]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen2]
     have h12 : (1#usize : Usize) < 2#usize := by decide
     rw [ite_eq_left_of_eq_true _ _ (eq_true h12)]
     obtain ⟨r1, hr1, hr1v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.routers.to_slice 1#usize (by simp [Slice.length, Array.val_to_slice, routers_len_2]))
+      (Slice.index_usize_spec s.nd.routers.to_slice 1#usize (by simp [Slice.length, Array.val_to_slice]))
     rw [hr1, Std.bind_ok]
     obtain ⟨u2, hu2, hu2v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := 1#usize) (y := 1#usize) (by scalar_tac))
@@ -148,7 +144,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfound)]
       have hat0_2 : at0.val < 2 := by scalar_tac
       obtain ⟨r0, hr0, hr0_eq⟩ := hat0_lt hat0_2
-      simp only [mem_routers_mut, array_as_mut_eq, Std.bind_ok]
+      simp only [array_as_mut_eq, Std.bind_ok]
       obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
         (Slice.update_spec s.nd.routers.to_slice at0 nd.NO_ROUTER6 (by simp [Slice.length, Array.val_to_slice, hrlen2]; omega))
       let r_arr : Std.Array nd.Router6 2#usize := arrayMutBack s.nd.routers sl1
@@ -176,7 +172,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           let n ← nd.Nd.drop_router Mem { s.nd with routers := r_arr } router
           let i ← lift (core.num.U64.wrapping_add n.generation 1#u64)
           ok { s with nd := { n with generation := i } }) = ok s'
-        rw [hdrop, Std.bind_ok]; simp only [lift, bind_tc_ok, Std.bind_ok]; rfl
+        rw [hdrop, Std.bind_ok]; simp only [lift, Std.bind_ok]; rfl
       have hwas_some : (q.nd.routers (ip6Of router)).isSome = true := by
         have h := is_router_iff inv router
         rw [is_router_spec, ok.injEq] at h
@@ -266,7 +262,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [hqra_eq, hwas_some, hds, hn1_dmap]
         dsimp only
         rw [ite_eq_left_of_eq_true _ _ (eq_true rfl)]
-        rw [dests_find?_drop_router s.nd.dests.val router hrouter_nz
+        rw [dests_find?_drop_router s.nd.dests.val router
           (fun i j hi hj hij x y hx hy h1 h2 => inv.dests_nodup i j (by rw [dests_len_8] at hi; exact hi) (by rw [dests_len_8] at hj; exact hj) hij x y hx hy h1 h2) a]
         unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
         rw [inv.dests_eq a]
@@ -399,7 +395,6 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           have hn1_dmap : n1.dests.val = s.nd.dests.val.map (fun d => if d.hop = rv.address then nd.NO_DEST6 else d) :=
             hdrop_map hrv_nz
           rw [hdrop, Std.bind_ok]
-          simp only [lift, Std.bind_ok]
           -- Both slots are non-zero (by `hvictim`), and the OTHER slot `1 - at2.val` is live,
           -- and `router` is newly live in `q_ra`, so `Step.collectRouter s.now (ip6Of rv.address)` fires!
           have hall_nz : ∀ j < 2, ∀ r, s.nd.routers.val[j]? = some r → r.address ≠ 0#u128 := by
@@ -475,7 +470,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               simp [hne, hrouter_nz, hlm_val]
             · have hne_r : ip6Of router ≠ a := fun e => ha e.symm
               by_cases hav : a = ip6Of rv.address
-              · subst hav; simp [ha, hne_r, hrv_nz]
+              · subst hav; simp [hne_r, hrv_nz]
               · have hne_v : ip6Of rv.address ≠ a := fun e => hav e.symm
                 simp [ha, hne_r, hav, hne_v, inv.routers_eq]
           · intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
@@ -503,14 +498,14 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             · exact inv.dests_nonmcast x hx hnz
           · intro a
             rw [hq1_eq, hqra_eq]; dsimp only
-            rw [hn1_dmap, dests_find?_drop_router s.nd.dests.val rv.address hrv_nz
+            rw [hn1_dmap, dests_find?_drop_router s.nd.dests.val rv.address
               (fun i j hi hj hij x y hx hy h1 h2 => inv.dests_nodup i j (by rw [dests_len_8] at hi; exact hi) (by rw [dests_len_8] at hj; exact hj) hij x y hx hy h1 h2) a]
             unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
             rw [inv.dests_eq a]
         · have hrv_z : rv.address = 0#u128 := by by_contra h; exact hrv_nz h
           have hrv_nzb : ¬ ((rv.address != 0#u128) = true) := by simp [hrv_z]
           rw [ite_eq_right_of_eq_false _ _ (eq_false hrv_nzb)]
-          simp only [lift, Std.bind_ok]
+          simp only [Std.bind_ok]
           refine ⟨{ s.nd with generation := core.num.U64.wrapping_add s.nd.generation 1#u64 }, at2,
             [], q_ra, q_ra.nd.missedDeadline, rfl, hat2_lt, rfl, fun j hj _ r hr => hat0_ne j (by omega) r hr,
             .nil rfl, by simp, id, rfl, ?_, inv.dests_nodup, inv.dests_nonmcast, by rw [hqra_eq]; exact inv.dests_eq⟩
@@ -553,7 +548,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec n_pre.routers.to_slice at1
         { address := router, since := s.now, lifetime_ms := lm, «until» := unt }
-        (by simp [Slice.length, Array.val_to_slice, routers_len_2]; omega))
+        (by simp [Slice.length, Array.val_to_slice]; omega))
     let r_arr : Std.Array nd.Router6 2#usize := arrayMutBack n_pre.routers sl1
     have hr_arr_val : r_arr.val = s.nd.routers.val.set at1.val
         { address := router, since := s.now, lifetime_ms := lm, «until» := unt } := by
@@ -777,7 +772,7 @@ theorem report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       omega
     obtain ⟨o, ho_get, ho_addr⟩ := hat'_ne hat'_lt'
     obtain ⟨o0, ho0, ho0v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, own_len_4]; have := inv.own_len_le; omega))
+      (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice]; have := inv.own_len_le; omega))
     have ho0_eq : o0 = o := by
       have h := List.getElem?_eq_getElem (by rw [own_len_4]; have := inv.own_len_le; omega : at'.val < s.nd.own.val.length)
       rw [ho_get] at h; simp only [Array.val_to_slice] at ho0v; rw [ho0v]; exact Option.some.inj h.symm

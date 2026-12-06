@@ -15,10 +15,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -35,7 +31,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 theorem active_count_spec (n : ArrayNd) :
     ∃ r, nd.Nd.active_count Mem n = ok r ∧ r.val = activeCount n.cache.val ∧ r.val ≤ 8 := by
   unfold nd.Nd.active_count
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   obtain ⟨r, hr, hrv⟩ := active_count_loop_spec n 8 0#usize 0#usize (by decide) (by decide) (by decide)
   have hle : activeCount n.cache.val ≤ 8 := by
     unfold activeCount
@@ -57,7 +53,7 @@ theorem first_empty_loop_spec (n : ArrayNd) :
       ∃ idx, FirstEmptyLoopSpecPost n at' idx := by
   intro k
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   induction k with
   | zero =>
     intro at' hk hle
@@ -73,7 +69,7 @@ theorem first_empty_loop_spec (n : ArrayNd) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok] at hloop
     have hget : n.cache.val[at'.val]? = some nb := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
@@ -108,7 +104,7 @@ theorem first_empty_spec (n : ArrayNd) :
   refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                  none_before := fun j hj => hne j (Nat.zero_le _) hj }⟩
   unfold nd.Nd.first_empty
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   exact hpost.run
 
 /-- What `first_stale_loop_spec` gives about `idx`. -/
@@ -125,7 +121,7 @@ theorem first_stale_loop_spec (n : ArrayNd) :
       ∃ idx, FirstStaleLoopSpecPost n at' idx := by
   intro k
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   induction k with
   | zero =>
     intro at' hk hle
@@ -141,7 +137,7 @@ theorem first_stale_loop_spec (n : ArrayNd) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok] at hloop
     have hget : n.cache.val[at'.val]? = some nb := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
@@ -183,7 +179,7 @@ theorem first_stale_spec (n : ArrayNd) :
   refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                  none_before := fun j hj => hne j (Nat.zero_le _) hj }⟩
   unfold nd.Nd.first_stale
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   exact hpost.run
 
 /-- What `earliest_inactive_loop_spec` gives about `idx`. -/
@@ -203,7 +199,7 @@ theorem earliest_inactive_loop_spec (n : ArrayNd) :
       ∃ idx, EarliestInactiveLoopSpecPost n best best_dl at' idx := by
   intro k
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   induction k with
   | zero =>
     intro best best_dl at' hk hle hble hbinv
@@ -220,7 +216,7 @@ theorem earliest_inactive_loop_spec (n : ArrayNd) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok] at hloop
     have hget : n.cache.val[at'.val]? = some nb := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
@@ -289,14 +285,14 @@ structure EarliestInactiveSpecPost (n : ArrayNd) (idx : Aeneas.Std.Usize) : Prop
 theorem earliest_inactive_spec (n : ArrayNd) :
     ∃ idx, EarliestInactiveSpecPost n idx := by
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   obtain ⟨idx, hpost⟩ :=
     earliest_inactive_loop_spec n 8 8#usize core.num.U64.MAX 0#usize (by decide) (by decide) (by decide) (fun h => by scalar_tac)
   have heq8 := hpost.all_miss
   refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                  full := fun h8 nb hnb => ?_ }⟩
   · unfold nd.Nd.earliest_inactive
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     rw [hlen8]
     exact hpost.run
   · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
@@ -364,7 +360,7 @@ theorem is_router_loop_spec (n : ArrayNd) (addr : U128) :
     intro at' hk hle
     rw [nd.Nd.is_router_loop.eq_1]
     have hlen2 : n.routers.to_slice.len = 2#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, routers_len_2]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen2]
     have hnot : ¬ (at' < 2#usize) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
@@ -373,13 +369,13 @@ theorem is_router_loop_spec (n : ArrayNd) (addr : U128) :
     intro at' hk hle
     rw [nd.Nd.is_router_loop.eq_1]
     have hlen2 : n.routers.to_slice.len = 2#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, routers_len_2]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen2]
     have hlt : at' < 2#usize := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat2 : at'.val < n.routers.val.length := by rw [routers_len_2]; omega
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.routers.to_slice at' (by simp [Slice.length, Array.val_to_slice, routers_len_2]; omega))
+      (Slice.index_usize_spec n.routers.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hr, Std.bind_ok]
     have hget : n.routers.val[at'.val]? = some r := by
       rw [List.getElem?_eq_getElem hat2]; simp only [Array.val_to_slice] at hrv; rw [hrv]
@@ -404,7 +400,7 @@ theorem is_router_spec (n : ArrayNd) (addr : U128) :
     nd.Nd.is_router Mem n addr =
       ok (decide (addr ≠ 0#u128 ∧ ∃ r ∈ n.routers.val, r.address = addr)) := by
   unfold nd.Nd.is_router
-  simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   obtain ⟨b, hb, hbf⟩ := is_router_loop_spec n addr 2 0#usize (by decide) (by decide)
   rw [hb]; congr 1
   have hiff : b = true ↔ addr ≠ 0#u128 ∧ ∃ r ∈ n.routers.val, r.address = addr := by
@@ -467,7 +463,7 @@ theorem dest_place_loop_spec (n : ArrayNd) (dst : U128) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.dests.val.length := by rw [dests_len_8]; omega
     obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec n.dests at' (by simp [dests_len_8]; omega))
+      (Array.index_usize_spec n.dests at' (by simp; omega))
     rw [hd, Std.bind_ok] at hloop
     have hget : n.dests.val[at'.val]? = some d := by rw [List.getElem?_eq_getElem hat8, hdv]
     by_cases heq : d.destination = dst
@@ -595,7 +591,7 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
       obtain ⟨i2, hi2, hi2v⟩ := LinkStationSend.ok_of_spec
         (Usize.rem_spec (x := i1) (y := nd.DESTS6) (by rw [hd8]; decide))
       obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests n.dest_next { destination := dst, hop := hop } (by simp [dests_len_8]; omega))
+        (Array.update_spec n.dests n.dest_next { destination := dst, hop := hop } (by simp; omega))
       refine ⟨{ n with dests := arr', dest_next := i2 }, n.dest_next,
         { run := ?_, at_lt := hnext, frame := rfl, next_lt := ?_, dests_set := ?_, others_ne := ?_, case := ?_ }⟩
       · unfold nd.Nd.set_dest
@@ -617,7 +613,7 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
         have : at1.val ≠ 8 := fun e => hemp (UScalar.eq_of_val_eq (by rw [hd8]; exact e))
         omega
       obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests at1 { destination := dst, hop := hop } (by simp [dests_len_8]; omega))
+        (Array.update_spec n.dests at1 { destination := dst, hop := hop } (by simp; omega))
       refine ⟨{ n with dests := arr' }, at1,
         { run := ?_, at_lt := hat1_lt8, frame := rfl, next_lt := hnext,
           dests_set := by rw [harr'v, array_set_val], others_ne := ?_, case := ?_ }⟩
@@ -632,7 +628,7 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
       have : at0.val ≠ 8 := fun e => hfound (UScalar.eq_of_val_eq (by rw [hd8]; exact e))
       omega
     obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-      (Array.update_spec n.dests at0 { destination := dst, hop := hop } (by simp [dests_len_8]; omega))
+      (Array.update_spec n.dests at0 { destination := dst, hop := hop } (by simp; omega))
     obtain ⟨d0, hd0, hd0_eq⟩ := hat0_lt hat0_lt8
     refine ⟨{ n with dests := arr' }, at0,
       { run := ?_, at_lt := hat0_lt8, frame := rfl, next_lt := hnext,
@@ -794,7 +790,7 @@ theorem drop_router_loop_spec (router : U128) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat8 : at'.val < n.dests.val.length := by rw [dests_len_8]; omega
     obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec n.dests at' (by simp [dests_len_8]; omega))
+      (Array.index_usize_spec n.dests at' (by simp; omega))
     rw [hd, Std.bind_ok]
     have hget : n.dests.val[at'.val]? = some d := by rw [List.getElem?_eq_getElem hat8, hdv]
     obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
@@ -803,7 +799,7 @@ theorem drop_router_loop_spec (router : U128) :
     by_cases hhop : d.hop = router
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hhop)]
       obtain ⟨arr1, harr1, harr1v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests at' nd.NO_DEST6 (by simp [dests_len_8]; omega))
+        (Array.update_spec n.dests at' nd.NO_DEST6 (by simp; omega))
       rw [harr1, Std.bind_ok, hat1, Std.bind_ok]
       let n1 : ArrayNd := { n with dests := arr1 }
       have hn1_val : n1.dests.val = n.dests.val.set at'.val nd.NO_DEST6 := by
@@ -870,7 +866,7 @@ theorem drop_router_spec (n : ArrayNd) (router : U128) :
       · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega),
             List.getElem?_eq_none (by rw [List.length_map, dests_len_8]; omega)]
 
-theorem dests_find?_drop_router (dests : List nd.Dest6) (router : U128) (hrouter_nz : router ≠ 0#u128)
+theorem dests_find?_drop_router (dests : List nd.Dest6) (router : U128)
     (hnodup : ∀ i j, i < dests.length → j < dests.length → i ≠ j →
       ∀ d1 d2, dests[i]? = some d1 → dests[j]? = some d2 →
         d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination)

@@ -23,10 +23,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -154,7 +150,7 @@ private theorem sending6_tail (sx : ArrayLink) (pl : Usize) (hpl : pl.val < 8)
      else ok sx) := by
   obtain ⟨nb0, hnb0, hnb0v⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec sx.nd.cache.to_slice pl
-      (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl))
+      (by simp [Slice.length, Array.val_to_slice]; exact hpl))
   have hnb0_eq : nb0 = nbx := by
     have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : pl.val < sx.nd.cache.val.length)
     rw [hnbx] at h; simp only [Array.val_to_slice] at hnb0v; rw [hnb0v]; exact Option.some.inj h.symm
@@ -165,9 +161,9 @@ private theorem sending6_tail (sx : ArrayLink) (pl : Usize) (hpl : pl.val < 8)
   | Stale =>
     have hrec : { nbx.entry with reach := nd.Reach.Stale } = nbx.entry := by
       cases hne_e : nbx.entry; rw [hne_e] at hrc; dsimp only at hrc ⊢; subst hrc; rfl
-    simp only [hrc, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hrec, nud_step_send_stale nbx.entry hrc]
+    simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hrec, nud_step_send_stale nbx.entry hrc]
   | Incomplete | Reachable | Delay | Probe =>
-    simp only [hrc, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
+    simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
 
 /-- What `sending6_spec` gives about `s'`, `es_pre`, `q1`, `m`, `es_post`, `q'`. -/
 structure Sending6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (destination : U128) (s' : ArrayLink) (es_pre : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) (m : Bool) (es_post : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -273,7 +269,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               sending6Tail s.now address pl self2)
          else sending6Tail s.now address pl s1) := by
       obtain ⟨nb0, hnb0, hnb0v⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl_lt8))
+        (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl_lt8))
       have hnb0_eq : nb0 = nb := by
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl_lt8 : pl.val < s1.nd.cache.val.length)
         rw [hnb_get] at h; simp only [Array.val_to_slice] at hnb0v; rw [hnb0v]; exact Option.some.inj h.symm
@@ -758,9 +754,9 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
           have hs1_cap : nd.Nd.own_capacity Mem s1.nd = ok 4#usize := by
             have hnd1 : s1.nd = s.nd := by rw [hs1_eq]
             rw [hnd1]; unfold nd.Nd.own_capacity
-            simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [array_as_ref_eq, Std.bind_ok]
             apply congrArg ok; apply UScalar.eq_of_val_eq
-            simp [Slice.len, Slice.length, Array.val_to_slice, s.nd.own.property]
+            simp [Slice.len, Array.val_to_slice, s.nd.own.property]
           have hs1_len_eq4 : s1.nd.own_len = 4#usize := by
             have hnd1 : s1.nd = s.nd := by rw [hs1_eq]
             rw [hnd1]; exact UScalar.eq_of_val_eq hlen_eq4
@@ -768,7 +764,7 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
             unfold discovery.Link.install
             rw [hmc_exec, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f), hprev, Std.bind_ok,
                 ite_eq_right_of_eq_false _ _ (eq_false hprev_nlt), Std.bind_ok]
-            simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, hd_exec, Std.bind_ok]
+            simp only [Bool.false_eq_true, ↓reduceIte, hd_exec, Std.bind_ok]
             rw [hs1_wo, Std.bind_ok, hs1_cap, Std.bind_ok,
                 ite_eq_left_of_eq_true _ _ (eq_true hs1_len_eq4)]
           have hno_own : (q.nd.own.any fun o => o.address.toList == bytes16 address) = false := by

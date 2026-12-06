@@ -25,10 +25,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -108,7 +104,7 @@ private theorem pop_owed_replyQueue {before after base : ArrayLink} {offset : Us
     Link.pop_owed Mem (withReplyQueue base before) offset =
       ok (item, withReplyQueue base after) := by
   unfold Link.pop_owed at run ⊢
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, withReplyQueue] at run ⊢
+  simp only [array_as_ref_eq, Std.bind_ok, withReplyQueue] at run ⊢
   obtain ⟨index, hindex, run⟩ := bind_success run
   rw [hindex, Std.bind_ok]
   obtain ⟨read, hread, run⟩ := bind_success run
@@ -123,7 +119,6 @@ private theorem pop_owed_replyQueue {before after base : ArrayLink} {offset : Us
 
 /-- The oldest unresolved reply depends only on the outgoing ring. -/
 private theorem drop_oldest_unresolved_replyQueue {before after base : ArrayLink} (destination : U128)
-    (hfull : before.owed_len.val ≤ 8)
     (run : discovery.Link.drop_oldest_unresolved Mem before destination = ok after) :
     discovery.Link.drop_oldest_unresolved Mem (withReplyQueue base before) destination =
       ok (withReplyQueue base after) := by
@@ -152,9 +147,9 @@ private theorem drop_oldest_unresolved_replyQueue {before after base : ArrayLink
       simp only [loop] at hrun ⊢
       rw [discovery.Link.drop_oldest_unresolved_loop.eq_1, ite_eq_left scanning] at hrun
       rw [discovery.Link.drop_oldest_unresolved_loop.eq_1]
-      simp only [withReplyQueue, scanning, ↓reduceIte, mem_owed_ref, array_as_ref_eq, Std.bind_ok] at hrun ⊢
+      simp only [withReplyQueue, scanning, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at hrun ⊢
       obtain ⟨index, hindex, hrun⟩ := bind_success hrun
-      simp only [hindex, Std.bind_ok, mem_owed_ref, array_as_ref_eq]
+      simp only [hindex, Std.bind_ok]
       obtain ⟨item, hitem, hrun⟩ := bind_success hrun
       rw [hitem, Std.bind_ok]
       obtain ⟨found, hfound, hrun⟩ := bind_success hrun
@@ -178,8 +173,8 @@ private theorem drop_oldest_unresolved_replyQueue {before after base : ArrayLink
         exact ih next (by omega) (by omega) hrun
   have hsize : before.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, LinkLayerArp.owed_len_8]
-  simp only [discovery.Link.drop_oldest_unresolved, mem_owed_ref, array_as_ref_eq, Std.bind_ok, hsize] at run
+    simp [Slice.len, Array.val_to_slice]
+  simp only [discovery.Link.drop_oldest_unresolved, array_as_ref_eq, Std.bind_ok, hsize] at run
   have done := carry before.owed_len.val 0#usize (by simp) (by simp) run
   exact (by simpa only [loop, discovery.Link.drop_oldest_unresolved, withReplyQueue,
     mem_owed_ref, array_as_ref_eq, Std.bind_ok, hsize] using done)
@@ -194,12 +189,12 @@ private theorem apply6_clear_replyQueue {s s' : ArrayLink} (queue : ArrayLink) (
   simp only [discovery.Link.apply6, LinkEffect.no_actions_eq, withReplyQueue, Std.bind_ok, Bool.false_eq_true,
     ↓reduceIte, hindex, LinkLayerNdCore.cache_len_eq] at run ⊢
   by_cases fits : index < 8#usize
-  · simp only [fits, ↓reduceIte, mem_cache_ref, array_as_ref_eq] at run ⊢
+  · simp only [fits, ↓reduceIte, array_as_ref_eq] at run ⊢
     have hlt : index.val < (s.nd.cache.to_slice).length := by
       change index.val < 8 at fits
       simpa [Slice.length, Array.val_to_slice, s.nd.cache.property] using fits
     obtain ⟨row, hrow, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice index hlt)
-    simp only [hrow, Std.bind_ok, LinkLayerNdCore.note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq,
+    simp only [hrow, Std.bind_ok, LinkLayerNdCore.note_ns_evicted_spec, array_as_mut_eq,
       uncurry_apply_pair] at run ⊢
     obtain ⟨updated, hupdate, _⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec s.nd.cache.to_slice index nd.NO_NEIGHBOUR6 hlt)
@@ -232,9 +227,9 @@ private theorem finish_incomplete_replyQueue {s s' : ArrayLink} (queue : ArrayLi
   cases want : row.want_ns <;>
     simp only [discovery.Link.finish_apply6, discovery.Link.resolve_owed_na, withReplyQueue,
       want, Std.bind_ok, uncurry_apply_pair, assigned, nonzero, Bool.false_eq_true, Bool.true_and,
-      Bool.false_and, Bool.true_or, ↓reduceIte, mem_cache_mut, array_as_mut_eq,
-      hupdate, LinkLayerNdCore.schedule_spec, discovery.Link.ns_ready_at, hready, hdeadline,
-      incomplete, hfalse, hnot_true, hnot_false, ok.injEq] at run ⊢
+      Bool.false_and, Bool.true_or, ↓reduceIte, array_as_mut_eq,
+      LinkLayerNdCore.schedule_spec, discovery.Link.ns_ready_at, hready, hdeadline,
+      incomplete, hfalse, hnot_true, hnot_false] at run ⊢
   all_goals
     simp only [← want, hupdate, Std.bind_ok, ok.injEq] at run ⊢
     subst s'
@@ -264,10 +259,10 @@ private theorem apply6_incomplete_replyQueue {s s' : ArrayLink} (queue : ArrayLi
   have hnot_false : decide (¬ False) = true := rfl
   have cleaned : ({ row with failed := false } : nd.Neighbour6) = row := by cases row; simp_all
   simp only [discovery.Link.apply6, LinkEffect.no_actions_eq, place, LinkLayerNdCore.cache_len_eq, hslot,
-    Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, mem_cache_ref, array_as_ref_eq,
-    hrow, LinkLayerNdCore.same_reach_spec, decide_true, live, incomplete, Bool.false_or,
-    Bool.or_false, Bool.false_and, Bool.and_false, Bool.not_true, Bool.not_false,
-    hfalse, htrue, hnot_true, hnot_false, cleaned] at run
+    Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, array_as_ref_eq,
+    hrow, LinkLayerNdCore.same_reach_spec, live, incomplete, Bool.false_or,
+    Bool.or_false, Bool.false_and, Bool.and_false,
+    hfalse, htrue, hnot_true, cleaned] at run
   change discovery.Link.finish_apply6 Mem s s.now index row = ok s' at run
   simpa only [discovery.Link.apply6, LinkEffect.no_actions_eq, place, LinkLayerNdCore.cache_len_eq, hslot,
     Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, mem_cache_ref, array_as_ref_eq,
@@ -387,22 +382,22 @@ theorem replace_pending_reply_drops {s admitted : ArrayLink} {source : U128}
     exact Nat.lt_irrefl 8
   have hsize : removed.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, LinkLayerArp.owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   have hresult : removed = admitted := by
     cases learned with
     | none =>
       simp only [discovery.Link.replace_pending_reply, hnz, ↓reduceIte, hdrop, Std.bind_ok,
-        mem_owed_ref, array_as_ref_eq, hsize, ok.injEq, Prod.mk.injEq] at run
+        array_as_ref_eq, hsize, ok.injEq, Prod.mk.injEq] at run
       exact run.2
     | some entry =>
       by_cases hi : entry.reach = .Incomplete
       · simp only [discovery.Link.replace_pending_reply, hnz, ↓reduceIte, hlen, hi, Std.bind_ok,
-          hdrop, mem_owed_ref, array_as_ref_eq, hsize, ok.injEq, Prod.mk.injEq] at run
+          hdrop, array_as_ref_eq, hsize, ok.injEq, Prod.mk.injEq] at run
         exact run.2
       · obtain ⟨hp, hv⟩ := hplace entry rfl hi
         cases he : entry.reach <;> first | exact (hi he).elim |
           (simp only [discovery.Link.replace_pending_reply, hnz, ↓reduceIte, hlen, he, hp, hv,
-            hnoLt, Bool.false_eq_true, Std.bind_ok, hdrop, mem_owed_ref,
+            hnoLt, Bool.false_eq_true, Std.bind_ok, hdrop,
             array_as_ref_eq, hsize, ok.injEq, Prod.mk.injEq] at run
            exact run.2)
   rwa [hresult] at hdrop
@@ -460,7 +455,7 @@ theorem replace_pending_reply_apply {c : _root_.Link.Calls.Config}
         removed.owed_len.val < 8 ∧ removed = withReplyQueue applied removed ∧
         discovery.Link.apply6 Mem admitted s.now source learned nd.NO_ACTIONS discovery.Confirmed.No = ok removed := by
     refine ⟨nonzero, resolved, withReplyQueue applied admitted, ?_, ?_, rfl, ?_⟩
-    · have readback := drop_oldest_unresolved_replyQueue (base := applied) source inv.owed_len_le dropped
+    · have readback := drop_oldest_unresolved_replyQueue (base := applied) source dropped
       simpa only [queue] using readback
     · change admitted.owed_len.val < 8
       omega
@@ -513,8 +508,8 @@ theorem replace_pending_reply_apply {c : _root_.Link.Calls.Config}
       have noEntry : nd.Nd.entry Mem s.nd source = ok none := by
         have cacheSize : s.nd.cache.to_slice.len = 8#usize := by
           apply UScalar.eq_of_val_eq
-          simp [Slice.len, Slice.length, Array.val_to_slice, s.nd.cache.property]
-        simp [nd.Nd.entry, place, mem_cache_ref, array_as_ref_eq, cacheSize]
+          simp [Slice.len, Array.val_to_slice, s.nd.cache.property]
+        simp [nd.Nd.entry, place, array_as_ref_eq, cacheSize]
       have resolved : nd.Nd.resolved Mem s.nd source = ok none := by simp [nd.Nd.resolved, noEntry]
       refine ⟨nonzero, resolved, admitted, dropped, by omega, frame, ?_⟩
       exact replace_pending_reply_no_cache_slot entry incomplete accepted inv.owed_start_lt full
@@ -541,12 +536,12 @@ theorem solicited_full_refused {s s_p : ArrayLink} (env : ndwire.Envelope) (targ
     simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, entry]
   have hsize : ∀ x : ArrayLink, x.owed.to_slice.len = 8#usize := fun x => by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, LinkLayerArp.owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   have hfull : s.owed_len = 8#usize := UScalar.eq_of_val_eq full
   have hfull_p : s_p.owed_len = 8#usize := UScalar.eq_of_val_eq full_p
   simp only [discovery.Link.solicited, discovery.Link.admit_solicited, place, Std.bind_ok,
-    inside, ↓reduceIte, mem_own_ref, array_as_ref_eq, hindex, assigned, bind_ok_pair,
-    uncurry_apply_pair, Bool.false_eq_true, mem_owed_ref, hsize, hfull, pruned, cached,
+    inside, ↓reduceIte, array_as_ref_eq, hindex, assigned,
+    uncurry_apply_pair, Bool.false_eq_true, hsize, hfull, pruned, cached,
     learn, hfull_p, guard, reclaim]
 
 theorem na_reply_nonzero_destination {address : Std.Array U8 6#usize}

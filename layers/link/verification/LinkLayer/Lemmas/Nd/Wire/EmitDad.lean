@@ -17,10 +17,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -252,7 +248,7 @@ theorem emit_dad_spec
     { o with dad := { o.dad with sent := sent1 }, deadline := dl, last := s.now, refused := .Never }
   let s4 := imback o'
   have hs4_val : s4.val = s.nd.own.val.set idx.val o' := by
-    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice, slice_set_val]
+    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice]
   let ownArr' := arrayMutBack s.nd.own s4
   have hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val o' := by
     dsimp only [ownArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hown4]; simp), hs4_val]

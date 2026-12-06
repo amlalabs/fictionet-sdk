@@ -23,10 +23,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -102,11 +98,11 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have h1_u32 : (1#u32).val = 1 := rfl
   have hdt_u := hdt
   unfold discovery.Link.dad_timer at hdt_u
-  simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok, ho_sl, htent, lift, htr, hv_exec] at hdt_u
+  simp only [array_as_ref_eq, Std.bind_ok, ho_sl, lift, htr, hv_exec] at hdt_u
   have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
   cases hv : v with
   | Pending | Duplicate =>
-    rw [hv] at hdt_u; simp only [Std.bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt_u
+    rw [hv] at hdt_u; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt_u
     subst s1
     refine ⟨s, es1, q1, hdt, hrun1, hsil1, rfl, le_refl _, fun _ _ _ => rfl, fun _ => rfl, ?_, hinv1⟩
     intro o1 ho1 ht1 hs1
@@ -118,7 +114,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [h1_u32] at hv_rfc
       split_ifs at hv_rfc with hcond
       exact hcond
-    simp only [Std.bind_ok, bind_tc_ok, ↓reduceIte, mem_own_mut, array_as_mut_eq] at hdt_u
+    simp only [Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
     obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
     let o_asg1 : nd.Own := { om with state := nd.OwnState.Assigned }
@@ -145,7 +141,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hsfin_eq := owe_up_any_post.frame
     have hfin_eq : s_fin = s1 := by
       dsimp only [own_mid, o_asg1, o_asg2, own1, s_pre] at him2 howe
-      simp only [him, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, him2, lift, howe, ok.injEq] at hdt_u
+      simp only [him, Std.bind_ok, uncurry_apply_pair, him2, howe, ok.injEq] at hdt_u
       exact hdt_u
     subst hfin_eq
     have hsfin_own : s_fin.nd.own = own1 := by rw [hsfin_eq]
@@ -186,7 +182,7 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
 /-- Loop invariant for `timers_loop0`: establishes DAD quiescence (when `owed_up_len < 16`)
 and proves `timers_loop0` is a complete no-op when DAD timers are already quiescent. -/
 theorem timers_loop0_quiescent {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (at' : Usize),
+    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       ∃ (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State), TimersLoop0QuiescentPost c s at' s' es q' := by
   intro k; induction k with
@@ -259,8 +255,8 @@ theorem timers_loop0_quiescent {c : _root_.Link.Calls.Config} :
     have hs'_ret : s'.nd.retrans_ms = s.nd.retrans_ms := by rw [hs'_eq, hs1_ret]
     refine ⟨s', es1 ++ es2, q', ?_, by rw [hs'_eq, hs1_eq], Nat.le_trans hup1 hup2, ?_, ?_, ?_, hinv'⟩
     · rw [discovery.Link.timers_loop0, ite_eq_left hlt]
-      simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok, bind_tc_ok, ho]
-      cases hst : o.state <;> simp only [hst, Std.bind_ok, bind_tc_ok] at hs1_exec ⊢ <;>
+      simp only [array_as_ref_eq, Std.bind_ok, ho]
+      cases hst : o.state <;> simp only [hst, Std.bind_ok] at hs1_exec ⊢ <;>
         rw [hs1_exec, Std.bind_ok, hat1, Std.bind_ok, ← hs1_now] <;> exact hloop2
     · intro j hj
       have hj4 : j < 4 := by omega
@@ -336,9 +332,9 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
       obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize (by omega) (by omega) (by decide)
       have hidx8 : idx.val < 8 := by rw [h8v] at hidxv; omega
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+        (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
       rw [hidx, Std.bind_ok]
-      simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hitem]
+      simp only [array_as_ref_eq, Std.bind_ok, hitem]
       cases item with
       | Arp _ =>
         obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
@@ -372,19 +368,19 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
             obtain ⟨s', hs', hs'_eq, hst', hlen'⟩ := ih s1 k hs1_st (by omega) (by omega) (by omega)
             refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', by omega⟩
             refine Eq.trans (congrArg (· >>= _) hexp_eq) ?_
-            simp only [bind_tc_ok, hexp_b, ↓reduceIte, hpop, Std.bind_ok, ← hs1_now]; exact hs'
+            simp only [bind_tc_ok, hexp_b, hpop, Std.bind_ok, ← hs1_now]; exact hs'
           | false =>
             obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
               (Slice.update_spec s.owed.to_slice idx
                 (Owed.Nd { out with destination := dst, «to» := link, anycast_at := w, target_link := .Known })
-                (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+                (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
             let s1 : ArrayLink := { s with owed := arrayMutBack s.owed sl2 }
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
             have hk1e : k1.val = k.val + 1 := by simpa using hk1v
             obtain ⟨s', hs', hs'_eq, hst', hlen'⟩ := ih s1 k1 hs hlen (by change k1.val ≤ s.owed_len.val; omega) (by change s.owed_len.val - k1.val ≤ m; omega)
             refine ⟨s', ?_, by rw [hs'_eq], hst', hlen'⟩
             refine Eq.trans (congrArg (· >>= _) hexp_eq) ?_
-            simp only [bind_tc_ok, uncurry_apply_pair, hexp_b, Bool.false_eq_true, ↓reduceIte, mem_owed_mut, array_as_mut_eq,
+            simp only [bind_tc_ok, uncurry_apply_pair, hexp_b, Bool.false_eq_true, ↓reduceIte, array_as_mut_eq,
               Std.bind_ok, hsl2, hk1]
             exact hs'
         · simp only [hdeq, ↓reduceIte]
@@ -423,13 +419,13 @@ theorem resolve_owed_na_pure (s : ArrayLink) (dst : U128) (en : nd.Entry)
     · have hne1 : s.owed_len ≠ 0#usize := fun h => hskip (Or.inl h)
       have hne2 : dst ≠ nd.ALL_NODES := fun h => hskip (Or.inr h)
       have hlen8 : s.owed.to_slice.len = 8#usize :=
-        UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8])
+        UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice])
       obtain ⟨s', hs', hs'_eq, hst', hlen'⟩ :=
         resolve_owed_na_loop_pure dst en.link s.owed_len.val s 0#usize hs hlen (Nat.zero_le _) (by simp)
       refine ⟨s', { run := ?_, frame := hs'_eq, owed_start_lt := hst', owed_len_le := hlen' }⟩
       unfold discovery.Link.resolve_owed_na
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
-      simp [hne1, hne2, mem_owed_ref, array_as_ref_eq, hlen8, hs']
+      simp [hne1, hne2, array_as_ref_eq, hlen8, hs']
 
 /-- Helper: pure `assigned_source` evaluation (only needs `own_len ≤ 4`). -/
 theorem assigned_source_pure (n : ArrayNd) (hle : n.own_len.val ≤ 4) :
@@ -438,10 +434,10 @@ theorem assigned_source_pure (n : ArrayNd) (hle : n.own_len.val ≤ 4) :
   have hloop : ∀ (k : Nat) (i : Usize), sl.val.length - i.val = k → i.val ≤ sl.val.length →
       ∃ r, nd.Nd.assigned_source_loop sl i = ok r := by
     intro k; induction k with
-    | zero => intro i hk hle; refine ⟨0#u128, ?_⟩; rw [nd.Nd.assigned_source_loop.eq_1]; simp [show ¬ (i < sl.len) by simp [Slice.len, Slice.length]; scalar_tac]
+    | zero => intro i hk hle; refine ⟨0#u128, ?_⟩; rw [nd.Nd.assigned_source_loop.eq_1]; simp [show ¬ (i < sl.len) by simp [Slice.len]; scalar_tac]
     | succ k ih =>
       intro i hk hle; rw [nd.Nd.assigned_source_loop.eq_1]
-      have hlt : i < sl.len := by simp [Slice.len, Slice.length]; scalar_tac
+      have hlt : i < sl.len := by simp [Slice.len]; scalar_tac
       rw [ite_eq_left hlt]
       obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl i (by simp [Slice.length]; omega))
       rw [ho, Std.bind_ok]
@@ -579,7 +575,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     | none =>
       have hlt_pl : place < 8#usize := hpl8
       obtain ⟨ev, hev, hevv⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+        (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
       have hev_eq : ev = n := by
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8 : place.val < s.nd.cache.val.length)
         rw [hn_get] at h; simp only [Array.val_to_slice] at hevv; rw [hevv]; exact Option.some.inj h.symm
@@ -587,7 +583,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       let s3 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } }
       have hnote : discovery.Link.note_ns_evicted Mem s n.ns_spaced_from = ok s3 := note_ns_evicted_spec s n.ns_spaced_from
       obtain ⟨sl5, hsl5, hsl5v⟩ := LinkStationSend.ok_of_spec
-        (Slice.update_spec s3.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+        (Slice.update_spec s3.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
       let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s3.nd.cache sl5
       have hc_val : c_arr.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
         have hb : sl5.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
@@ -596,9 +592,9 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       let s1 : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr } }
       have happ_ok : discovery.Link.apply6 Mem s s.now n.address none actions discovery.Confirmed.No = ok s1 := by
         unfold discovery.Link.apply6
-        simp only [hrr, hqq, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-          hat0, cache_len_eq, ite_eq_left hlt_pl, mem_cache_ref, array_as_ref_eq, hev, hnote,
-          mem_cache_mut, array_as_mut_eq, hsl5, s1, c_arr]
+        simp only [hrr, hqq, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+          hat0, cache_len_eq, ite_eq_left hlt_pl, array_as_ref_eq, hev, hnote,
+          array_as_mut_eq, hsl5, s1, c_arr]
       have hs1_c : s1.nd.cache = c_arr := rfl
       refine ⟨s1, {
         run := happ_ok, cache_pure := ?_, now_eq := rfl, own_eq := rfl, own_len_eq := rfl,
@@ -634,7 +630,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       have hn_live : n.failed = false := hlive_some rfl
       have hne8 : place ≠ 8#usize := fun h => by have : place.val = 8 := congrArg UScalar.val h; omega
       obtain ⟨bef, hbef, hbefv⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+        (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
       have hbef_eq : bef = n := by
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8 : place.val < s.nd.cache.val.length)
         rw [hn_get] at h; simp only [Array.val_to_slice] at hbefv; rw [hbefv]; exact Option.some.inj h.symm
@@ -687,7 +683,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             want_ns := .Nothing }
         else p0
       obtain ⟨sl3, hsl3, hsl3v⟩ := LinkStationSend.ok_of_spec
-        (Slice.update_spec s.nd.cache.to_slice place p1 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+        (Slice.update_spec s.nd.cache.to_slice place p1 (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
       let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s.nd.cache sl3
       have hc_val : c_arr.val = s.nd.cache.val.set place.val p1 := by
         have hb : sl3.val = s.nd.cache.val.set place.val p1 := by
@@ -727,10 +723,10 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 p0.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
             discovery.Link.resolve_owed_na Mem self2 s.now p0.address p1.entry) = ok s1 := by
           dsimp only [s4_pre, c_arr] at hsch1
-          simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hsl3, hsch1]
+          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl3, hsch1]
           have hs5_now : s5.now = s.now := by rw [hs5_eq]
           cases hpw1 : p1.want_ns <;>
-            simp only [hpw1, Std.bind_ok, bind_tc_ok, ↓reduceIte, Bool.false_eq_true] at hs5_exec ⊢
+            simp only [hpw1, Std.bind_ok, ↓reduceIte, Bool.false_eq_true] at hs5_exec ⊢
           · rw [ok.injEq] at hs5_exec; subst hs5_exec; rw [hp0_addr, ← hs5_now]; exact hs1_res
           · rw [hs5_exec, Std.bind_ok, hp0_addr, ← hs5_now]; exact hs1_res
           · rw [hs5_exec, Std.bind_ok, hp0_addr, ← hs5_now]; exact hs1_res
@@ -776,36 +772,33 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           dsimp only [q1] at hfin_after'
           rcases q0 with ⟨pa, pe, psn, pdl, pst, pfl, pwn, pln⟩
           dsimp only at hqe hfin_after' ⊢; subst hqe
-          have hd_nt : decide (¬ true = true) = false := by decide
           have hd_nf : decide (¬ false = true) = true := by decide
           cases pwn with
           | Nothing =>
-            simp only [hasrc', Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hd_nt,
+            simp only [hasrc', Std.bind_ok, uncurry_apply_pair,
               not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hfin_after' ⊢
             exact hfin_after'
           | Multicast | Unicast =>
             by_cases ha0 : asrc' = 0#u128
             · have hd_a0 : decide (asrc' = 0#u128) = true := decide_eq_true ha0
-              simp only [hasrc', Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hd_nf,
-                not_false_eq_true, decide_true, hd_a0, Bool.true_and, ↓reduceIte, lift] at hfin_after' ⊢
+              simp only [hasrc', Std.bind_ok, uncurry_apply_pair, hd_nf,
+                hd_a0, Bool.true_and, ↓reduceIte, lift] at hfin_after' ⊢
               rcases pe with ⟨prc, plk, prt⟩
-              cases prc <;> simp only [Std.bind_ok, bind_tc_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hdl_ns] at hfin_after' ⊢ <;> exact hfin_after'
+              cases prc <;> simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hdl_ns] at hfin_after' ⊢ <;> exact hfin_after'
             · have hd_a0 : decide (asrc' = 0#u128) = false := decide_eq_false ha0
-              simp only [hasrc', Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hd_nf,
+              simp only [hasrc', Std.bind_ok, uncurry_apply_pair,
                 not_false_eq_true, decide_true, hd_a0, Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hfin_after' ⊢
               exact hfin_after'
         exact hfin_gen p0 hp0_entry rfl
       have happ_ok : discovery.Link.apply6 Mem s s.now n.address (some en) actions discovery.Confirmed.No = ok s1 := by
         unfold discovery.Link.apply6
-        simp only [hrr, hqq, Std.bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+        simp only [hrr, hqq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
         rw [hat0, Std.bind_ok, cache_len_eq, Std.bind_ok,
           ite_eq_right_of_eq_false _ _ (eq_false hne8), array_as_ref_eq, Std.bind_ok, hbef, Std.bind_ok]
         have hcond_f : ¬ ((decide (place = 8#usize) && (n.address != 0#u128)) = true) := by simp [hne8]
-        simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond_f), Std.bind_ok, bind_tc_ok,
+        simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond_f), Std.bind_ok,
           same_reach_spec, ite_eq_right_of_eq_false _ _ (eq_false hne8), hn_live]
         have hd_fr : decide (place = 8#usize) = false := decide_eq_false hne8
-        have hd_nt : decide (¬ true = true) = false := by decide
-        have hd_nf : decide (¬ false = true) = true := by decide
         have hd_nT : decide (¬ True) = false := by decide
         have hd_nF : decide (¬ False) = true := by decide
         have hsol_cases : actions.solicit = .Nothing ∨ actions.solicit = .Multicast ∨ actions.solicit = .Unicast := by
@@ -817,20 +810,18 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           by_cases hmv : n.entry.reach = erc
           · have hd_mv : decide (n.entry.reach = erc) = true := decide_eq_true hmv
             rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases erc <;>
-              (simp only [hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
-                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
+              (simp only [hd_fr, hd_mv, hd_nT, hd_nF, Std.bind_ok, uncurry_apply_pair,
+                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.or_true,
                 Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_exec ⊢;
-               try (rw [hdl_exec, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-               try (first | (rw [ok.injEq] at hdl_exec; rw [hdl_exec]) | rw [← hdl_exec]);
-               try rfl)
+               try (rw [hdl_exec, Std.bind_ok]; simp only [Std.bind_ok, uncurry_apply_pair]);
+               try (rw [ok.injEq] at hdl_exec; rw [hdl_exec]))
           · have hd_mv : decide (n.entry.reach = erc) = false := decide_eq_false hmv
             rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases erc <;>
-              (simp only [hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
-                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
-                Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_exec ⊢;
-               try (rw [hdl_exec, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-               try (first | (rw [ok.injEq] at hdl_exec; rw [hdl_exec]) | rw [← hdl_exec]);
-               try rfl)
+              (simp only [hd_fr, hd_mv, hd_nT, hd_nF, Std.bind_ok, uncurry_apply_pair,
+                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.or_false, Bool.or_true,
+                Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.false_and] at hdl_exec ⊢;
+               try (rw [hdl_exec, Std.bind_ok]; simp only [Std.bind_ok, uncurry_apply_pair]);
+               try (rw [ok.injEq] at hdl_exec; rw [hdl_exec]))
         · exact hfin_ok
       have hs1_nd : s1.nd = { s.nd with cache := c_arr } := by rw [hs1_eq, hs5_eq]
       have hs1_c : s1.nd.cache = c_arr := by rw [hs1_nd]
@@ -865,7 +856,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
               simp only [want_ns1, hws] at hwn1_nz
               by_cases hmv : moved = true
               · simp [hmv] at hwn1_nz
-              · simp only [hmv, ↓reduceIte] at hwn1_nz
+              · simp only [hmv] at hwn1_nz
                 have hreq : n.entry.reach = en.reach := by dsimp only [moved] at hmv; simpa using hmv
                 rw [← hreq]; exact (hwn_inv n (List.mem_of_getElem? hn_get) hnz hwn1_nz).2
           unfold cacheDeadline; rw [hp0_entry]
@@ -914,7 +905,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           simp only [want_ns1, hws] at hwn1
           by_cases hmv : moved = true
           · simp [hmv] at hwn1
-          · simp only [hmv, ↓reduceIte] at hwn1
+          · simp only [hmv] at hwn1
             have hreq : n.entry.reach = en.reach := by dsimp only [moved] at hmv; simpa using hmv
             rw [← hreq]; exact (hwn_inv n (List.mem_of_getElem? hn_get) hnz hwn1).2
       refine ⟨s1, {

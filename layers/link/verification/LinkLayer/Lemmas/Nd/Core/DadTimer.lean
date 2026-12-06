@@ -22,10 +22,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -102,7 +98,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | age _ _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']; simp
   | address4 rq =>
-    cases rq <;> rw [hstep] <;> split_ifs <;> exact le_refl _
+    cases rq <;> rw [hstep]; split_ifs <;> exact le_refl _
   | request _ _ _ _ =>
     obtain ⟨_, _, _, ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩⟩ := hstep
     · rw [hq']

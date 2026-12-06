@@ -15,10 +15,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -51,7 +47,7 @@ theorem nd_has_tentative_loop_spec (owned : Slice nd.Own) (k : Usize)
     intro k hk hdiff
     have hklt : k.val < owned.val.length := by omega
     have hlt : k < Slice.len owned := by
-      have hlen_eq : (Slice.len owned).val = owned.val.length := by simp [Slice.len_val, Slice.length]
+      have hlen_eq : (Slice.len owned).val = owned.val.length := by simp
       scalar_tac
     obtain ⟨o, ho, ho_eq⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec owned k (by simp [Slice.length]; exact hklt))
@@ -165,7 +161,7 @@ theorem nd_place_loop_spec (addr : U128) (cache : Slice nd.Neighbour6) (k : Usiz
     have hlt : ¬ (k < Slice.len cache) := by
       intro h; have : k.val < (Slice.len cache).val := by scalar_tac
       simp only [Slice.len_val, Slice.length, hlen] at this; omega
-    have hlen8 : (Slice.len cache).val = 8 := by simp [Slice.len_val, Slice.length, hlen]
+    have hlen8 : (Slice.len cache).val = 8 := by simp [hlen]
     refine ⟨Slice.len cache, { run := ?_, k_le := by omega, idx_le := by omega,
                                found := fun h => by omega, none_between := fun j hj1 hj2 => by omega }⟩
     unfold nd.Nd.place_loop; simp only [hlt, ↓reduceIte]
@@ -173,7 +169,7 @@ theorem nd_place_loop_spec (addr : U128) (cache : Slice nd.Neighbour6) (k : Usiz
     intro k hk hdiff
     have hklt : k.val < 8 := by omega
     have hlt : k < Slice.len cache := by
-      have hlen8 : (Slice.len cache).val = 8 := by simp [Slice.len_val, Slice.length, hlen]
+      have hlen8 : (Slice.len cache).val = 8 := by simp [hlen]
       scalar_tac
     obtain ⟨n, hn, hn_eq⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec cache k (by simp [Slice.length, hlen]; exact hklt))
@@ -209,12 +205,12 @@ structure NdPlaceSpecPost (ndState : ArrayNd) (addr : U128) (idx : Aeneas.Std.Us
 theorem nd_place_spec (addr : U128) :
     ∃ idx, NdPlaceSpecPost ndState addr idx := by
   have hlen8 : (Slice.len ndState.cache.to_slice).val = 8 := by
-    simp [Slice.len_val, Slice.length, Array.val_to_slice, ndState.cache.property]
+    simp [Array.val_to_slice, ndState.cache.property]
   by_cases h0 : addr = 0#u128
   · refine ⟨Slice.len ndState.cache.to_slice, { run := ?_, idx_le := by omega,
                                                 found := fun h => by omega, absent := fun _ => Or.inl h0 }⟩
     unfold nd.Nd.place
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok, h0, ↓reduceIte]
+    simp only [array_as_ref_eq, Std.bind_ok, h0, ↓reduceIte]
   · obtain ⟨idx, loop_post⟩ := nd_place_loop_spec addr ndState.cache.to_slice 0#usize
       (by simp [Array.val_to_slice, ndState.cache.property]) (by decide)
     have hloop := loop_post.run
@@ -222,7 +218,7 @@ theorem nd_place_spec (addr : U128) :
     have hprev := loop_post.none_between
     refine ⟨idx, { run := ?_, idx_le := loop_post.idx_le, found := ?_, absent := ?_ }⟩
     · unfold nd.Nd.place
-      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok, h0, ↓reduceIte]
+      simp only [array_as_ref_eq, Std.bind_ok, h0, ↓reduceIte]
       exact hloop
     · intro hlt
       obtain ⟨n, hn, hna⟩ := hfound hlt
@@ -252,7 +248,7 @@ theorem resolution_failed6_read (s : ArrayLink) (a : Std.Array U8 16#usize) :
         (Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool Mem)
         s.nd.cache.val[place.val]? s := by
     unfold Link.resolution_failed
-    simp only [mem_cache_ref, array_as_ref_eq, lift, Std.bind_ok, readPlace, get]
+    simp only [array_as_ref_eq, lift, Std.bind_ok, readPlace, get]
   cases readRow : s.nd.cache.val[place.val]? with
   | none =>
     exact ⟨place, false, { place_run := readPlace,
@@ -264,7 +260,7 @@ theorem resolution_failed6_read (s : ArrayLink) (a : Std.Array U8 16#usize) :
     · have compare : (s.now < row.deadline) ↔ s.now.val < row.deadline.val := by
         constructor <;> intro h <;> scalar_tac
       rw [run, readRow]
-      simp only [Std.bind_ok, core.option.Option.is_some_and_some,
+      simp only [core.option.Option.is_some_and_some,
         Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool,
         Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool.call_once]
       cases row.failed <;> simp [compare]
@@ -328,7 +324,7 @@ theorem nd_entry_spec (addr : U128) :
   have hfound := place_post.found
   have hnone := place_post.absent
   have hlen8 : (Slice.len ndState.cache.to_slice).val = 8 := by
-    simp [Slice.len_val, Slice.length, Array.val_to_slice, ndState.cache.property]
+    simp [Array.val_to_slice, ndState.cache.property]
   by_cases heq : idx = Slice.len ndState.cache.to_slice
   · have h8 : idx.val = 8 := by rw [heq, hlen8]
     refine ⟨none, ?_, (fun _ h => by cases h), fun _ => ?_⟩
@@ -451,7 +447,7 @@ theorem nd_active_count_loop_spec (cache : Slice nd.Neighbour6) (cnt k : Usize)
     intro cnt k hk hdiff hcnt
     have hklt : k.val < 8 := by omega
     have hlt : k < Slice.len cache := by
-      have hlen8 : (Slice.len cache).val = 8 := by simp [Slice.len_val, Slice.length, hlen]
+      have hlen8 : (Slice.len cache).val = 8 := by simp [hlen]
       scalar_tac
     obtain ⟨n, hn, hn_eq⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec cache k (by simp [Slice.length, hlen]; exact hklt))
@@ -473,7 +469,7 @@ theorem nd_active_count_loop_spec (cache : Slice nd.Neighbour6) (cnt k : Usize)
       simp only [hlt, ↓reduceIte, hn, Std.bind_ok]
       cases hr : n.entry.reach <;> (
         simp only [isActiveNb, hr, Bool.and_true, Bool.and_false] at ha
-        simp only [hr, Std.bind_ok, Bool.and_true, Bool.and_false]
+        simp only [Std.bind_ok, Bool.and_true, Bool.and_false]
         simp only [ha, ↓reduceIte, hcnt1, Std.bind_ok, hk1]
         exact hrec)
     | false =>
@@ -484,7 +480,7 @@ theorem nd_active_count_loop_spec (cache : Slice nd.Neighbour6) (cnt k : Usize)
       simp only [hlt, ↓reduceIte, hn, Std.bind_ok]
       cases hr : n.entry.reach <;> (
         simp only [isActiveNb, hr, Bool.and_true, Bool.and_false] at ha
-        simp only [hr, Std.bind_ok, Bool.and_true, Bool.and_false]
+        simp only [Std.bind_ok, Bool.and_true, Bool.and_false]
         simp only [ha, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hk1]
         exact hrec)
 
@@ -498,7 +494,7 @@ theorem nd_active_count_spec :
     (by simp [Array.val_to_slice, ndState.cache.property]) (by decide) (by simpa using hle8)
   refine ⟨cnt, ?_, ?_⟩
   · unfold nd.Nd.active_count
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     exact hloop
   · have h0 : (0#usize).val = 0 := rfl
     rw [h0, Nat.zero_add, Array.val_to_slice, List.drop_zero] at hcntv
@@ -527,7 +523,7 @@ theorem isMulticast_from_be_bytes (a : Std.Array U8 16#usize) :
     apply UScalar.eq_of_val_eq
     have h1 := congrArg UInt8.toNat h
     have hlt := (a.val[0]'(by have h16 : a.val.length = 16 := a.property; omega)).hBounds
-    simp only [_root_.Link.ofWire, UInt8.toNat_ofNat, UScalar.size, UScalarTy.numBits] at h1 hlt
+    simp only [_root_.Link.ofWire, UInt8.toNat_ofNat, UScalarTy.numBits] at h1 hlt
     rw [Nat.mod_eq_of_lt (by omega)] at h1
     simpa using h1
   · intro h; rw [h]; rfl
@@ -671,14 +667,12 @@ next hop before checking for an assigned or tentative source. -/
 theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (hhop : rq.next_hop = .V6 a) (hmed : s.medium = .Ethernet)
     (fits : ¬ rq.bytes > s.nd.link_mtu)
-    (nonzero : core.num.U128.from_be_bytes a ≠ 0#u128)
-    (notLoopback : core.num.U128.from_be_bytes a ≠ 1#u128)
     (unresolved : Link.destination Mem s (.V6 a) = ok none)
     (cooling : Link.resolution_failed Mem s (.V6 a) = ok true) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
       ok (.Never .LocalNetwork) := by
   rw [header_v6_read s rq a hhop hmed]
-  simp [fits, lift, nonzero, notLoopback, unresolved, cooling, core.option.Option.is_some]
+  simp [fits, lift, unresolved, cooling, core.option.Option.is_some]
 
 /-- What `header_v6_spec` gives about `o`. -/
 structure HeaderV6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (o : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal) : Prop where
@@ -792,7 +786,7 @@ theorem header_v6_spec
         cases coolingNow with
         | true =>
           refine ⟨.Never .LocalNetwork, { run := header_v6_cooldown s rq a hhop inv.medium
-                                              hbig hne0 hne1 hdst cooling,
+                                              hbig hdst cooling,
                                           now := (fun _ h => by cases h),
                                           later := (fun h => by cases h),
                                           never := ?_ }⟩
@@ -821,7 +815,6 @@ theorem header_v6_spec
               change (if ((addr = 0#u128) || (addr = 1#u128)) = true then ok _ else _) = ok _
               simp only [hspec, Bool.false_eq_true, ↓reduceIte, hdst, Std.bind_ok,
                 core.option.Option.is_some, Option.isSome_none, cooling, hsrc, htent, Bool.false_eq_true, ↓reduceIte]
-              change (if ((src = 0#u128) && (¬ btent)) = true then ok _ else ok _) = ok _
               simp only [href_cond, ↓reduceIte]
             · cases hf
               have hcache_ok : match q.nd.cache (ip6Of addr) with
@@ -834,7 +827,7 @@ theorem header_v6_spec
                 rcases hoe_cases with rfl | ⟨en, rfl, hinc⟩
                 · rfl
                 · simp [readEntry, readReach, hinc]
-              simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at href_cond
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
               obtain ⟨hsrc0, hbf⟩ := href_cond
               refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, ip6Of addr, ip6Of_from_be_bytes a, hnot_mcast,
                 Or.inr (Or.inr ⟨hcache_ok, Or.inl ⟨?_, ?_⟩⟩)⟩)), rfl⟩
@@ -844,7 +837,7 @@ theorem header_v6_spec
               · intro hown_t
                 exact hbf ((nd_has_tentative_iff_own inv htent).2 hown_t)
           · have hcond_neg : src ≠ 0#u128 ∨ btent = true := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at href_cond
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
               by_cases hs0 : src = 0#u128
               · right; cases hb : btent
                 · exact absurd ⟨hs0, by simp [hb]⟩ href_cond
@@ -858,7 +851,6 @@ theorem header_v6_spec
               change (if ((addr = 0#u128) || (addr = 1#u128)) = true then ok _ else _) = ok _
               simp only [hspec, Bool.false_eq_true, ↓reduceIte, hdst, Std.bind_ok,
                 core.option.Option.is_some, Option.isSome_none, cooling, hsrc, htent, Bool.false_eq_true, ↓reduceIte]
-              change (if ((src = 0#u128) && (¬ btent)) = true then ok _ else ok _) = ok _
               simp only [href_cond, Bool.false_eq_true, ↓reduceIte]
             · refine ⟨hle_mtu, Or.inr ⟨hdst, hne0, hne1, hdiv_ne, src, hsrc, ?_⟩⟩
               rcases hcond_neg with hs_nz | hbt

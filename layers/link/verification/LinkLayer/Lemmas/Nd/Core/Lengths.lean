@@ -33,10 +33,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -80,16 +76,16 @@ theorem array_set_val {α : Type} {n : Usize} (a : Std.Array α n) (i : Usize) (
 theorem cache_len_eq (n : ArrayNd) :
     nd.Nd.cache_len Mem n = ok 8#usize := by
   unfold nd.Nd.cache_len
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok, ok.injEq]
+  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
   apply UScalar.eq_of_val_eq
-  simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+  simp [Slice.len, Array.val_to_slice]
 
 theorem routers_len_eq (n : ArrayNd) :
     nd.Nd.routers_len Mem n = ok 2#usize := by
   unfold nd.Nd.routers_len
-  simp only [mem_routers_ref, array_as_ref_eq, Std.bind_ok, ok.injEq]
+  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
   apply UScalar.eq_of_val_eq
-  simp [Slice.len, Slice.length, Array.val_to_slice, routers_len_2]
+  simp [Slice.len, Array.val_to_slice]
 
 /-- Silent step predicate at time `t` (no below/above/up/down I/O). -/
 abbrev SilentAt := LinkLayerState.LinkSilentAt
@@ -180,10 +176,10 @@ theorem owned_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
     ∃ sl, nd.Nd.owned Mem n = ok sl ∧
       sl.val = n.own.val.take n.own_len.val ∧ sl.length = n.own_len.val := by
   unfold nd.Nd.owned
-  simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   have hsp := core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
     { «end» := n.own_len } n.own.to_slice
-    (by simp [Slice.length, Array.val_to_slice, own_len_4]; exact hlen)
+    (by simp [Slice.length, Array.val_to_slice]; exact hlen)
   obtain ⟨sl, hsl, hslv, hsll⟩ := LinkStationSend.ok_of_spec hsp
   refine ⟨sl, hsl, ?_, ?_⟩
   · simpa [Array.val_to_slice] using hslv
@@ -197,7 +193,7 @@ structure OwnPlaceInLoopSpecPost (sl : Slice nd.Own) (addr : U128) (at' : Usize)
   none_between : (∀ j, at'.val ≤ j → j < idx.val → (sl.val[j]?).map nd.Own.address ≠ some addr)
   found : (idx.val < sl.val.length → ∃ o, sl.val[idx.val]? = some o ∧ o.address = addr)
 
-theorem own_place_in_loop_spec (sl : Slice nd.Own) (addr : U128) (hlen : sl.val.length ≤ 4) :
+theorem own_place_in_loop_spec (sl : Slice nd.Own) (addr : U128) :
     ∀ (k : Nat) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
       ∃ idx, OwnPlaceInLoopSpecPost sl addr at' idx := by
   intro k
@@ -205,16 +201,16 @@ theorem own_place_in_loop_spec (sl : Slice nd.Own) (addr : U128) (hlen : sl.val.
   | zero =>
     intro at' hk hle
     have hnot : ¬ (at' < sl.len) := by
-      have : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+      have : sl.len.val = sl.val.length := by simp [Slice.len]
       scalar_tac
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     refine ⟨sl.len, { run := ?_, ge := by omega, idx_le := by omega,
                       none_between := fun j h1 h2 => by omega, found := fun h => by omega }⟩
     rw [nd.own_place_in_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro at' hk hle
     have hloop : nd.own_place_in_loop sl addr at' = _ := nd.own_place_in_loop.eq_1 ..
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hlt : at' < sl.len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat_lt : at'.val < sl.val.length := by omega
@@ -244,7 +240,7 @@ theorem own_place_spec (n : ArrayNd) (addr : U128) (hlen : n.own_len.val ≤ 4) 
   obtain ⟨sl, hsl, hslv, hsll⟩ := owned_spec n hlen
   have hsl_len : sl.val.length = n.own_len.val := by simpa [Slice.length] using hsll
   obtain ⟨idx, hpost⟩ :=
-    own_place_in_loop_spec sl addr (by omega) sl.val.length 0#usize (by simp) (Nat.zero_le _)
+    own_place_in_loop_spec sl addr sl.val.length 0#usize (by simp) (Nat.zero_le _)
   have hle := hpost.idx_le
   have hne := hpost.none_between
   have heq := hpost.found
@@ -261,7 +257,7 @@ theorem own_place_spec (n : ArrayNd) (addr : U128) (hlen : n.own_len.val ≤ 4) 
     rw [hslv, List.getElem?_take_of_lt hlt] at ho
     exact ⟨o, ho, hoa⟩
 
-theorem listens_loop_spec (sl : Slice nd.Own) (dst : U128) (hlen : sl.val.length ≤ 4) :
+theorem listens_loop_spec (sl : Slice nd.Own) (dst : U128) :
     ∀ (k : Nat) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
       ∃ b, nd.Nd.listens_loop dst sl at' = ok b ∧
         (b = true ↔ ∃ j, at'.val ≤ j ∧ j < sl.val.length ∧ ∃ o, sl.val[j]? = some o ∧
@@ -272,7 +268,7 @@ theorem listens_loop_spec (sl : Slice nd.Own) (dst : U128) (hlen : sl.val.length
   | zero =>
     intro at' hk hle
     rw [nd.Nd.listens_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hnot : ¬ (at' < sl.len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     refine ⟨false, rfl, ?_⟩
@@ -281,7 +277,7 @@ theorem listens_loop_spec (sl : Slice nd.Own) (dst : U128) (hlen : sl.val.length
   | succ k ih =>
     intro at' hk hle
     rw [nd.Nd.listens_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hlt : at' < sl.len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat_lt : at'.val < sl.val.length := by omega
@@ -360,7 +356,7 @@ theorem listens_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     rw [hsl, Std.bind_ok]
     have hsl_len : sl.val.length = s.nd.own_len.val := by simpa [Slice.length] using hsll
     obtain ⟨b, hb, hbf⟩ :=
-      listens_loop_spec sl dst (by have := inv.own_len_le; omega) sl.val.length 0#usize (by simp) (Nat.zero_le _)
+      listens_loop_spec sl dst sl.val.length 0#usize (by simp) (Nat.zero_le _)
     rw [hb, ok.injEq]
     have hnot_all : ip6Of dst ≠ _root_.Link.Nd.allNodes := fun e =>
       hall (ip6Of_inj (e.trans ip6Of_allNodes.symm))
@@ -414,7 +410,7 @@ theorem listens_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     | true => exact (decide_eq_true (hiff.mp rfl)).symm
     | false => exact (decide_eq_false (fun h => Bool.noConfusion (hiff.mpr h))).symm
 
-theorem assigned_source_loop_spec (sl : Slice nd.Own) (hlen : sl.val.length ≤ 4) :
+theorem assigned_source_loop_spec (sl : Slice nd.Own) :
     ∀ (k : Nat) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
       ∃ a, nd.Nd.assigned_source_loop sl at' = ok a ∧
         ((a = 0#u128 ∧ ∀ j, at'.val ≤ j → j < sl.val.length → ∀ o, sl.val[j]? = some o → o.state = .Assigned → o.address = 0#u128) ∨
@@ -424,14 +420,14 @@ theorem assigned_source_loop_spec (sl : Slice nd.Own) (hlen : sl.val.length ≤ 
   | zero =>
     intro at' hk hle
     rw [nd.Nd.assigned_source_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hnot : ¬ (at' < sl.len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     exact ⟨0#u128, rfl, Or.inl ⟨rfl, fun j h1 h2 => by omega⟩⟩
   | succ k ih =>
     intro at' hk hle
     rw [nd.Nd.assigned_source_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hlt : at' < sl.len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat_lt : at'.val < sl.val.length := by omega
@@ -466,7 +462,7 @@ theorem assigned_source_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4)
   obtain ⟨sl, hsl, hslv, hsll⟩ := owned_spec n hlen
   rw [hsl, Std.bind_ok]
   have hsl_len : sl.val.length = n.own_len.val := by simpa [Slice.length] using hsll
-  obtain ⟨a, ha, hres⟩ := assigned_source_loop_spec sl (by omega) sl.val.length 0#usize (by simp) (Nat.zero_le _)
+  obtain ⟨a, ha, hres⟩ := assigned_source_loop_spec sl sl.val.length 0#usize (by simp) (Nat.zero_le _)
   refine ⟨a, ha, ?_, ?_⟩
   · intro hne
     rcases hres with ⟨rfl, -⟩ | ⟨j, -, hj, o, ho, hasg, haddr⟩
@@ -487,7 +483,7 @@ theorem assigned_source_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4)
         rw [← List.getElem?_take_of_lt hj'_lt, ← hslv]; exact ho'
       exact hnz j' hj'_lt o' hget_n' (haddr.trans hz)
 
-theorem has_tentative_loop_spec (sl : Slice nd.Own) (hlen : sl.val.length ≤ 4) :
+theorem has_tentative_loop_spec (sl : Slice nd.Own) :
     ∀ (k : Nat) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
       ∃ b, nd.Nd.has_tentative_loop sl at' = ok b ∧
         (b = true ↔ ∃ j, at'.val ≤ j ∧ j < sl.val.length ∧ ∃ o, sl.val[j]? = some o ∧ o.state = .Tentative) := by
@@ -496,14 +492,14 @@ theorem has_tentative_loop_spec (sl : Slice nd.Own) (hlen : sl.val.length ≤ 4)
   | zero =>
     intro at' hk hle
     rw [nd.Nd.has_tentative_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hnot : ¬ (at' < sl.len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     exact ⟨false, rfl, by simp only [Bool.false_eq_true, false_iff, not_exists, not_and]; intro j h1 h2; omega⟩
   | succ k ih =>
     intro at' hk hle
     rw [nd.Nd.has_tentative_loop.eq_1]
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hlt : at' < sl.len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat_lt : at'.val < sl.val.length := by omega
@@ -535,7 +531,7 @@ theorem has_tentative_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
   obtain ⟨sl, hsl, hslv, hsll⟩ := owned_spec n hlen
   rw [hsl, Std.bind_ok]
   have hsl_len : sl.val.length = n.own_len.val := by simpa [Slice.length] using hsll
-  obtain ⟨b, hb, hbf⟩ := has_tentative_loop_spec sl (by omega) sl.val.length 0#usize (by simp) (Nat.zero_le _)
+  obtain ⟨b, hb, hbf⟩ := has_tentative_loop_spec sl sl.val.length 0#usize (by simp) (Nat.zero_le _)
   refine ⟨b, hb, hbf.trans ⟨?_, ?_⟩⟩
   · rintro ⟨j, -, -, o, ho, ht⟩
     exact ⟨o, by rw [← hslv]; exact List.mem_of_getElem? ho, ht⟩
@@ -557,7 +553,7 @@ theorem place_loop_spec (n : ArrayNd) (addr : U128) :
       ∃ idx, PlaceLoopSpecPost n addr at' idx := by
   intro k
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   induction k with
   | zero =>
     intro at' hk hle
@@ -573,7 +569,7 @@ theorem place_loop_spec (n : ArrayNd) (addr : U128) :
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok] at hloop
     have hget : n.cache.val[at'.val]? = some nb := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
@@ -605,12 +601,12 @@ structure PlaceSpecPost (n : ArrayNd) (addr : U128) (idx : Aeneas.Std.Usize) : P
 theorem place_spec (n : ArrayNd) (addr : U128) :
     ∃ idx, PlaceSpecPost n addr idx := by
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   by_cases hz : addr = 0#u128
   · refine ⟨8#usize, { run := ?_, idx_le := by decide, zero_full := fun _ => rfl,
                        found := fun h => by scalar_tac, no_dup := fun h => absurd hz h }⟩
     unfold nd.Nd.place
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     rw [ite_eq_left_of_eq_true _ _ (eq_true hz), hlen8]
   · obtain ⟨idx, hpost⟩ := place_loop_spec n addr 8 0#usize (by decide) (by decide)
     have hlt := hpost.found
@@ -618,7 +614,7 @@ theorem place_spec (n : ArrayNd) (addr : U128) :
     refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, zero_full := fun h => absurd h hz,
                    found := fun h => ⟨hz, hlt h⟩, no_dup := fun _ j hj => hne j (Nat.zero_le _) hj }⟩
     unfold nd.Nd.place
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
     exact hpost.run
 
@@ -795,9 +791,9 @@ theorem entry_spec (n : ArrayNd) (addr : U128) :
   have hz := place_post.zero_full
   have hlt := place_post.found
   have hne := place_post.no_dup
-  simp only [hidx, mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [hidx, array_as_ref_eq, Std.bind_ok]
   have hlen8 : n.cache.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   rw [hlen8]
   have hfind := cache_find_iff_place n addr idx hle hz hlt hne
   by_cases heq8 : idx = 8#usize
@@ -810,7 +806,7 @@ theorem entry_spec (n : ArrayNd) (addr : U128) :
       have : idx.val ≠ 8 := fun e => heq8 (UScalar.eq_of_val_eq e)
       omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok]
     have hget : n.cache.val[idx.val]? = some nb := by
       rw [List.getElem?_eq_getElem (by rw [cache_len_8]; omega)]
@@ -818,8 +814,8 @@ theorem entry_spec (n : ArrayNd) (addr : U128) :
     simp only [hlt8, ↓reduceIte] at hfind
     rw [hfind, hget]
     cases hf : nb.failed
-    · exact ⟨some nb.entry, by simp [hf], by simp [hf]⟩
-    · exact ⟨none, by simp [hf], by simp [hf]⟩
+    · exact ⟨some nb.entry, by simp, by simp [hf]⟩
+    · exact ⟨none, by simp, by simp [hf]⟩
 
 theorem entry_eq_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (addr : U128) :
@@ -846,7 +842,7 @@ theorem resolved_spec (n : ArrayNd) (addr : U128) :
     rw [hf] at hov; subst hov
     cases hfl : nb.failed
     · simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte]
-      cases hr : nb.entry.reach <;> simp [hr]
+      cases nb.entry.reach <;> simp
     · simp [hfl]
 
 theorem resolved_iff_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -892,7 +888,7 @@ theorem active_count_loop_spec (n : ArrayNd) :
     intro cnt at' hk hle hcnt
     rw [nd.Nd.active_count_loop.eq_1]
     have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen8]
     have hnot : ¬ (at' < 8#usize) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
@@ -902,13 +898,13 @@ theorem active_count_loop_spec (n : ArrayNd) :
     intro cnt at' hk hle hcnt
     rw [nd.Nd.active_count_loop.eq_1]
     have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen8]
     have hlt : at' < 8#usize := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hnb, Std.bind_ok]
     have hdrop : n.cache.val.drop at'.val = nb :: n.cache.val.drop (at'.val + 1) := by
       rw [List.drop_eq_getElem_cons hat8]

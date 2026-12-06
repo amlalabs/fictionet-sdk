@@ -16,10 +16,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -107,7 +103,7 @@ theorem wrapping6_loop_aux (out : Slice U8) :
           rw [← Nat.pow_add]
           exact Nat.pow_le_pow_right (by omega) (by omega)
         have hsz : U128.size = 2 ^ 128 := by
-          simp [U128.size, UScalar.size, U128.numBits, UScalarTy.numBits]
+          simp [U128.size, U128.numBits, UScalarTy.numBits]
         have : acc.val * 2 ^ 8 < 2 ^ (8 * i.val) * 2 ^ 8 := Nat.mul_lt_mul_of_pos_right hacc (by decide)
         omega
       rw [h1, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hbound]; rfl
@@ -115,7 +111,7 @@ theorem wrapping6_loop_aux (out : Slice U8) :
     have hi4v : i4.val = byte.val := by
       simp only [i4, core.convert.num.FromU128U8.from, UScalar.val, BitVec.toNat_setWidth, UScalarTy.numBits]
       have hlt8 := byte.hBounds
-      simp only [UScalar.size, UScalarTy.numBits] at hlt8
+      simp only [UScalarTy.numBits] at hlt8
       exact Nat.mod_eq_of_lt (by omega)
     let dest1 : UScalar .U128 := i3 ||| i4
     have hdest1v : dest1.val = acc.val * 256 + byte.val := by
@@ -125,7 +121,7 @@ theorem wrapping6_loop_aux (out : Slice U8) :
         rw [hbv]; exact BitVec.toNat_or i3.bv i4.bv
       rw [hor, hi3v, hi4v]
       have hlt8 := byte.hBounds
-      simp only [UScalar.size, UScalarTy.numBits] at hlt8
+      simp only [UScalarTy.numBits] at hlt8
       exact nat_mul_two_pow_or_eq_add 8 acc.val byte.val (by omega)
     obtain ⟨i5, hi5, hi5v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
@@ -133,7 +129,7 @@ theorem wrapping6_loop_aux (out : Slice U8) :
     have hdest1_lt : dest1.val < 2 ^ (8 * i5.val) := by
       rw [hdest1v, hi5_eq, Nat.mul_add, Nat.pow_add]
       have hlt8 := byte.hBounds
-      simp only [UScalar.size, UScalarTy.numBits] at hlt8
+      simp only [UScalarTy.numBits] at hlt8
       have : acc.val + 1 ≤ 2 ^ (8 * i.val) := hacc
       have hmul : (acc.val + 1) * 2 ^ 8 ≤ 2 ^ (8 * i.val) * 2 ^ 8 :=
         Nat.mul_le_mul_right _ this

@@ -18,10 +18,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -172,7 +168,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
     rw [hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; exact Nat.mod_lt _ (by decide)
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
+      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
     rw [hitem, Std.bind_ok]
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
       simp [ringElems]
@@ -198,7 +194,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
         rw [hk1e, htake_succ, owedNds_append]; simp only [owedNds, List.filterMap_cons, List.filterMap_nil, List.append_nil]; exact hl1
       have hl2' : List.Forall₂ (NdNaRelExcept dst c q s.address)
           (owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k1.val)) live2 := by
-        rw [hdrop_cons] at hl2; simp [owedNds, List.filterMap_cons] at hl2; rw [hk1e]; exact hl2
+        rw [hdrop_cons] at hl2; simp [owedNds] at hl2; rw [hk1e]; exact hl2
       obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
         ih s k1 hclk hs hlen harp ⟨dropped, live1, live2, hperm, hdrop, hl1', hl2'⟩ hk1le hk1rem
       exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', harp', hnd'⟩
@@ -272,7 +268,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
             have harps1 : owedArps (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) =
                 owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
               rw [hs1_ring]; conv_rhs => rw [hsplit_r]
-              rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
+              rw [owedArps_append, owedArps_append]; simp [owedArps]
             have htk_len : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val).length = k.val := by
               rw [List.length_take, hrl]; omega
             have htk1 : (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).take k.val =
@@ -305,7 +301,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
           | false =>
             let out' : ndwire.NdOut := { out with «to» := en.link, anycast_at := w, target_link := .Known }
             obtain ⟨s2, hs2, hs2v⟩ := LinkStationSend.ok_of_spec
-              (Slice.update_spec s.owed.to_slice idx (Owed.Nd out') (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
+              (Slice.update_spec s.owed.to_slice idx (Owed.Nd out') (by simp [Slice.length, Array.val_to_slice]; omega))
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
               (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
             have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
@@ -329,7 +325,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
             have harps1 : owedArps (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) =
                 owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
               rw [hs1_ring]; conv_rhs => rw [hsplit_r]
-              rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
+              rw [owedArps_append, owedArps_append]; simp [owedArps]
             have hrel' : NdNaRel c q s.address out' sol := by
               refine {
                 received_le := hrel_out.received_le
@@ -490,8 +486,8 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       unfold discovery.Link.resolve_owed_na
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       have hlen8 : s.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-      simp [hne1, hne2, mem_owed_ref, array_as_ref_eq, hlen8, hs']
+        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
+      simp [hne1, hne2, array_as_ref_eq, hlen8, hs']
 
 /-! ### `apply6`, `confirm6`, `sending6`, `wrapping6` -/
 
@@ -650,12 +646,12 @@ theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {
         | nil =>
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
           rcases hr with rfl | rfl
-          · simp [List.find?_cons, hrz]
+          · simp [hrz]
           · by_cases ha0 : a.address = 0#u128
-            · simp [List.find?_cons, ha0, hrz]
+            · simp [ha0, hrz]
             · have hne := hr_nodup 0 1 (by decide) (by decide) (by decide) a r rfl rfl ha0 hrz
               have hne_ip : ip6Of a.address ≠ ip6Of r.address := fun e => hne (ip6Of_inj e)
-              simp [List.find?_cons, hne_ip, hrz]
+              simp [hne_ip, hrz]
   have hq1 := hr_eq (ip6Of r.address)
   rw [hfd1, Option.map_some] at hq1
   have hq_s : q.nd.routers (ip6Of r.address) = some (r.since.val + r.lifetime_ms.val) := by

@@ -16,10 +16,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -66,12 +62,12 @@ theorem drop_oldest_unresolved_dep {c : _root_.Link.Calls.Config} {s : ArrayLink
   have harps : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
     rw [hring]; conv_rhs => rw [hsplit]
-    rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
+    rw [owedArps_append, owedArps_append]; simp [owedArps]
   have hnds_s : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
       owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
         out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
     conv_lhs => rw [hsplit]
-    rw [owedNds_append]; simp [owedNds, List.filterMap_cons]
+    rw [owedNds_append]; simp [owedNds]
   have hnds_s' : owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
         owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
@@ -131,7 +127,6 @@ theorem drop_oldest_unresolved_dep {c : _root_.Link.Calls.Config} {s : ArrayLink
           rw [hsf.address, harps]; exact inv.owed_arp_rel
         case owedNdRel =>
           simpa [hsf.address, hsf.now] using hnd'))
-
 
 /-- Exact helper-spec bundle linking `LinkLayerNdCore` and `LinkLayerNdWire`
 into `LinkLayerNdRecv`. Every field from `LinkLayerNdCore`/`LinkLayerNdWire`
@@ -406,7 +401,7 @@ theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.
     split at hsol
     · cases hsol
     · rename_i hndis
-      simp only [hndis, ↓reduceIte, List.any_eq_true] at hany
+      simp only [hndis, List.any_eq_true] at hany
       obtain ⟨o, ho, hpred⟩ := hany
       apply hnoexp sol hsol
       rw [List.any_eq_true]
@@ -537,7 +532,7 @@ theorem naUpdate_actions_mem (router solicited overrides : Bool)
     have hdisj : x = .sendQueued ∨ x = .removeRouter := by
       cases r0 <;> cases tlla <;> cases solicited <;> cases overrides <;> cases router <;> cases ir0 <;>
         dsimp only at hx <;> (try split at hx) <;> (try split at hx) <;> simp at hx <;>
-        first | exact Or.inl hx | exact Or.inr hx | exact hx | exact hx.symm
+        first | exact Or.inl hx | exact Or.inr hx | exact hx.symm
     rcases hdisj with rfl | rfl <;> decide
 
 theorem naUpdate_reach_stable (router solicited overrides : Bool)
@@ -658,7 +653,7 @@ theorem test_setTest_eq (n : _root_.Link.Calls.NdState) (target : _root_.Link.Nd
       by_cases hy : y.address = target
       · cases hys : y.status with
         | assigned _ => simp only [hy, hys, ↓reduceIte] at h ⊢; exact ih h
-        | tentative _ => simp [hy, hys]
+        | tentative _ => simp [hy]
       · simp only [hy, ↓reduceIte] at h ⊢; exact ih h
   exact hgen n.own htest
 

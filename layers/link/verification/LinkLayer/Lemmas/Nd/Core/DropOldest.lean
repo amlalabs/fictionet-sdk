@@ -27,10 +27,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -100,7 +96,7 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (dst : U128)
     rw [hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
+      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hitem, Std.bind_ok]
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
@@ -184,14 +180,14 @@ theorem drop_oldest_unresolved_pure (s : ArrayLink) (dst : U128)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     ∃ s', DropOldestUnresolvedPurePost s dst s' := by
   have hlen8 : s.owed.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   obtain ⟨s', hloop, hframe, hrest⟩ :=
     drop_oldest_unresolved_loop_spec s dst hs hlen s.owed_len.val 0#usize (by simp) (Nat.zero_le _)
       (fun i hi => by simp at hi)
   obtain ⟨hst, hle, hdrop⟩ := hrest
   refine ⟨s', { run := ?_, frame := hframe, owed_start_lt := hst, owed_len_le := hle, dropped := hdrop }⟩
   unfold discovery.Link.drop_oldest_unresolved
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   rw [hlen8]
   exact hloop
 
@@ -226,7 +222,7 @@ theorem replace_pending_reply_spec (s : ArrayLink) (source : U128) (learned : Op
   have hresult := drop_oldest_unresolved_pure_post.dropped
   have hsize : sq.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   let admitted : Bool := decide (sq.owed_len < 8#usize)
   have hno (h : admitted = false) : sq = s := by
     rcases hresult with ⟨_, hsame⟩ | ⟨off, out, hoff, _, _, _, _, _, hlen⟩
@@ -255,13 +251,13 @@ theorem replace_pending_reply_spec (s : ArrayLink) (source : U128) (learned : Op
   cases learned with
   | none =>
     refine ⟨admitted, sq, ?_, hno, fun h => ⟨hsource, by simp, hframe, hstart', hyes h⟩⟩
-    simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, hdrop, mem_owed_ref,
+    simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, hdrop,
       array_as_ref_eq, Std.bind_ok, hsize, admitted]
   | some entry =>
     by_cases hinc : entry.reach = .Incomplete
     · refine ⟨admitted, sq, ?_, hno, fun h => ⟨hsource, ?_, hframe, hstart', hyes h⟩⟩
       · simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq,
-          Std.bind_ok, hinc, hdrop, mem_owed_ref, array_as_ref_eq, hsize, admitted]
+          Std.bind_ok, hinc, hdrop, array_as_ref_eq, hsize, admitted]
       · intro other he hother
         cases he
         exact (hother hinc).elim
@@ -281,7 +277,7 @@ theorem replace_pending_reply_spec (s : ArrayLink) (source : U128) (learned : Op
       · cases hr : entry.reach <;> first | exact (hinc hr).elim |
           simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq, Std.bind_ok,
             hr, Bool.false_eq_true, hplace, hplace_lt, hvictim, hvictim_lt, hdrop,
-            mem_owed_ref, array_as_ref_eq, hsize, admitted]
+            array_as_ref_eq, hsize, admitted]
       · change ¬ place.val < 8 at hplace_lt
         change ¬ victim.val < 8 at hvictim_lt
         have place_eq : place = 8#usize := UScalar.eq_of_val_eq (by change place.val = 8; omega)
@@ -365,12 +361,12 @@ theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLin
   have harps : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
     rw [hring]; conv_rhs => rw [hsplit]
-    rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
+    rw [owedArps_append, owedArps_append]; simp [owedArps]
   have hnds_s : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
       owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
         out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
     conv_lhs => rw [hsplit]
-    rw [owedNds_append]; simp [owedNds, List.filterMap_cons]
+    rw [owedNds_append]; simp [owedNds]
   have hnds_s' : owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
         owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
@@ -621,7 +617,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           have hvalid : (row.address != 0#u128) = true := bne_iff_ne.mpr valid
           have haddress : decide (ip6Of row.address = ip6Of confirm.neighbor) = true :=
             decide_eq_true (congrArg ip6Of same)
-          simp only [hvalid, haddress, Bool.and_true, Bool.true_eq_false] at h
+          simp only [hvalid, haddress, Bool.and_true] at h
           exact (h True.intro).elim
         · intro addr
           by_cases same : addr = confirm.neighbor
@@ -781,7 +777,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hnud_r]; simp only [Bool.false_and, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte,
         _root_.Link.Calls.NdState.act, readActions, _root_.Link.Calls.pushOwedUp,
         List.contains_nil, List.append_nil]
-      simp [inv.maxOwedUp_eq]
+      simp
   obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
     apply6_spec inv n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m hm
       hnz hn_nm

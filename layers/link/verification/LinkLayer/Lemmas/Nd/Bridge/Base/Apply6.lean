@@ -24,10 +24,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCor
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -73,9 +69,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
     apply List.ext_getElem
     · simp [LinkLayerState.macOf, s.address.property]
     · intro i hi1 hi2
-      have hi6 : i < 6 := by simpa [s.address.property] using hi1
-      simp [LinkLayerState.macOf, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by rw [s.address.property]; exact hi6)]
+      simp [LinkLayerState.macOf, List.getD_eq_getElem?_getD]
   have hnot_dad : ¬ (q.nd.sender c).dadInProgress (ip6Of target) := by
     rw [htgt_eq]
     intro hdad
@@ -460,7 +454,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           cases q with
           | mk arp a4 dups nd0 failed4 =>
             cases nd0
-            simp only [q_col, q_app, _root_.Link.Calls.State.at, _root_.Link.Calls.NdState.setEntry,
+            simp only [q_col, q_app, _root_.Link.Calls.NdState.setEntry,
               _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.act,
               LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq, _root_.Link.Calls.pushOwedUp,
               List.append_nil, List.contains_nil, Bool.false_eq_true, ↓reduceIte,
@@ -628,12 +622,12 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             apply List.ext_getElem?; intro j
             by_cases hj : j < 8
             · rw [hd_gets j hj, List.getElem?_map]
-            · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega), List.getElem?_eq_none (by simp [dests_len_8]; omega)]
+            · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega), List.getElem?_eq_none (by simp; omega)]
           have hr_map : s1.nd.routers.val = s.nd.routers.val.map (fun r => if r.address = addr then nd.NO_ROUTER6 else r) := by
             apply List.ext_getElem?; intro j
             by_cases hj : j < 2
             · rw [hr_gets j hj, List.getElem?_map]
-            · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by simp [routers_len_2]; omega)]
+            · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by simp; omega)]
           refine ⟨s1, by simp [hs1], hs1_eq, (fun h => by cases h), ?_⟩
           simp only [↓reduceIte]
           have hs1_nd : s1.nd = { s.nd with routers := s1.nd.routers, dests := s1.nd.dests, generation := s1.nd.generation } := by rw [hs1_eq]
@@ -693,7 +687,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
               case destsEq =>
                 intro a
                 change _root_.Link.Nd.Host.DestinationCache.dropRouter q.nd.dest (ip6Of addr) a = _
-                rw [hd_map, dests_find?_drop_router s.nd.dests.val addr h0
+                rw [hd_map, dests_find?_drop_router s.nd.dests.val addr
                   (fun i j hi hj hij x y hx hy h1 h2 => inv.dests_nodup i j (by rw [dests_len_8] at hi; exact hi) (by rw [dests_len_8] at hj; exact hj) hij x y hx hy h1 h2) a]
                 unfold _root_.Link.Nd.Host.DestinationCache.dropRouter; rw [inv.dests_eq a]
               case dueBoundFld =>
@@ -716,7 +710,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     have hset_id : q.nd.setEntry s.now.val (ip6Of addr) none confBool = q.nd := by
       have hconf_f : confBool = false := by simp [confBool]
       unfold _root_.Link.Calls.NdState.setEntry
-      simp only [hq_cache_none, Option.map_none, hconf_f, Bool.or_false, ne_eq, not_true_eq_false, decide_false, and_false, ↓reduceIte]
+      simp only [hq_cache_none, Option.map_none, hconf_f, Bool.or_false, ne_eq, not_true_eq_false, decide_false]
       have hca_eq : (fun a => if a = ip6Of addr then none else q.nd.cache a) = q.nd.cache := by
         funext a; split_ifs with ha
         · subst ha; exact hq_cache_none.symm

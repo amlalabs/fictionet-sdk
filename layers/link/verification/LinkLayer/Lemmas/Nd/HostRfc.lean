@@ -40,11 +40,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 namespace LinkNdHostRfc
 
@@ -247,7 +242,7 @@ theorem same_link_spec (a b : Array U8 6#usize) :
     List.getElem?_eq_getElem (show 4 < a.val.length by omega),
     List.getElem?_eq_getElem (show 4 < b.val.length by omega),
     List.getElem?_eq_getElem (show 5 < a.val.length by omega),
-    List.getElem?_eq_getElem (show 5 < b.val.length by omega), Option.getD_some]
+    List.getElem?_eq_getElem (show 5 < b.val.length by omega)]
   tauto
 
 attribute [local step] same_link_spec is_multicast_spec
@@ -310,7 +305,7 @@ theorem same_link_eq (a b : Array U8 6#usize) :
     nd.same_link a b = ok (decide (mac⟦a⟧ = mac⟦b⟧)) := by
   unfold nd.same_link
   rw [index6 a 0#usize (by decide), index6 b 0#usize (by decide), index6 a 1#usize (by decide), index6 b 1#usize (by decide), index6 a 2#usize (by decide), index6 b 2#usize (by decide), index6 a 3#usize (by decide), index6 b 3#usize (by decide), index6 a 4#usize (by decide), index6 b 4#usize (by decide), index6 a 5#usize (by decide), index6 b 5#usize (by decide)]
-  simp only [bind_tc_ok, Std.bind_ok]
+  simp only [Std.bind_ok]
   congr 1
   rw [Bool.eq_iff_iff]
   simp only [Bool.and_eq_true, decide_eq_true_iff]
@@ -328,7 +323,7 @@ theorem same_link_eq (a b : Array U8 6#usize) :
     List.getElem?_eq_getElem (show 4 < a.val.length by omega),
     List.getElem?_eq_getElem (show 4 < b.val.length by omega),
     List.getElem?_eq_getElem (show 5 < a.val.length by omega),
-    List.getElem?_eq_getElem (show 5 < b.val.length by omega), Option.getD_some]
+    List.getElem?_eq_getElem (show 5 < b.val.length by omega)]
   simp
 
 theorem na_update_incomplete (router solicited overrides : Bool)
@@ -340,9 +335,8 @@ theorem na_update_incomplete (router solicited overrides : Bool)
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
       simp [hr, hi, LinkEffect.no_actions_eq]
-  · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
-      rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
+  · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
+      simp [hr, hi, same_link_eq, LinkEffect.no_actions_eq]
 
 theorem na_update_reachable (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Reachable) :
@@ -355,7 +349,7 @@ theorem na_update_reachable (router solicited overrides : Bool)
       simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
+      simp [hr, hi, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_stale (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Stale) :
@@ -368,7 +362,7 @@ theorem na_update_stale (router solicited overrides : Bool)
       simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
+      simp [hr, hi, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_delay (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Delay) :
@@ -381,7 +375,7 @@ theorem na_update_delay (router solicited overrides : Bool)
       simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
+      simp [hr, hi, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_probe (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Probe) :
@@ -394,7 +388,7 @@ theorem na_update_probe (router solicited overrides : Bool)
       simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
+      simp [hr, hi, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 /-- A valid Neighbor Advertisement with flags R, S and O and Target
 Link-Layer Address `tlla`: the target's entry, and what the node does,
@@ -571,7 +565,7 @@ theorem dad_on_ns_rfc (loopback : nd.Loopback) (source : U128) (d : nd.Dad)
   · have hu : addr⟦source⟧ = Link.Nd.unspecified := (addr_eq_unspecified source).mpr hs
     subst hs
     step*
-    all_goals (cases loopback <;> simp_all <;> split <;> simp_all <;> scalar_tac)
+    all_goals (cases loopback <;> simp_all; split <;> simp_all; scalar_tac)
   · have hu : ¬ addr⟦source⟧ = Link.Nd.unspecified := by rwa [addr_eq_unspecified]
     simp_all
 
@@ -582,6 +576,6 @@ theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :
         { sent := d.sent.val, received := d.received.val } ⦄ := by
   unfold nd.dad_done Link.Nd.Host.dadDone
   step*
-  all_goals (simp_all <;> scalar_tac)
+  all_goals (simp_all; scalar_tac)
 
 end LinkNdHostRfc

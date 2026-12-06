@@ -23,10 +23,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -53,7 +49,7 @@ theorem owedArps_filter_nd_only (l : List Owed) (p : ndwire.NdOut → Bool) :
       simp only [List.filter_cons]
       by_cases h : p out = true
       · simp only [h, ↓reduceIte, owedArps, List.filterMap_cons]; exact ih
-      · simp only [h, ↓reduceIte, owedArps, List.filterMap_cons]; exact ih
+      · simp only [h, owedArps, List.filterMap_cons]; exact ih
 
 theorem owedNds_filter_nd_only (l : List Owed) (p : ndwire.NdOut → Bool) :
     owedNds (l.filter fun | .Arp _ => true | .Nd out => p out) = (owedNds l).filter p := by
@@ -68,7 +64,7 @@ theorem owedNds_filter_nd_only (l : List Owed) (p : ndwire.NdOut → Bool) :
       simp only [List.filter_cons, owedNds, List.filterMap_cons]
       by_cases h : p out = true
       · simp only [h, ↓reduceIte, List.filterMap_cons]; exact congrArg (List.cons out) ih
-      · simp only [h, ↓reduceIte]; exact ih
+      · simp only [h]; exact ih
 
 theorem drop_owed_na_loop_spec (addr : U128) :
     ∀ (m : Nat) (s : ArrayLink) (k : Usize),
@@ -115,7 +111,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
     rw [hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
+      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hitem, Std.bind_ok]
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
@@ -192,9 +188,9 @@ theorem drop_owed_na_spec (s : ArrayLink) (addr : U128)
         (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter keep := by
   intro keep
   unfold discovery.Link.drop_owed_na
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   have hlen8 : s.owed.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   rw [hlen8]
   obtain ⟨s', hs', hs'_eq, hs'_st, hs'_le, hs'_ring⟩ :=
     drop_owed_na_loop_spec addr s.owed_len.val s 0#usize hs hlen (Nat.zero_le _) (by simp)
@@ -244,7 +240,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
     rw [hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
+      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hitem, Std.bind_ok]
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
@@ -313,9 +309,9 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
         (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter keep := by
   intro keep
   unfold discovery.Link.drop_owed_na_to
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  simp only [array_as_ref_eq, Std.bind_ok]
   have hlen8 : s.owed.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   rw [hlen8]
   obtain ⟨s', hs', hs'_eq, hs'_st, hs'_le, hs'_ring⟩ :=
     drop_owed_na_to_loop_spec dst s.owed_len.val s 0#usize hs hlen (Nat.zero_le _) (by simp)
@@ -385,10 +381,10 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     exact this
   rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
   obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now UNREACHABLE_MS)
-  simp only [lift, Std.bind_ok, hdl, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair] at hrun
+  simp only [lift, Std.bind_ok, hdl, array_as_mut_eq, uncurry_apply_pair] at hrun
   have hidx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+    (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
   have hn1 : n1 = n := by
     simp only [Array.val_to_slice] at hn1v
     have hget2 : s2.nd.cache.val[idx.val]? = some n := by rw [hnd2, hidx_v]; exact hn
@@ -491,11 +487,11 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have haddr_ne_all : n.address ≠ nd.ALL_NODES := by
     intro heq; apply hn_nm; rw [heq]; simp [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
   have hqb_cache : ∀ a, q_base.nd.cache a = if a = ip6Of n.address then none else q.nd.cache a := by
-    intro a; simp [q_base, apply6FailureQBase, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+    intro a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   have hqb_since : ∀ a, a ≠ ip6Of n.address → q_base.nd.since a = q.nd.since a := by
-    intro a ha; simp [q_base, apply6FailureQBase, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
+    intro a ha; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
   have hqb_sent : ∀ a, a ≠ ip6Of n.address → q_base.nd.sent a = q.nd.sent a := by
-    intro a ha; simp [q_base, apply6FailureQBase, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
+    intro a ha; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
   have huniq : ∀ nb ∈ s.nd.cache.val, nb.address = n.address → nb = n := by
     intro nb hnb ha
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
@@ -517,7 +513,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         have ha : nb.address = n.address := ip6Of_inj heq
         rw [huniq nb hnb ha, hwn] at hwn'; cases hwn'
   have hqb_ns : q_base.nd.owedNs = q.nd.owedNs := by
-    simp only [q_base, apply6FailureQBase, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+    simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
       hsol_nil, List.map_nil, List.append_nil]
     rw [List.filter_eq_self]
     intro p hp; simp [hq_not_ns p hp]
@@ -563,7 +559,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         exact hdst (ip6Of_inj (h3.trans heq))
   have hperm' : q_base.nd.owedNa.Perm (dropped0.filter p_sol ++ live0.filter p_sol) := by
     have hna : q_base.nd.owedNa = q.nd.owedNa.filter p_sol := by
-      simp only [q_base, apply6FailureQBase, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+      simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
         hu_t, ↓reduceIte, p_sol]
     rw [hna, ← List.filter_append]
     exact List.Perm.filter p_sol hperm0
@@ -573,9 +569,9 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     rw [hupring', List.map_append, ← inv.owed_up_eq]
     have hlen : q.nd.owedUp.length = s.owed_up_len.val := by
       rw [inv.owed_up_eq]; simp [ringElems]
-    simp only [q_base, apply6FailureQBase, apply6QBase, acts, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+    simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
       hu_t, ↓reduceIte, _root_.Link.Calls.pushOwedUp, readOwedUp, ip6Of_toList, List.map_cons, List.map_nil]
-    simp [hlen] <;> omega
+    simp [hlen]; omega
   -- The new cache.
   have hx_addr : x.address = n.address := rfl
   have hcache_nodup' : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
@@ -705,7 +701,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
               have hunreachable : UNREACHABLE_MS.val = 3000 := by simp [UNREACHABLE_MS]
               rw [hdl, hunreachable, u64_max_nat]
               omega
-            simp [x, hdl']
+            simp [hdl']
         case owedNsPerm =>
           show q_base.nd.owedNs.Perm (s'.nd.cache.val.filterMap _)
           rw [hqb_ns, hcache']
@@ -1225,7 +1221,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   have hs1_cap : nd.Nd.own_capacity Mem s1.nd = ok 4#usize := by
     unfold nd.Nd.own_capacity; rw [mem_own_ref, Std.bind_ok]
     have h4 : s1.nd.own.val.length = 4 := s1.nd.own.property
-    exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, h4]))
+    exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, h4]))
   have hs1_len_ne4 : s1.nd.own_len ≠ 4#usize := fun e => by
     have : s1.nd.own_len.val = 4 := by rw [e]; rfl
     omega
@@ -1299,7 +1295,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       refine ⟨s2, fun K => ?_, ?_, ⟨rfl, rfl, by dsimp only [s2, s2_pre, nd2]; omega, by dsimp only [s2, s2_pre, nd2]; omega, rfl⟩,
         by omega, by change s2.due.val ≤ sol_at.val; omega, fun _ => hsol_act, hrun.ok⟩
       · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, ↓reduceIte, h999, hdraw_nd, hdelay, lift, hsol_at]
-        exact (congrArg (fun r => r >>= K) hsch).trans (by simp [Std.bind_ok, s2, s2_pre, nd2])
+        exact (congrArg (fun r => r >>= K) hsch).trans (by simp [s2, s2_pre, nd2])
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
@@ -1425,7 +1421,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hrec : { own_new with state := nd.OwnState.Tentative } = own_new := by
         cases own_new; simp at hst; subst hst; rfl
       refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
-      · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, mem_own_mut, array_as_mut_eq, ho_mut, hlen2, lift,
+      · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
           Bool.false_eq_true, ↓reduceIte, hrec]
         rfl
       · simp only [reports, hnd_t, ↓reduceIte, List.map_nil, List.append_nil, ite_self]
@@ -1445,7 +1441,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen] at hulen_lt16; simp; omega
         refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust]; exact inv.owed_up_start_lt, by omega, ?_⟩
-        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, mem_own_mut, array_as_mut_eq, ho_mut, hlen2, lift,
+        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
           change (do let (_, self4) ← Link.owe_up Mem s4_pre _; ok self4) = ok s'
           rw [howe_exec, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -1464,7 +1460,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen] at hulen_lt16; simp; omega
         refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
-        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, mem_own_mut, array_as_mut_eq, ho_mut, hlen2, lift,
+        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
           change (do let (_, self4) ← Link.owe_up Mem s4_pre _; ok self4) = ok s4_pre
           rw [howe_noop, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -1518,7 +1514,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       refine ⟨ip6Of address, ip6Of_toList address, hu_f, hlb_f, hmc_f, ?_⟩
       dsimp only [own', reports, entry_q]
       cases _root_.Link.Nd.Host.NeedsDad c.transmits anycast <;>
-        simp [_root_.Link.Nd.Host.lifetimeOf, _root_.Link.Nd.expiration, _root_.Link.Nd.Host.AddressRequestAllowed]
+        simp [_root_.Link.Nd.Host.lifetimeOf, _root_.Link.Nd.expiration]
     have hguard : (c.maxAddrs6.any (· ≤ q.nd.own.length + (q.dups.map Prod.fst).eraseDups.length) = false ∨
         (q.nd.own.any fun o => o.address.toList == bytes16 address) = true ∨
         (q.dups.any fun d => d.1.toList == bytes16 address) = true) := by
@@ -1664,8 +1660,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           have hany_t : anycast = true := by
             unfold _root_.Link.Nd.Host.NeedsDad at hnd_f
             have ht1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-            rw [ht1] at hnd_f; cases anycast <;> simp only [bne_iff_ne, ne_eq, Nat.one_ne_zero, not_false_eq_true,
-              decide_true, Bool.not_true, Bool.not_false, Bool.true_and, Bool.and_false, Bool.and_true] at hnd_f ⊢
+            rw [ht1] at hnd_f; cases anycast <;> simp only [Bool.not_true, Bool.not_false, Bool.and_false, Bool.and_true] at hnd_f ⊢
             cases hnd_f
           refine List.any_eq_true.mpr ⟨entry_q (.assigned false), ?_, by simp only [entry_q, hxa, hany_t, beq_self_eq_true, Bool.and_self]⟩
           dsimp only [q', own']; simp only [hnd_f, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton, or_true]

@@ -17,10 +17,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -47,20 +43,20 @@ structure NextDueLoop0SpecPost (sl : Slice nd.Own) (due : U64) (at' : Usize) (d 
   found : (d = due ∨ ∃ j, at'.val ≤ j ∧ j < sl.val.length ∧ ∃ o, sl.val[j]? = some o ∧
       o.state = .Tentative ∧ d = o.deadline)
 
-theorem next_due_loop0_spec (sl : Slice nd.Own) (hlen : sl.val.length ≤ 4) :
+theorem next_due_loop0_spec (sl : Slice nd.Own) :
     ∀ (k : Nat) (due : U64) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
       ∃ d, NextDueLoop0SpecPost sl due at' d := by
   intro k
   induction k with
   | zero =>
     intro due at' hk hle
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hnot : ¬ (at' < sl.len) := by scalar_tac
     exact ⟨due, { run := (by rw [discovery.Link.next_due_loop0.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
                   d_le := le_refl _, bound := fun j h1 h2 => by omega, found := Or.inl rfl }⟩
   | succ k ih =>
     intro due at' hk hle
-    have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
+    have hsl : sl.len.val = sl.val.length := by simp [Slice.len]
     have hlt : at' < sl.len := by scalar_tac
     have hat_lt : at'.val < sl.val.length := by omega
     obtain ⟨o, ho, hov⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl at' (by simp [Slice.length]; omega))
@@ -145,18 +141,18 @@ theorem next_due_loop1_spec (s : ArrayLink) :
   | zero =>
     intro due place hk hle
     have hlen8 : s.nd.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     have hnot : ¬ (place < 8#usize) := by scalar_tac
     exact ⟨due, { run := (by rw [discovery.Link.next_due_loop1.eq_1, hlen8, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
                   d_le := le_refl _, cache_ge := fun j h1 h2 => by omega, d_wit := Or.inl rfl }⟩
   | succ k ih =>
     intro due place hk hle
     have hlen8 : s.nd.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     have hlt : place < 8#usize := by scalar_tac
     have hpl8 : place.val < s.nd.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; omega))
     have hget : s.nd.cache.val[place.val]? = some n := by
       rw [List.getElem?_eq_getElem hpl8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     have h1v : (1#usize).val = 1 := rfl
@@ -209,7 +205,7 @@ theorem next_due_loop1_spec (s : ArrayLink) :
           by_cases hrlt : ready < due2
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hrlt)]
             exact ⟨ready, rfl, by scalar_tac, fun _ => ⟨by scalar_tac, fun _ => by omega⟩,
-              Or.inr ⟨hnz, Or.inr ⟨by simp [hwn], hrv_act⟩⟩⟩
+              Or.inr ⟨hnz, Or.inr ⟨by simp, hrv_act⟩⟩⟩
           · rw [ite_eq_right_of_eq_false _ _ (eq_false hrlt)]
             have hle_rd : due2.val ≤ ready.val := by scalar_tac
             exact ⟨due2, rfl, hle2_d, fun _ => ⟨hle2_n, fun _ => by omega⟩,
@@ -252,13 +248,13 @@ theorem next_due_loop2_spec (sl : Slice nd.Router6) (hlen : sl.val.length = 2) :
   induction k with
   | zero =>
     intro due r hk hle
-    have hsl : sl.len.val = 2 := by simp [Slice.len, Slice.length, hlen]
+    have hsl : sl.len.val = 2 := by simp [Slice.len, hlen]
     have hnot : ¬ (r < sl.len) := by scalar_tac
     exact ⟨due, { run := (by rw [discovery.Link.next_due_loop2.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
                   d_le := le_refl _, routers_ge := fun j h1 h2 => by omega, d_wit := Or.inl rfl }⟩
   | succ k ih =>
     intro due r hk hle
-    have hsl : sl.len.val = 2 := by simp [Slice.len, Slice.length, hlen]
+    have hsl : sl.len.val = 2 := by simp [Slice.len, hlen]
     have hlt : r < sl.len := by scalar_tac
     have hr2 : r.val < sl.val.length := by omega
     obtain ⟨rt, hrt, hrtv⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl r (by simp [Slice.length]; omega))
@@ -319,7 +315,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
     rw [hsl_val, List.length_take, own_len_4]; omega
   rw [hsl, Std.bind_ok]
   obtain ⟨d0, next_due_loop0_post⟩ :=
-    next_due_loop0_spec sl (by omega) sl.val.length s.nd.solicit_at 0#usize (by simp) (Nat.zero_le _)
+    next_due_loop0_spec sl sl.val.length s.nd.solicit_at 0#usize (by simp) (Nat.zero_le _)
   have hd0 := next_due_loop0_post.run
   have hd0_le := next_due_loop0_post.d_le
   have hd0_all := next_due_loop0_post.bound
@@ -333,7 +329,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
   have hd1_wit := next_due_loop1_post.d_wit
   rw [hd1, Std.bind_ok, mem_routers_ref, Std.bind_ok]
   obtain ⟨d2, next_due_loop2_post⟩ :=
-    next_due_loop2_spec s.nd.routers.to_slice (by simp [Array.val_to_slice, routers_len_2]) 2 d1 0#usize (by decide) (by decide)
+    next_due_loop2_spec s.nd.routers.to_slice (by simp [Array.val_to_slice]) 2 d1 0#usize (by decide) (by decide)
   have hd2 := next_due_loop2_post.run
   have hd2_le := next_due_loop2_post.d_le
   have hd2_all := next_due_loop2_post.routers_ge
@@ -383,7 +379,7 @@ theorem remove_router_loop_spec (router : U128) :
   induction k with
   | zero =>
     intro sl removed at' hsl hk hle hrem
-    have hlen2 : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, hsl]
+    have hlen2 : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hsl]
     have hnot : ¬ (at' < 2#usize) := by scalar_tac
     refine ⟨sl, removed, { run := ?_, len_eq := hsl, slots := fun j hj => ?_ }⟩
     · rw [discovery.Link.remove_router_loop.eq_1, hlen2, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
@@ -391,7 +387,7 @@ theorem remove_router_loop_spec (router : U128) :
     rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
   | succ k ih =>
     intro sl removed at' hsl hk hle hrem
-    have hlen2 : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, hsl]
+    have hlen2 : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hsl]
     have hlt : at' < 2#usize := by scalar_tac
     have hat2 : at'.val < sl.val.length := by omega
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl at' (by simp [Slice.length]; omega))
@@ -467,13 +463,13 @@ theorem routers_find?_remove (l : List nd.Router6) (router : U128) (l' : List nd
     · subst ha
       simp only [↓reduceIte] at ih ⊢
       by_cases hrr : r.address = router
-      · simp only [hrr, ↓reduceIte, hnr0, bne_self_eq_false, Bool.false_and, ih, Option.map_none]
+      · simp only [hrr, ↓reduceIte, hnr0, bne_self_eq_false, Bool.false_and, ih]
       · have hne : ip6Of r.address ≠ ip6Of router := fun e => hrr (ip6Of_inj e)
-        simp only [hrr, ↓reduceIte, hne, decide_false, Bool.and_false, ih, Option.map_none]
+        simp only [hrr, ↓reduceIte, hne, decide_false, Bool.and_false, ih]
     · simp only [ha, ↓reduceIte] at ih ⊢
       by_cases hrr : r.address = router
       · have hne : ip6Of router ≠ a := fun e => ha e.symm
-        simp only [hrr, ↓reduceIte, hnr0, bne_self_eq_false, Bool.false_and, hne, decide_false, Bool.and_false, ih, Option.map_none]
+        simp only [hrr, ↓reduceIte, hnr0, bne_self_eq_false, Bool.false_and, hne, decide_false, Bool.and_false, ih]
       · simp only [hrr, ↓reduceIte]
         cases h : (r.address != 0#u128 && decide (ip6Of r.address = a)) <;> simp only [ih, Option.map_some]
 
@@ -497,7 +493,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128) :
                 frame := rfl, routers := fun j _ => by simp [hz], dests := fun j _ => by simp [hz] }⟩
   · obtain ⟨sl', rem', loop_post⟩ :=
       remove_router_loop_spec router 2 s.nd.routers.to_slice 0#u64 0#usize
-        (by simp [Array.val_to_slice, routers_len_2]) (by decide) (by decide) (by decide)
+        (by simp [Array.val_to_slice]) (by decide) (by decide) (by decide)
     have hloop := loop_post.run
     have hsl'_len := loop_post.len_eq
     have hgets_r := loop_post.slots
@@ -514,7 +510,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128) :
     refine ⟨s', { run := ?_, frame := ?_, routers := fun j hj => ?_, dests := fun j hj => ?_ }⟩
     · unfold discovery.Link.remove_router
       rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
-      simp only [mem_routers_mut, array_as_mut_eq, Std.bind_ok]
+      simp only [array_as_mut_eq, Std.bind_ok]
       change (do
         let (routers1, removed) ← discovery.Link.remove_router_loop router s.nd.routers.to_slice 0#u64 0#usize
         let n ← nd.Nd.drop_router Mem { s.nd with routers := arrayMutBack s.nd.routers routers1 } router
@@ -522,7 +518,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128) :
         ok { s with nd := { n with generation := i } }) = ok s'
       rw [hloop, Std.bind_ok]
       change (do let n ← nd.Nd.drop_router Mem n0 router; let i ← lift (core.num.U64.wrapping_add n.generation rem'); ok { s with nd := { n with generation := i } }) = ok s'
-      rw [hdrop, Std.bind_ok]; simp only [lift, bind_tc_ok, Std.bind_ok]; rfl
+      rw [hdrop, Std.bind_ok]; simp only [lift, Std.bind_ok]; rfl
     · change s' = { s with nd := { s.nd with routers := n1.routers, dests := n1.dests, generation := s'.nd.generation } }
       simp only [s']; congr 1; rw [hn1_eq]
     · simp only [hz, ↓reduceIte, hr_val, hgets_r j hj]
@@ -539,12 +535,12 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
     ∃ s', FoundDuplicateSpecPost s at' o s' := by
   have hat_len : at'.val < s.nd.own.val.length := by rw [own_len_4]; exact hat
   obtain ⟨o0, ho0, ho0v⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, own_len_4]; exact hat))
+    (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hat))
   have ho0_eq : o0 = o := by
     have h := List.getElem?_eq_getElem hat_len; rw [ho] at h
     simp only [Array.val_to_slice] at ho0v; rw [ho0v]; exact Option.some.inj h.symm
   obtain ⟨⟨o1, back1⟩, hmut1, ho1v, hback1⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, own_len_4]; exact hat))
+    (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hat))
   have ho1_eq : o1 = o := by
     simp only [Array.val_to_slice] at ho0v ho1v; rw [ho1v, ← ho0v, ho0_eq]
   rw [ho0_eq] at ho0
@@ -603,7 +599,7 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
       let t1_ := arrayMutBack t s4
       let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
       ok self1) = ok s'
-    rw [hmut2, Std.bind_ok]; simp only [lift, bind_tc_ok, Std.bind_ok]
+    rw [hmut2, Std.bind_ok]; simp only [lift, Std.bind_ok]
     change (do let (_, self1) ← Link.owe_up Mem s0 (OwedUp.Address (.Duplicate o.address false)); ok self1) = ok s'
     rw [hs', Std.bind_ok]; rfl
   · rw [hs'_eq]
@@ -626,7 +622,7 @@ theorem dad_deadline_spec (o : nd.Own) (retrans_ms : U64) :
   | Never =>
     by_cases h0 : o.dad.sent = 0#u32
     · have h0v : o.dad.sent.val = 0 := by rw [h0]; rfl
-      simp only [h0, ↓reduceIte, h0v]
+      simp only [h0, ↓reduceIte]
       exact ⟨o.deadline, rfl, rfl⟩
     · have h0v : o.dad.sent.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
       simp only [h0, ↓reduceIte, h0v, lift, Std.bind_ok]
@@ -657,7 +653,7 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
     rw [discovery.Link.refresh_deadlines_loop0.eq_1]
     have hlt : at' < own_len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    simp only [mem_own_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     have hat4 : at'.val < arr.val.length := by
       have h4 : arr.val.length = 4 := arr.property
       omega
@@ -688,7 +684,6 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
       refine ⟨arr', ?_, fun j hj m hm => ?_⟩
       · simp only [uncurry_apply_pair, ↓reduceIte]
         rw [hdl, Std.bind_ok]
-        (try rw [mem_own_mut])
         rw [array_as_mut_eq, bind_pair_ok_nd, hmut1, bind_pair_ok_nd, hat1, Std.bind_ok]
         exact harr'
       · by_cases hjeq : j = at'.val
@@ -707,7 +702,7 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
             fun hnot => hkeep (fun ⟨h1, h2, h3⟩ => hnot ⟨by omega, h2, h3⟩)⟩
     all_goals
       have ht : o.state ≠ .Tentative := by rw [hs]; decide
-      simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
+      simp only [Std.bind_ok, hat1]
       obtain ⟨arr', harr', hgets⟩ := ih arr at1 (by omega) (by omega)
       refine ⟨arr', harr', fun j hj m hm => ?_⟩
       obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j hj m hm
@@ -748,7 +743,7 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
     rw [discovery.Link.refresh_deadlines_loop1.eq_1]
     have hlt : place < 8#usize := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    simp only [array_as_ref_eq, Std.bind_ok]
     have hpl8 : place.val < arr.val.length := by
       have h8 : arr.val.length = 8 := arr.property; omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
@@ -816,7 +811,7 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
       obtain ⟨arr', harr', hgets⟩ := ih arr1 p1 (by omega) (by omega)
       refine ⟨arr', ?_, fun j hj m hm => ?_⟩
       · refine Eq.trans (congrArg (· >>= _) hdl_eq) ?_
-        simp [mem_cache_mut, array_as_mut_eq, hmut1, hp1, arr1, harr']
+        simp [array_as_mut_eq, hmut1, hp1, arr1, harr']
       · by_cases hjeq : j = place.val
         · subst hjeq
           rw [hget] at hm; have hmn : m = n := Option.some.inj hm.symm; subst m
@@ -926,14 +921,14 @@ theorem router_place_loop_spec (sl : Slice nd.Router6) (router : U128) (hlen : s
   induction k with
   | zero =>
     intro at' hk hle
-    have hsl : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, hlen]
+    have hsl : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hlen]
     have hnot : ¬ (at' < 2#usize) := by scalar_tac
     have h2v : (2#usize).val = 2 := rfl
     exact ⟨2#usize, { run := (by rw [discovery.Link.router_place_loop.eq_1, hsl, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
                       ge := by omega, le := by omega, found := fun h => by omega, skipped := fun j h1 h2 => by omega }⟩
   | succ k ih =>
     intro at' hk hle
-    have hsl : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, hlen]
+    have hsl : sl.len = 2#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hlen]
     have hlt : at' < 2#usize := by scalar_tac
     have hat2 : at'.val < sl.val.length := by omega
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl at' (by simp [Slice.length]; omega))

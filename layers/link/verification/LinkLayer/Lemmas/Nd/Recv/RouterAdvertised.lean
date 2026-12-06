@@ -20,10 +20,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -137,7 +133,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have fromU64U32_val : ∀ x : U32, (core.convert.num.FromU64U32.from x).val = x.val := by
     intro x
     simp only [core.convert.num.FromU64U32.from, UScalar.val, BitVec.toNat_setWidth]
-    exact Nat.mod_eq_of_lt (by have := x.hBounds; simp [U32.numBits, UScalarTy.numBits] at this ⊢; omega)
+    exact Nat.mod_eq_of_lt (by have := x.hBounds; simp [UScalarTy.numBits] at this ⊢; omega)
   let hop_new : U8 := if hop != 0#u8 then hop else s1.nd.cur_hop_limit
   let reachable : U64 := core.convert.num.FromU64U32.from reachable_time
   have hreach_val : reachable.val = reachable_time.val := fromU64U32_val reachable_time
@@ -177,7 +173,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       simp only [Bool.and_eq_true, bne_iff_ne] at hrc
       have hrt_le : reachable_time.val ≤ U32.max := by
         have := reachable_time.hBounds
-        simp [U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits] at this ⊢
+        simp [U32.max, U32.numBits, UScalarTy.numBits] at this ⊢
         omega
       obtain ⟨sam, sd', hsr0, hsam_run⟩ := LinkEffect.Nd.sample_reachable_spec Mem
         { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new } reachable
@@ -198,7 +194,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       exfalso
       apply hrc.2
       exact UScalar.eq_of_val_eq (by rw [hs1_f.2.2.1]; exact heq)
-    · simp only [hrc, ↓reduceIte]
+    · simp only [hrc]
       have hcase : reachable_time.val = 0 ∨ reachable_time.val = s.nd.base_reachable_ms.val := by
         by_contra h
         push Not at h
@@ -236,7 +232,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     · rename_i hnz
       exact ⟨by omega, by
         have := retrans_timer.hBounds
-        simp only [U32.max, U32.rMax, UScalar.max, UScalar.size, U32.numBits] at this ⊢
+        simp only [U32.max, U32.numBits] at this ⊢
         omega⟩
   let mtu_new : U32 :=
     if (rd.mtu >= nd.MIN_LINK_MTU) && (rd.mtu <= nd.MAX_ETHERNET_MTU) then rd.mtu else s1.nd.link_mtu
@@ -816,7 +812,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               rw [hsf_f.owed_up_len]; exact hs2_up_le
             case owedUpEq =>
               have hst_eq : sf.owed_up_start = s2.owed_up_start := by
-                rw [hsf_f.keeps.owed_up_start, hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
+                rw [hsf_f.keeps.owed_up_start, hs1_rl_eq]; simp only; rw [hs2_eq]
               rw [hsf_f.owed_up, hsf_f.owed_up_len, hst_eq]
               exact hs2_up_ring.symm
             case ownLenLe =>
@@ -1019,7 +1015,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
                 simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hne
                 have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
                   have h1 : q1_rl.nd.ras = q1.nd.ras := by
-                    rw [hq1_rl_eq]; simp only [q1_rl_pre, ↓reduceIte]
+                    rw [hq1_rl_eq]; simp only [↓reduceIte]
                   rw [h1, hq1_rd.2.2.2.1]
                   simp only [q_final, ras_ra, show (0#u16).val = 0 from rfl, ↓reduceIte]
                 rw [hras_eq,
@@ -1073,7 +1069,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have hcd_eq : cacheDeadline s4.nd n = cacheDeadline s5.nd n' := by
           rw [hs5_eq, heq]; simp [cacheDeadline]
         rw [← hcd_eq]; exact hdl
-    · simp only [htc, ↓reduceIte]
+    · simp only [htc]
       have hno_rc : ¬ (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) = true) := by
         intro h; apply htc; simp [h]
       have hrt0 : retrans_timer = 0#u32 := by

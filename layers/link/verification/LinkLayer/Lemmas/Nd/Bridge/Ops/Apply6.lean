@@ -21,10 +21,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdCore
 open LinkLayerNdRecv LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -73,18 +69,18 @@ private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : U
       rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact ⟨rfl, rfl, Or.inl ⟨hsw_eq, rfl, rfl, rfl⟩⟩
   rcases hbr_prop with ⟨rfl, rfl, hfields⟩
-  simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
   obtain ⟨sl3, hsl3, h⟩ := result_bind_eq_ok h
   have hat8 : at'.val < 8 := by
     by_contra hge
     have hfail : s.nd.cache.to_slice.update at'
         { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from } = fail .arrayOutOfBounds := by
-      unfold Slice.update; simp [Slice.length, Array.val_to_slice, cache_len_8, hge]
+      unfold Slice.update; simp [Array.val_to_slice, hge]
     rw [hfail] at hsl3; simp at hsl3
   obtain ⟨sl3', hsl3', hsl3'v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s.nd.cache.to_slice at'
       { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
-      (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hat8))
+      (by simp [Slice.length, Array.val_to_slice]; exact hat8))
   rw [hsl3', ok.injEq] at hsl3; subst hsl3
   let p_new : nd.Neighbour6 := { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
   have hc_val : (arrayMutBack s.nd.cache sl3').val = s.nd.cache.val.set at'.val p_new := by
@@ -152,9 +148,9 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
     · rw [ite_eq_left hlt] at h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       obtain ⟨dl, -, h⟩ := result_bind_eq_ok h
-      simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
       obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_mut_usize_spec s2.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt))
+        (Slice.index_mut_usize_spec s2.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hlt))
       rw [hidx_mut, Std.bind_ok, uncurry_apply_pair, schedule_spec, ok.injEq] at h; subst h
       let nb1 : nd.Neighbour6 := { entry with deadline := dl, failed := true }
       have hc_val : (arrayMutBack s2.nd.cache (back_mut nb1)).val = s2.nd.cache.val.set pl.val nb1 := by
@@ -198,12 +194,12 @@ private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address :
     obtain ⟨k, hk8, nb, hnb, hnba⟩ := hin
     exact hpl_ge hnz k (by omega) nb (hpre.1.symm ▸ hnb) hnba
   rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left hpl_lt] at h
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at h
+  simp only [array_as_ref_eq, Std.bind_ok] at h
   obtain ⟨ev, -, h⟩ := result_bind_eq_ok h
-  simp only [note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair] at h
+  simp only [note_ns_evicted_spec, Std.bind_ok, array_as_mut_eq, uncurry_apply_pair] at h
   obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s1.nd.cache.to_slice pl nd.NO_NEIGHBOUR6
-      (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl_lt))
+      (by simp [Slice.length, Array.val_to_slice]; exact hpl_lt))
   rw [hsl2, Std.bind_ok, ok.injEq] at h; subst h
   have hc_val : (arrayMutBack s1.nd.cache sl2).val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
     have hb' : sl2.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
@@ -459,7 +455,7 @@ theorem timers_loop1_no_expired :
     have hpl8 : pl.val < 8 := by omega
     have hlt_pl : pl < 8#usize := hpl8
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+      (Slice.index_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
     have hn_get : x.nd.cache.val[pl.val]? = some n := by
       rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
@@ -477,9 +473,9 @@ theorem timers_loop1_no_expired :
         obtain ⟨⟨s_w, b_w⟩, hsw, hx1⟩ := result_bind_eq_ok hx1
         obtain ⟨asrc, -, hx1⟩ := result_bind_eq_ok hx1
         by_cases hclear : (decide ¬b_w = true && decide (asrc = 0#u128)) = true
-        · simp only [hclear, ↓reduceIte, mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
+        · simp only [hclear, ↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
           obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
-            (Slice.index_mut_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
+            (Slice.index_mut_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
           rw [hidx_mut, Std.bind_ok, uncurry_apply_pair] at hx1
           obtain ⟨sent1, -, hx1⟩ := result_bind_eq_ok hx1
           obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
@@ -511,7 +507,7 @@ theorem timers_loop1_no_expired :
               intro _ _ _ _ _; right; simp only [nb1]; omega
             · rw [List.getElem?_set_ne (Ne.symm hje)] at hnb
               exact hprev j (by omega) nb hnb
-        · simp only [hclear, ↓reduceIte] at hx1
+        · simp only [hclear] at hx1
           obtain ⟨b1, hb1, hx1⟩ := result_bind_eq_ok hx1
           have hsw_eq : s_w = n.want_ns ∧ (b_w = true ↔ n.want_ns = .Nothing) := by
             cases hwn : n.want_ns <;> simp [hwn] at hsw <;> exact ⟨hsw.1.symm, by simp [hsw.2.symm]⟩
@@ -549,9 +545,9 @@ theorem timers_loop1_no_expired :
                     rw [LinkEffect.nud_step_reachable_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
                     exact ⟨hnud.1.symm, hnud.2.symm⟩
                   rcases hnud_eq with ⟨rfl, rfl⟩
-                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx1
+                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                    apply6_existing_not_expired_gen hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by simp)) hx1
+                    apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by simp)) hx1
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
                   · left; refine ⟨j, hj8, nj, ?_, hj0⟩
@@ -579,9 +575,9 @@ theorem timers_loop1_no_expired :
                     rw [LinkEffect.nud_step_delay_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
                     exact ⟨hnud.1.symm, hnud.2.symm⟩
                   rcases hnud_eq with ⟨rfl, rfl⟩
-                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx1
+                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                    apply6_existing_not_expired_gen hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
+                    apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
                   · left; refine ⟨j, hj8, nj, ?_, hj0⟩
@@ -606,9 +602,9 @@ theorem timers_loop1_no_expired :
                   by_cases hlt3 : n.sent < nd.MAX_MULTICAST_SOLICIT
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
-                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, LinkEffect.no_actions_eq, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                      apply6_existing_not_expired_gen hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by rw [hrc]; intro h; cases h)) hx1
+                      apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by rw [hrc]; intro h; cases h)) hx1
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
                     · left; refine ⟨j, hj8, nj, ?_, hj0⟩
@@ -623,7 +619,7 @@ theorem timers_loop1_no_expired :
                         · exact hprev j (by omega) nb hnb
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc hlt3)
-                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair] at hx1
                     unfold discovery.Link.apply6 at hx1
                     simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hx1
                     obtain ⟨hnow1, hret1, hfail_c⟩ := fail_resolution6_not_expired hnz hx1
@@ -661,9 +657,9 @@ theorem timers_loop1_no_expired :
                   · have hsent3 : n.sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3
                     have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
-                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, LinkEffect.no_actions_eq, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                      apply6_existing_not_expired_gen hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
+                      apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
                     · left; refine ⟨j, hj8, nj, ?_, hj0⟩
@@ -678,8 +674,8 @@ theorem timers_loop1_no_expired :
                         · exact hprev j (by omega) nb hnb
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
-                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, LinkEffect.no_actions_eq, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx1
-                    obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
+                    obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
                     exact ⟨hnow1, hret1, fun _ => Or.inl hhole⟩
                 · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
                   refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩

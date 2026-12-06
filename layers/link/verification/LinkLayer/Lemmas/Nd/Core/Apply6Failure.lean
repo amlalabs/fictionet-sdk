@@ -8,10 +8,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -40,8 +36,8 @@ theorem apply6FailureQBase_failedUntil (s : ArrayLink) (q : _root_.Link.Calls.St
       if a = address then some (min (2 ^ 64 - 2) (s.now.val + 3000)) else q.nd.failedUntil (ip6Of a) := by
   by_cases same : a = address
   · subst a
-    simp only [apply6FailureQBase, ↓reduceIte]
+    simp only [↓reduceIte]
   · have hip : ip6Of a ≠ ip6Of address := fun h => same (ip6Of_inj h)
-    simp only [apply6FailureQBase, same, hip, ↓reduceIte]
+    simp only [same, hip, ↓reduceIte]
 
 end LinkLayerNdCore

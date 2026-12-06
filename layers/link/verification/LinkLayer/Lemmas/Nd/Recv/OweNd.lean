@@ -18,10 +18,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -250,7 +246,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               intro x act hm
               split at hm
               · cases hm
-              · rename_i hndis; simp only [hndis, ↓reduceIte]; exact hcomp x act hm
+              · rename_i hndis; simp only [hndis]; exact hcomp x act hm
             refine ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
         | none =>
           rw [htest] at hacc
@@ -290,7 +286,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · have hle := hnoexp' s hs ha
               have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
               omega
-          · simp only [hass, ↓reduceIte] at hacc; subst hacc
+          · simp only [hass] at hacc; subst hacc
             exact ⟨by simp [hnm, hmf], hnod, hcomp, hnoexp⟩
       | na router solicited overrides target =>
         simp only [_root_.Link.Calls.Accepts] at hacc
@@ -304,14 +300,14 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             intro x act hm
             split at hm
             · cases hm
-            · rename_i hndis; simp only [hndis, ↓reduceIte]; exact hcomp x act hm
+            · rename_i hndis; simp only [hndis]; exact hcomp x act hm
           exact ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
         | none =>
           rw [htest] at hacc
           by_cases hass : q₁.nd.assigned target = true
           · simp only [hass, ↓reduceIte] at hacc; subst hacc
             exact ⟨by simp [hnm, hmf], hnod, hcomp, hnoexp⟩
-          · simp only [hass, ↓reduceIte] at hacc; subst hacc
+          · simp only [hass] at hacc; subst hacc
             have hnod_se := overdue_after_setEntry_stable
               (conf := solicited && (_root_.Link.Nd.Host.naUpdate router solicited overrides (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).1.any (·.reach == .reachable))
               hnod hcomp hnoexp
@@ -558,13 +554,13 @@ private theorem naUpdate_reach_nonact (router solicited overrides : Bool)
     rcases hrs with hr0 | hr0 <;> cases solicited <;>
       simp only [hr0, Option.isSome_none, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
         Option.some.injEq] at h <;>
-      (rw [← h]; simp [hr0])
+      (rw [← h]; simp)
   | some m =>
     cases hne : (some m != en0.linkAddr) <;> cases overrides <;> cases solicited <;>
       rcases hrs with hr0 | hr0 <;>
-      simp only [hr0, hne, Option.isSome_some, Bool.true_and, Bool.false_and, Bool.and_false,
+      simp only [hr0, hne, Option.isSome_some, Bool.and_false,
         Bool.and_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        beq_self_eq_true, reduceCtorEq, Option.some.injEq] at h <;>
+        reduceCtorEq, Option.some.injEq] at h <;>
       (rw [← h]; simp [hr0])
 
 private theorem setEntry_act_missed (n : _root_.Link.Calls.NdState) (t : Nat)

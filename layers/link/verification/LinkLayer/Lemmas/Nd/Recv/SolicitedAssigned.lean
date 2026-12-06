@@ -19,10 +19,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -83,7 +79,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm0_mono : q.nd.missedDeadline = true → m0 = true := fun h => hm0.mpr (Or.inl h)
   have hm0_or : (q.nd.missedDeadline || m0) = m0 := by
-    cases hqm : q.nd.missedDeadline <;> simp [hm0_mono, *]
+    cases hqm : q.nd.missedDeadline <;> simp [*]
   have hqat : q.at s.now.val = q := state_at_eq inv.clock_eq
   have hcond_nd : q.nd.ipv6Disabled = false ∧ _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst ∧
       _root_.Link.Nd.isLoopback ip.src = false ∧ _root_.Link.Nd.isMulticast ip.src = false :=
@@ -229,8 +225,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       have haddress : removed.address = s1.address := by rw [fields]; rfl
       have hnd : removed.nd = s1.nd := by rw [fields]; rfl
       refine ⟨?_, Or.inr ⟨rfl, notGroup, by rwa [destination], removed, by rwa [destination], room⟩⟩
-      simp only [fullNative, ↓reduceIte, hinitial, bind_ok_pair, Std.bind_ok, uncurry_apply_pair,
-        happlied, assignedReply, haddress, hrep_ok, notGroup, sourceNotGroup, hnd, destination,
+      simp only [fullNative, ↓reduceIte, hinitial, Std.bind_ok, uncurry_apply_pair,
+        happlied, assignedReply, haddress, hrep_ok, sourceNotGroup, hnd, destination,
         unresolved, hdrop, Bool.false_eq_true]
   let sol : _root_.Link.Calls.Solicited := ⟨s.now.val, ip, icmp, ip6Of target⟩
   have hanyc_eq : (q.nd.own.any fun x => x.address == ip6Of target && x.anycast) = o.anycast := by
@@ -475,7 +471,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     unfold assignedReply
     rw [hrep_ok, Std.bind_ok]
     rw [ite_eq_left_of_eq_true _ _ (eq_true hall)]
-    simp only [hm_grp, bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+    simp only [hm_grp, Std.bind_ok, uncurry_apply_pair, hopt_ok]
     exact howe_branch s1 s3 m_grp .Known howe
   · have hsrc_nz : ip6Of env.source ≠ _root_.Link.Nd.unspecified := by
       intro h0
@@ -484,7 +480,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             (ip6Of env.destination) (ip6Of target) o.anycast false true).destination :=
         congrArg _root_.Link.Nd.Host.Reply.destination hrep_eq
       unfold _root_.Link.Nd.Host.naReply at h1
-      simp only [h0, _root_.Link.Nd.isUnspecified, beq_self_eq_true, ↓reduceIte] at h1
+      simp only [h0, ↓reduceIte] at h1
       rw [← ip6Of_allNodes] at h1
       exact hall (ip6Of_inj h1)
     have hdst_eq_src : reply.destination = env.source := by
@@ -493,7 +489,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             (ip6Of env.destination) (ip6Of target) o.anycast false true).destination :=
         congrArg _root_.Link.Nd.Host.Reply.destination hrep_eq
       unfold _root_.Link.Nd.Host.naReply at h1
-      simp only [_root_.Link.Nd.isUnspecified, beq_iff_eq, hsrc_nz, ↓reduceIte] at h1
+      simp only [hsrc_nz, ↓reduceIte] at h1
       exact ip6Of_inj h1
     have hdst_nm : _root_.Link.Nd.isMulticast (ip6Of reply.destination) = false := by
       rw [hdst_eq_src, ← hip_src]; exact hnmc
@@ -528,7 +524,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       rw [hrep_ok, Std.bind_ok]
       rw [ite_eq_right_of_eq_false _ _ (eq_false hall)]
       rw [hres_ok, Std.bind_ok]
-      simp only [bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+      simp only [Std.bind_ok, uncurry_apply_pair, hopt_ok]
       exact howe_branch s1 s3 link .Known howe
     | none =>
       have hall_inc1 : (q1.nd.cache (ip6Of reply.destination)).all (·.reach == .incomplete) = true := by
@@ -634,7 +630,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       rw [hres_ok, Std.bind_ok]
       simp only
       rw [hdrop_ok, Std.bind_ok]
-      simp only [hres6_ok', bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+      simp only [hres6_ok', Std.bind_ok, uncurry_apply_pair, hopt_ok]
       exact howe_branch s3 s4 (Array.repeat 6#usize 0#u8) .Resolve howe
 
 end LinkLayerNdRecv

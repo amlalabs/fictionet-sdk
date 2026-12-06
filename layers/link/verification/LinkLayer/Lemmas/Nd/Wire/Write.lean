@@ -14,10 +14,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -97,7 +93,7 @@ theorem ndwire_write_spec
   have hplen_le88 : p.val.length ≤ 88 := by
     rw [hlen]
     cases hh : out.header <;> cases ho : out.option <;>
-      simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, hh, ho]
+      simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, ho]
   have hp_len_eq : p.len.val = p.val.length := Slice.len_val p
   obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := p.len) (y := ndwire.IPV6_HEADER)
@@ -108,7 +104,7 @@ theorem ndwire_write_spec
   have hpay_val : payload.val = W.length := by
     rw [UScalar.cast_val_eq]
     have : i1.val < 65536 := by omega
-    simp only [UScalar.size, UScalarTy.numBits]
+    simp only [UScalarTy.numBits]
     rw [Nat.mod_eq_of_lt (by omega), hi1_eq, hWlen]
   -- Step 1: p[0..4] = 0x6000_0000_u32.to_be_bytes()
   obtain ⟨⟨s1, back0⟩, hidx0, hs1v, hs1l, hback0⟩ := LinkStationSend.ok_of_spec
@@ -148,7 +144,7 @@ theorem ndwire_write_spec
     dsimp only
     rw [hs6', LinkStationSend.setSlice_eq p1.val a1.val (4#usize).val (by rw [hp1_len, ha1_len]; simp; omega)]
     rw [hp1v]
-    simp [ha1_len, List.take_append, List.drop_append, List.drop_drop]
+    simp [ha1_len, List.drop_drop]
   have hp2_len : p2.val.length = p.val.length := by rw [hp2v]; simp [ha1_len]; omega
   -- Step 3: p2[6] = 58, p3[7] = 255
   obtain ⟨p3, hp3, hp3v⟩ := LinkStationSend.ok_of_spec
@@ -405,7 +401,6 @@ theorem ndwire_write_eth_spec
   let out' := back sl1
   have hout'v : out'.val = msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val ++ sl1.val := by
     rw [hback sl1]
-    simp only [Slice.setSlice!, Slice.from_val]
     have h14 : HEADER.val = 14 := by simp [HEADER]
     rw [LinkStationSend.setSlice_eq out1.val sl1.val HEADER.val
         (by rw [h14, hsl1_len, hsl_len, hout1_len, hlen]; omega)]
@@ -463,7 +458,7 @@ theorem ndwire_write_eth_spec
     have hbv2 : (core.num.U16.to_be_bytes IPV6).val.length = 2 := (core.num.U16.to_be_bytes IPV6).property
     rw [hhdr]
     have hlim : _root_.Link.Eth.FrameLimit.envelope.withoutFcs = 1996 := by
-      simp [_root_.Link.Eth.FrameLimit.withoutFcs, _root_.Link.Eth.FrameLimit.envelope]
+      simp [_root_.Link.Eth.FrameLimit.withoutFcs]
     simp only [r, hlim, List.length_map, List.length_append, hto6, hsa6, hbv2,
       _root_.Link.Eth.Client.data, hpkt_len]
     omega
@@ -620,7 +615,7 @@ theorem u8_saturating_add_val (x y : U8) :
   have h := UScalar.saturating_add_val_eq x y
   change (core.num.U8.saturating_add x y).val = min (UScalar.max .U8) (x.val + y.val) at h
   have hmax : (UScalar.max .U8 : Nat) = 255 := by
-    simp only [UScalar.max, UScalar.size, UScalarTy.numBits]; decide
+    simp only [UScalar.max, UScalarTy.numBits]; decide
   omega
 
 theorem activeAt_min_u64_max (n : Nat) :

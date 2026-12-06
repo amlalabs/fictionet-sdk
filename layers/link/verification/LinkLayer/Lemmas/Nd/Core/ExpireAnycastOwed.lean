@@ -23,10 +23,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdCore
 
@@ -46,8 +42,8 @@ emitting silent `.expireUnresolvedAnycastNa` when unresolved or moving ready one
 (which is impossible when `¬ q.nd.Overdue c s.now.val`), leaving all other fields of `s` unchanged
 and leaving no expired anycast NA in `s'.owed`. -/
 theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-      (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val ≤ m →
+    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val ≤ m →
       (∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val),
         ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) →
       ∃ s' es q',
@@ -118,7 +114,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           ih inv k1 (by omega) (by omega) hpre1
         refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hpost_exp, hclean, hinv'⟩
         rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-        simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
+        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
         exact hloop
       | Nd out =>
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
@@ -312,7 +308,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             fun hnm hno => let ⟨hnm1, hno1⟩ := hclean1 hnm hno; hs1_f.now ▸ hclean2 hnm1 (hs1_f.now.symm ▸ hno1),
             hinv'⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c]
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
@@ -339,7 +335,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             ih inv k1 (by omega) (by omega) hpre1
           refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hpost_exp, hclean, hinv'⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c]
+          simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
@@ -381,7 +377,7 @@ theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ s' es q', ExpireAnycastOwedSpecPost c s q s' es q' := by
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hs'_len, hpost_exp, hclean, hinv'⟩ :=
     expire_anycast_owed_loop_spec s.owed_len.val inv 0#usize (Nat.zero_le _) (by simp)
       (by intro out hout; simp [owedNds] at hout)
@@ -392,7 +388,7 @@ theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ⟨hnm', hno', clean_owedNa_of_not_overdue hinv' hnm' (hs'_now.symm ▸ hno')⟩,
     hinv'⟩
   unfold discovery.Link.expire_anycast_owed
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hloop, uncurry_apply_pair]
+  simp only [array_as_ref_eq, Std.bind_ok, hlen8, hloop, uncurry_apply_pair]
 
 /-- If `expire_anycast_owed` preserves `owed_len`, no entry was popped, so the state is unchanged. -/
 theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -427,8 +423,8 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
         obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec st.owed_start k 8#usize invt.owed_start_lt hk8 (by decide)
         have hidx8 : idx.val < 8 := by have h8 : (8#usize).val = 8 := rfl; rw [h8] at hidxv; omega
         obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-          (Slice.index_usize_spec st.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
-        simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem] at hloop
+          (Slice.index_usize_spec st.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
+        simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem] at hloop
         cases hitem_c : item with
         | Arp a =>
           simp only [hitem_c, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hloop
@@ -507,8 +503,8 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
                   obtain ⟨ix, hix, hixv⟩ := ring_at_spec x.owed_start j 8#usize hxs hj8 (by decide)
                   have hix8 : ix.val < 8 := by have h8 : (8#usize).val = 8 := rfl; rw [h8] at hixv; omega
                   obtain ⟨it, hit, -⟩ := LinkStationSend.ok_of_spec
-                    (Slice.index_usize_spec x.owed.to_slice ix (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hix8))
-                  simp only [hix, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hit] at hl
+                    (Slice.index_usize_spec x.owed.to_slice ix (by simp [Slice.length, Array.val_to_slice]; exact hix8))
+                  simp only [hix, Std.bind_ok, array_as_ref_eq, hit] at hl
                   obtain ⟨b, -, hl⟩ := LinkLayerState.bind_success hl
                   cases b with
                   | true =>
@@ -565,9 +561,9 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
         rfl
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+    simp [Slice.len, Array.val_to_slice]
   unfold discovery.Link.expire_anycast_owed at hexp
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8] at hexp
+  simp only [array_as_ref_eq, Std.bind_ok, hlen8] at hexp
   obtain ⟨s_out, -, -, hloop_ok, -, -, -, -, -, -, -⟩ :=
     expire_anycast_owed_loop_spec s.owed_len.val inv 0#usize (Nat.zero_le _) (by simp)
       (by intro out hout; simp [owedNds] at hout)
@@ -608,8 +604,8 @@ calls `resolve6_now` on every non-`ALL_NODES` cache miss in `s.owed`, never muta
 If `s'.due = U64.MAX` afterwards, no insertions occurred (`s' = s`). With an empty upward queue every remaining
 non-`ALL_NODES` ND item has a live cache entry in `s'.nd.cache`. -/
 theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-      (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
+    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       ∃ s' es q', PruneOwedLoop0WithUpSpecPost c s q k s' es q' := by
   intro m; induction m with
   | zero =>
@@ -715,7 +711,6 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
                  rw [hsrc_eq] at this; rw [hrel.src_nonmcast] at this; cases this
                have hass : ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned := by
                  have ha := hrel.target_assigned
-                 unfold _root_.Link.Calls.NdState.assigned at ha
                  rw [inv.own_eq, List.any_eq_true] at ha
                  obtain ⟨oa, hoa, hcond_oa⟩ := ha
                  obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
@@ -772,7 +767,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
            have h1 := hdue2
            have h2 : s1.due.val ≤ U64.max := by
              have := s1.due.hBounds
-             simp only [U64.max, U64.rMax, U64.numBits, UScalar.max, UScalar.size, UScalarTy.numBits] at this ⊢
+             simp only [U64.max, U64.numBits, UScalarTy.numBits] at this ⊢
              omega
            rw [hmax, u64_max_val] at h1
            rw [u64_max_val]; omega
@@ -794,7 +789,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
              exact hdrop_k1 quiet out htail hne_all⟩,
       hinv', hup2.trans hup1⟩
     rw [discovery.Link.prune_owed_loop0, ite_eq_left hlt]
-    simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem]
+    simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem]
     have hstep_b : (do
         let self1 ←
           match item with

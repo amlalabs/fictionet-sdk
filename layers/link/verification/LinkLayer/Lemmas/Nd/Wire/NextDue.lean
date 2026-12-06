@@ -13,10 +13,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -289,7 +285,7 @@ theorem next_due_loop2_spec (due : U64) (routers : Slice nd.Router6) (k : Usize)
       · exact hall i (by omega) hilt r' hr' hr'0
     · have hcond' : ((r.address != 0#u128) && (r.until < due)) = false := by
         cases hc : ((r.address != 0#u128) && decide (r.until < due))
-        · simp [hc]
+        · simp
         · exact absurd hc hcond
       simp only [hcond', Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hk1]
       obtain ⟨d, hrec, hdle, hall⟩ := ih due k1 (by omega) (by omega)
@@ -380,7 +376,7 @@ theorem ready_dad_loop_spec (now : U64) (transmits : U32) (retrans : U64) (owned
     have hge : ¬ (k < Slice.len owned) := by
       intro hlt; have : k.val < (Slice.len owned).val := by scalar_tac
       simp only [Slice.len_val, Slice.length] at this; omega
-    have hlen_eq : (Slice.len owned).val = owned.val.length := by simp [Slice.len_val, Slice.length]
+    have hlen_eq : (Slice.len owned).val = owned.val.length := by simp
     refine ⟨Slice.len owned, { run := ?_, k_le := by omega, idx_le := by omega,
                                found := fun h => by omega, none_between := fun j h1 h2 => by omega }⟩
     unfold discovery.Link.ready_dad_loop
@@ -456,7 +452,7 @@ theorem ready_dad_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 
   have htr : tr.val = s.nd.dad_transmits.val := by
     simp only [tr, core.convert.num.FromU32U8.from, UScalar.val, BitVec.toNat_setWidth, UScalarTy.numBits]
     have hlt8 := s.nd.dad_transmits.hBounds
-    simp only [UScalar.size, UScalarTy.numBits] at hlt8
+    simp only [UScalarTy.numBits] at hlt8
     exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨owned, hown, hownv, hownl⟩ := nd_owned_spec s.nd hlen
   obtain ⟨idx, loop_post⟩ :=
@@ -681,7 +677,7 @@ theorem ready_ns_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4
     refine ⟨idx, src, { assigned := hsrc, run := ?_, idx_le := hile, found := ?_, none := ?_ }⟩
     · unfold discovery.Link.ready_ns
       rw [nd_cache_len_spec, Std.bind_ok, hsrc, Std.bind_ok]
-      simp only [h0, ↓reduceIte, mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+      simp only [h0, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
       exact hloop
     · intro hlt
       obtain ⟨n, hn, hp⟩ := hfound hlt

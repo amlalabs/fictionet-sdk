@@ -19,10 +19,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -170,7 +166,7 @@ theorem emit_ns_spec
     { n with since := s.now, deadline := dl, sent := sent1, want_ns := .Nothing, ns_spaced_from := .At s.now }
   let s4 := imback n'
   have hs4_val : s4.val = s.nd.cache.val.set place.val n' := by
-    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice, slice_set_val]
+    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice]
   let cacheArr' := arrayMutBack s.nd.cache s4
   have hcacheArr'_val : cacheArr'.val = s.nd.cache.val.set place.val n' := by
     dsimp only [cacheArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hcache8]; simp), hs4_val]
@@ -326,7 +322,7 @@ theorem emit_ns_spec
             cases c1.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = a)) with
             | some x => rfl
             | none =>
-              simp only [Option.or_none, Option.none_or, n']
+              simp only [Option.none_or, n']
               cases (n.address != 0#u128 && decide (ip6Of n.address = a)) <;> rfl
           case cacheFields =>
             intro x hx hxz

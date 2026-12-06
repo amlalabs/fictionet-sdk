@@ -28,10 +28,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore
 open LinkLayerProgress
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
@@ -479,8 +475,8 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       exact ⟨hm_f, hnod, hmatch⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | holdBack | forget _ _ =>
       subst hmiss; exact ⟨hnm, hnod, hmatch⟩
-    | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hdn
-    | taken => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hab
+    | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
+    | taken => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hab
   | ipv6DisabledDrop _ _ =>
     replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact ⟨hnm, hnod, hmatch⟩
   | tick t' =>
@@ -830,7 +826,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
               by_cases hyb : y.address = b
               · rw [← hyb]; exact hrel y hy
               · simp [hyb] at hfy
-            simp [List.findSome?_cons, hxb, hrest]
+            simp [hxb, hrest]
           | some x' =>
             rw [ha, List.findSome?_cons] at h
             obtain ⟨hx'a, _, hx't⟩ := age_mem_props ha
@@ -840,7 +836,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
               cases hsx' : x'.status with
               | tentative d0 =>
                 rw [hsx'] at h; cases h
-                simp [List.findSome?_cons, hxb, hx't d hsx']
+                simp [hxb, hx't d hsx']
               | assigned _ =>
                 rw [hsx'] at h
                 have hrest := ih h
@@ -850,7 +846,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
                 · simp [hyb] at hfy
             · have hx'b : x'.address ≠ b := by rw [hx'a]; exact hxb
               simp only [hx'b, ↓reduceIte] at h
-              simp [List.findSome?_cons, hxb, ih h]
+              simp [hxb, ih h]
       refine ⟨b, d, ?_, hcase⟩
       unfold _root_.Link.Calls.NdState.test at htb ⊢
       rw [hown'] at htb

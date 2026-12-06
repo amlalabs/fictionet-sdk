@@ -20,10 +20,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -246,13 +242,12 @@ theorem redirect_learn_rfc (target destination : U128)
     | none => exact ⟨none, rfl, rfl⟩
     | some link =>
       by_cases h : target = destination
-      · simp [h, htd.mpr h, readEntry, readReach]
+      · simp [h, readEntry, readReach]
       · simp [h, show ip6Of target ≠ ip6Of destination from fun e => h (htd.mp e),
           readEntry, readReach]
   | some en =>
     by_cases h : target = destination
-    · have h' : ip6Of target = ip6Of destination := htd.mpr h
-      simp only [h, h', ↓reduceIte, Std.bind_tc_ok, Std.bind_ok]
+    · simp only [h, ↓reduceIte, Std.bind_ok]
       cases tlla with
       | none =>
         refine ⟨some { en with router := en.router }, rfl, ?_⟩
@@ -272,7 +267,7 @@ theorem redirect_learn_rfc (target destination : U128)
           simp only [Option.map_some, hmatch, ↓reduceIte, Option.some.injEq]
           simp [readEntry, readReach]
     · have h' : ip6Of target ≠ ip6Of destination := fun e => h (htd.mp e)
-      simp only [h, h', ↓reduceIte, Std.bind_tc_ok, Std.bind_ok]
+      simp only [h, h', ↓reduceIte, Std.bind_ok]
       cases tlla with
       | none =>
         refine ⟨some { en with router := .Yes }, rfl, ?_⟩
@@ -334,7 +329,7 @@ theorem na_update_ok (router solicited overrides : Bool)
       | some en =>
         cases hr0 : en.reach <;> cases ht0 : tlla.map macOf <;> cases hir : en.isRouter <;>
           cases router <;> cases solicited <;> cases overrides <;>
-          simp [hr0, ht0, hir] <;> (try split <;> simp)
+          simp [hr0, hir] <;> (try split <;> simp)
     refine ⟨?_, ?_⟩
     · cases hs : acts.solicit with
       | Nothing => rfl

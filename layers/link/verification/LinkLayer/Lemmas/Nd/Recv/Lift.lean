@@ -13,10 +13,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -202,7 +198,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           · intro x hx
             left
             have := missed_of_dropped_mem inv hperm hdrop hm x hx
-            simp [q', n', hm_or, this]
+            simp [q', n', this]
           · rw [hinv_fields.address, hinv_fields.owed, hinv_fields.owed_start,
               hinv_fields.owed_len]
             refine hlive.imp fun out sol hrel => ?_
@@ -347,8 +343,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           · subst hia
             rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
           · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
-            (try rw [hinv_fields.now]);
-              (try rw [hinv_fields.nd_retrans_ms])
+            try rw [hinv_fields.now]
             exact inv.own_refused_inv i hi o' ho' htent'
         case dueBoundFld =>
           refine ⟨?_, ?_, ?_, ?_⟩
@@ -679,7 +674,7 @@ theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLin
       · have hnotmoved : decide ((q.nd.cache x).map (·.reach) ≠ (_root_.Link.Nd.Host.raLearn slla (q.nd.cache x)).map (·.reach)) = false := by
           have hcx'' : _root_.Link.Nd.Host.raLearn slla (some ex0) = some ex := hcx0 ▸ hcx
           simp [hcx0, hcx'', hreq]
-        simp only [hnotmoved, ↓reduceIte] at hbody
+        simp only [hnotmoved] at hbody
         refine ⟨hen, Or.inr (Or.inl ⟨x, ex0, hcx0, ?_⟩)⟩
         rcases hbody with ⟨hd, hto⟩ | ⟨hreach, hnm, hnu, hto⟩
         · exact Or.inl ⟨hreq.trans hd, hto⟩
@@ -710,7 +705,7 @@ theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLin
       · simp only [hmv, Bool.true_or, true_and, ↓reduceIte] at hto
         omega
       · simp only [Bool.not_eq_true] at hmv
-        simp only [hmv, Bool.false_or, and_false, ↓reduceIte] at hto
+        simp only [hmv, Bool.false_or] at hto
         exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
     · simp only [hxs, false_and, ↓reduceIte] at hto
       exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩

@@ -28,10 +28,6 @@ open fictionet_layer_link
 open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
@@ -75,7 +71,7 @@ theorem solicited_node_spec (a : U128) :
     intro h; rw [h] at hdiv; simp at hdiv
   refine ⟨g, { run := ?_, ip6_eq := hip6, top_byte := hdiv, ne_zero := hne0, ne_one := hne1 }⟩
   unfold nd.solicited_node
-  simp only [lift, Std.bind_ok] <;> rfl
+  simp only [lift, Std.bind_ok]; rfl
 
 theorem group_link_spec (g : U128) :
     ∃ m, nd.group_link g = ok m ∧
@@ -456,7 +452,7 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       unfold ndwire.option_octets
       simp only [ho, hidx 0#usize (by decide), hidx 1#usize (by decide), hidx 2#usize (by decide),
         hidx 3#usize (by decide), hidx 4#usize (by decide), hidx 5#usize (by decide),
-        Std.bind_ok, hb, List.getElem_cons_zero, List.getElem_cons_succ, arr]
+        Std.bind_ok, hb, arr]
       rfl
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
     refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
@@ -470,7 +466,7 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       unfold ndwire.option_octets
       simp only [ho, hidx 0#usize (by decide), hidx 1#usize (by decide), hidx 2#usize (by decide),
         hidx 3#usize (by decide), hidx 4#usize (by decide), hidx 5#usize (by decide),
-        Std.bind_ok, hb, List.getElem_cons_zero, List.getElem_cons_succ, arr]
+        Std.bind_ok, hb, arr]
       rfl
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
     refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
@@ -644,7 +640,7 @@ theorem ndwire_put_message_ok
   have hlen_bound : (LinkNdEmitRfc.bodyOf out.header).kind.fixedLen + sl.val.length ≤ 4294967295 := by
     rw [hkind_eq, hslv, optBytes_length]
     cases hh : out.header <;> cases ho : out.option <;>
-      simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, hh, ho]
+      simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, ho]
   cases r with
   | Err e =>
     exfalso

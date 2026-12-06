@@ -24,10 +24,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
-set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
@@ -83,7 +79,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm0_mono : q.nd.missedDeadline = true → m0 = true := fun h => hm0.mpr (Or.inl h)
   have hm0_or : (q.nd.missedDeadline || m0) = m0 := by
-    cases hqm : q.nd.missedDeadline <;> simp [hm0_mono, *]
+    cases hqm : q.nd.missedDeadline <;> simp [*]
   have hqat : q.at s.now.val = q := state_at_eq inv.clock_eq
   have hcond_nd : q.nd.ipv6Disabled = false ∧ _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst ∧
       _root_.Link.Nd.isLoopback ip.src = false ∧ _root_.Link.Nd.isMulticast ip.src = false :=
@@ -172,7 +168,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
               ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
               [readOwedUp (OwedUp.Address (.Duplicate o.address false))] := by
           simpa [s_dad, o_dad] using hup_ring'
-        obtain ⟨hends, hdis, ht_b, ht_a, ha_a, inv'⟩ :=
+        obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
           found_duplicate_stateInv inv idx o { o.dad with received := 1#u32 } hlt_val ho host
             hs'_eq_s hown_val_s hup_len' hup_ring_s hm0
         -- Show `(q.nd.setTest (ip6Of target) r.1).Ends c (ip6Of target) .duplicate n'`
@@ -201,7 +197,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             induction q.nd.own with
             | nil => rfl
             | cons x xs ih =>
-              simp only [List.filter_cons, List.map_cons]
+              simp only [List.filter_cons]
               by_cases hxa : x.address = ip6Of target
               · cases hst : x.status <;> simp [hxa, hst, ih]
               · simp [hxa, ih]
@@ -224,14 +220,14 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             exact hends_after_setTest
           · simp [n', inv.ipv6_enabled]
           · simp only [ho_addr, inv.ipv6_enabled] at ht_b ht_a ha_a ⊢
-            simp [q', n', ht_b, ht_a, ha_a, hdis, ho_addr, inv.ipv6_enabled]
+            simp [q', n', ht_b, ht_a, ha_a, ho_addr, inv.ipv6_enabled]
         refine ⟨s', [.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false], q',
           { run := ?_, runs := runs_single hstep_nd, below_eq := rfl, above_nil := rfl, up_nil := rfl,
             down_nil := rfl, time_ok := ?_, clean := ?_,
             preserved := by rw [hs'_eq_s]; exact rsFieldsPreserved_refl s, inv := inv' }⟩
         · unfold discovery.Link.solicited
           rw [hidx_ok, Std.bind_ok]
-          simp only [heq_len, ↓reduceIte, mem_own_ref, array_as_ref_eq, Std.bind_ok]
+          simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
           simp only [host, bind_ok_pair, ↓reduceIte]
           rw [hdad_ok, bind_ok_pair, array_as_mut_eq, bind_ok_pair, hmut_idx, bind_ok_pair]
@@ -346,7 +342,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             inv := inv.with_missedDeadline m0 hm0_mono }⟩
         · unfold discovery.Link.solicited
           rw [hidx_ok, Std.bind_ok]
-          simp only [heq_len, ↓reduceIte, mem_own_ref, array_as_ref_eq, Std.bind_ok]
+          simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
           simp only [host, bind_ok_pair, ↓reduceIte]
           rw [hdad_ok, bind_ok_pair, array_as_mut_eq, bind_ok_pair, hmut_idx, bind_ok_pair]
@@ -357,7 +353,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     | Assigned =>
       have hsize : Slice.len s.owed.to_slice = 8#usize := by
         apply UScalar.eq_of_val_eq
-        simp [Slice.len, Slice.length, Array.val_to_slice, s.owed.property]
+        simp [Slice.len, Array.val_to_slice, s.owed.property]
       have hne8 : s.owed_len ≠ 8#usize := fun h => by
         have hval := congrArg UScalar.val h
         have h8 : (8#usize).val = 8 := rfl
@@ -370,16 +366,15 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       obtain ⟨after1, hafter1, -⟩ := ns_learn_ok env.source slla before
       have hrun := branch_post.run
       refine ⟨s', es, q', solicitedSpecPost_of_branch branch_post ?_⟩
-      simp only [hbefore, hafter1, hne8, ↓reduceIte, assignedReply, Bool.false_eq_true,
-        Std.bind_ok, bind_ok_pair, uncurry_apply_pair] at hrun
+      simp only [hbefore, hafter1, hne8, ↓reduceIte, assignedReply,
+        Std.bind_ok] at hrun
       unfold discovery.Link.solicited
       rw [hidx_ok, Std.bind_ok]
-      simp only [heq_len, ↓reduceIte, mem_own_ref, array_as_ref_eq, Std.bind_ok]
+      simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
       rw [hidx_get, Std.bind_ok]
       simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
-      simp only [discovery.Link.admit_solicited, mem_owed_ref, array_as_ref_eq, Std.bind_ok,
-        hsize, hne8, hbefore, hafter1, ↓reduceIte, bind_ok_pair, uncurry_apply_pair,
-        Bool.false_eq_true]
+      simp only [discovery.Link.admit_solicited, array_as_ref_eq, Std.bind_ok,
+        hsize, hne8, hbefore, hafter1, ↓reduceIte, uncurry_apply_pair]
       exact hrun
     | Duplicate =>
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).2.2 host
@@ -404,7 +399,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           inv := inv.with_missedDeadline m0 hm0_mono }⟩
       · unfold discovery.Link.solicited
         rw [hidx_ok, Std.bind_ok]
-        simp only [heq_len, ↓reduceIte, mem_own_ref, array_as_ref_eq, Std.bind_ok]
+        simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
         rw [hidx_get, Std.bind_ok]
         simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -536,7 +531,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       · rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
         simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
         rw [hown_ok, Std.bind_ok]
-        simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+        simp only [lift, array_as_ref_eq, Std.bind_ok]
         rw [hread_ok, Std.bind_ok]
       · intro e he; simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl
       · intro hnm hnod
@@ -648,7 +643,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         obtain ⟨me, hme⟩ := _root_.Link.Calls.exists_missedAt c q_e.nd s_e.now.val
         have hme_mono : q_e.nd.missedDeadline = true → me = true := fun h => hme.mpr (Or.inl h)
         have hme_or : (q_e.nd.missedDeadline || me) = me := by
-          cases hqm : q_e.nd.missedDeadline <;> simp [hme_mono, *]
+          cases hqm : q_e.nd.missedDeadline <;> simp [*]
         have hqat_e : q_e.at s_e.now.val = q_e := state_at_eq inv_e.clock_eq
         let q' : _root_.Link.Calls.State := { q_e with nd := { q_e.nd with missedDeadline := me } }
         have hstep_rs : _root_.Link.Calls.Step c q_e (.nd b f s_e.now.val ip icmp (.accept .rs os) false) q' := by
@@ -668,7 +663,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, array_as_ref_eq, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -688,7 +683,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, array_as_ref_eq, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -709,7 +704,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, array_as_ref_eq, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -730,7 +725,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, array_as_ref_eq, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -751,7 +746,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, array_as_ref_eq, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
