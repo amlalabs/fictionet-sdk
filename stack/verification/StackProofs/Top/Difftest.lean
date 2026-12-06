@@ -1598,7 +1598,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     have hlen : ∀ {α : Type} (n : Usize) (x : α),
         Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
       apply UScalar.eq_of_val_eq
-      simp [Slice.len, Std.Array.to_slice, (Std.Array.repeat n x).property]
+      simp [Slice.len, Std.Array.to_slice]
     rw [IpEffect.arenas_fit_effect]
     refine .fits (s4 := arenas.addresses4.to_slice) (s6 := arenas.addresses6.to_slice)
       (r4 := arenas.routes4.to_slice) (r6 := arenas.routes6.to_slice)
