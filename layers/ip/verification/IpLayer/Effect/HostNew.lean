@@ -1,10 +1,17 @@
 import FictionetLayerIp
+import CodecMeaning
 
 /-! # `Host::new`, the one place proofs read it
 
-Effect relation characterizing every callee result and initial field value
-produced by `Host.new`. Calls to `icmp.Limit.new` and `payload_limits` appear
-directly as callee premises without unfolding them. -/
+`new` makes a host with no address, route or group: it clears the four
+address and route arenas (`NO_CIDR4`, `NO_CIDR6`, `NO_ROUTE4`, `NO_ROUTE6`),
+starts both ICMP limiters full (`icmp.Limit.new`), takes the payload limits
+of the configured MTU (`payload_limits`), keeps the ICMP ring it is given,
+and sets the clock to 0 with no wake, no cached next hop, no redirect and
+no path MTU learned.
+
+`host_new_effect` states a run as `HostNewRun`, with the slices it fills in
+`HostNewWitness`. It is the only proof that unfolds `Host.new`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -13,15 +20,8 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases m with
-  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
-
 /-- Witness data produced by `Host::new`. -/
-structure HostNewWitness (A4 A6 R4 R6 : Type _) where
+structure HostNewWitness (A4 A6 R4 R6 : Type) where
   limit : icmp.Limit
   payloadMax : U32 × U32
   v4Slice : Slice Cidr4
@@ -39,7 +39,7 @@ structure HostNewWitness (A4 A6 R4 R6 : Type _) where
 
 /-- Pure effect relation of `Host::new`. -/
 structure HostNewRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (config : Config) (v4 : A4) (v6 : A6) (rt4 : R4) (rt6 : R6)
     (owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -90,7 +90,7 @@ structure HostNewRun
   pmtu4Eq : out.pmtu4 = Std.Array.repeat 61#usize NO_PMTU4
 
 theorem host_new_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (config : Config) (v4 : A4) (v6 : A6) (rt4 : R4) (rt6 : R6)
     (owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -98,16 +98,16 @@ theorem host_new_to_run
     (h : Host.new mem config v4 v6 rt4 rt6 owed = ok out) :
     ∃ w, HostNewRun mem config v4 v6 rt4 rt6 owed out w := by
   unfold Host.new at h
-  obtain ⟨lim, hlim, h⟩ := bind_ok_elim h
-  obtain ⟨pmax, hpmax, h⟩ := bind_ok_elim h
-  obtain ⟨⟨v4Slice, v4Back⟩, hv4Mut, h⟩ := bind_ok_elim h
-  obtain ⟨v4Filled, hv4Fill, h⟩ := bind_ok_elim h
-  obtain ⟨⟨v6Slice, v6Back⟩, hv6Mut, h⟩ := bind_ok_elim h
-  obtain ⟨v6Filled, hv6Fill, h⟩ := bind_ok_elim h
-  obtain ⟨⟨rt4Slice, rt4Back⟩, hrt4Mut, h⟩ := bind_ok_elim h
-  obtain ⟨rt4Filled, hrt4Fill, h⟩ := bind_ok_elim h
-  obtain ⟨⟨rt6Slice, rt6Back⟩, hrt6Mut, h⟩ := bind_ok_elim h
-  obtain ⟨rt6Filled, hrt6Fill, h⟩ := bind_ok_elim h
+  obtain ⟨lim, hlim, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨pmax, hpmax, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨⟨v4Slice, v4Back⟩, hv4Mut, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨v4Filled, hv4Fill, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨⟨v6Slice, v6Back⟩, hv6Mut, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨v6Filled, hv6Fill, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨⟨rt4Slice, rt4Back⟩, hrt4Mut, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨rt4Filled, hrt4Fill, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨⟨rt6Slice, rt6Back⟩, hrt6Mut, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨rt6Filled, hrt6Fill, h⟩ := CodecMeaning.bind_eq_ok h
   obtain rfl := Result.ok_injective h
   exact ⟨{
     limit := lim
@@ -170,7 +170,7 @@ theorem host_new_to_run
   }⟩
 
 theorem host_new_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (config : Config) (v4 : A4) (v6 : A6) (rt4 : R4) (rt6 : R6)
     (owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -199,7 +199,7 @@ theorem host_new_of_run
 
 /-- Characterization of `Host::new` in terms of `HostNewRun`. -/
 theorem host_new_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (config : Config) (v4 : A4) (v6 : A6) (rt4 : R4) (rt6 : R6)
     (owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)

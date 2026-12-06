@@ -1,10 +1,16 @@
 import FictionetLayerIp
+import CodecMeaning
 
 /-! # `Ip::configured`, the one place proofs read it
 
-Effect relation characterizing every callee call and field update performed by
-`Ip.configured`. Calls to `payload_limits` and `Host.mtu6` appear directly as
-callee premises without unfolding them. -/
+`configured` finishes a layer once its addresses and groups are in: it forgets
+the cached next hops and the IPv4 redirect and path MTU cache
+(`clearedHost`), and sets the payload limits from the configured MTU
+(`payload_limits`) for IPv4 and from the host's IPv6 MTU (`Host.mtu6`) for
+IPv6.
+
+`configured_effect` states a run as `ConfiguredRun`. It is the only proof
+that unfolds `Ip.configured`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -13,16 +19,9 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases m with
-  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
-
 /-- Intermediate host state prepared before querying `Host.mtu6` in `Ip.configured`. -/
 def clearedHost
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
   { h with
     last4 := (0#u32, none)
@@ -43,7 +42,7 @@ structure ConfiguredWitness where
 
 /-- Pure effect relation of `Ip::configured`. -/
 structure ConfiguredRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (ip out : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (w : ConfiguredWitness) : Prop where
   payload4Call : payload_limits ip.host.config.mtu = ok (w.p4, w.p4Unused)
@@ -52,15 +51,15 @@ structure ConfiguredRun
   outEq : out = { ip with host := { clearedHost ip.host with payload_max := (w.p4, w.p6) } }
 
 theorem configured_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (self out : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Ip.configured mem self = ok out) :
     ∃ w, ConfiguredRun mem self out w := by
   unfold Ip.configured at h
-  obtain ⟨⟨p4, p4Unused⟩, hp4, h⟩ := bind_ok_elim h
-  obtain ⟨mtu6, hmtu6, h⟩ := bind_ok_elim h
-  obtain ⟨⟨p6Unused, p6⟩, hp6, h⟩ := bind_ok_elim h
+  obtain ⟨⟨p4, p4Unused⟩, hp4, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨mtu6, hmtu6, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨⟨p6Unused, p6⟩, hp6, h⟩ := CodecMeaning.bind_eq_ok h
   obtain rfl := Result.ok_injective h
   exact ⟨{
     p4 := p4
@@ -76,7 +75,7 @@ theorem configured_to_run
   }⟩
 
 theorem configured_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (self out : Ip M A4 A6 R4 R6 Sl Re Ms Mb) {w : ConfiguredWitness}
     (r : ConfiguredRun mem self out w) :
@@ -92,7 +91,7 @@ theorem configured_of_run
 
 /-- Characterization of `Ip::configured` in terms of `ConfiguredRun`. -/
 theorem configured_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (self out : Ip M A4 A6 R4 R6 Sl Re Ms Mb) :
     Ip.configured mem self = ok out ↔ ∃ w, ConfiguredRun mem self out w :=

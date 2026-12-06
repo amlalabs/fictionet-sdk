@@ -1,9 +1,14 @@
 import FictionetLayerIp
+import CodecMeaning
 
 /-! # `icmp::Icmp::new`, the one place proofs read it
 
-Effect relation characterizing every callee result and initial field value
-produced by `icmp.Icmp.new`. -/
+`new` makes an empty ICMP output ring: it clears the message arena
+(`NO_MESSAGE`), keeps the byte arena, and takes its slot count and slot size
+from the layout.
+
+`icmp_new_effect` states a run as `IcmpNewRun`, with the slice it fills in
+`IcmpNewWitness`. It is the only proof that unfolds `icmp.Icmp.new`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -12,22 +17,15 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases m with
-  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
-
 /-- Witness data produced by `icmp::Icmp::new`. -/
-structure IcmpNewWitness (Ms : Type _) where
+structure IcmpNewWitness (Ms : Type) where
   queueSlice : Slice icmp.Message
   queueFilled : Slice icmp.Message
   queueBack : Slice icmp.Message → Ms
 
 /-- Pure effect relation of `icmp::Icmp::new`. -/
 structure IcmpNewRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (w : IcmpNewWitness Ms) : Prop where
@@ -43,15 +41,15 @@ structure IcmpNewRun
   lenEq : out.len = 0#usize
 
 theorem icmp_new_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : icmp.Icmp.new mem queue bytes layout = ok out) :
     ∃ w, IcmpNewRun mem queue bytes layout out w := by
   unfold icmp.Icmp.new at h
-  obtain ⟨⟨queueSlice, queueBack⟩, hmut, h⟩ := bind_ok_elim h
-  obtain ⟨queueFilled, hfill, h⟩ := bind_ok_elim h
+  obtain ⟨⟨queueSlice, queueBack⟩, hmut, h⟩ := CodecMeaning.bind_eq_ok h
+  obtain ⟨queueFilled, hfill, h⟩ := CodecMeaning.bind_eq_ok h
   obtain rfl := Result.ok_injective h
   exact ⟨{
     queueSlice := queueSlice
@@ -69,7 +67,7 @@ theorem icmp_new_to_run
   }⟩
 
 theorem icmp_new_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) {w : IcmpNewWitness Ms}
@@ -86,7 +84,7 @@ theorem icmp_new_of_run
 
 /-- Characterization of `icmp::Icmp::new` in terms of `IcmpNewRun`. -/
 theorem icmp_new_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type _}
+    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) :
