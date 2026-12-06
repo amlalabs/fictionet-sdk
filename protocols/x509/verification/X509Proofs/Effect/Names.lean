@@ -5,7 +5,6 @@ import FictionetProtoX509.Groups.x509_pem_blank
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509
 
-set_option linter.unusedSimpArgs false
 
 namespace X509Proofs.Effect
 

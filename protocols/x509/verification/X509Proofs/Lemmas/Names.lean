@@ -16,7 +16,6 @@ non-empty scheme-specific part (RFC 3986 3.1, RFC 5280 4.2.1.6) and
 open Aeneas Aeneas.Std Result fictionet_proto_x509
 open X509Proofs.Effect
 
-set_option linter.unusedSimpArgs false
 
 namespace X509CodecNames
 

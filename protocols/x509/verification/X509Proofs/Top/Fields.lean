@@ -15,7 +15,6 @@ field is a CHOICE).
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_x509
 open X509CodecTags X509Proofs.Effect
 
-set_option linter.unusedSimpArgs false
 
 namespace X509CodecFields
 

@@ -19,7 +19,6 @@ Two steps of the PEM parser `PemBlocks`, each stated against RFC 7468:
 open Aeneas Aeneas.Std Result fictionet_proto_x509 X509Spec.Pem
 open X509Proofs.Effect
 
-set_option linter.unusedSimpArgs false
 
 namespace X509CodecPemParse
 
@@ -47,7 +46,7 @@ theorem symNat_inj (v w : Nat) (hv : v < 64) (hw : w < 64)
 theorem ofNat_inj (a c : Nat) (ha : a < 256) (hc : c < 256) :
     UInt8.ofNat a = UInt8.ofNat c ↔ a = c := by
   rw [← UInt8.toNat_inj, UInt8.toNat_ofNat', UInt8.toNat_ofNat']
-  simp only [UInt8.size, Nat.reducePow] at *
+  simp only [Nat.reducePow] at *
   rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
 
 theorem base64Char_iff (b : U8) : Base64Char (UInt8.ofNat b.val) ↔ isB64Nat b.val := by
@@ -393,12 +392,12 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
               d.toNat ≤ 31 ∨ 127 ≤ d.toNat
           · rw [ite_eq_left hbad] at hs
             have hbn := hbad
-            simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+            simp only [true_and] at hbn
             have : ¬ LabelChar d := by rw [labelChar_iff]; omega
             simp [good_cons_none _ d rest' hs, hl', this]
           · rw [ite_eq_right hbad] at hs
             have hbn := hbad
-            simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+            simp only [true_and] at hbn
             have hl : LabelChar d := by rw [labelChar_iff]; omega
             have h32 : decide (d.toNat = 32) = false := by simp; omega
             rw [h32] at hs
@@ -411,7 +410,7 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
           c.toNat ≤ 31 ∨ 127 ≤ c.toNat
       · rw [ite_eq_left hbad] at hs
         have hbn := hbad
-        simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+        simp only [Bool.false_eq_true, false_and, false_or] at hbn
         have hl' : ¬ LabelChar c := by rw [labelChar_iff]; omega
         have hj : (c == 0x2D || c == 0x20) = false := by
           cases e : (c == 0x2D || c == 0x20)
@@ -426,7 +425,7 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
           simp [hl', hj] at h
       · rw [ite_eq_right hbad] at hs
         have hbn := hbad
-        simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+        simp only [Bool.false_eq_true, false_and, false_or] at hbn
         by_cases h32 : c.toNat = 32
         · have hsep : decide (c.toNat = 32) = true := by simp [h32]
           rw [hsep] at hs
@@ -450,12 +449,12 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
                   d.toNat ≤ 31 ∨ 127 ≤ d.toNat
               · rw [ite_eq_left hbad2] at hs2
                 have hbn := hbad2
-                simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+                simp only [true_and] at hbn
                 have : ¬ LabelChar d := by rw [labelChar_iff]; omega
                 simp [good_cons_none _ d rest' hs2, hl', this]
               · rw [ite_eq_right hbad2] at hs2
                 have hbn := hbad2
-                simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+                simp only [true_and] at hbn
                 have hl : LabelChar d := by rw [labelChar_iff]; omega
                 have hd32 : decide (d.toNat = 32) = false := by simp; omega
                 rw [hd32] at hs2
@@ -495,12 +494,12 @@ theorem good_start (r : List UInt8) : G ⟨0, 0, false, false⟩ r ↔ Label r :
           c.toNat ≤ 31 ∨ 127 ≤ c.toNat
       · rw [ite_eq_left hbad] at hs
         have hbn := hbad
-        simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+        simp only [true_and, Bool.false_eq_true, false_and, false_or] at hbn
         have : ¬ LabelChar c := by rw [labelChar_iff]; omega
         simp [good_cons_none _ c rest hs, this]
       · rw [ite_eq_right hbad] at hs
         have hbn := hbad
-        simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+        simp only [true_and, Bool.false_eq_true, false_and, false_or] at hbn
         have hl : LabelChar c := by rw [labelChar_iff]; omega
         have hsep : decide (c.toNat = 32) = false := by simp; omega
         rw [hsep] at hs

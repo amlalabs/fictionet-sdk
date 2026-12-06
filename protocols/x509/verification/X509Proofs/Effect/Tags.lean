@@ -4,7 +4,6 @@ import FictionetProtoX509.Groups.x509_Frame_select_ordered_context
 
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_x509
 
-set_option linter.unusedSimpArgs false
 
 namespace X509Proofs.Effect
 
@@ -40,7 +39,7 @@ theorem is_time_effect (t : asn1.Tag) :
   obtain ⟨c, k, n⟩ := t
   unfold x509.is_time
   cases c <;> cases k <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, ok.injEq,
-    false_and, and_false, and_true, true_and, Bool.true_eq_false, false_iff, not_or]
+    false_and, and_false, true_and, Bool.true_eq_false]
   · split
     · simp [CodecMeaning.uscalar_mk_val]
     · simp [CodecMeaning.uscalar_mk_val]
@@ -106,7 +105,7 @@ theorem accepts_general_name_effect (t : asn1.Tag) :
     simp [asn1.Class.Insts.CoreCmpPartialEqClass.eq, asn1.Class.read_discriminant]
   by_cases hle : n ≤ 8#u32
   · have hv : n.val ≤ 8 := by scalar_tac
-    simp only [hle, ↓reduceIte, hv, true_and]
+    simp only [↓reduceIte, hv, true_and]
     split
     · cases k <;> simp [CodecMeaning.uscalar_mk_val]
     · cases k <;> simp [CodecMeaning.uscalar_mk_val]
@@ -119,7 +118,7 @@ theorem accepts_general_name_effect (t : asn1.Tag) :
       have := val_ne_of_ne n 5 (by decide) h5
       simp_all
   · have hv : ¬ n.val ≤ 8 := by scalar_tac
-    simp [hle, hv]
+    simp [hv]
 
 theorem accepts_rdn_effect (t : asn1.Tag) :
     x509.accepts .Rdn t false =
@@ -293,7 +292,7 @@ private theorem select_ordered_context_raw (f : x509.Frame) (t : asn1.Tag) (hn :
   simp only [hn]
   rcases hk with ⟨hk, rfl, rfl, rfl⟩ | ⟨hk, rfl, rfl, rfl⟩ <;> simp only [hk] <;> cases c <;>
     simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
-      asn1.Class.Insts.CoreCmpPartialEqClass, asn1.Class.Insts.CoreCmpPartialEqClass.eq,
+      asn1.Class.Insts.CoreCmpPartialEqClass.eq,
       asn1.Class.read_discriminant]
   all_goals split
   all_goals (try (cases k <;> simp [CodecMeaning.uscalar_mk_val] <;> done))

@@ -5,7 +5,6 @@ import FictionetProtoX509.Groups.x509_PemBlocks_base64_digit
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509
 
-set_option linter.unusedSimpArgs false
 
 namespace X509Proofs.Effect
 
@@ -72,8 +71,7 @@ theorem valid_label_loop_effect (l : Slice U8) (i : Usize) (s : Bool) (hi : i.va
   induction k using Nat.strong_induction_on generalizing i s with
   | _ k ih =>
     rw [x509.valid_label_loop]
-    simp only [core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
-      core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
+    simp only [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
     by_cases h : i.val < l.val.length
     · rw [List.getElem?_eq_getElem h]
       have hne : l.val ≠ [] := by
@@ -98,8 +96,7 @@ theorem valid_label_loop_effect (l : Slice U8) (i : Usize) (s : Bool) (hi : i.va
       by_cases hc : isLabelCharByte (UInt8.ofNat l.val[i.val].val)
       · simp only [hc, decide_true, ↓reduceIte, decide_false, not_true_eq_false, next, labelRun]
       · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte, labelRun]
-        cases hjn : isJoinByte (UInt8.ofNat l.val[i.val].val) <;> cases s <;>
-          simp [hjn, next]
+        cases isJoinByte (UInt8.ofNat l.val[i.val].val) <;> cases s <;> simp [next]
     · have hz : i.val = l.val.length := by omega
       have hd : (sliceBytes l).drop i.val = [] := by simp [sliceBytes, hz]
       simp only [List.getElem?_eq_none (by omega : l.val.length ≤ i.val), hd, labelRun,
@@ -142,7 +139,7 @@ theorem base64_digit_raw_effect (b : U8) :
   all_goals first
     | (refine ⟨_, rfl, ?_⟩
        simp only [DigitOk, core.num.U8.wrapping_sub_val_eq, core.num.U8.wrapping_add_val_eq,
-         UScalar.size_UScalarTyU8, U8.size, U8.numBits, b64SymNat, isB64Nat]
+         UScalar.size_UScalarTyU8, U8.size, U8.numBits, b64SymNat]
        split_ifs <;> scalar_tac)
     | (split
        · exact ⟨_, rfl, by simp [DigitOk, b64SymNat]; try rfl⟩
@@ -275,7 +272,7 @@ theorem label_dash_effect (s : x509.PemBlocks) (hl : s.boundary.label_len.val < 
         simp only [lift, hz, bind_ok, core.option.Option.ok_or_some, Library.result_branch_ok]
         refine ⟨_, _, rfl, ?_⟩
         simp only [dash, α, h1', h0', ne_eq, not_true_eq_false, ↓reduceIte, hs,
-          Bool.false_eq_true, Option.some.injEq, true_and, hzv]
+          Bool.false_eq_true, true_and, hzv]
         trivial
   · have h1' : s.boundary.dashes.val ≠ 1 := fun e => h1 ((litU _ _).mpr e)
     have : (s.boundary.dashes != 1#usize) = true := by simpa using h1

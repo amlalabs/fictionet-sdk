@@ -12,7 +12,6 @@ labels of the RFC 7468 section 3 grammar (`X509Spec.Pem.Label`).
 open Aeneas Aeneas.Std Result fictionet_proto_x509 X509Spec.Pem
 open X509Proofs.Effect
 
-set_option linter.unusedSimpArgs false
 
 namespace X509CodecPem
 

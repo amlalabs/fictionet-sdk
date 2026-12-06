@@ -16,7 +16,6 @@ parser reads by themselves, the certificate extension values of RFC 5280
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_x509
 open X509Proofs.Effect
 
-set_option linter.unusedSimpArgs false
 
 namespace X509CodecTags
 
