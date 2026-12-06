@@ -20,7 +20,7 @@ open DhcpServerEffect
 
 set_option autoImplicit false
 
-namespace DhcpServerDecline
+namespace DhcpEffect.Server
 
 variable {M B O D J : Type}
 
@@ -205,4 +205,4 @@ theorem decline_effect (inst : server.Memory M B O D J) (s : server.Server M B O
     server.notice.Server.decline inst s r iface = ok (o, s') ↔ DeclineRun inst s r iface o s' :=
   ⟨decline_to_run inst s r iface o s', decline_of_run inst s r iface o s'⟩
 
-end DhcpServerDecline
+end DhcpEffect.Server

@@ -34,7 +34,7 @@ theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
   obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
     (U64.sub_spec (x := 4611686018427387904#u64) (y := s.now_ms) (by have := hinv.now; omega))
   by_cases hgt : ms > i1
-  · exact ⟨_, DhcpServerTick.tick_late inst s ms i1 hi1 hgt⟩
+  · exact ⟨_, DhcpEffect.Server.tick_late inst s ms i1 hi1 hgt⟩
   · have hms : ms.val ≤ i1.val := DhcpServerSound.val_le_of_not_lt hgt
     obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
       (U64.add_spec (x := s.now_ms) (y := ms) (by scalar_tac))
@@ -56,7 +56,7 @@ theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
         have hyz : y.val = z.val / 1000 := by simpa using hyv
         rw [hyz]
         exact this.trans (Nat.div_le_div_right (by omega)))
-    exact ⟨_, DhcpServerTick.tick_moves inst s ms i1 z offs offs' back k2 decl decl' back1 y k4
+    exact ⟨_, DhcpEffect.Server.tick_moves inst s ms i1 z offs offs' back k2 decl decl' back1 y k4
       hi1 hgt hz hom hdo hdm hy hdd⟩
 
 end DhcpServerTotalTick

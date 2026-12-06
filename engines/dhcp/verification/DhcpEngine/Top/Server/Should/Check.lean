@@ -47,8 +47,8 @@ def s1 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice s
 /-- `Server::new` accepts `arenas1` as it accepts `arenas0`: it reads no
 offer row. -/
 theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (some s1) := by
-  rw [(DhcpServerNew.new_effect mem cfg arenas1 1000#u64 restored0 _).mpr
-    (DhcpServerNew.NewRun.made (sj := joined0) (sd := decl0) (inside := 101#u64)
+  rw [(DhcpEffect.Server.new_effect mem cfg arenas1 1000#u64 restored0 _).mpr
+    (DhcpEffect.Server.NewRun.made (sj := joined0) (sd := decl0) (inside := 101#u64)
       (left := 0#u64) (secs := 1#u64) (sb := rows0) (outside := 0#usize)
       (by scalar_tac) sound_ok rfl (by rw [joined0_len, joined_bytes]; scalar_tac) rfl
       pool_addresses_ok (by rw [decl0_len, rows_cast]; scalar_tac)

@@ -22,7 +22,7 @@ open DhcpServerEffect
 
 set_option autoImplicit false
 
-namespace DhcpServerNew
+namespace DhcpEffect.Server
 
 variable {M B O D J : Type}
 
@@ -215,4 +215,4 @@ theorem new_effect (inst : server.Memory M B O D J) (config : server.config.Conf
       NewRun inst config arenas now restored r :=
   ⟨new_to_run inst config arenas now restored r, new_of_run inst config arenas now restored r⟩
 
-end DhcpServerNew
+end DhcpEffect.Server

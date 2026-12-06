@@ -19,7 +19,7 @@ open DhcpServerEffect
 
 set_option autoImplicit false
 
-namespace DhcpServerRelease
+namespace DhcpEffect.Server
 
 variable {M B O D J : Type}
 
@@ -116,4 +116,4 @@ theorem release_effect (inst : server.Memory M B O D J) (s : server.Server M B O
     server.notice.Server.release inst s r iface = ok (o, s') ↔ ReleaseRun inst s r iface o s' :=
   ⟨release_to_run inst s r iface o s', release_of_run inst s r iface o s'⟩
 
-end DhcpServerRelease
+end DhcpEffect.Server

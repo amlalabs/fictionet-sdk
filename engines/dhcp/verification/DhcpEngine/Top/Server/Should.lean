@@ -177,7 +177,7 @@ theorem tick_offers {inst : server.Memory M B O D J}
     {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
     offersOf inst s' = (offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms) := by
-  cases (DhcpServerTick.tick_effect inst s ms true s').mp h with
+  cases (DhcpEffect.Server.tick_effect inst s ms true s').mp h with
   | @moves _ now offs offs' back k2 decl decl' back1 i3 k4 _ _ _ hof hdo _ _ _ => ?_
   obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof

@@ -20,6 +20,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerSound DhcpServerDrop
 
+open DhcpEffect.Server
+
 namespace DhcpServerTick
 
 variable {M B O D J : Type}

@@ -53,15 +53,15 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   obtain ⟨nb, hnb⟩ : ∃ b, server.notice.Server.named inst s r = ok b :=
     ⟨_, named_spec inst hinv r⟩
   cases nb
-  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.unnamed hnb)⟩
+  · exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2 (.unnamed hnb)⟩
   obtain ⟨o, ho⟩ : ∃ o, server.request.Address.valid r.requested = ok o :=
     ⟨_, DhcpServerReq.valid_eq _⟩
   cases o with
-  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.no_address hnb ho)⟩
+  | none => exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2 (.no_address hnb ho)⟩
   | some a =>
   obtain ⟨ob, hob, -⟩ := DhcpServerOwns.owns_spec laws hinv hreq hkf iface a
   cases ob
-  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.not_owned hnb ho hob)⟩
+  · exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2 (.not_owned hnb ho hob)⟩
   obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
   obtain ⟨ns, hns, -⟩ := now_s_spec inst s
   obtain ⟨sd, backd, hsdref, ⟨hsdmut, hviewd, -⟩⟩ := lawful_view laws.declined s.arenas.declined
@@ -69,15 +69,15 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
     have := hinv.dlen; rwa [hviewd] at this
   obtain ⟨room, hroom, -, -⟩ := DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
   cases room
-  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+  · exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.no_room hnb ho hob hroom)⟩
   obtain ⟨o1, s1, hmark, -⟩ := mark_declined_spec sd s.declined_len a ns hdlen
   cases o1 with
-  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+  | none => exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.full hnb ho hob hroom hrow hns hsdmut hmark)⟩
   | some n =>
   cases row with
-  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+  | none => exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.no_row hnb ho hob hroom hrow hns hsdmut hmark)⟩
   | some j =>
   obtain ⟨bv⟩ := bindings_view laws hinv
@@ -91,9 +91,9 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
     { s.arenas with declined := backd s1 } } hsb j hjs
   by_cases ha : sb.val[j.val].address = a
   · obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
-    exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+    exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.released hnb ho hob hroom hrow hns hsdmut hmark hread ha hmut hidx)⟩
-  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+  · exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.other hnb ho hob hroom hrow hns hsdmut hmark hread ha)⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
@@ -104,10 +104,10 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
   obtain ⟨nb, hnb⟩ : ∃ b, server.notice.Server.named inst s r = ok b :=
     ⟨_, named_spec inst hinv r⟩
   cases nb
-  · exact ⟨_, (DhcpServerRelease.release_effect inst s r iface _ _).2 (.unnamed hnb)⟩
+  · exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2 (.unnamed hnb)⟩
   obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
   cases row with
-  | none => exact ⟨_, (DhcpServerRelease.release_effect inst s r iface _ _).2 (.no_row hnb hrow)⟩
+  | none => exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2 (.no_row hnb hrow)⟩
   | some j =>
     obtain ⟨bv⟩ := bindings_view laws hinv
     have hsb := bv.as_ref
@@ -127,13 +127,13 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
     have hrd := row_eq (sb := sb) s hsb j hjs
     by_cases ha : sb.val[j.val].address = r.header.ciaddr
     swap
-    · exact ⟨_, (DhcpServerRelease.release_effect inst s r iface _ _).2
+    · exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2
         (.other hnb j hrow _ hrd ha)⟩
     obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
     obtain ⟨s1, hs1⟩ := DhcpServerTotalRequest.forget_offer_total inst laws
       { s with arenas := { s.arenas with bindings := back (ib { d with state := .Released }) } }
       hinv.olen (fun o ho => (hinv.offers o ho).key) _ hkey
-    exact ⟨_, (DhcpServerRelease.release_effect inst s r iface _ _).2
+    exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2
       (.released hnb j hrow _ hrd ha sb back hmut d ib hidx s1 hs1)⟩
 
 theorem inform_total (config : server.config.Config) (s : server.Server M B O D J)

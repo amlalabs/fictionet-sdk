@@ -19,7 +19,7 @@ open DhcpServerEffect
 
 set_option autoImplicit false
 
-namespace DhcpServerReceive
+namespace DhcpEffect.Server
 
 variable {M B O D J : Type}
 
@@ -162,4 +162,4 @@ theorem receive_effect (inst : server.Memory M B O D J) (s : server.Server M B O
       ReceiveRun inst s payload iface out res :=
   ⟨receive_to_run inst s payload iface out res, receive_of_run inst s payload iface out res⟩
 
-end DhcpServerReceive
+end DhcpEffect.Server

@@ -19,7 +19,7 @@ open DhcpServerSound
 
 set_option autoImplicit false
 
-namespace DhcpServerTick
+namespace DhcpEffect.Server
 
 variable {M B O D J : Type}
 
@@ -146,4 +146,4 @@ theorem seconds_val {now secs : U64} (seconds : now / 1000#u64 = ok secs) :
   subst seconds
   simpa using hyv
 
-end DhcpServerTick
+end DhcpEffect.Server

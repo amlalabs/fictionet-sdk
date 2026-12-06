@@ -151,7 +151,7 @@ theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U6
 
 theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
   intro _laws config arenas now restored s0 h
-  cases (DhcpServerNew.new_effect inst config arenas now restored _).mp h with
+  cases (DhcpEffect.Server.new_effect inst config arenas now restored _).mp h with
   | @made sj sd inside i3 z sb outside hgt hb hsj hjl hsd hin hlt hi3 hz hsb hb1 hb2 hout hgt2 =>
     ?_
   have hl : (4611686018427387904#u64).val = 2 ^ 62 := DhcpEngineClient.limit_val
@@ -278,7 +278,7 @@ theorem new_offers (inst : server.Memory M B O D J) (config : server.config.Conf
     (s0 : server.Server M B O D J)
     (h : server.Server.new inst config arenas now restored = ok (some s0)) :
     offersOf inst s0 = [] := by
-  cases (DhcpServerNew.new_effect inst config arenas now restored _).mp h with
+  cases (DhcpEffect.Server.new_effect inst config arenas now restored _).mp h with
   | made => simp [offersOf]
 
 end DhcpServerRestore

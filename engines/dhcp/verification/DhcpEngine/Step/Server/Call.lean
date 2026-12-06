@@ -165,7 +165,7 @@ theorem receive_answers {inst : server.Memory M B O D J}
       out_len := hroom hlen
       key_facts := hj1 ▸ hkey
       reqs_facts := hj1 ▸ hreqs }
-  cases (DhcpServerReceive.receive_effect inst s payload iface out _).mp h with
+  cases (DhcpEffect.Server.receive_effect inst s payload iface out _).mp h with
   | short hlen =>
     have hshort : out.val.length < 548 := by
       simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen

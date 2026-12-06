@@ -153,7 +153,7 @@ theorem release_contract (inst : server.Memory M B O D J) :
   have ht : m.msgType = some .release := by rw [req.type, hkind]; rfl
   have hsrv := req.serverId
   have hnamed := named_spec inst hinv r
-  have hrun := (DhcpServerRelease.release_effect inst s r iface o s').1 h
+  have hrun := (DhcpEffect.Server.release_effect inst s r iface o s').1 h
   have unnamed : server.notice.Server.named inst s r = ok false → server.Outcome.Silent = o ∧ s = s' := by
     intro hn
     cases hrun with
@@ -356,7 +356,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
   | Absent =>
     have hn : server.notice.Server.named inst s r = ok false := by
       rw [named_spec inst hinv r, hsid]
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.unnamed hn))))
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
@@ -364,7 +364,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
   | Invalid =>
     have hn : server.notice.Server.named inst s r = ok false := by
       rw [named_spec inst hinv r, hsid]
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.unnamed hn))))
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
@@ -378,7 +378,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
         decide_eq_false hself
       have hn : server.notice.Server.named inst s r = ok false := by
         simp only [named_spec inst hinv r, hsid, hd]
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.unnamed hn))))
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
         (Or.inl fun sid' h => by rw [hms] at h; cases h; exact hself))
@@ -389,14 +389,14 @@ theorem decline_contract (inst : server.Memory M B O D J) :
     cases hra : r.requested with
     | Absent =>
       have hv : server.request.Address.valid r.requested = ok none := by rw [valid_spec, hra]
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.no_address hn hv))))
       rw [hra] at hreq
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
         (Or.inr fun ⟨a, ha, _⟩ => by simp [hreq.2] at ha))
     | Invalid =>
       have hv : server.request.Address.valid r.requested = ok none := by rw [valid_spec, hra]
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.no_address hn hv))))
       rw [hra] at hreq
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
@@ -411,7 +411,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
       case false =>
         -- the address is not the client's: silent
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
-          ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+          ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.not_owned hn hv hob))))
         exact answers_same hinv (fun h => by cases h) (by simp [replyOf])
           (decline_step_same _ _ _ _ _ m hop ht (Or.inr fun ⟨a', ha, hh⟩ => by
@@ -439,7 +439,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
         -- no row for an unmarked address outside every pool: refused,
         -- nothing changes
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
-          ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+          ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.no_room hn hv hob hroomr))))
         obtain ⟨hoa, hnone, hcnt⟩ := hrfalse rfl
         refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inr ⟨hop, ht, ⟨ip sid, hms, hself⟩, ⟨ip a, hmr,
@@ -496,7 +496,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
         cases row with
         | none =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
-            ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+            ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.no_row hn hv hob hroomr hrow hns hsdmut hmark))))
           obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
             { s.arenas with declined := backd s1 } } rfl rfl
@@ -532,7 +532,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
           swap
           · -- the client's binding is of another address: it stays
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
-              ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.other hn hv hob hroomr hrow hns hsdmut hmark hread ha))))
             obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
               { s.arenas with declined := backd s1 } } rfl rfl
@@ -559,7 +559,7 @@ theorem decline_contract (inst : server.Memory M B O D J) :
           -- the client's binding is of the declined address: it is released
           obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
-            ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+            ((DhcpEffect.Server.decline_effect inst s r iface _ _).mpr
               (.released hn hv hob hroomr hrow hns hsdmut hmark hread ha hmut hidx))))
           subst hd; subst hib
           obtain ⟨hr, hvlen, hK, hother⟩ := release_row (s' := { s with

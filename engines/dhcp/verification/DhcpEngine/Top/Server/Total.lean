@@ -54,7 +54,7 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
   by_cases hlen : Slice.len out < server.budget.REPLY_BYTES_MAX
-  · exact ⟨_, (DhcpServerReceive.receive_effect inst s payload iface out _).2 (.short hlen)⟩
+  · exact ⟨_, (DhcpEffect.Server.receive_effect inst s payload iface out _).2 (.short hlen)⟩
   have hroom : 548 ≤ out.val.length := by
     simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
     scalar_tac
@@ -64,7 +64,7 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     simp only [viewOf, hsl, Result.match.ok] at this
     exact this
   obtain ⟨⟨v, a'⟩, hrd⟩ := read_total payload sl hsll
-  have run := DhcpServerReceive.receive_effect inst s payload iface out
+  have run := DhcpEffect.Server.receive_effect inst s payload iface out
   cases v with
   | none => exact ⟨_, (run _).2 (.unread hlen hmut hrd)⟩
   | some r =>
