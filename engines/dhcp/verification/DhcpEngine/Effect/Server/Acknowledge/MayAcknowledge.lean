@@ -22,10 +22,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `may_acknowledge`, one constructor per outcome. -/
-inductive MayAckRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive MayAckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (xid : U32) : server.receive.RequestKind → Bool → Prop
   /-- SELECTING, `a` not available to the client: no. -/
   | sel_unavailable {q a : U32} {p : server.config.Pool}
@@ -93,7 +93,7 @@ inductive MayAckRun (inst : server.Memory M B O D J) (s : server.Server M B O D 
       MayAckRun inst s pool key xid (.Extending a) v
 
 /-- The effect lemma of `acknowledge::Server::may_acknowledge`. -/
-theorem may_acknowledge_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem may_acknowledge_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (kind : server.receive.RequestKind) (xid : U32)
     (res : Bool) :
     server.acknowledge.Server.may_acknowledge inst s pool key kind xid = ok res ↔

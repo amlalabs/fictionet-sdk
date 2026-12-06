@@ -11,7 +11,7 @@
 
 use fictionet_proto_dhcp::dhcp;
 
-use super::{Key, KeyKind};
+use super::{Hardware, Key, KeyKind};
 use crate::Duration;
 
 /// The octets of one region of the joined-value arena: the longest message
@@ -251,6 +251,17 @@ impl Request {
             key.octets[..hlen].copy_from_slice(&self.chaddr[..hlen]);
         }
         key
+    }
+
+    /// The hardware address: 'htype' and 'hlen' octets of 'chaddr'.
+    pub fn hardware(&self) -> Hardware {
+        let hlen = self.header.hlen as usize;
+        let length = if hlen > 16 { 16 } else { hlen };
+        let mut hw = Hardware::EMPTY;
+        hw.htype = self.header.htype;
+        hw.length = length as u8;
+        hw.octets[..length].copy_from_slice(&self.chaddr[..length]);
+        hw
     }
 
     /// `Message.requests c`: the parameter request list holds `code`.

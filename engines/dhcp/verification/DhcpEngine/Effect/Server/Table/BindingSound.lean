@@ -26,6 +26,7 @@ structure BindingSoundRun (config : server.config.Config) (b : server.Binding) (
   pool : b.pool.val < config.pools.val.length
   key : b.key.length.val ≤ 255
   hardware : b.key.kind = .Hardware → b.key.length.val ≤ 16
+  hw_len : b.hardware.length.val ≤ 16
   on_pool : server.config.on_pool (config.pools.val[b.pool.val]'pool) b.address = ok true
   expiry : ∀ t, b.expires_s = some t → now.val < t.val → t.val - now.val < 4294967295
   stored : server.table.stored_sound config.vendor_items b.params = ok true
@@ -100,6 +101,14 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
         simp
         omega
       simp [this]
+    by_cases hhwlen : b.hardware.length > 16#u8
+    · simp only [hhwlen, ↓reduceIte] at h
+      simp at h
+    simp only [hhwlen, ↓reduceIte] at h
+    have hhw16 : b.hardware.length.val ≤ 16 := by
+      have : ¬ (16#u8).val < b.hardware.length.val := hhwlen
+      simp at this
+      omega
     obtain ⟨b2, hb2, h⟩ := bind_ok_iff.1 h
     cases b2 with
     | false => simp at h
@@ -134,11 +143,17 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
             cases ht'
             exact absurd ((UScalar.lt_equiv _ _).2 hlt) h5
       obtain ⟨hexpiry, hstored⟩ := hexp
-      exact { pool := hpool, key := hkey, hardware := hhw, on_pool := hb2, expiry := hexpiry,
-              stored := hstored }
+      exact { pool := hpool, key := hkey, hardware := hhw, hw_len := hhw16, on_pool := hb2,
+              expiry := hexpiry, stored := hstored }
   · intro r
+    have hhw16 : ¬ b.hardware.length > 16#u8 := by
+      intro hc
+      have h' : (16#u8).val < b.hardware.length.val := hc
+      have := r.hw_len
+      simp at h'
+      omega
     split
-    · simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    · simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hhw16]
       rw [r.on_pool, bind_ok]
       simp only [↓reduceIte]
       expiry_tail
@@ -149,7 +164,7 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
         have := r.hardware hk
         simp at h'
         omega
-      simp only [bind_ok, Bool.true_and, decide_eq_true_eq, h16, ↓reduceIte]
+      simp only [bind_ok, Bool.true_and, decide_eq_true_eq, h16, hhw16, ↓reduceIte]
       rw [r.on_pool, bind_ok]
       simp only [↓reduceIte]
       expiry_tail

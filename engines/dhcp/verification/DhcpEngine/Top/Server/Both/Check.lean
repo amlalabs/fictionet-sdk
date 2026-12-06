@@ -22,7 +22,7 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerBothCheck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## The offer without timers and the offer with them -/
 
@@ -214,9 +214,9 @@ theorem mut_octets :
 
 /-- The mutant: a `receive` that answers every datagram with the offer
 without timers, changing nothing. -/
-def mutReceive (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D J × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
   ok (.Reply 260#usize DhcpServerSendCheck.dest0, s, mutWire)
 
 /-- The first step of a run's `ServerRunTimersBoth`. -/
@@ -241,7 +241,7 @@ where an offer with both meets every MUST, breaks the statement on the
 one-call run from `s0`. -/
 theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
+  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
     new_ok 1 (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false)
     (fun _ => Slice.new U8) (fun _ => 0#u32) (fun _ => Slice.new U8)
     (fun _ => .Reply 260#usize DhcpServerSendCheck.dest0) (fun _ => mutWire) rfl

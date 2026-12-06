@@ -19,10 +19,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `slot`, one constructor per outcome. -/
-inductive SlotRun (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+inductive SlotRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     Option Usize → Option Usize → Prop
   /-- The client's own row. -/
   | own (j : Usize) : SlotRun inst s (some j) (some j)
@@ -42,7 +42,7 @@ inductive SlotRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
       SlotRun inst s none r
 
 /-- The effect lemma of `acknowledge::Server::slot`. -/
-theorem slot_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem slot_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (row r : Option Usize) :
     server.acknowledge.Server.slot inst s row = ok r ↔ SlotRun inst s row r := by
   unfold server.acknowledge.Server.slot
@@ -66,12 +66,12 @@ theorem slot_effect (inst : server.Memory M B O D J) (s : server.Server M B O D 
     | inactive hsb hlt ht hp => simp only [hsb, bind_ok, hlt, ↓reduceIte, ht, hp]
 
 /-- `slot` of the client's own row: that row. -/
-theorem slot_own (inst : server.Memory M B O D J) (s : server.Server M B O D J) (j : Usize) :
+theorem slot_own (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (j : Usize) :
     server.acknowledge.Server.slot inst s (some j) = ok (some j) :=
   (slot_effect inst s _ _).mpr (.own j)
 
 /-- `slot` with an unused row left: the next one. -/
-theorem slot_next (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem slot_next (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (sb : Slice server.Binding)
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings = ok sb)
@@ -80,7 +80,7 @@ theorem slot_next (inst : server.Memory M B O D J) (s : server.Server M B O D J)
   (slot_effect inst s _ _).mpr (.next hsb hlt)
 
 /-- `slot` with every row used: an inactive row at the server's second. -/
-theorem slot_inactive (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem slot_inactive (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (sb : Slice server.Binding) (t : U64)
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings = ok sb)

@@ -18,15 +18,13 @@ every configuration it accepts and every lawful memory, returns from every
 `tick` and every `receive` (`NeverPanics`). The run keeps the invariant
 (`DhcpServerRun.prefix_ok` from the call contracts of `server_meets_rfc`). -/
 
-set_option linter.unusedSimpArgs false
-
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
 
 namespace DhcpServerTotal
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- `Request::read` returns on every payload, into every joined-value arena
 of at least `JOINED_BYTES` octets. -/
@@ -49,8 +47,8 @@ theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.leng
   exact ⟨_, DhcpServerReq.read_some payload arena hdr hdir rs.result rl.result ha⟩
 
 /-- `receive` returns from every invariant state. -/
-theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
+theorem receive_total (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (hinv : Inv inst config s)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
   by_cases hlen : Slice.len out < server.budget.REPLY_BYTES_MAX
@@ -101,8 +99,8 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     | Nak => exact ⟨_, (run _).2 (.silent hlen hmut hrd (Or.inr (Or.inr hk)))⟩
 
 /-- Every call from every invariant state returns. -/
-theorem call_total (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s) :
+theorem call_total (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (hinv : Inv inst config s) :
     (∀ ms, ∃ r, server.Server.tick inst s ms = ok r) ∧
     (∀ payload iface out, ∃ r, server.Server.receive inst s payload iface out = ok r) :=
   ⟨DhcpServerTotalTick.tick_total inst laws config s hinv,
@@ -111,17 +109,15 @@ theorem call_total (inst : server.Memory M B O D J) (laws : Laws inst)
 /-- The server never panics: from every state a run from `Server::new`
 reaches, on every configuration it accepts and every lawful memory, every
 `tick` and every `receive` returns. -/
-theorem server_never_panics (inst : server.Memory M B O D J) :
+theorem server_never_panics (inst : server.Memory M B O D Pl J) :
     NeverPanics inst := by
-  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
-  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
+  intro hb ho hd hp hj config arenas now restored s0 hs0 n st call ans hst hcalls
+  have laws : Laws inst := ⟨hb, ho, hd, hp, hj⟩
   have hcall := DhcpServerTop.server_call_contract inst
   have h0 : Inv inst config (st 0) :=
     hst ▸ DhcpServerRestore.new_contract inst laws config arenas now restored s0 hs0
   have hn := (prefix_ok inst config (fun s c a s' hi hc => hcall laws config s c a s' hi hc)
     st call ans h0 n hcalls).1
   exact call_total inst laws config (st n) hn
-
-#print axioms server_never_panics
 
 end DhcpServerTotal

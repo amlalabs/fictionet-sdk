@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Discover.Helpers
 import DhcpEngine.Effect.Server.Request.AddressValid
+import DhcpEngine.Lemmas.Server.Quota
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -9,21 +10,22 @@ open DhcpServerTableD DhcpServerOfferD DhcpServerRequestA DhcpServerShouldR Dhcp
 namespace DhcpServerDiscover
 
 /-- The fields of the offer a DHCPDISCOVER holds. -/
-structure OfferIs (o : server.Offer) (p : Usize) (key : server.Key) (a xid : U32)
-    (lease : Duration) (params : server.Params) (held : U64) : Prop where
+structure OfferIs (o : server.Offer) (p : Usize) (key : server.Key) (hw : server.Hardware)
+    (a xid : U32) (lease : Duration) (params : server.Params) (held : U64) : Prop where
   pool : o.pool = p
   key : o.key = key
+  hardware : o.hardware = hw
   address : o.address = a
   xid : o.xid = xid
   lease : o.lease = lease
   params : o.params = params
   held_until_ms : o.held_until_ms = held
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- DHCPDISCOVER: `Server::discover` meets its contract, given the reply
 contract of `grant`. -/
-theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) :
+theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D Pl J) :
     DiscoverContract inst := by
   intro config s r m iface out o s' out' hpre hk h
   have laws := hpre.laws
@@ -90,13 +92,21 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
     have hreqs := hrf jsl hjv
     have hK : (specCfg s.config).key m (ip iface) = scopedOf s.config.pools.val p key := by
       simp [Dhcp.ServerConfig.key, specCfg, hsub, scopedOf, networkOf, hp, hkeyOf]
+    obtain ⟨hw, hhw, hhwlen⟩ := DhcpServerReq.hardware_spec r
     obtain ⟨row, hrow, hrowv, hrowl⟩ := binding_of_spec inst s.config s laws inv p key hklen
     have hbind : (dbOf inst s).binding (scopedOf s.config.pools.val p key) =
         (row.bind fun j => (rowsOf inst s)[j.val]?).map bindingOf := by
       rw [dbOf_binding inst s.config s inv p key hp, hrowv]
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 :=
       ⟨_, DhcpServerReq.valid_eq _⟩
-    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok] at h
+    rw [hjsl, bind_ok, hkey, bind_ok, hhw, bind_ok] at h
+    obtain ⟨qroom, -, h⟩ := bind_eq_ok h
+    cases qroom
+    case false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact silent out rfl rfl rfl
+    simp only [↓reduceIte, hrow, bind_ok] at h
     -- no binding row for an offer to commit: silent
     obtain ⟨sl, -, h⟩ := bind_eq_ok h
     cases sl
@@ -167,10 +177,11 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
           -- the offer the code holds
           obtain ⟨offer, hh, hof⟩ : ∃ offer : server.Offer,
               server.receive.Server.hold inst s offer = ok (b1, s1) ∧
-                OfferIs offer p key a r.header.xid lease params i1 :=
+                OfferIs offer p key hw a r.header.xid lease params i1 :=
             ⟨_, hh, {
               pool := rfl
               key := rfl
+              hardware := rfl
               address := rfl
               xid := rfl
               lease := rfl
@@ -179,6 +190,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
           have hok : OfferOk s.config offer := {
             pool := by rw [hof.pool]; exact hp
             key := by rw [hof.key]; exact hklen
+            hardware := by rw [hof.hardware]; exact hhwlen
             count := by rw [hof.params]; exact hcount
             entries := by rw [hof.params]; exact hent
             codes := by rw [hof.params]; exact hcodes

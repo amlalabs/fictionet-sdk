@@ -28,7 +28,7 @@ theorem configured_broadcasts_legal_true (c : server.config.Config) :
       server.budget.configured_broadcasts_legal_loop c.pools c.values c.explicit c.clients
         c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
         c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-        c.client_id_bytes_max c.vendor_items n i acc = ok true ↔
+        c.client_id_bytes_max c.vendor_items c.hardware_clients_max n i acc = ok true ↔
       acc = true ∧ ∀ u : Usize, i.val ≤ u.val → u.val < n.val →
         ∃ sp s w, server.budget.nth_span c 28#u8 u = ok sp ∧
           server.config.octets c.values sp = ok s ∧ server.budget.word s = ok w ∧
@@ -38,7 +38,7 @@ theorem configured_broadcasts_legal_true (c : server.config.Config) :
       (fun i acc => server.budget.configured_broadcasts_legal_loop c.pools c.values c.explicit
         c.clients c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease
         c.lease_requests c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server
-        c.server_name c.boot_file c.client_id_bytes_max c.vendor_items n i acc)
+        c.server_name c.boot_file c.client_id_bytes_max c.vendor_items c.hardware_clients_max n i acc)
       (fun u bb => ∃ sp s w, server.budget.nth_span c 28#u8 u = ok sp ∧
           server.config.octets c.values sp = ok s ∧ server.budget.word s = ok w ∧
           server.budget.broadcast_legal c w = ok bb)

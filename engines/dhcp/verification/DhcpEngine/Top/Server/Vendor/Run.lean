@@ -33,7 +33,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerVendor
 
 namespace DhcpServerVendorRun
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- RFC 2132 §9.13's vendor-specific information in a reply to `req`:
 option `c` is one RFC 2132 does not define, and the configuration has a
@@ -57,11 +57,11 @@ def VendorShould (config : server.config.Config) (r : Dhcp.ServerRunStep) : Prop
   | _ => True
 
 /-- Every state of a run from `Server::new` keeps the invariant. -/
-theorem inv_at (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D J)
+theorem inv_at (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D Pl J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))
-    (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
+    (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     ∀ i ≤ n, Inv inst config (st i) := by
   intro i hi
@@ -73,8 +73,8 @@ theorem inv_at (inst : server.Memory M B O D J) (laws : Laws inst)
 
 /-- A reply step from a state the invariant holds in meets the vendor
 SHOULDs. -/
-theorem step_vendor (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (hI : Inv inst config s)
+theorem step_vendor (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (hI : Inv inst config s)
     (r : Dhcp.ServerRunStep) (hrun : Dhcp.ServerRunStepOk (selfOf config) (specCfg config) r)
     (hdb : r.db = dbOf inst s) : VendorShould config r := by
   rcases r with ⟨now', db, ev, db'⟩
@@ -111,11 +111,11 @@ theorem step_vendor (inst : server.Memory M B O D J)
 
 /-- The vendor SHOULDs at every call of every run of the server from
 `Server::new`. -/
-theorem vendor_at (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D J)
+theorem vendor_at (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D Pl J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))
-    (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
+    (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     ∀ i < n, ∀ r, stepOf inst (st i) (call i) (ans i) (st (i + 1)) = some r →
       VendorShould config r := by
@@ -129,11 +129,11 @@ theorem vendor_at (inst : server.Memory M B O D J) (laws : Laws inst)
 
 /-- The vendor SHOULDs at every step of the trace of every run of the
 server from `Server::new`. -/
-theorem vendor_trace (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D J)
+theorem vendor_trace (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D Pl J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))
-    (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
+    (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     ∀ r ∈ traceOf inst st call ans n, VendorShould config r := by
   intro r hr

@@ -26,7 +26,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
 
 namespace DhcpServerCall
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A server message type (DHCPOFFER, DHCPACK, DHCPNAK) in a request the
 spec reads as `m` makes 'op' BOOTREPLY. -/
@@ -52,9 +52,9 @@ theorem silent_step_ok (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (no
 `out`: the new state keeps the invariant and the clock; a refusal changes
 nothing the spec sees and is for a `Refusal`; any other outcome is a step
 `ServerStepOk` allows. -/
-def RecvAnswers (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (payload : Slice U8)
-    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D J)
+def RecvAnswers (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (payload : Slice U8)
+    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) : Prop :=
   Inv inst config s' ∧ s'.now_ms = s.now_ms ∧
   (o = .Refused → dbOf inst s' = dbOf inst s ∧ Refusal inst config s payload out) ∧
@@ -64,14 +64,14 @@ def RecvAnswers (inst : server.Memory M B O D J)
 
 /-- The state `receive` hands its methods: the joined-value arena
 rewritten. -/
-abbrev withJoined (s : server.Server M B O D J) (t : J) :
-    server.Server M B O D J :=
+abbrev withJoined (s : server.Server M B O D Pl J) (t : J) :
+    server.Server M B O D Pl J :=
   { s with arenas := { s.arenas with joined := t } }
 
 /-- Rewriting the joined-value arena with one at least as long keeps the
 invariant. -/
-theorem inv_withJoined {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (t : J)
+theorem inv_withJoined {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (t : J)
     (hinv : Inv inst config s)
     (hj : 196521 ≤ (viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst t).length) :
     Inv inst config (withJoined s t) :=
@@ -81,9 +81,9 @@ theorem inv_withJoined {inst : server.Memory M B O D J}
 
 /-- A method's answer from the state `receive` handed it is `receive`'s; the
 joined-value arena is no part of `Holds`. -/
-theorem recv_of_answers {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} {t : J} {payload : Slice U8}
-    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D J}
+theorem recv_of_answers {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} {t : J} {payload : Slice U8}
+    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D Pl J}
     {out' : Slice U8}
     (h : Answers inst config (withJoined s t) (msgOf (octs payload.val)) iface o s' out' ∧
       Holds inst config (withJoined s t) (msgOf (octs payload.val)) iface o s' out') :
@@ -95,8 +95,8 @@ theorem recv_of_answers {inst : server.Memory M B O D J}
   exact ⟨hdb, Or.inr (Or.inr (Or.inr hwhy))⟩
 
 /-- `receive`'s answer when it is silent on a message with 'op' BOOTREPLY. -/
-theorem silent_recv {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (t : J) (payload : Slice U8)
+theorem silent_recv {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (t : J) (payload : Slice U8)
     (iface : U32) (out : Slice U8) (hinv : Inv inst config (withJoined s t))
     (hop : (msgOf (octs payload.val)).op = .bootReply) :
     RecvAnswers inst config s payload iface out .Silent (withJoined s t) out ∧
@@ -107,16 +107,16 @@ theorem silent_recv {inst : server.Memory M B O D J}
 
 /-- Every `receive` from an invariant state answers as `RecvAnswers` says,
 and keeps `Holds` on the spec's reading of the payload. -/
-theorem receive_answers {inst : server.Memory M B O D J}
+theorem receive_answers {inst : server.Memory M B O D Pl J}
     (hr : ReadContract) (hd : DiscoverContract inst) (hq : RequestContract inst)
     (hl : DeclineContract inst) (he : ReleaseContract inst) (hi : InformContract inst)
-    (laws : Laws inst) {config : server.config.Config} {s : server.Server M B O D J}
+    (laws : Laws inst) {config : server.config.Config} {s : server.Server M B O D Pl J}
     {payload : Slice U8} {iface : U32} {out : Slice U8} {o : server.Outcome}
-    {s' : server.Server M B O D J} {out' : Slice U8} (hinv : Inv inst config s)
+    {s' : server.Server M B O D Pl J} {out' : Slice U8} (hinv : Inv inst config s)
     (h : server.Server.receive inst s payload iface out = ok (o, s', out')) :
     RecvAnswers inst config s payload iface out o s' out' ∧
       Holds inst config s (msgOf (octs payload.val)) iface o s' out' := by
-  have hnone : ∀ (o1 : server.Outcome) (s1 : server.Server M B O D J) (out1 : Slice U8),
+  have hnone : ∀ (o1 : server.Outcome) (s1 : server.Server M B O D Pl J) (out1 : Slice U8),
       replyOf (msgOf (octs payload.val)) o1 out1 = none → offersOf inst s1 = offersOf inst s →
       Holds inst config s (msgOf (octs payload.val)) iface o1 s1 out1 :=
     fun o1 s1 out1 hr ho => DhcpServerShouldR.holds_none inst config s _ iface o1 s1 out1 hr
@@ -195,9 +195,9 @@ theorem receive_answers {inst : server.Memory M B O D J}
       rcases hk with hk | hk | hk <;> rw [hk] <;> rfl))
 
 /-- A `receive` that answers as `RecvAnswers` says is `CallOk`. -/
-theorem call_ok_of_answers (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (payload : Slice U8)
-    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D J)
+theorem call_ok_of_answers (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (payload : Slice U8)
+    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (h : RecvAnswers inst config s payload iface out o s' out') :
     CallOk inst config s (.recv payload iface out) (.received o out') s' := by
   obtain ⟨hinv, hnow, hrefused, hstep⟩ := h
@@ -223,7 +223,7 @@ theorem call_ok_of_answers (inst : server.Memory M B O D J)
 
 /-- Every call from an invariant state is `CallOk`, from the method
 contracts and `tick`'s. -/
-theorem call_contract {inst : server.Memory M B O D J}
+theorem call_contract {inst : server.Memory M B O D Pl J}
     (hr : ReadContract) (hd : DiscoverContract inst) (hq : RequestContract inst)
     (hl : DeclineContract inst) (he : ReleaseContract inst) (hi : InformContract inst)
     (ht : TickContract inst)
@@ -251,7 +251,7 @@ theorem call_contract {inst : server.Memory M B O D J}
         (receive_answers hr hd hq hl he hi laws hinv hcall).1
 
 /-- The top theorem from the call contracts and the constructor's. -/
-theorem meets_rfc_of_contracts {inst : server.Memory M B O D J}
+theorem meets_rfc_of_contracts {inst : server.Memory M B O D Pl J}
     (hr : ReadContract) (hd : DiscoverContract inst) (hq : RequestContract inst)
     (hl : DeclineContract inst) (he : ReleaseContract inst) (hi : InformContract inst)
     (ht : TickContract inst)

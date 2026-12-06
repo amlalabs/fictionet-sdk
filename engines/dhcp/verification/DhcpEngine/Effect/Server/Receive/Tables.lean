@@ -15,10 +15,10 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The effect lemma of `receive::Server::tables`. -/
-theorem tables_eq (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem tables_eq (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     {sb b1 : Slice server.Binding} {so o1 : Slice server.Offer} {sd d1 : Slice server.Declined}
     (hb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
     (hb1 : core.slice.index.Slice.index

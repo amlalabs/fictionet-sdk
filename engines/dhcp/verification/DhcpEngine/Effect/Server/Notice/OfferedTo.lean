@@ -21,10 +21,10 @@ set_option autoImplicit false
 
 namespace DhcpServerNotice
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `offered_to`, one constructor per outcome. -/
-inductive OfferedRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive OfferedRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) : Bool → Prop
   /-- The network is on no pool. -/
   | no_pool {x : U32} (net : server.receive.net_of r iface = ok x)
@@ -64,7 +64,7 @@ inductive OfferedRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       OfferedRun inst s r iface a (decide (o.pool = p) && b)
 
 /-- The effect lemma of `notice::Server::offered_to`. -/
-theorem offered_to_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem offered_to_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) (v : Bool) :
     server.notice.Server.offered_to inst s r iface a = ok v ↔ OfferedRun inst s r iface a v := by
   unfold server.notice.Server.offered_to
@@ -105,7 +105,7 @@ theorem offered_to_effect (inst : server.Memory M B O D J) (s : server.Server M 
       simp only [hl, ↓reduceIte, hj, bind_ok, hk, hs, hf, hi, hb]
 
 /-- `offered_to` of a network on no pool. -/
-theorem offered_to_none (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem offered_to_none (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) {x : U32}
     (hx : server.receive.net_of r iface = ok x)
     (ho : server.config.pool_of s.config.pools x = ok none) :
@@ -113,7 +113,7 @@ theorem offered_to_none (inst : server.Memory M B O D J) (s : server.Server M B 
   (offered_to_effect inst s r iface a false).mpr (.no_pool hx ho)
 
 /-- `offered_to` of a client identifier longer than a key keeps. -/
-theorem offered_to_long (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem offered_to_long (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) {x : U32} {p : Usize}
     (hx : server.receive.net_of r iface = ok x)
     (ho : server.config.pool_of s.config.pools x = ok (some p))
@@ -122,7 +122,7 @@ theorem offered_to_long (inst : server.Memory M B O D J) (s : server.Server M B 
   (offered_to_effect inst s r iface a false).mpr (.long hx ho hl)
 
 /-- `offered_to` of an address with no offer on record. -/
-theorem offered_to_no_offer (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem offered_to_no_offer (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) {x : U32} {p : Usize} {sj : Slice U8}
     {k : server.Key} {so : Slice server.Offer}
     (hx : server.receive.net_of r iface = ok x)
@@ -139,7 +139,7 @@ theorem offered_to_no_offer (inst : server.Memory M B O D J) (s : server.Server 
 
 /-- `offered_to` of an address whose first offer on record is row `i`:
 whether that offer is on pool row `p` to key `k`. -/
-theorem offered_to_offer (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem offered_to_offer (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) {x : U32} {p i : Usize} {sj : Slice U8}
     {k : server.Key} {so : Slice server.Offer} {o : server.Offer} {b : Bool}
     (hx : server.receive.net_of r iface = ok x)

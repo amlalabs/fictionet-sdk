@@ -25,15 +25,15 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
 
 namespace DhcpServerSendRun
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## One call -/
 
 /-- Every `receive` from an invariant state keeps `Holds`, on the spec's
 reading of the payload. -/
-theorem receive_holds {inst : server.Memory M B O D J} (laws : Laws inst)
-    {config : server.config.Config} {s : server.Server M B O D J} {payload : Slice U8}
-    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D J}
+theorem receive_holds {inst : server.Memory M B O D Pl J} (laws : Laws inst)
+    {config : server.config.Config} {s : server.Server M B O D Pl J} {payload : Slice U8}
+    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D Pl J}
     {out' : Slice U8} (hinv : Inv inst config s)
     (h : server.Server.receive inst s payload iface out = ok (o, s', out')) :
     Holds inst config s (msgOf (octs payload.val)) iface o s' out' :=
@@ -116,8 +116,8 @@ theorem run_snoc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig)
 /-- Every held offer row is the latest DHCPOFFER the trace `tr` sent to its
 client with its 'xid', and keeps every configuration parameter that offer
 carried. -/
-def OffersHeld (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (tr : List Dhcp.ServerRunStep) : Prop :=
+def OffersHeld (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (tr : List Dhcp.ServerRunStep) : Prop :=
   ∀ h ∈ offersOf inst s, ∃ o,
     Dhcp.offerTo (specCfg config) tr (scopedOf config.pools.val h.pool h.key)
       (UInt32.ofNat h.xid.val) = some o ∧
@@ -152,9 +152,9 @@ theorem should_prior (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.B
 
 /-- What the first `n` calls of a run keep: the invariant, the held offer
 rows' history, and `ServerRunSendShould` of the trace. -/
-theorem send_prefix (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem send_prefix (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     (config : server.config.Config)
-    (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
+    (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : Inv inst config (st 0)) (hoff0 : offersOf inst (st 0) = []) (n : Nat)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     Inv inst config (st n) ∧ OffersHeld inst config (st n) (traceOf inst st call ans n) ∧
@@ -283,34 +283,34 @@ theorem send_prefix (inst : server.Memory M B O D J) (laws : Laws inst)
             | nak q => trivial
 
 /-- `ServerRunSendShould` of every run from `Server::new`. -/
-def MeetsSendShould (inst : server.Memory M B O D J) : Prop :=
+def MeetsSendShould (inst : server.Memory M B O D Pl J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
+      inst.coreconvertAsMutSelf_PlacesSlicePlaceInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
       inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D J),
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D Pl J),
     server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned),
+    ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned),
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
       Dhcp.ServerRunSendShould (selfOf config) (specCfg config) (traceOf inst st call ans n)
 
 /-- Every run of the translated server meets RFC 2131's SHOULDs on its
 replies. -/
-theorem server_send_should (inst : server.Memory M B O D J) :
+theorem server_send_should (inst : server.Memory M B O D Pl J) :
     MeetsSendShould inst := by
-  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
-  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
+  intro hb ho hd hp hj config arenas now restored s0 hs0 n st call ans hst hcalls
+  have laws : Laws inst := ⟨hb, ho, hd, hp, hj⟩
   have h0 : Inv inst config (st 0) :=
     hst ▸ DhcpServerRestore.new_contract inst laws config arenas now restored s0 hs0
   have hoff0 : offersOf inst (st 0) = [] :=
     hst ▸ DhcpServerRestore.new_offers inst config arenas now restored s0 hs0
   exact (send_prefix inst laws config st call ans h0 hoff0 n hcalls).2.2
-
-#print axioms server_send_should
 
 end DhcpServerSendRun

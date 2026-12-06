@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `new_lease`, one constructor per outcome. -/
-inductive NewLeaseRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive NewLeaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) :
     Option server.Offer → Bool → Option (Duration × Option U64) → Prop
   /-- An offer answered: its lease, from now. -/
@@ -39,7 +39,7 @@ inductive NewLeaseRun (inst : server.Memory M B O D J) (s : server.Server M B O 
       NewLeaseRun inst s r none true (some (d, e))
 
 /-- The effect lemma of `acknowledge::Server::new_lease`. -/
-theorem new_lease_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem new_lease_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (offer : Option server.Offer) (auth : Bool)
     (res : Option (Duration × Option U64)) :
     server.acknowledge.Server.new_lease inst s r offer auth = ok res ↔

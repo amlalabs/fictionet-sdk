@@ -13,6 +13,7 @@ import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Effect.Server.Config.OnPool
 import DhcpEngine.Effect.Server.Request.JoinedBytes
 import DhcpEngine.Effect.Server.Top.New
+import DhcpEngine.Lemmas.Server.Places.Inv
 
 /-! # `Server::new` establishes the invariant
 
@@ -32,7 +33,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerSound
 
 namespace DhcpServerRestore
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## Clients -/
 
@@ -79,6 +80,7 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
   exact
     { pool := r.pool
       key := r.key
+      hardware := r.hw_len
       count := hcount
       entries := hentries
       codes := hcodes
@@ -149,10 +151,11 @@ theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U6
 
 /-! ## The constructor -/
 
-theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
-  intro _laws config arenas now restored s0 h
+theorem new_contract (inst : server.Memory M B O D Pl J) : NewContract inst := by
+  intro laws config arenas now restored s0 h
   cases (DhcpEffect.Server.new_effect inst config arenas now restored _).mp h with
-  | @made sj sd inside i3 z sb outside hgt hb hsj hjl hsd hin hlt hi3 hz hsb hb1 hb2 hout hgt2 =>
+  | @made sj sd spl inside i3 lists need z sb outside built
+      hgt hb hsj hjl hsd hin hlt hi3 hlists hspl hneed hpl hz hsb hb1 hb2 hout hgt2 hbuilt =>
     ?_
   have hl : (4611686018427387904#u64).val = 2 ^ 62 := DhcpEngineClient.limit_val
   have hnow : now.val ≤ 2 ^ 62 := by have := val_le_of_not_lt hgt; omega
@@ -162,16 +165,23 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
     have := val_le_of_not_lt hjl
     rw [hjb] at this
     simpa using this
-  -- the declined arena: a row per pool address and the rows outside
-  have hrowsv : (UScalar.cast .U64 (Slice.len sd) : U64).val = sd.val.length := by
+  -- helper for casting a slice length from `Usize` to `U64`
+  have hcastLen : ∀ {α : Type} (sl : Slice α),
+      (UScalar.cast .U64 (Slice.len sl) : U64).val = sl.val.length := by
+    intro α sl
     rw [UScalar.cast_val_eq]
     apply Nat.mod_eq_of_lt
-    have hp : sd.val.length ≤ Usize.max := sd.property
+    have hp : sl.val.length ≤ Usize.max := sl.property
     have hm : Usize.max + 1 = 2 ^ System.Platform.numBits := Usize.cMax_bound'.2
     have h64 : 2 ^ System.Platform.numBits ≤ 2 ^ 64 := by
       rcases System.Platform.numBits_eq with h | h <;> simp [h]
     simp only [Slice.len, UScalarTy.numBits, Usize.ofNatCore, UScalar.val]
     omega
+  -- the declined arena: a row per pool address and the rows outside
+  have hrowsv : (UScalar.cast .U64 (Slice.len sd) : U64).val = sd.val.length := hcastLen sd
+  have hplv : (UScalar.cast .U64 (Slice.len spl) : U64).val = spl.val.length := hcastLen spl
+  have hpoolsv : (UScalar.cast .U64 (Slice.len config.pools) : U64).val = config.pools.val.length :=
+    hcastLen config.pools
   obtain ⟨inside', hin', hinv⟩ := DhcpServerEffect.pool_addresses_spec config.pools
   have e := DhcpServerEffect.ok_inj (hin.symm.trans hin')
   subst e
@@ -188,6 +198,32 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
     have := sd.property
     simp [UScalarTy.numBits] at *
     scalar_tac
+  have hheadsv : (UScalar.cast .Usize inside : Usize).val = poolCount config.pools.val := by
+    rw [UScalar.cast_val_eq, hinv]
+    apply Nat.mod_eq_of_lt
+    have := sd.property
+    simp [UScalarTy.numBits] at *
+    scalar_tac
+  have hlistsv : lists.val = 2 * config.pools.val.length := by
+    have he := UScalar.mul_equiv 2#u64 (UScalar.cast .U64 (Slice.len config.pools))
+    have hlists' : (2#u64).mul (UScalar.cast .U64 (Slice.len config.pools)) = ok lists := hlists
+    rw [hlists'] at he
+    simp only [Result.match.ok] at he
+    have := he.2.1
+    rw [hpoolsv] at this
+    simpa using this
+  have hneedv : need.val = inside.val + lists.val := by
+    have he := UScalar.add_equiv inside lists
+    rw [hneed] at he
+    simp only [Result.match.ok] at he
+    exact he.2.1
+  have hspl_ge : (UScalar.cast .Usize inside : Usize).val + 2 * config.pools.val.length ≤
+      spl.val.length := by
+    have := val_le_of_not_lt hpl
+    rw [hplv, hneedv, hlistsv, hinv] at this
+    omega
+  have hsumEq : poolSum config.pools.val = poolCount config.pools.val :=
+    DhcpServerPlacesInv.poolSum_eq_poolCount config hb
   obtain ⟨z', hz', hzv⟩ := Library.ok_of_spec (U64.div_spec now (y := 1000#u64) (by simp))
   have e := DhcpServerEffect.ok_inj (hz.symm.trans hz')
   subst e
@@ -199,12 +235,28 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
   have houtle : outside.val ≤ (UScalar.cast .Usize i3 : Usize).val := val_le_of_not_lt hgt2
   have hvb := viewOf_of _ _ _ hsb
   have hvd := viewOf_of _ _ _ hsd
+  have hvp := viewOf_of _ _ _ hspl
   have hblen := bindings_sound_len config sb restored.bindings z hb1
   have hrows := bindings_sound_ok config sb restored.bindings z hb1 hblen
   have hdlen := declined_sound_len sd restored.declined z hb2
   have hdecl := declined_sound_ok sd restored.declined z hb2 hdlen
   have htimes := declined_sound_times sd restored.declined z hb2 hdlen
   have hz' : z.val = now.val / 1000 := by simpa using hzv
+  set sInit : server.Server M B O D Pl J := {
+    now_ms := now
+    bindings_len := restored.bindings
+    offers_len := 0#usize
+    declined_len := restored.declined
+    declined_outside_max := UScalar.cast .Usize i3
+    heads := UScalar.cast .Usize inside
+    config := config
+    arenas := arenas }
+  obtain ⟨⟨p', rfl⟩, hgeom, hcounts⟩ := DhcpServerPlacesInv.build_places_inv inst laws sInit s0
+    (by simp only [sInit, hvb]; exact hblen)
+    (by simp only [sInit, hvd]; exact hdlen)
+    (by simp only [sInit, hsumEq, hheadsv]; exact le_refl _)
+    (by simp only [sInit, placesOf, hvp]; exact hspl_ge)
+    hbuilt
   refine
     { cfg := rfl
       sound := hb
@@ -221,21 +273,23 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
       joined := by rw [viewOf_of _ _ _ hsj]; exact hjlen
       outsideMax := by rw [hvd, hmaxv]; omega
       outsideRows := by
-        simp only [declinedOf, hvd]
+        simp only [sInit, declinedOf, hvd]
         rw [← houtv]
-        exact houtle }
-  · simp only [hvb]; exact hblen
-  · simp
-  · simp only [hvd]; exact hdlen
+        exact houtle
+      placesGeom := hgeom
+      placesCounts := hcounts }
+  · simp only [sInit, hvb]; exact hblen
+  · simp [sInit]
+  · simp only [sInit, hvd]; exact hdlen
   · intro b hbm
-    simp only [rowsOf, hvb] at hbm
+    simp only [sInit, rowsOf, hvb] at hbm
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hbm
     simp only [List.length_take] at hk
-    simp only [List.getElem_take, nowOf, ← hz']
+    simp only [sInit, List.getElem_take, nowOf, ← hz']
     exact (hrows k (by omega)).1
   · intro o ho
-    simp [offersOf] at ho
-  · simp only [rowsOf, hvb]
+    simp [sInit, offersOf] at ho
+  · simp only [sInit, rowsOf, hvb]
     rw [List.pairwise_iff_getElem]
     intro i j hi hj hij heq
     simp only [List.length_take] at hi hj
@@ -258,27 +312,29 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
     rw [hni, hnj] at hnet
     simp only [Option.getD_some] at hnet
     exact sound_networkOf_inj config hb _ _ hri.pool hrj.pool (by rw [hni, hnj, hnet])
-  · simp [offersOf]
-  · simp only [declinedOf, hvd]
+  · simp [sInit, offersOf]
+  · simp only [sInit, declinedOf, hvd]
     rw [List.pairwise_iff_getElem]
     intro i j hi hj hij
     simp only [List.length_take] at hi hj
     simp only [List.getElem_take]
     exact hdecl i j hij (by omega)
   · intro d hd
-    simp only [declinedOf, hvd] at hd
+    simp only [sInit, declinedOf, hvd] at hd
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hd
     simp only [List.length_take] at hk
-    simp only [List.getElem_take, nowOf, ← hz']
+    simp only [sInit, List.getElem_take, nowOf, ← hz']
     exact htimes k (by omega)
 
 /-- `Server::new` holds no offer. -/
-theorem new_offers (inst : server.Memory M B O D J) (config : server.config.Config)
-    (arenas : server.Arenas M B O D J) (now : U64) (restored : server.Restored)
-    (s0 : server.Server M B O D J)
+theorem new_offers (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (arenas : server.Arenas M B O D Pl J) (now : U64) (restored : server.Restored)
+    (s0 : server.Server M B O D Pl J)
     (h : server.Server.new inst config arenas now restored = ok (some s0)) :
     offersOf inst s0 = [] := by
   cases (DhcpEffect.Server.new_effect inst config arenas now restored _).mp h with
-  | made => simp [offersOf]
+  | made _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hbuilt =>
+    obtain ⟨_, rfl⟩ := DhcpServerUpkeep.build_places_frame inst _ _ hbuilt
+    simp [offersOf]
 
 end DhcpServerRestore

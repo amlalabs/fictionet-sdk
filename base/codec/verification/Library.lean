@@ -256,6 +256,64 @@ theorem take_setSlice {α : Type _} (l w : List α) (i : Nat) (h : i + w.length 
   rw [e, List.take_append, hi, List.take_take, Nat.min_eq_right (by omega), Nat.add_sub_cancel_left,
     List.take_left' rfl]
 
+/-- Widening a `U32` to `Usize` preserves its value. -/
+theorem cast_u32_usize_val (x : U32) : (UScalar.cast .Usize x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  apply Nat.mod_eq_of_lt
+  have hx := x.hBounds
+  have hbits : 32 ≤ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  have hpow : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := Nat.pow_le_pow_right (by decide) hbits
+  simp only [UScalarTy.numBits] at hx ⊢
+  omega
+
+/-- Widening a `U8` to `Usize` preserves its value. -/
+theorem cast_u8_usize_val (x : U8) : (UScalar.cast .Usize x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  apply Nat.mod_eq_of_lt
+  have hx := x.hBounds
+  have hbits : 8 ≤ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  have hpow : 2 ^ 8 ≤ 2 ^ System.Platform.numBits := Nat.pow_le_pow_right (by decide) hbits
+  simp only [UScalarTy.numBits] at hx ⊢
+  omega
+
+/-- Replacing element `j` in a list changes `countP p` by `-1`, `0`, or `+1`. -/
+theorem countP_set_eq {α : Type _} (l : List α) (p : α → Bool) (j : Nat) (hj : j < l.length)
+    (v : α) :
+    (l.set j v).countP p + (if p l[j] then 1 else 0) =
+      l.countP p + (if p v then 1 else 0) := by
+  induction l generalizing j with
+  | nil => simp at hj
+  | cons x xs ih =>
+    cases j with
+    | zero =>
+      simp only [List.set_cons_zero, List.countP_cons, List.getElem_cons_zero]
+      omega
+    | succ j' =>
+      simp only [List.set_cons_succ, List.countP_cons, List.getElem_cons_succ]
+      have h := ih j' (by simpa using hj)
+      omega
+
+/-- A list whose element at `j` fails `p` has `countP p + 1 ≤ l.length`. -/
+theorem countP_le_sub_one_of_false {α : Type _} (l : List α) (p : α → Bool)
+    (j : Nat) (hj : j < l.length) (hf : p l[j] = false) :
+    l.countP p + 1 ≤ l.length := by
+  induction l generalizing j with
+  | nil => simp at hj
+  | cons x xs ih =>
+    cases j with
+    | zero =>
+      simp only [List.getElem_cons_zero] at hf
+      simp only [List.countP_cons, hf, Bool.false_eq_true, ↓reduceIte, List.length_cons]
+      have := List.countP_le_length (l := xs) (p := p)
+      omega
+    | succ j' =>
+      simp only [List.getElem_cons_succ] at hf
+      have h := ih j' (by simp only [List.length_cons] at hj; omega) hf
+      simp only [List.countP_cons, List.length_cons]
+      split <;> omega
+
 end Library
 
 namespace CodecMeaning

@@ -23,10 +23,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `nak`, one constructor per outcome. -/
-inductive NakRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive NakRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (pool : Usize) (out : Slice U8) :
     server.Outcome × Slice U8 → Prop
   /-- The controls do not fit: silent. -/
@@ -70,7 +70,7 @@ inductive NakRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
       NakRun inst s r pool out (.Reply len dest, out1)
 
 /-- The effect lemma of `acknowledge::Server::nak`. -/
-theorem nak_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem nak_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (pool : Usize) (out : Slice U8)
     (res : server.Outcome × Slice U8) :
     server.acknowledge.Server.nak inst s r pool out = ok res ↔ NakRun inst s r pool out res := by

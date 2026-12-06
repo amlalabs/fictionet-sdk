@@ -70,7 +70,7 @@ theorem params_loop_spec (ctx : server.select.Context)
           ctx.config.recognized ctx.config.host ctx.config.default_lease ctx.config.maximum_lease
           ctx.config.lease_requests ctx.config.offer_hold_ms ctx.config.decline_probation_s
           ctx.config.unicast ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
-          ctx.config.client_id_bytes_max ctx.config.vendor_items ctx.pool ctx.key ctx.request
+          ctx.config.client_id_bytes_max ctx.config.vendor_items ctx.config.hardware_clients_max ctx.pool ctx.key ctx.request
           ctx.joined ctx.binding code = ok (b, d') ∧ DraftOk d' ∧
         (b = true → itemsOf d' = itemsOf d ++ paramList ctx code.val) ∧
         (d.count.val + (paramList ctx code.val).length ≤ 160 →

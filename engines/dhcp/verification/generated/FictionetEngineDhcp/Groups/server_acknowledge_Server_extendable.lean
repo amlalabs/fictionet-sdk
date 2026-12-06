@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Key
-public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Address
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Octets_value
@@ -41,15 +41,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::extendable]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::extendable]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.extendable
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (pool : Std.Usize) (key : server.Key) (a : Std.U32) :
+  Clause0_Places Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  (a : Std.U32) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool
@@ -67,15 +68,15 @@ def server.acknowledge.Server.extendable
       let b3 ← server.table.active b2 i
       ok (b3 && (b2.address = a))
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::may_acknowledge]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::may_acknowledge]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.may_acknowledge
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  Clause0_Places Clause0_Joined) (pool : Std.Usize) (key : server.Key)
   (kind : server.receive.RequestKind) (xid : Std.U32) :
   Result Bool
   := do
@@ -134,18 +135,18 @@ def server.acknowledge.Server.may_acknowledge
       else ok false
     else ok false
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::request]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::request]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.request
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
-  (out : Slice Std.U8) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (interface : Std.U32) (out : Slice Std.U8) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Joined) × (Slice Std.U8))
+    Clause0_Declined Clause0_Places Clause0_Joined) × (Slice Std.U8))
   := do
   if request.client_id.length > self.config.client_id_bytes_max
   then ok (server.Outcome.Silent, self, out)

@@ -20,6 +20,7 @@ namespace DhcpServerInvFrame
 inductive Fld where
   | cfg | sound | now | blen | olen | dlen | rows | offers | keys
   | offerAddrs | declAddrs | declTimes | joined | outsideMax | outsideRows
+  | placesGeom | placesCounts
   deriving DecidableEq, Repr
 
 /-- The `Part`s of `server.Server` that each field of `Inv` reads. -/
@@ -39,6 +40,8 @@ def Fld.reads : Fld → List Part
   | .joined => [.arenasJoined]
   | .outsideMax => [.declinedOutsideMax, .arenasDeclined]
   | .outsideRows => [.declinedLen, .arenasDeclined, .declinedOutsideMax]
+  | .placesGeom => [.config, .heads, .arenasPlaces]
+  | .placesCounts => [.config, .arenasPlaces, .bindingsLen, .arenasBindings, .nowMs]
 
 /-- Whether `f` reads a part in `changed`. -/
 def Fld.Touched (f : Fld) (changed : List Part) : Bool :=
@@ -52,12 +55,12 @@ theorem Fld.untouched {f : Fld} {changed : List Part}
 
 section Frame
 
-variable {M B O D J : Type}
-  (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type}
+  (inst : server.Memory M B O D Pl J)
 
 /-- Each field's exact statement in `DhcpServerInv.Inv`. -/
 def Fld.holds (f : Fld) (config : server.config.Config)
-    (s : server.Server M B O D J) : Prop :=
+    (s : server.Server M B O D Pl J) : Prop :=
   match f with
   | .cfg => s.config = config
   | .sound => server.config.sound config = ok true
@@ -81,8 +84,10 @@ def Fld.holds (f : Fld) (config : server.config.Config)
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length
   | .outsideRows => (declinedOf inst s).countP (fun d => outside config.pools.val (ip d.address)) ≤
       s.declined_outside_max.val
+  | .placesGeom => PlacesGeom inst s
+  | .placesCounts => PlacesCounts inst s
 
-theorem inv_iff (config : server.config.Config) (s : server.Server M B O D J) :
+theorem inv_iff (config : server.config.Config) (s : server.Server M B O D Pl J) :
     Inv inst config s ↔ ∀ f : Fld, f.holds inst config s := by
   constructor
   · intro h f
@@ -102,6 +107,8 @@ theorem inv_iff (config : server.config.Config) (s : server.Server M B O D J) :
     | joined => exact h.joined
     | outsideMax => exact h.outsideMax
     | outsideRows => exact h.outsideRows
+    | placesGeom => exact h.placesGeom
+    | placesCounts => exact h.placesCounts
   · intro h
     exact
       { cfg := h .cfg
@@ -118,10 +125,12 @@ theorem inv_iff (config : server.config.Config) (s : server.Server M B O D J) :
         declTimes := h .declTimes
         joined := h .joined
         outsideMax := h .outsideMax
-        outsideRows := h .outsideRows }
+        outsideRows := h .outsideRows
+        placesGeom := h .placesGeom
+        placesCounts := h .placesCounts }
 
 theorem Fld.frame (f : Fld) {config : server.config.Config}
-    {s s' : server.Server M B O D J}
+    {s s' : server.Server M B O D Pl J}
     (ha : ServerAgree f.reads s s') (h : f.holds inst config s) :
     f.holds inst config s' := by
   cases f with
@@ -163,6 +172,34 @@ theorem Fld.frame (f : Fld) {config : server.config.Config}
     have hm : s'.declined_outside_max = s.declined_outside_max := ha .declinedOutsideMax (by decide)
     simp only [Fld.holds, declinedOf, hd, ha', hm] at h ⊢
     exact h
+  | placesGeom =>
+    have hc : s'.config = s.config := ha .config (by decide)
+    have hh : s'.heads = s.heads := ha .heads (by decide)
+    have hp : s'.arenas.places = s.arenas.places := ha .arenasPlaces (by decide)
+    obtain ⟨h1, h2, h3⟩ := h
+    refine ⟨?_, ?_, ?_⟩ <;> simp only [placesOf, hc, hh, hp] at * <;> assumption
+  | placesCounts =>
+    have hc : s'.config = s.config := ha .config (by decide)
+    have hp : s'.arenas.places = s.arenas.places := ha .arenasPlaces (by decide)
+    have hb : s'.bindings_len = s.bindings_len := ha .bindingsLen (by decide)
+    have hab : s'.arenas.bindings = s.arenas.bindings := ha .arenasBindings (by decide)
+    have hn : s'.now_ms = s.now_ms := ha .nowMs (by decide)
+    obtain ⟨h1, h2⟩ := h
+    refine ⟨?_, ?_⟩
+    · intro a f hf hr
+      have hr' : f.row.val < (placesOf inst s).length := by
+        simp only [placesOf, hp] at hr; exact hr
+      have hf' : server.places.find s.config.pools a = ok (some f) := hc ▸ hf
+      have h1' := h1 a f hf' hr'
+      simp only [placesOf, rowsOf, hp, hb, hab] at h1' ⊢
+      exact h1'
+    · intro a f hf hr
+      have hr' : f.row.val < (placesOf inst s).length := by
+        simp only [placesOf, hp] at hr; exact hr
+      have hf' : server.places.find s.config.pools a = ok (some f) := hc ▸ hf
+      have h2' := h2 a f hf' hr'
+      simp only [placesOf, rowsOf, nowOf, hp, hb, hab, hn] at h2' ⊢
+      exact h2'
   | _ =>
     simp only [Fld.reads, ServerAgree, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq, Part.Same] at ha
@@ -172,7 +209,7 @@ theorem Fld.frame (f : Fld) {config : server.config.Config}
 /-- Frame theorem for `DhcpServerInv.Inv`: a step that changes only `changed`
 keeps every field of `Inv` that reads no changed part. -/
 theorem inv_frame {config : server.config.Config}
-    {s s' : server.Server M B O D J}
+    {s s' : server.Server M B O D Pl J}
     (h : Inv inst config s)
     (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same s s')

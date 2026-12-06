@@ -123,8 +123,8 @@ pub mod fixed_pipe {
 #[cfg(feature = "socket-dhcpv4")]
 pub mod dhcp_fixture {
     use fictionet_engine_dhcp::server::{
-        Arenas, Binding, Config, Declined, LeaseRequests, Limits, Memory, Offer, Param, Pool,
-        Restored, Server, Unicast, VendorItems, layout,
+        Arenas, Binding, Config, Declined, LeaseRequests, Limits, Memory, Offer, Param, Place,
+        Pool, Restored, Server, Unicast, VendorItems, layout,
     };
     use fictionet_engine_dhcp::{Codes, Duration, HostContext};
 
@@ -134,6 +134,7 @@ pub mod dhcp_fixture {
         type Bindings = Vec<Binding>;
         type Offers = Vec<Offer>;
         type Declined = Vec<Declined>;
+        type Places = Vec<Place>;
         type Joined = Vec<u8>;
     }
 
@@ -161,6 +162,7 @@ pub mod dhcp_fixture {
             server_name: b"",
             boot_file: b"",
             client_id_bytes_max: 64,
+            hardware_clients_max: 4,
             vendor_items: VendorItems::One,
         }
     }
@@ -182,6 +184,7 @@ pub mod dhcp_fixture {
                 };
                 l.declined
             ],
+            places: vec![Place::EMPTY; l.places],
             joined: vec![0u8; l.joined],
         };
         let nothing = Restored {

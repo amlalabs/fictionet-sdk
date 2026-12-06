@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace DhcpServerInform
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- What `inform` answers for `parameters_only`'s answer. -/
 def informOutcome : Option (Usize × server.Dest) → server.Outcome
@@ -30,7 +30,7 @@ def informOutcome : Option (Usize × server.Dest) → server.Outcome
   | some (len, dest) => .Reply len dest
 
 /-- A run of `inform`, one constructor per outcome. -/
-inductive InformRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive InformRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (out : Slice U8) : server.Outcome → Slice U8 → Prop
   /-- 'ciaddr' is 0: silent. -/
   | unaddressed (zero : r.header.ciaddr = 0#u32) : InformRun inst s r out .Silent out
@@ -55,7 +55,7 @@ inductive InformRun (inst : server.Memory M B O D J) (s : server.Server M B O D 
         ok (res, out1)) :
       InformRun inst s r out (informOutcome res) out1
 
-theorem inform_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem inform_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8)
     (h : server.notice.Server.inform inst s r out = ok (o, out')) :
     InformRun inst s r out o out' := by
@@ -94,7 +94,7 @@ theorem inform_to_run (inst : server.Memory M B O D J) (s : server.Server M B O 
       obtain ⟨rfl, rfl⟩ := h
       exact .answered hz p hpo hlong j hj k hk (some (len, dest)) out1 hq
 
-theorem inform_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem inform_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8)
     (hr : InformRun inst s r out o out') :
     server.notice.Server.inform inst s r out = ok (o, out') := by
@@ -111,7 +111,7 @@ theorem inform_of_run (inst : server.Memory M B O D J) (s : server.Server M B O 
     | some ld => obtain ⟨len, dest⟩ := ld; rfl
 
 /-- The effect lemma of `notice::Server::inform`. -/
-theorem inform_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem inform_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8) :
     server.notice.Server.inform inst s r out = ok (o, out') ↔ InformRun inst s r out o out' :=
   ⟨inform_to_run inst s r out o out', inform_of_run inst s r out o out'⟩

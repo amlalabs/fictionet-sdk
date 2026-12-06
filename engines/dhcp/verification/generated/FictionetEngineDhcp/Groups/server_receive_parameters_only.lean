@@ -5,7 +5,7 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_Key
-public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_config_on_pool
@@ -73,15 +73,16 @@ def server.receive.parameters_only
     else ok (none, out)
   else ok (none, out)
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::inform]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::inform]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.inform
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (out : Slice Std.U8) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (out : Slice Std.U8) :
   Result (server.Outcome × (Slice Std.U8))
   := do
   if request.header.ciaddr = 0#u32

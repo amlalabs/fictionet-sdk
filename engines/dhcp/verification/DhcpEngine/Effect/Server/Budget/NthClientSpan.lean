@@ -28,7 +28,7 @@ theorem nth_client_span_eq (c : server.config.Config) (code : U8) (i : Usize) :
     (fun k j => server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes
       c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
       c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-      c.client_id_bytes_max c.vendor_items code k j)
+      c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j)
     (fun k => server.budget.nth_class_span c code k)
     (by
       intro k j z hj hz

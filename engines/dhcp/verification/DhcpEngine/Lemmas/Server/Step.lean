@@ -21,7 +21,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun
 
 namespace DhcpServerStep
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The octets of an option's joined value in the joined-value arena `j`. -/
 def valueOf (j : List U8) (o : server.request.Octets) : List U8 :=
@@ -40,7 +40,7 @@ def octetsOf (j : List U8) (o : server.request.Octets) : Option Dhcp.Bytes :=
   if o.present then some (octs (valueOf j o)) else none
 
 /-- The joined-value arena of state `s`. -/
-def joinedOf (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def joinedOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List U8 :=
   viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst s.arenas.joined
 
@@ -54,8 +54,8 @@ def AddrRel (a : server.request.Address) (raw : Option Dhcp.Bytes) (addr : Optio
   | .Valid x => raw.isSome ∧ addr = some (ip x)
 
 /-- The joined-value arena of a state, from what its `as_ref` returned. -/
-theorem joinedOf_of {inst : server.Memory M B O D J}
-    {s : server.Server M B O D J} {sl : Slice U8}
+theorem joinedOf_of {inst : server.Memory M B O D Pl J}
+    {s : server.Server M B O D Pl J} {sl : Slice U8}
     (h : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok sl) :
     joinedOf inst s = sl.val := by
   simp only [joinedOf, viewOf, h, Result.match.ok]
@@ -128,9 +128,9 @@ interface with address `iface`, with a reply buffer `out` of at least
 clock; a refusal changes nothing the spec sees, and is for a `MsgRefusal`;
 any other outcome is a step `ServerStepOk` allows, its reply read from the
 returned buffer. -/
-def Answers (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (m : Dhcp.Message) (iface : U32)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
+def Answers (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop :=
   Inv inst config s' ∧ s'.now_ms = s.now_ms ∧
   (o = .Refused → dbOf inst s' = dbOf inst s ∧ MsgRefusal inst config s m) ∧
   (o ≠ .Refused → Dhcp.ServerStepOk (selfOf config) (specCfg config) (nowOf s) (ip iface)
@@ -153,9 +153,9 @@ request's 'xid', no configuration parameter of the two conflicting (RFC
 it carries, with every configuration parameter it carries, every other row
 held one held before and of another client. With no DHCPOFFER, every row
 held was held before. -/
-def Holds (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (m : Dhcp.Message) (iface : U32)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
+def Holds (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop :=
   (∀ x, replyOf m o out' = some x →
     (∀ want, (specCfg config).SelectOk
         (bindingFor (specCfg config) (dbOf inst s) m (ip iface) x.1)
@@ -177,8 +177,8 @@ def Holds (inst : server.Memory M B O D J) (config : server.config.Config)
     ∀ h ∈ offersOf inst s', h ∈ offersOf inst s)
 
 /-- The premises every method contract has. -/
-structure Premises (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (r : server.request.Request) (m : Dhcp.Message)
+structure Premises (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (r : server.request.Request) (m : Dhcp.Message)
     (out : Slice U8) : Prop where
   laws : Laws inst
   inv : Inv inst config s
@@ -188,42 +188,42 @@ structure Premises (inst : server.Memory M B O D J) (config : server.config.Conf
   reqs_facts : ReqsFacts r m (joinedOf inst s)
 
 /-- DHCPDISCOVER (RFC 2131 section 4.3.1). -/
-def DiscoverContract (inst : server.Memory M B O D J) : Prop :=
+def DiscoverContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s r m iface out o s' out', Premises inst config s r m out →
     r.kind = .Discover →
     server.receive.Server.discover inst s r iface out = ok (o, s', out') →
     Answers inst config s m iface o s' out' ∧ Holds inst config s m iface o s' out'
 
 /-- DHCPREQUEST (RFC 2131 section 4.3.2). -/
-def RequestContract (inst : server.Memory M B O D J) : Prop :=
+def RequestContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s r m iface out o s' out', Premises inst config s r m out →
     r.kind = .Request →
     server.acknowledge.Server.request inst s r iface out = ok (o, s', out') →
     Answers inst config s m iface o s' out' ∧ Holds inst config s m iface o s' out'
 
 /-- DHCPDECLINE (RFC 2131 section 4.3.3). -/
-def DeclineContract (inst : server.Memory M B O D J) : Prop :=
+def DeclineContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s r m iface out o s', Premises inst config s r m out →
     r.kind = .Decline →
     server.notice.Server.decline inst s r iface = ok (o, s') →
     Answers inst config s m iface o s' out ∧ Holds inst config s m iface o s' out
 
 /-- DHCPRELEASE (RFC 2131 section 4.3.4). -/
-def ReleaseContract (inst : server.Memory M B O D J) : Prop :=
+def ReleaseContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s r m iface out o s', Premises inst config s r m out →
     r.kind = .Release →
     server.notice.Server.release inst s r iface = ok (o, s') →
     Answers inst config s m iface o s' out ∧ Holds inst config s m iface o s' out
 
 /-- DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5). -/
-def InformContract (inst : server.Memory M B O D J) : Prop :=
+def InformContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s r m iface out o out', Premises inst config s r m out →
     r.kind = .Inform →
     server.notice.Server.inform inst s r out = ok (o, out') →
     Answers inst config s m iface o s out' ∧ Holds inst config s m iface o s out'
 
 /-- `tick` (RFC 2131 sections 4.3.1 to 4.3.3, `ServerTickStep`). -/
-def TickContract (inst : server.Memory M B O D J) : Prop :=
+def TickContract (inst : server.Memory M B O D Pl J) : Prop :=
   ∀ config s ms s', Laws inst → Inv inst config s →
     server.Server.tick inst s ms = ok (true, s') →
     Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
@@ -313,8 +313,8 @@ def GrantContract : Prop :=
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/
-def NakContract (inst : server.Memory M B O D J) : Prop :=
-  ∀ (s : server.Server M B O D J) (p : Usize) (k : server.Key) (r : server.request.Request)
+def NakContract (inst : server.Memory M B O D Pl J) : Prop :=
+  ∀ (s : server.Server M B O D Pl J) (p : Usize) (k : server.Key) (r : server.request.Request)
     (j : Slice U8) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb) (out : Slice U8)
     (o : server.Outcome) (out' : Slice U8),
     inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j →

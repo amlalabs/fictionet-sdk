@@ -21,12 +21,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect.Server
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `Server::receive`, one constructor per outcome. -/
-inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive ReceiveRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
-    server.Outcome × server.Server M B O D J × Slice U8 → Prop
+    server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   /-- `out` cannot hold a reply: refused. -/
   | short (short : Slice.len out < server.budget.REPLY_BYTES_MAX) :
       ReceiveRun inst s payload iface out (.Refused, s, out)
@@ -39,7 +39,7 @@ inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D
         (.Refused, { s with arenas := { s.arenas with joined := back a1 } }, out)
   /-- A DHCPDISCOVER: `discover`'s answer. -/
   | discover {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {res : server.Outcome × server.Server M B O D J × Slice U8}
+      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
       (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
@@ -49,7 +49,7 @@ inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       ReceiveRun inst s payload iface out res
   /-- A DHCPREQUEST: `acknowledge::Server::request`'s answer. -/
   | request {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {res : server.Outcome × server.Server M B O D J × Slice U8}
+      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
       (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
@@ -59,7 +59,7 @@ inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       ReceiveRun inst s payload iface out res
   /-- A DHCPDECLINE: `decline`'s answer, `out` untouched. -/
   | decline {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {o1 : server.Outcome} {x1 : server.Server M B O D J}
+      {o1 : server.Outcome} {x1 : server.Server M B O D Pl J}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
       (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
@@ -69,7 +69,7 @@ inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       ReceiveRun inst s payload iface out (o1, x1, out)
   /-- A DHCPRELEASE: `release`'s answer, `out` untouched. -/
   | release {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {o1 : server.Outcome} {x1 : server.Server M B O D J}
+      {o1 : server.Outcome} {x1 : server.Server M B O D Pl J}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
       (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
@@ -97,9 +97,9 @@ inductive ReceiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       ReceiveRun inst s payload iface out
         (.Silent, { s with arenas := { s.arenas with joined := back a1 } }, out)
 
-theorem receive_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem receive_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (payload : Slice U8) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8)
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
     (h : server.Server.receive inst s payload iface out = ok res) :
     ReceiveRun inst s payload iface out res := by
   unfold server.Server.receive at h
@@ -130,9 +130,9 @@ theorem receive_to_run (inst : server.Memory M B O D J) (s : server.Server M B O
     case Ack => cases ok_inj h; exact .silent hlen hmut hrd (Or.inr (Or.inl hk))
     case Nak => cases ok_inj h; exact .silent hlen hmut hrd (Or.inr (Or.inr hk))
 
-theorem receive_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem receive_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (payload : Slice U8) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8)
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
     (hr : ReceiveRun inst s payload iface out res) :
     server.Server.receive inst s payload iface out = ok res := by
   unfold server.Server.receive
@@ -155,9 +155,9 @@ theorem receive_of_run (inst : server.Memory M B O D J) (s : server.Server M B O
     rcases hk with hk | hk | hk <;> simp only [hk]
 
 /-- The effect lemma of `Server::receive`. -/
-theorem receive_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem receive_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (payload : Slice U8) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8) :
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8) :
     server.Server.receive inst s payload iface out = ok res ↔
       ReceiveRun inst s payload iface out res :=
   ⟨receive_to_run inst s payload iface out res, receive_of_run inst s payload iface out res⟩

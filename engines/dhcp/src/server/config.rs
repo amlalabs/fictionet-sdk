@@ -182,6 +182,15 @@ pub struct Config<'c> {
     pub client_id_bytes_max: usize,
     /// Whether option 43 values hold several items (RFC 2132 section 8.4).
     pub vendor_items: VendorItems,
+    /// The most clients one normalized hardware address (the 16 octets of
+    /// 'chaddr', ignoring 'htype' and 'hlen', with 'hlen' 0 sharing the
+    /// all-zero bucket) holds offers for, and the most it holds live leases
+    /// for. ISC dhcpd and Kea have no such limit; a client with several
+    /// client identifiers behind one hardware address (a network boot, then
+    /// the system it boots) needs more than one, and links where all clients
+    /// send 'hlen' 0 (such as RFC 4390 InfiniBand) should set this to match
+    /// their pool.
+    pub hardware_clients_max: usize,
 }
 
 /// The octets of `span`, which [`sound`] checked lie in `values`.

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Key
-public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_receive_net_of
@@ -55,16 +55,16 @@ def server.table.offer_of
   := do
   server.table.offer_of_loop rows len address 0#usize
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::offered_to]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::offered_to]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.offered_to
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
-  (address : Std.U32) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (interface : Std.U32) (address : Std.U32) :
   Result Bool
   := do
   let i ← server.receive.net_of request interface
@@ -90,16 +90,16 @@ def server.notice.Server.offered_to
         let b ← server.table.same_key o2.key key
         ok ((o2.pool = p) && b)
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::owns]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::owns]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.owns
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
-  (address : Std.U32) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (interface : Std.U32) (address : Std.U32) :
   Result Bool
   := do
   let row ← server.notice.Server.client_row MemoryInst self request interface

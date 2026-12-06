@@ -4014,7 +4014,7 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.server_meets_rfc_rfc
-statement 3491849689
+statement 1721045949
 spec DhcpBehavior Dhcp.AckCommits 6223268637481827521
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
@@ -4487,7 +4487,7 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_never_panics_rfc
-statement 3343983568
+statement 1670047237
 spec DhcpBehavior Dhcp.AckCommits 6223268637481827521
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
@@ -4960,7 +4960,7 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_send_both_rfc
-statement 2782076025
+statement 4084165172
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Binding 11450947279746149900
@@ -5385,7 +5385,7 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_send_should_rfc
-statement 2920503772
+statement 762602323
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Binding 11450947279746149900
@@ -5818,7 +5818,7 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_shoulds_rfc
-statement 2693535532
+statement 309768749
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Binding 11450947279746149900
@@ -6157,7 +6157,7 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_vendor_rfc
-statement 1559220011
+statement 3170818760
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Binding 11450947279746149900

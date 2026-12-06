@@ -20,10 +20,10 @@ set_option autoImplicit false
 
 namespace DhcpServerNotice
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `client_row`, one constructor per outcome. -/
-inductive ClientRowRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive ClientRowRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) : Option Usize → Prop
   /-- The network is on no pool: no row. -/
   | no_pool {x : U32} (net : server.receive.net_of r iface = ok x)
@@ -49,7 +49,7 @@ inductive ClientRowRun (inst : server.Memory M B O D J) (s : server.Server M B O
       ClientRowRun inst s r iface row
 
 /-- `client_row` of a client on pool row `p`: its row of the bindings. -/
-theorem client_row_find (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem client_row_find (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) {x : U32} {p : Usize} {sj : Slice U8}
     {k : server.Key} {sb : Slice server.Binding}
     (hx : server.receive.net_of r iface = ok x)
@@ -67,7 +67,7 @@ theorem client_row_find (inst : server.Memory M B O D J) (s : server.Server M B 
   simp only [hl, ↓reduceIte, hj, bind_ok, hk, hb]
 
 /-- The effect lemma of `notice::Server::client_row`. -/
-theorem client_row_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem client_row_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (row : Option Usize) :
     server.notice.Server.client_row inst s r iface = ok row ↔ ClientRowRun inst s r iface row := by
   constructor
@@ -100,7 +100,7 @@ theorem client_row_effect (inst : server.Memory M B O D J) (s : server.Server M 
       rw [client_row_find inst s r iface hx ho hl hj hk hb, hf]
 
 /-- `client_row` of a network on no pool. -/
-theorem client_row_none (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem client_row_none (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) {x : U32}
     (hx : server.receive.net_of r iface = ok x)
     (ho : server.config.pool_of s.config.pools x = ok none) :
@@ -108,7 +108,7 @@ theorem client_row_none (inst : server.Memory M B O D J) (s : server.Server M B 
   (client_row_effect inst s r iface none).mpr (.no_pool hx ho)
 
 /-- `client_row` of a client identifier longer than a key keeps. -/
-theorem client_row_long (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem client_row_long (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) {x : U32} {p : Usize}
     (hx : server.receive.net_of r iface = ok x)
     (ho : server.config.pool_of s.config.pools x = ok (some p))

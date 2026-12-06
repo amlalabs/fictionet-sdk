@@ -37,19 +37,21 @@ set_option quotPrecheck false
 trace (as in `srvRunsRfc`) the run rule `rule` holds on, with the
 configuration's own addresses and its spec configuration. -/
 scoped notation "srvRunRule " rule:max receive:max =>
-  ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
+  ∀ {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
+        inst.coreconvertAsMutSelf_PlacesSlicePlaceInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
         inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
-    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D J),
+    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D Pl J),
       server.Server.new inst config arenas now restored = ok (some s0) →
-      ∀ (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
+      ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
         (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
@@ -82,7 +84,7 @@ scoped notation "srvBothRfc " receive:max => srvRunRule Dhcp.ServerRunTimersBoth
 
 /-- `server_send_should` for every memory is the written-out statement. -/
 theorem send_rfc_of : srvSendRfc server.Server.receive := by
-  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+  intro M B O D Pl J inst hb ho hd hp hj config arenas now restored s0 hs0 n st ticks ms done payload
     iface out outcome out' h0 hcalls
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
@@ -90,7 +92,7 @@ theorem send_rfc_of : srvSendRfc server.Server.receive := by
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  have hrun := DhcpServerSendRun.server_send_should inst hb ho hd hj config arenas now restored
+  have hrun := DhcpServerSendRun.server_send_should inst hb ho hd hp hj config arenas now restored
     s0 hs0 n st _ _ h0 hc
   unfold DhcpServerView.traceOf at hrun
   refine (congrArg (Dhcp.ServerRunSendShould _ _) ?_).mp hrun
@@ -110,8 +112,6 @@ configuration it accepts and every lawful memory, every reply meets
 the DHCPOFFER the run sent the client with the request's 'xid'. -/
 theorem server_send_should_rfc : srvSendRfc server.Server.receive := send_rfc_of
 
-#print axioms server_send_should_rfc
-
 /-- RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
 stated (both timers in every DHCPOFFER and every DHCPACK to a DHCPREQUEST),
 wherever it can hold: in every run of the translated server from
@@ -120,12 +120,10 @@ such a reply carries T1 and T2 whenever a reply that differs from it only in
 its unrequested timers and in content the server MAY leave out meets every
 MUST and carries both (`Dhcp.TimersBothPossible`). -/
 theorem server_send_both_rfc : srvBothRfc server.Server.receive := by
-  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+  intro M B O D Pl J inst hb ho hd hp hj config arenas now restored s0 hs0 n st ticks ms done payload
     iface out outcome out' h0 hcalls
   exact Dhcp.run_send_should_timers_both
-    (send_rfc_of inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+    (send_rfc_of inst hb ho hd hp hj config arenas now restored s0 hs0 n st ticks ms done payload
       iface out outcome out' h0 hcalls)
-
-#print axioms server_send_both_rfc
 
 end DhcpEngineRfc

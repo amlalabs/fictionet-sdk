@@ -483,8 +483,8 @@ open DhcpEngineCheck
 
 `DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
 translated server from `Server::new`, on every configuration and every
-lawful memory (its four arenas: bindings, offers, declined addresses and
-the joined values of the options read), is a trace `Dhcp.ServerRunOk`
+lawful memory (its five arenas: bindings, offers, declined addresses, places
+and the joined values of the options read), is a trace `Dhcp.ServerRunOk`
 allows, and that a datagram it refuses (no step of the trace) is refused
 only for a `srvRefusal`: a reply buffer under 548 octets, a payload the
 spec does not read or reads with 'op' against its type, a DHCPINFORM whose
@@ -502,7 +502,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 11044029438312037311)
+  (pin := 17999149348663525704)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -518,7 +518,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 7614961199741977188)
+  (pin := 8506001319360100234)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -535,7 +535,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 5539621318737896571)
+  (pin := 5721954832112074177)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -553,7 +553,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 14072849758405384480)
+  (pin := 13407655923548900154)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -571,7 +571,7 @@ one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 17305212636629506362)
+  (pin := 13952430759253639413)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -589,7 +589,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 3641714535220584390)
+  (pin := 6284144788376537342)
 
 /-! ## 4b. Every run of the client
 

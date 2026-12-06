@@ -32,7 +32,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
 
 namespace DhcpServerInform
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## Addresses -/
 
@@ -121,8 +121,8 @@ theorem sound_masked (c : server.config.Config) (h : server.config.sound c = ok 
 holds 'ciaddr', refused for a client identifier longer than
 `client_id_bytes_max`, else `parameters_only` over that pool (with the
 client's key), silent when it writes no reply. -/
-theorem inform_cases (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (r : server.request.Request) (out : Slice U8)
+theorem inform_cases (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (r : server.request.Request) (out : Slice U8)
     (o : server.Outcome) (out' : Slice U8)
     (h : server.notice.Server.inform inst s r out = ok (o, out')) :
     (r.header.ciaddr = 0#u32 ∧ o = .Silent) ∨
@@ -251,7 +251,7 @@ theorem reply_step_ok (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now
 
 /-- DHCPINFORM meets the RFC: from an invariant state, the state is kept,
 the outcome is never a refusal, and the step is one `ServerStepOk` allows. -/
-theorem inform_contract (inst : server.Memory M B O D J)
+theorem inform_contract (inst : server.Memory M B O D Pl J)
     (hi : InformReplyContract) : InformContract inst := by
   intro config s r m iface out o out' hpre hkind h
   have hinv := hpre.inv

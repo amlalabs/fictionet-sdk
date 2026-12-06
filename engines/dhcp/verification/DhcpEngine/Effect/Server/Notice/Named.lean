@@ -16,8 +16,8 @@ set_option autoImplicit false
 namespace DhcpServerNotice
 
 /-- The effect lemma of `notice::Server::named`. -/
-theorem named_eq {M B O D J : Type} (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (r : server.request.Request) :
+theorem named_eq {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (r : server.request.Request) :
     server.notice.Server.named inst s r =
       match r.server_id with
       | .Valid sid => server.config.own_address s.config.pools sid

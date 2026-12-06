@@ -28,7 +28,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerPoolsD
 
 namespace DhcpServerTableD
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## Slices -/
 
@@ -226,7 +226,7 @@ theorem bound_elsewhere_spec (rows : Slice server.Binding) (len : Usize) (p : Us
 /-! ## The tables of a server -/
 
 /-- Result of `Server::tables`: the slice views of rows in use and the clock. -/
-structure TablesResult (inst : server.Memory M B O D J) (s : server.Server M B O D J) where
+structure TablesResult (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) where
   tables : server.receive.Tables
   result : server.receive.Server.tables inst s = ok tables
   bindings : tables.bindings.val = rowsOf inst s
@@ -235,8 +235,8 @@ structure TablesResult (inst : server.Memory M B O D J) (s : server.Server M B O
   now_ms : tables.now_ms = s.now_ms
 
 /-- `tables`: the rows in use and the clock. -/
-theorem tables_spec (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (laws : Laws inst) (inv : Inv inst config s) :
+theorem tables_spec (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (laws : Laws inst) (inv : Inv inst config s) :
     Nonempty (TablesResult inst s) := by
   obtain ⟨sb, hsb, hvb⟩ := as_ref_view laws.bindings s.arenas.bindings
   obtain ⟨so, hso, hvo⟩ := as_ref_view laws.offers s.arenas.offers
@@ -292,8 +292,8 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
 
 /-- `Server::may_give` accepts `a`: no declined row holds it, and every
 row holding a live lease of it is the binding of `key` on pool row `p`. -/
-theorem may_give_spec (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem may_give_spec (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (a : U32) :
     ∃ v, server.receive.Server.may_give inst s p key a = ok v ∧
@@ -313,8 +313,8 @@ theorem may_give_spec (inst : server.Memory M B O D J)
 
 /-- The spec's binding of the scoped key of `key` on pool row `p` is the
 first row `binding_for` finds. -/
-theorem dbOf_binding (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem dbOf_binding (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (hp : p.val < config.pools.val.length) :
     (dbOf inst s).binding (scopedOf config.pools.val p key) =
       ((rowsOf inst s).find? (clientB p key)).map bindingOf := by
@@ -328,8 +328,8 @@ theorem dbOf_binding (inst : server.Memory M B O D J)
 
 /-- A current binding the spec reads is a row of the server's, active, of
 that scoped key. -/
-theorem dbOf_active (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem dbOf_active (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (k : Dhcp.ClientKey) (bb : Dhcp.Binding) (now : Nat)
     (h : (dbOf inst s).active now k = some bb) :
     ∃ b ∈ rowsOf inst s, bb = bindingOf b ∧ scopedOf config.pools.val b.pool b.key = k ∧
@@ -354,8 +354,8 @@ theorem dbOf_active (inst : server.Memory M B O D J)
     · simp at h
 
 /-- `mayGive` from what `Server::may_give` checked. -/
-theorem mayGive_of (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem mayGive_of (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (a : U32)
     (hd : ∀ d ∈ declinedOf inst s, d.address ≠ a)
     (hb : ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) :

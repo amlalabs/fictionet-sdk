@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Inv.Server.Frame
+import DhcpEngine.Lemmas.Server.Places.Inv
 import DhcpEngine.Effect.Server.Table.DropClientOffers
 import DhcpEngine.Effect.Server.Table.Hold
 import DhcpEngine.Effect.Server.Receive.ServerHold
@@ -19,7 +20,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerPoolsD DhcpServerTable
 
 namespace DhcpServerOfferD
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 theorem take_set_succ {α : Type} (l : List α) (k : Nat) (x : α) (hk : k < l.length) :
     (l.set k x).take (k + 1) = l.take k ++ [x] := by
@@ -68,9 +69,9 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
 
 /-- Postconditions of `Server::hold`: invariant preservation, unchanged leases,
 and the updated held-offers table. -/
-structure HoldSpec (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J)
-    (offer : server.Offer) (held : Bool) (s' : server.Server M B O D J) : Prop where
+structure HoldSpec (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J)
+    (offer : server.Offer) (held : Bool) (s' : server.Server M B O D Pl J) : Prop where
   inv : Inv inst config s'
   now_ms : s'.now_ms = s.now_ms
   same_leases : (dbOf inst s).sameLeases (dbOf inst s')
@@ -82,12 +83,14 @@ structure HoldSpec (inst : server.Memory M B O D J)
 held offers: when it holds the offer, the rows are some of the earlier ones,
 none of the offer's address or client, and the offer; when it does not,
 the rows are as they were. -/
-theorem hold_spec (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem hold_spec (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (offer : server.Offer) (hok : OfferOk config offer)
-    (held : Bool) (s' : server.Server M B O D J)
+    (held : Bool) (s' : server.Server M B O D Pl J)
     (h : server.receive.Server.hold inst s offer = ok (held, s')) :
     HoldSpec inst config s offer held s' := by
+  obtain ⟨p1, hunm, hpg1, hpc1⟩ := DhcpServerPlacesInv.unmark_replaced_inv inst laws s offer
+    inv.olen (fun o ho => (inv.offers o ho).key) hok.key inv.placesGeom inv.placesCounts
   obtain ⟨so, back, href, ⟨hmut, hback⟩⟩ := laws.offers s.arenas.offers
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
@@ -113,16 +116,17 @@ theorem hold_spec (inst : server.Memory M B O D J)
     exact this
   cases res with
   | none =>
-    rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.refused hmut ht)] at h
+    rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.refused hunm hmut ht)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq, DhcpServerRecv.withOffers] at h
     obtain ⟨rfl, rfl⟩ := h
-    have hoffers : offersOf inst { s with arenas := { s.arenas with offers := back rows' } } =
+    have hoffers : offersOf inst
+        { s with arenas := { s.arenas with offers := back rows', places := p1 } } =
         offersOf inst s := by
       simp only [offersOf]
       rw [hview', hview]
       exact hres
     refine {
-      inv := DhcpServerInvFrame.inv_frame inst inv [.arenasOffers]
+      inv := DhcpServerInvFrame.inv_frame inst inv [.arenasOffers, .arenasPlaces]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
         (by
           intro f hf
@@ -136,8 +140,11 @@ theorem hold_spec (inst : server.Memory M B O D J)
             rw [hoffers] at ho
             exact inv.offers o ho
           | offerAddrs =>
-            show (offersOf inst { s with arenas := { s.arenas with offers := back rows' } }).Pairwise _
+            show (offersOf inst
+              { s with arenas := { s.arenas with offers := back rows', places := p1 } }).Pairwise _
             rw [hoffers]; exact inv.offerAddrs
+          | placesGeom => exact ⟨hpg1.sum, hpg1.len, hpg1.links⟩
+          | placesCounts => exact ⟨hpc1.recorded, hpc1.live⟩
           | _ => exact absurd hf (by decide))
       now_ms := rfl
       same_leases := ⟨rfl, rfl, rfl⟩
@@ -146,15 +153,8 @@ theorem hold_spec (inst : server.Memory M B O D J)
     }
   | some n =>
     obtain ⟨hn, kept, hkept, ⟨hsub, hka⟩⟩ := hres
-    rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.held hmut ht)] at h
-    simp only [Result.ok.injEq, Prod.mk.injEq, DhcpServerRecv.withHeld] at h
-    obtain ⟨rfl, rfl⟩ := h
-    have hoffers : offersOf inst
-        { s with offers_len := n, arenas := { s.arenas with offers := back rows' } } =
-        kept ++ [offer] := by
-      simp only [offersOf]
-      rw [hview']
-      exact hkept
+    let sMid : server.Server M B O D Pl J :=
+      { s with offers_len := n, arenas := { s.arenas with offers := back rows', places := p1 } }
     have hkept_ok : ∀ o ∈ kept, OfferOk config o := fun o ho => hold_ok o (hsub.subset ho)
     have hkept_pw : kept.Pairwise (fun x y : server.Offer => x.address ≠ y.address) :=
       hold_pw.sublist hsub
@@ -162,42 +162,62 @@ theorem hold_spec (inst : server.Memory M B O D J)
       intro o ho he
       have := hka o ho
       simp [DhcpServerEffect.replacedKept, he] at this
-    refine {
-      inv := DhcpServerInvFrame.inv_frame inst inv [.offersLen, .arenasOffers]
-        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
-        (by
-          intro f hf
-          cases f with
-          | olen =>
-            show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
-            rw [hview']; exact hn
-          | offers =>
-            intro o ho
-            rw [hoffers, List.mem_append, List.mem_singleton] at ho
-            rcases ho with ho | rfl
-            · exact hkept_ok o ho
-            · exact hok
-          | offerAddrs =>
-            show (offersOf inst
-              { s with offers_len := n, arenas := { s.arenas with offers := back rows' } }).Pairwise _
-            rw [hoffers, List.pairwise_append]
-            refine ⟨hkept_pw, List.pairwise_singleton _ _, fun x hx y hy => ?_⟩
-            rw [List.mem_singleton] at hy
-            subst hy
-            exact hka' x hx
-          | _ => exact absurd hf (by decide))
-      now_ms := rfl
-      same_leases := ⟨rfl, rfl, rfl⟩
-      when_held := fun _ => ⟨?_, ?_⟩
-      when_not_held := fun h => by cases h
-    }
-    · rw [hoffers]; simp
-    · intro o ho
-      rw [hoffers, List.mem_append, List.mem_singleton] at ho
-      rcases ho with ho | rfl
-      · refine Or.inr ⟨?_, hka o ho⟩
-        simp only [offersOf, hview]
-        exact hsub.subset ho
-      · exact Or.inl rfl
+    have hbuild : ∀ (pFin : Pl),
+        let sFin : server.Server M B O D Pl J :=
+          { s with offers_len := n, arenas := { s.arenas with offers := back rows', places := pFin } }
+        PlacesGeom inst sFin → PlacesCounts inst sFin →
+        HoldSpec inst config s offer true sFin := by
+      intro pFin sFin hpgFin hpcFin
+      have hoffers : offersOf inst sFin = kept ++ [offer] := by
+        simp only [sFin, offersOf, hview']
+        exact hkept
+      refine {
+        inv := DhcpServerInvFrame.inv_frame inst inv [.offersLen, .arenasOffers, .arenasPlaces]
+          (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+          (by
+            intro f hf
+            cases f with
+            | olen =>
+              show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
+              rw [hview']; exact hn
+            | offers =>
+              intro o ho
+              rw [hoffers, List.mem_append, List.mem_singleton] at ho
+              rcases ho with ho | rfl
+              · exact hkept_ok o ho
+              · exact hok
+            | offerAddrs =>
+              show (offersOf inst sFin).Pairwise _
+              rw [hoffers, List.pairwise_append]
+              refine ⟨hkept_pw, List.pairwise_singleton _ _, fun x hx y hy => ?_⟩
+              rw [List.mem_singleton] at hy
+              subst hy
+              exact hka' x hx
+            | placesGeom => exact hpgFin
+            | placesCounts => exact hpcFin
+            | _ => exact absurd hf (by decide))
+        now_ms := rfl
+        same_leases := ⟨rfl, rfl, rfl⟩
+        when_held := fun _ => ⟨by rw [hoffers]; simp, fun o ho => by
+          rw [hoffers, List.mem_append, List.mem_singleton] at ho
+          rcases ho with ho | rfl
+          · refine Or.inr ⟨?_, hka o ho⟩
+            simp only [offersOf, hview]
+            exact hsub.subset ho
+          · exact Or.inl rfl⟩
+        when_not_held := fun h => by cases h
+      }
+    by_cases hlt : s.now_ms < offer.held_until_ms
+    · obtain ⟨p2, hmk, hpg2, hpc2⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sMid
+        offer.address .Held (Or.inr (Or.inr (Or.inl rfl)))
+        ⟨hpg1.sum, hpg1.len, hpg1.links⟩ ⟨hpc1.recorded, hpc1.live⟩
+      rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.held_marked hunm hmut ht hlt hmk)] at h
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact hbuild p2 hpg2 hpc2
+    · rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.held_unmarked hunm hmut ht hlt)] at h
+      simp only [Result.ok.injEq, Prod.mk.injEq, DhcpServerRecv.withHeld] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact hbuild p1 ⟨hpg1.sum, hpg1.len, hpg1.links⟩ ⟨hpc1.recorded, hpc1.live⟩
 
 end DhcpServerOfferD

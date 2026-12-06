@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Request.A
+import DhcpEngine.Lemmas.Server.Places.Commit
 import DhcpEngine.Effect.Server.Receive.Remaining
 import DhcpEngine.Effect.Server.Receive.ParamsOf
 import DhcpEngine.Effect.Server.Receive.RequestKind
@@ -23,8 +24,6 @@ and `forget_offer` (the client's held offers let go); the form of a
 request (`request_kind_spec`); and what `may_acknowledge` and `should_nak`
 need of an INIT-REBOOT client. -/
 
-set_option linter.unusedSimpArgs false
-
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
@@ -32,9 +31,9 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerRequestB
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
-theorem now_bound (s : server.Server M B O D J) (hI : Inv inst s.config s) : nowOf s ≤ 2 ^ 62 := by
+theorem now_bound (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) : nowOf s ≤ 2 ^ 62 := by
   have := hI.now
   unfold nowOf
   omega
@@ -48,7 +47,7 @@ theorem live_some (b : server.Binding) (now : Nat) (e : U64) (he : b.expires_s =
   · cases hl
 
 /-- What the lease and expiry of an acknowledgement meet. -/
-structure LeaseCore (s : server.Server M B O D J) (lease : Duration) (exp : Option U64) : Prop where
+structure LeaseCore (s : server.Server M B O D Pl J) (lease : Duration) (exp : Option U64) : Prop where
   fine : LeaseOk lease
   unexpired : Dhcp.ltT (some (nowOf s)) (exp.map (·.val)) = true
   sent : Dhcp.durLe (durOf lease) (Dhcp.relTo (nowOf s) (exp.map (·.val))) = true
@@ -58,7 +57,7 @@ structure LeaseCore (s : server.Server M B O D J) (lease : Duration) (exp : Opti
 client's row `row` and the offer `offer` it answers: without authority for
 `a`, the client's live lease of `a` keeps its expiry, and the lease is
 that of a live lease of `a` the client holds or of the offer. -/
-structure LeaseFacts (s : server.Server M B O D J) (row : Option Usize) (a : U32)
+structure LeaseFacts (s : server.Server M B O D Pl J) (row : Option Usize) (a : U32)
     (offer : Option server.Offer) (lease : Duration) (exp : Option U64) : Prop
     extends LeaseCore s lease exp where
   keep : ¬ (specCfg s.config).authority (ip a) → ∀ j b, row = some j →
@@ -70,7 +69,7 @@ structure LeaseFacts (s : server.Server M B O D J) (row : Option Usize) (a : U32
 
 /-- A lease taken from now (`deadline_s`): what the acknowledgement's lease
 and expiry meet. -/
-theorem fresh_core (s : server.Server M B O D J) (lease : Duration) (t : U64)
+theorem fresh_core (s : server.Server M B O D Pl J) (lease : Duration) (t : U64)
     (htv : t.val = nowOf s) (exp : Option U64)
     (hev : exp.map (·.val) = match lease with
       | .Seconds n => some (t.val + n.val)
@@ -111,7 +110,7 @@ theorem leaseOk_of (d : Duration) (h0 : d ≠ .Seconds 0#u32)
     exact ⟨by omega, by omega⟩
 
 /-- `live_binding`: the client's row when it is a live lease of `a`. -/
-theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
+theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
     (hI : Inv inst s.config s) (row : Option Usize)
     (hrow : ∀ j, row = some j → j.val < s.bindings_len.val) (a : U32) :
     ∃ k, server.acknowledge.Server.live_binding inst s row a = ok k ∧
@@ -156,7 +155,7 @@ theorem keeps_expiry_total (r : server.request.Request) :
 
 /-- The client's live lease of an address, kept to the second: the lease
 `remaining` gives and its expiry. -/
-theorem kept_core (s : server.Server M B O D J) (hI : Inv inst s.config s) (j : Usize)
+theorem kept_core (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) (j : Usize)
     (hj : j.val < s.bindings_len.val) (b : server.Binding)
     (hb : (viewB inst s)[j.val]? = some b) (hl : live b (nowOf s) = true) (t : U64)
     (htv : t.val = nowOf s) (lease : Duration)
@@ -187,7 +186,7 @@ theorem kept_core (s : server.Server M B O D J) (hI : Inv inst s.config s) (j : 
 
 /-- `new_lease`: the lease of the offer, else with authority the policy's
 lease, from now; it needs one of them. -/
-theorem new_lease_spec (s : server.Server M B O D J) (hI : Inv inst s.config s)
+theorem new_lease_spec (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
     (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (offer : Option server.Offer) (hoff : ∀ o, offer = some o → OfferOk s.config o)
     (auth : Bool) (lease : Duration) (exp : Option U64)
@@ -216,7 +215,7 @@ theorem new_lease_spec (s : server.Server M B O D J) (hI : Inv inst s.config s)
 
 /-- `ack_lease`: the lease of the acknowledgement of `a` (RFC 2131 sections
 3.3, 4.3.1 and 4.3.2), and what it keeps of the client's row. -/
-theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv inst s.config s)
+theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
     (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (row : Option Usize) (hrow : ∀ j, row = some j → j.val < s.bindings_len.val)
     (offer : Option server.Offer) (hoff : ∀ o, offer = some o → OfferOk s.config o) (a : U32)
@@ -268,7 +267,7 @@ theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
 
 /-! ## The row a binding takes -/
 
-theorem slot_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv inst s.config s)
+theorem slot_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
     (row : Option Usize) (sl : Usize)
     (h : server.acknowledge.Server.slot inst s row = ok (some sl)) :
     (∀ j, row = some j → sl = j) ∧
@@ -306,7 +305,7 @@ theorem slot_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv ins
       rw [← htv]
       simpa using hpb
 
-theorem params_of_spec (laws : Laws inst) (s : server.Server M B O D J) (row : Option Usize)
+theorem params_of_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (row : Option Usize)
     (hrow : ∀ j, row = some j → j.val < (viewB inst s).length) :
     ∃ prm, server.receive.Server.params_of inst s row = ok prm ∧
       (row = none → prm = server.Params.EMPTY) ∧
@@ -324,9 +323,9 @@ theorem params_of_spec (laws : Laws inst) (s : server.Server M B O D J) (row : O
 /-! ## Writing the tables -/
 
 /-- Postconditions of `Server::commit`: unchanged fields, updated binding row,
-and updated binding count. -/
-structure CommitSpec (s : server.Server M B O D J) (sl : Usize)
-    (nb : server.Binding) (s1 : server.Server M B O D J) : Prop where
+updated binding count, and preserved places invariants. -/
+structure CommitSpec (s : server.Server M B O D Pl J) (sl : Usize)
+    (nb : server.Binding) (s1 : server.Server M B O D Pl J) : Prop where
   now_ms : s1.now_ms = s.now_ms
   config : s1.config = s.config
   offers_len : s1.offers_len = s.offers_len
@@ -335,80 +334,45 @@ structure CommitSpec (s : server.Server M B O D J) (sl : Usize)
   declined : s1.arenas.declined = s.arenas.declined
   joined : s1.arenas.joined = s.arenas.joined
   outside_max : s1.declined_outside_max = s.declined_outside_max
+  heads : s1.heads = s.heads
   slot_lt : sl.val < (viewB inst s).length
   view_eq : viewB inst s1 = (viewB inst s).set sl.val nb
   bindings_len : s1.bindings_len.val =
     (if sl.val = s.bindings_len.val then s.bindings_len.val + 1 else s.bindings_len.val)
+  places_geom : PlacesGeom inst s1
+  places_counts : PlacesCounts inst s1
 
-theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize)
-    (nb : server.Binding) (s1 : server.Server M B O D J)
+theorem commit_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+    (sl : Usize) (hsl : sl.val ≤ s.bindings_len.val) (hslb : sl.val < (viewB inst s).length)
+    (nb : server.Binding) (s1 : server.Server M B O D Pl J)
     (h : server.acknowledge.Server.commit inst s sl nb = ok s1) :
     CommitSpec inst s sl nb s1 := by
   obtain ⟨sb, back, href, ⟨hmut, hback⟩⟩ := laws.bindings s.arenas.bindings
   have hv := view_of _ _ _ href
-  -- the row written, from the answers of `as_mut` and `index_mut_usize`
-  have hrow : ∀ (sb' : Slice server.Binding) (back' : Slice server.Binding → B)
-      (x : server.Binding) (put : server.Binding → Slice server.Binding),
-      inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s.arenas.bindings =
-        ok (sb', back') →
-      Slice.index_mut_usize sb' sl = ok (x, put) →
-      sl.val < sb.val.length ∧
-        viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back' (put nb)) =
-          sb.val.set sl.val nb := by
-    intro sb' back' x put hv' hi
-    rw [hmut] at hv'
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hv')
-    unfold Slice.index_mut_usize at hi
-    obtain ⟨y, hy, hi⟩ := bind_eq_ok.1 hi
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hi)
-    have hsl : sl.val < sb.val.length := by
-      unfold Slice.index_usize at hy
-      cases hg : sb[sl]? with
-      | none =>
-        rw [hg] at hy
-        simp at hy
-      | some _ =>
-        rw [Slice.getElem?_Usize_eq] at hg
-        exact (List.getElem?_eq_some_iff.1 hg).1
-    exact ⟨hsl, by rw [view_of _ _ _ (hback _ (Slice.set_length sb sl nb)), Slice.set_val_eq]⟩
-  cases (DhcpServerAck.commit_effect inst s sl nb s1).1 h with
-  | @grow sb' back' x put n hv' hi he hn =>
-    obtain ⟨hsl, hview⟩ := hrow sb' back' x put hv' hi
-    obtain ⟨i, hi', hiv⟩ := succ_of s.bindings_len (Slice.len sb)
-      ((UScalar.lt_equiv _ _).1 (by
-        rw [← he]
-        exact (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hsl)))
-    rw [hi'] at hn
-    cases DhcpServerEffect.ok_inj hn
-    refine {
-      now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
-      offers := rfl, declined := rfl, joined := rfl, outside_max := rfl,
-      slot_lt := by simp only [viewB, hv]; exact hsl,
-      view_eq := ?_, bindings_len := ?_
-    }
-    · show viewOf _ (back' (put nb)) = _
-      rw [hview]
-      simp only [viewB, hv]
-    · simp only [he, ↓reduceIte]
-      exact hiv
-  | @overwrite sb' back' x put hv' hi he =>
-    obtain ⟨hsl, hview⟩ := hrow sb' back' x put hv' hi
-    have hne : sl.val ≠ s.bindings_len.val := fun h' => he ((UScalar.eq_equiv _ _).2 h')
-    refine {
-      now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
-      offers := rfl, declined := rfl, joined := rfl, outside_max := rfl,
-      slot_lt := by simp only [viewB, hv]; exact hsl,
-      view_eq := ?_, bindings_len := ?_
-    }
-    · show viewOf _ (back' (put nb)) = _
-      rw [hview]
-      simp only [viewB, hv]
-    · simp [hne]
+  have hblen : s.bindings_len.val ≤ sb.val.length := by rw [← hv]; exact hI.blen
+  have hsls : sl.val < sb.val.length := by simp only [viewB, hv] at hslb; exact hslb
+  obtain ⟨p', newLen, hnewLen, hcom, hpg', hpc'⟩ :=
+    DhcpServerPlacesCommit.commit_places_inv inst laws s sl nb sb back href hmut hback hblen hsl
+      hsls hI.placesGeom hI.placesCounts
+  rw [hcom] at h
+  cases DhcpServerEffect.ok_inj h
+  have hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back (sb.set sl nb)) =
+      sb.val.set sl.val nb := by
+    rw [view_of _ _ _ (hback _ (Slice.set_length sb sl nb)), Slice.set_val_eq]
+  refine {
+    now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
+    offers := rfl, declined := rfl, joined := rfl, outside_max := rfl, heads := rfl,
+    slot_lt := hslb,
+    view_eq := by show viewOf _ (back (sb.set sl nb)) = _; rw [hview]; simp only [viewB, hv],
+    bindings_len := hnewLen,
+    places_geom := hpg',
+    places_counts := hpc'
+  }
 
 /-- Postconditions of `Server::forget_offer`: unchanged fields, offer-length
-bound, and filtered held offers. -/
-structure ForgetOfferSpec (s : server.Server M B O D J) (key : server.Key)
-    (s1 : server.Server M B O D J) : Prop where
+bound, filtered held offers, and preserved places invariants. -/
+structure ForgetOfferSpec (s : server.Server M B O D Pl J) (key : server.Key)
+    (s1 : server.Server M B O D Pl J) : Prop where
   now_ms : s1.now_ms = s.now_ms
   config : s1.config = s.config
   bindings_len : s1.bindings_len = s.bindings_len
@@ -417,31 +381,45 @@ structure ForgetOfferSpec (s : server.Server M B O D J) (key : server.Key)
   declined : s1.arenas.declined = s.arenas.declined
   joined : s1.arenas.joined = s.arenas.joined
   outside_max : s1.declined_outside_max = s.declined_outside_max
+  heads : s1.heads = s.heads
   offers_len_le : s1.offers_len.val ≤ (viewO inst s1).length
   offers_eq : offersOf inst s1 = (offersOf inst s).filter (keepOffer key)
+  places_geom : PlacesGeom inst s1
+  places_counts : PlacesCounts inst s1
 
-theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D J)
-    (holen0 : s.offers_len.val ≤ (viewO inst s).length) (key : server.Key) (s1 : server.Server M B O D J)
+theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
+    (holen0 : s.offers_len.val ≤ (viewO inst s).length)
+    (hkeys : ∀ o ∈ offersOf inst s, o.key.length.val ≤ 255)
+    (hpg : PlacesGeom inst s) (hpc : PlacesCounts inst s)
+    (key : server.Key) (hk : key.length.val ≤ 255) (s1 : server.Server M B O D Pl J)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
     ForgetOfferSpec inst s key s1 := by
+  obtain ⟨p', hu, hpg', hpc'⟩ :=
+    DhcpServerPlacesInv.unmark_key_offers_inv inst laws s key holen0 hkeys hk hpg hpc
   obtain ⟨so, back, href, ⟨hmut, hback⟩⟩ := laws.offers s.arenas.offers
   have hv := view_of _ _ _ href
-  obtain ⟨kept, so', hd, h'⟩ := DhcpServerAck.forget_offer_run inst s key so back s1 hmut h
-  subst h'
-  have hlen : s.offers_len.val ≤ so.val.length := by rw [← hv]; exact holen0
-  obtain ⟨hl', hk, ht⟩ := drop_key_offers_spec so s.offers_len key hlen kept so' hd
-  have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back so') = so'.val :=
-    view_of _ _ _ (hback so' hl')
-  refine {
-    now_ms := rfl, config := rfl, bindings_len := rfl, declined_len := rfl,
-    bindings := rfl, declined := rfl, joined := rfl, outside_max := rfl,
-    offers_len_le := ?_, offers_eq := ?_
-  }
-  · show kept.val ≤ (viewOf _ (back so')).length
-    rw [hview, hl']
-    omega
-  · show (viewOf _ (back so')).take kept.val = _
-    rw [hview, ht, offersOf, hv]
+  cases (DhcpServerAck.forget_offer_effect inst s key s1).1 h with
+  | @mk s0 so0 back0 kept so' hu0 hmut0 hd =>
+    rw [hu] at hu0
+    cases DhcpServerEffect.ok_inj hu0
+    rw [hmut] at hmut0
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hmut0)
+    have hlen : s.offers_len.val ≤ so.val.length := by rw [← hv]; exact holen0
+    obtain ⟨hl', hkl, ht⟩ := drop_key_offers_spec so s.offers_len key hlen kept so' hd
+    have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back so') = so'.val :=
+      view_of _ _ _ (hback so' hl')
+    refine {
+      now_ms := rfl, config := rfl, bindings_len := rfl, declined_len := rfl,
+      bindings := rfl, declined := rfl, joined := rfl, outside_max := rfl, heads := rfl,
+      offers_len_le := ?_, offers_eq := ?_,
+      places_geom := ⟨hpg'.sum, hpg'.len, hpg'.links⟩,
+      places_counts := ⟨hpc'.recorded, hpc'.live⟩
+    }
+    · show kept.val ≤ (viewOf _ (back so')).length
+      rw [hview, hl']
+      omega
+    · show (viewOf _ (back so')).take kept.val = _
+      rw [hview, ht, offersOf, hv]
 
 /-! ## The form of a request -/
 
@@ -459,7 +437,7 @@ theorem request_kind_spec (r : server.request.Request) (k : server.receive.Reque
 
 /-! ## INIT-REBOOT -/
 
-theorem may_ack_reboot (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
+theorem may_ack_reboot (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
     (a : U32) (_hp : pool.val < s.config.pools.val.length)
     (xid : U32)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) xid = ok true) :
@@ -473,7 +451,7 @@ theorem may_ack_reboot (s : server.Server M B O D J) (pool : Usize) (key : serve
   | reboot_no_row => cases hres
   | reboot_row _ _ hrow _ _ => exact ⟨_, hrow⟩
 
-theorem should_nak_reboot (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
+theorem should_nak_reboot (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
     (a : U32) (hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.should_nak inst s pool key (.Rebooting a) = ok true) :
     ¬ ((a &&& s.config.pools.val[pool.val].mask) = s.config.pools.val[pool.val].network) ∨

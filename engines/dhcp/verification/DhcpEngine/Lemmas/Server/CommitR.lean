@@ -117,9 +117,9 @@ theorem written_find_gone {α β : Type _} [DecidableEq β] (f : α → β) {L L
 
 /-! ## The rows after `commit` -/
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
-theorem commit_written (s s1 : server.Server M B O D J) (sl : Usize) (nb : server.Binding)
+theorem commit_written (s s1 : server.Server M B O D Pl J) (sl : Usize) (nb : server.Binding)
     (hsl : sl.val < (viewB inst s).length)
     (hview : viewB inst s1 = (viewB inst s).set sl.val nb)
     (hle : sl.val ≤ s.bindings_len.val)
@@ -150,7 +150,7 @@ theorem commit_written (s s1 : server.Server M B O D J) (sl : Usize) (nb : serve
 
 /-! ## The database after a commit -/
 
-theorem commit_db (s s1 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_db (s s1 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (k : Dhcp.ClientKey)
     (hW : Written (rowsOf inst s) (rowsOf inst s1) sl.val nb) (hc : s1.config = s.config)
     (hk : keyAt s.config.pools.val nb = k)
@@ -192,28 +192,31 @@ theorem commit_db (s s1 : server.Server M B O D J) (hI : Inv inst s.config s) (s
         (fun h => hk' (hk.symm.trans h).symm) (fun y hy' hyk => hy ⟨y, hy', hyk⟩)]
 
 /-- The invariant after a commit and the client's offers let go. -/
-theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (q : server.Offer → Bool)
     (hW : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb) (hc : s2.config = s.config)
     (hnow : s2.now_ms = s.now_ms) (hdecl : s2.arenas.declined = s.arenas.declined)
     (hdl : s2.declined_len = s.declined_len)
     (hj : s2.arenas.joined = s.arenas.joined) (hm : s2.declined_outside_max = s.declined_outside_max)
+    (hheads : s2.heads = s.heads)
     (hblen : s2.bindings_len.val ≤ (viewB inst s2).length)
     (holen : s2.offers_len.val ≤ (viewO inst s2).length)
     (hoffers : offersOf inst s2 = (offersOf inst s).filter q)
     (hrow : RowOk s.config (nowOf s) nb)
     (hnew : ∀ (i : Nat) y, i ≠ sl.val → (rowsOf inst s)[i]? = some y →
-      keyAt s.config.pools.val y ≠ keyAt s.config.pools.val nb) :
+      keyAt s.config.pools.val y ≠ keyAt s.config.pools.val nb)
+    (hpg : PlacesGeom inst s2) (hpc : PlacesCounts inst s2) :
     Inv inst s.config s2 := by
   have hnowOf : nowOf s2 = nowOf s := by unfold nowOf; rw [hnow]
   refine DhcpServerInvFrame.inv_frame inst hI
-    [.bindingsLen, .offersLen, .arenasBindings, .arenasOffers]
+    [.bindingsLen, .offersLen, .arenasBindings, .arenasOffers, .arenasPlaces]
     (by
       intro p hp
       cases p with
       | nowMs => exact hnow
       | declinedLen => exact hdl
       | declinedOutsideMax => exact hm
+      | heads => exact hheads
       | config => exact hc
       | arenasDeclined => exact hdecl
       | arenasJoined => exact hj
@@ -239,22 +242,25 @@ theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (
     dsimp only [DhcpServerInvFrame.Fld.holds]
     rw [hoffers]
     exact hI.offerAddrs.filter q
+  | placesGeom => exact hpg
+  | placesCounts => exact hpc
   | _ => exact absurd hf (by decide)
 
 /-! ## Letting go of offers -/
 
-theorem same_leases (s s1 : server.Server M B O D J)
+theorem same_leases (s s1 : server.Server M B O D Pl J)
     (hb : s1.arenas.bindings = s.arenas.bindings) (hl : s1.bindings_len = s.bindings_len)
     (hc : s1.config = s.config) (hd : s1.arenas.declined = s.arenas.declined)
     (hdl : s1.declined_len = s.declined_len) :
     (dbOf inst s).sameLeases (dbOf inst s1) := by
   simp only [Dhcp.ServerDb.sameLeases, dbOf, hb, hl, hc, hd, hdl, and_self]
 
-theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
-    (hI : Inv inst s.config s) (key : server.Key)
+theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
+    (hI : Inv inst s.config s) (key : server.Key) (hk : key.length.val ≤ 255)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
     Inv inst s.config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s1) := by
-  have hf := forget_offer_spec inst laws s hI.olen key s1 h
+  have hf := forget_offer_spec inst laws s hI.olen (fun o ho => (hI.offers o ho).key)
+    hI.placesGeom hI.placesCounts key hk s1 h
   have hnow := hf.now_ms
   have hc := hf.config
   have hl := hf.bindings_len
@@ -263,10 +269,11 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
   have hd := hf.declined
   have hj := hf.joined
   have hm := hf.outside_max
+  have hhd := hf.heads
   have holen := hf.offers_len_le
   have hoffers := hf.offers_eq
   refine ⟨DhcpServerInvFrame.inv_frame inst hI
-      [.offersLen, .arenasOffers]
+      [.offersLen, .arenasOffers, .arenasPlaces]
       (by
         intro p hp
         cases p with
@@ -274,13 +281,14 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
         | bindingsLen => exact hl
         | declinedLen => exact hdl
         | declinedOutsideMax => exact hm
+        | heads => exact hhd
         | config => exact hc
         | arenasBindings => exact hb
         | arenasDeclined => exact hd
         | arenasJoined => exact hj
         | _ => exact absurd (by decide) hp)
       (by
-        intro f hf
+        intro f hf'
         cases f with
         | olen => exact holen
         | offers =>
@@ -291,7 +299,9 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
           dsimp only [DhcpServerInvFrame.Fld.holds]
           rw [hoffers]
           exact hI.offerAddrs.filter _
-        | _ => exact absurd hf (by decide)), hnow,
+        | placesGeom => exact hf.places_geom
+        | placesCounts => exact hf.places_counts
+        | _ => exact absurd hf' (by decide)), hnow,
     same_leases inst s s1 hb hl hc hd hdl⟩
 
 end DhcpServerCommitR

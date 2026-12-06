@@ -20,10 +20,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `notion_wrong`, one constructor per outcome. -/
-inductive NotionRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive NotionRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (row : Usize) (a : U32) : Bool → Prop
   /-- The binding is owned elsewhere: no. -/
   | owned {b : server.Binding} {t : U64}
@@ -52,7 +52,7 @@ inductive NotionRun (inst : server.Memory M B O D J) (s : server.Server M B O D 
       NotionRun inst s pool key row a (!((inRange || held) && v))
 
 /-- The effect lemma of `acknowledge::Server::notion_wrong`. -/
-theorem notion_wrong_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem notion_wrong_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (row : Usize) (a : U32) (res : Bool) :
     server.acknowledge.Server.notion_wrong inst s pool key row a = ok res ↔
       NotionRun inst s pool key row a res := by

@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Key_EMPTY
+public import FictionetEngineDhcp.Groups.server_Hardware_EMPTY
 public import FictionetEngineDhcp.Groups.server_Params_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,6 +32,7 @@ def server.Offer.EMPTY : server.Offer :=
   {
     pool := 0#usize,
     key := server.Key.EMPTY,
+    hardware := server.Hardware.EMPTY,
     address := 0#u32,
     xid := 0#u32,
     lease := Duration.Infinity,

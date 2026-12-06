@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace DhcpServerOwns
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `owns`, one constructor per outcome. -/
-inductive OwnsRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive OwnsRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) : Bool → Prop
   /-- The client's row holds a live binding of the address. -/
   | live {row : Option Usize} {b : server.Binding}
@@ -37,7 +37,7 @@ inductive OwnsRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
 
 /-- `owns` when the client's row holds no live binding of the address:
 `offered_to`. -/
-theorem owns_offered (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem owns_offered (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) (row : Option Usize)
     (hrow : server.notice.Server.client_row inst s r iface = ok row)
     (hlb : server.acknowledge.Server.live_binding inst s row a = ok none) :
@@ -47,7 +47,7 @@ theorem owns_offered (inst : server.Memory M B O D J) (s : server.Server M B O D
   rw [hrow, bind_ok, hlb, bind_ok]
 
 /-- The effect lemma of `notice::Server::owns`. -/
-theorem owns_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem owns_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) (v : Bool) :
     server.notice.Server.owns inst s r iface a = ok v ↔ OwnsRun inst s r iface a v := by
   constructor
@@ -67,7 +67,7 @@ theorem owns_effect (inst : server.Memory M B O D J) (s : server.Server M B O D 
     | offered hrow hlb ho => rw [owns_offered inst s r iface a _ hrow hlb, ho]
 
 /-- `owns` when the client's row holds a live binding of the address. -/
-theorem owns_live (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem owns_live (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface a : U32) (row : Option Usize) (b : server.Binding)
     (hrow : server.notice.Server.client_row inst s r iface = ok row)
     (hlb : server.acknowledge.Server.live_binding inst s row a = ok (some b)) :

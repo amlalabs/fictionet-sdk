@@ -19,10 +19,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `should_nak`, one constructor per outcome. -/
-inductive ShouldNakRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive ShouldNakRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) : server.receive.RequestKind → Bool → Prop
   /-- SELECTING: yes. -/
   | selecting {q a : U32} {p : server.config.Pool}
@@ -75,7 +75,7 @@ inductive ShouldNakRun (inst : server.Memory M B O D J) (s : server.Server M B O
       ShouldNakRun inst s pool key (.Extending a) (b.address != a)
 
 /-- The effect lemma of `acknowledge::Server::should_nak`. -/
-theorem should_nak_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem should_nak_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (kind : server.receive.RequestKind) (res : Bool) :
     server.acknowledge.Server.should_nak inst s pool key kind = ok res ↔
       ShouldNakRun inst s pool key kind res := by

@@ -5,6 +5,7 @@ import DhcpEngine.Effect.Server.Table.DropKeyOffers
 import DhcpEngine.Lemmas.Server.Step
 import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Top.Tick
+import DhcpEngine.Lemmas.Server.Places.Inv
 
 /-! # `tick` is a `ServerTickStep`
 
@@ -24,7 +25,7 @@ open DhcpEffect.Server
 
 namespace DhcpServerTick
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## Lists of rows with distinct addresses -/
 
@@ -67,31 +68,31 @@ theorem find?_address {α : Type} (addr : α → U32) {l : List α}
 /-! ## What `tick` does -/
 
 /-- A refused tick changes nothing. -/
-theorem tick_false (inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (ms : U64) (s' : server.Server M B O D J)
+theorem tick_false (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (ms : U64) (s' : server.Server M B O D Pl J)
     (h : server.Server.tick inst s ms = ok (false, s')) : s' = s := by
   cases (tick_effect inst s ms false s').mp h with
   | late => rfl
 
 /-! ## The spec's view of the tables -/
 
-theorem dbOf_binding (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem dbOf_binding (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (k : Dhcp.ClientKey) :
     (dbOf inst s).binding k =
       ((rowsOf inst s).find? (fun b => scopedOf s.config.pools.val b.pool b.key == k)).map
         bindingOf := rfl
 
-theorem dbOf_unavailable (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (a : Dhcp.IPv4) :
+theorem dbOf_unavailable (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
     (dbOf inst s).unavailable a ↔ ∃ d ∈ declinedOf inst s, ip d.address = a := Iff.rfl
 
-theorem dbOf_declinedAt (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (a : Dhcp.IPv4) :
+theorem dbOf_declinedAt (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
     (dbOf inst s).declinedAt a =
       ((declinedOf inst s).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val) := rfl
 
-theorem dbOf_offered (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (a : Dhcp.IPv4) :
+theorem dbOf_offered (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
     (dbOf inst s).offered a =
       ((offersOf inst s).find? (fun o => ip o.address == a)).map
         (fun o => scopedOf s.config.pools.val o.pool o.key) := rfl
@@ -101,6 +102,7 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
     (h : RowOk config now b) (hle : now ≤ now') : RowOk config now' b where
   pool := h.pool
   key := h.key
+  hardware := h.hardware
   count := h.count
   entries := h.entries
   codes := h.codes
@@ -109,15 +111,34 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
 
 /-! ## The contract -/
 
-theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
+theorem tick_contract (inst : server.Memory M B O D Pl J) : TickContract inst := by
   intro config s ms s' laws hinv h
   have hcfg := hinv.cfg
   subst hcfg
   cases (tick_effect inst s ms true s').mp h with
-  | @moves _ now offs offs' back k2 decl decl' back1 i3 k4 room within clock hof hdo hde hsec hdd =>
+  | @moves _ bef now i3 s1 s2 s3 offs offs' back k2 decl decl' back1 k4
+      room within hbef clock hsec hue huo hof hdo hup hde hdd =>
     ?_
   obtain ⟨hnow, hlim⟩ := now_val room within clock
   have hi3 := seconds_val hsec
+  have hbefv := seconds_val hbef
+  have hle_s : bef.val ≤ i3.val := by
+    rw [hbefv, hi3, hnow]; exact Nat.div_le_div_right (by omega)
+  -- step 1: `unmark_expired`
+  obtain ⟨p1, hue', hgeom1, hcnt1⟩ :=
+    DhcpServerPlacesInv.unmark_expired_inv inst laws s bef now i3
+      (by simpa [nowOf] using hbefv) hi3 hle_s hinv.blen hinv.placesGeom hinv.placesCounts
+  rw [hue'] at hue
+  have hs1 := DhcpServerEffect.ok_inj hue.symm
+  subst hs1
+  -- step 2: `unmark_ended_offers`
+  obtain ⟨p2, huo', hgeom2, hcnt2⟩ :=
+    DhcpServerPlacesInv.unmark_ended_offers_inv inst laws
+      { s with now_ms := now, arenas := { s.arenas with places := p1 } } now
+      hinv.olen hgeom1 hcnt1
+  rw [huo'] at huo
+  have hs2 := DhcpServerEffect.ok_inj huo.symm
+  subst hs2
   -- the offers, before and after
   obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof
@@ -128,6 +149,19 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   rw [hspec, Result.ok.injEq, Prod.mk.injEq] at hdo
   obtain ⟨rfl, rfl⟩ := hdo
   have hvo' := viewOf_of _ _ _ (hbo rows' hl')
+  -- step 3: `unmark_probation_over`
+  obtain ⟨p3, hup', hgeom3, hcnt3⟩ :=
+    DhcpServerPlacesInv.unmark_probation_over_inv inst laws
+      { s with
+        now_ms := now
+        offers_len := k'
+        arenas := { s.arenas with offers := bo rows', places := p2 } } i3
+      s.config.decline_probation_s hinv.dlen
+      (fun d hd => (hinv.declTimes d hd).trans (by rw [nowOf, ← hbefv]; exact hle_s))
+      ⟨hgeom2.sum, hgeom2.len, hgeom2.links⟩ ⟨hcnt2.recorded, hcnt2.live⟩
+  rw [hup'] at hup
+  have hs3 := DhcpServerEffect.ok_inj hup.symm
+  subst hs3
   -- the declined rows, before and after
   obtain ⟨sd, bd, hrd, ⟨hmd, hbd⟩⟩ := laws.declined s.arenas.declined
   rw [hmd, Result.ok.injEq, Prod.mk.injEq] at hde
@@ -137,11 +171,11 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
     drop_declined_spec sd s.declined_len i3 s.config.decline_probation_s
       (by rw [← hvd]; exact hinv.dlen) k4 decl' hdd
   have hvd' := viewOf_of _ _ _ (hbd decl' hdl')
-  set s' : server.Server M B O D J := { s with
+  set s' : server.Server M B O D Pl J := { s with
     now_ms := now
     offers_len := k'
     declined_len := k4
-    arenas := { s.arenas with offers := bo rows', declined := bd decl' } } with hs'
+    arenas := { s.arenas with offers := bo rows', declined := bd decl', places := p3 } } with hs'
   have hoff : offersOf inst s' = (offersOf inst s).filter (offerHeld now) := by
     simp only [offersOf, hs', hvo', hvo]
     exact htake
@@ -160,7 +194,7 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   have hopair' : (offersOf inst s').Pairwise (fun a b => a.address ≠ b.address) := by
     rw [hoff]; exact hopair.sublist List.filter_sublist
   refine ⟨DhcpServerInvFrame.inv_frame inst hinv
-      [.nowMs, .offersLen, .declinedLen, .arenasOffers, .arenasDeclined]
+      [.nowMs, .offersLen, .declinedLen, .arenasOffers, .arenasDeclined, .arenasPlaces]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro f hf
@@ -194,6 +228,8 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
           dsimp only [DhcpServerInvFrame.Fld.holds]
           rw [hdec]
           exact le_trans List.filter_sublist.countP_le hinv.outsideRows
+        | placesGeom => exact ⟨hgeom3.sum, hgeom3.len, hgeom3.links⟩
+        | placesCounts => exact ⟨hcnt3.recorded, hcnt3.live⟩
         | _ => exact absurd hf (by decide)), hmono, ?step, ?sub⟩
   case sub =>
     intro o ho

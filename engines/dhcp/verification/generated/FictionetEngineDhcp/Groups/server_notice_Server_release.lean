@@ -4,8 +4,10 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
+public import FictionetEngineDhcp.Groups.server_places_Found
 public import FictionetEngineDhcp.Groups.server_table_drop_key_offers_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_named
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
@@ -26,17 +28,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::release]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::release]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.release
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (interface : Std.U32) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (interface : Std.U32) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Joined))
+    Clause0_Declined Clause0_Places Clause0_Joined))
   := do
   let b ← server.notice.Server.named MemoryInst self request
   if b
@@ -49,18 +52,19 @@ def server.notice.Server.release
       if lease.address != request.header.ciaddr
       then ok (server.Outcome.Silent, self)
       else
+        let self1 ← server.upkeep.Server.unmark_live MemoryInst self j
         let (s, as_mut_back) ←
           MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
-            self.arenas.bindings
+            self1.arenas.bindings
         let (b1, index_mut_back) ← Slice.index_mut_usize s j
         let s1 :=
           index_mut_back { b1 with state := server.LeaseState.Released }
         let t := as_mut_back s1
-        let self1 ←
+        let self2 ←
           server.acknowledge.Server.forget_offer MemoryInst
-            { self with arenas := { self.arenas with bindings := t } }
+            { self1 with arenas := { self1.arenas with bindings := t } }
             lease.key
-        ok (server.Outcome.Released request.header.ciaddr, self1)
+        ok (server.Outcome.Released request.header.ciaddr, self2)
   else ok (server.Outcome.Silent, self)
 
 end fictionet_engine_dhcp

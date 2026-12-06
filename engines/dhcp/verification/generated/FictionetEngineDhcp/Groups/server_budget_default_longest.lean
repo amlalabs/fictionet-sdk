@@ -77,13 +77,13 @@ def server.budget.sizes_fit_loop
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
   (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
-  (total : Std.Usize) (code : Std.Usize) :
+  (i3 : Std.Usize) (total : Std.Usize) (code : Std.Usize) :
   Result Std.Usize
   := do
   if code < 255#usize
   then
-    let i3 ← lift (UScalar.cast .U8 code)
-    let i4 ←
+    let i4 ← lift (UScalar.cast .U8 code)
+    let i5 ←
       server.budget.code_cost
         {
           pools := s,
@@ -104,12 +104,13 @@ def server.budget.sizes_fit_loop
           server_name := s6,
           boot_file := s7,
           client_id_bytes_max := i2,
-          vendor_items := vi
-        } i3
-    let total1 ← total + i4
+          vendor_items := vi,
+          hardware_clients_max := i3
+        } i4
+    let total1 ← total + i5
     let code1 ← code + 1#usize
     server.budget.sizes_fit_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1 s6 s7
-      i2 vi total1 code1
+      i2 vi i3 total1 code1
   else ok total
 partial_fixpoint
 
@@ -125,7 +126,8 @@ def server.budget.sizes_fit (config : server.config.Config) : Result Bool := do
       config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max config.vendor_items total 1#usize
+      config.client_id_bytes_max config.vendor_items
+      config.hardware_clients_max total 1#usize
   ok (total1 <= server.budget.REPLY_BYTES_MAX)
 
 end fictionet_engine_dhcp

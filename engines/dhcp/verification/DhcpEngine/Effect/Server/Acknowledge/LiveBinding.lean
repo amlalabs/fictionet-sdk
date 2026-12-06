@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `live_binding`, one constructor per outcome. -/
-inductive LiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D J) (a : U32) :
+inductive LiveRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (a : U32) :
     Option Usize → Option server.Binding → Prop
   /-- No row: none. -/
   | no_row : LiveRun inst s a none none
@@ -45,7 +45,7 @@ private theorem live_cond (act : Bool) (b : server.Binding) (a : U32) :
   simp
 
 /-- The effect lemma of `acknowledge::Server::live_binding`. -/
-theorem live_binding_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem live_binding_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (row : Option Usize) (a : U32) (r : Option server.Binding) :
     server.acknowledge.Server.live_binding inst s row a = ok r ↔ LiveRun inst s a row r := by
   unfold server.acknowledge.Server.live_binding
@@ -74,13 +74,13 @@ theorem live_binding_effect (inst : server.Memory M B O D J) (s : server.Server 
       rw [ite_eq_right (fun h' => hc ((live_cond _ _ a).1 h'))]
 
 /-- `live_binding` without a row: none. -/
-theorem live_binding_none (inst : server.Memory M B O D J) (s : server.Server M B O D J) (a : U32) :
+theorem live_binding_none (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (a : U32) :
     server.acknowledge.Server.live_binding inst s none a = ok none :=
   (live_binding_effect inst s none a none).mpr .no_row
 
 /-- `live_binding` of row `j`, through the answers of `Server::row`, `now_s`
 and `active`. -/
-theorem live_binding_some (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem live_binding_some (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (j : Usize) (a : U32) (b : server.Binding) (ns : U64) (act : Bool)
     (hr : server.receive.Server.row inst s j = ok b)
     (hn : server.receive.Server.now_s inst s = ok ns)

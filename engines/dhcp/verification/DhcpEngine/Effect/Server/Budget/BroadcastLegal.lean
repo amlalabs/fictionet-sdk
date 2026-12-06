@@ -29,7 +29,7 @@ theorem broadcast_legal_true (c : server.config.Config) (b : U32) :
       server.budget.broadcast_legal_loop c.pools c.values c.explicit c.clients c.classes
         c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
         c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-        c.client_id_bytes_max c.vendor_items b n acc i = ok true ↔
+        c.client_id_bytes_max c.vendor_items c.hardware_clients_max b n acc i = ok true ↔
       acc = true ∧ ∀ u : Usize, i.val ≤ u.val → u.val < n.val →
         ∃ sp s m, server.budget.nth_span c 1#u8 u = ok sp ∧
           server.config.octets c.values sp = ok s ∧ server.budget.word s = ok m ∧
@@ -39,7 +39,7 @@ theorem broadcast_legal_true (c : server.config.Config) (b : U32) :
       (fun i acc => server.budget.broadcast_legal_loop c.pools c.values c.explicit c.clients
         c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
         c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-        c.client_id_bytes_max c.vendor_items b n acc i)
+        c.client_id_bytes_max c.vendor_items c.hardware_clients_max b n acc i)
       (fun u bb => ∃ sp s m, server.budget.nth_span c 1#u8 u = ok sp ∧
           server.config.octets c.values sp = ok s ∧ server.budget.word s = ok m ∧
           fictionet_proto_dhcp.dhcp.legal_broadcast (some m) b = ok bb)

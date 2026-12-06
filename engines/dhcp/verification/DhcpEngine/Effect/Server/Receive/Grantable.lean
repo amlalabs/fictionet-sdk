@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `grantable`, one constructor per outcome. -/
-inductive GrantableRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive GrantableRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (a : U32) : Option Usize → Bool → Prop
   /-- `a` off the pool's subnet: no. -/
   | off_pool {row : Option Usize} {p : server.config.Pool}
@@ -67,7 +67,7 @@ inductive GrantableRun (inst : server.Memory M B O D J) (s : server.Server M B O
       GrantableRun inst s pool key a (some j) v
 
 /-- The effect lemma of `receive::Server::grantable`. -/
-theorem grantable_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem grantable_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (row : Option Usize) (a : U32) (res : Bool) :
     server.receive.Server.grantable inst s pool key row a = ok res ↔
       GrantableRun inst s pool key a row res := by

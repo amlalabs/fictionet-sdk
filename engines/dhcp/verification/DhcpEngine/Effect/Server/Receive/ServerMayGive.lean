@@ -15,10 +15,10 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The effect lemma of `receive::Server::may_give`. -/
-theorem server_may_give_eq (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem server_may_give_eq (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (a : U32) (t : server.receive.Tables)
     (ht : server.receive.Server.tables inst s = ok t) :
     server.receive.Server.may_give inst s pool key a = server.receive.may_give t pool key a := by

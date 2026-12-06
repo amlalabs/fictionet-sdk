@@ -19,8 +19,6 @@ they read and write is the one `client_row` finds, below the table's
 length; `mark_declined` returns on every table (`mark_declined_spec`); the
 DHCPINFORM reply is `parameters_only_total`'s. -/
 
-set_option linter.unusedSimpArgs false
-
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable DhcpServerNotice
@@ -28,11 +26,11 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable D
 
 namespace DhcpServerTotalNotice
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 /-- The row `client_row` finds is below the binding table's length. -/
 theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
-    {s : server.Server M B O D J} (hinv : Inv inst config s) {r : server.request.Request}
+    {s : server.Server M B O D Pl J} (hinv : Inv inst config s) {r : server.request.Request}
     {m : Dhcp.Message} (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s))
     (iface : U32) :
     ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
@@ -46,7 +44,7 @@ theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
   omega
 
 theorem decline_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
     (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.decline inst s r iface = ok x := by
@@ -76,28 +74,43 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   | none => exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
       (.full hnb ho hob hroom hrow hns hsdmut hmark)⟩
   | some n =>
+  let sDecl : server.Server M B O D Pl J :=
+    { s with declined_len := n, arenas := { s.arenas with declined := backd s1 } }
+  obtain ⟨p1, hmp, hpg1, hpc1⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sDecl a
+    .Declined (Or.inl rfl)
+    ⟨hinv.placesGeom.sum, hinv.placesGeom.len, hinv.placesGeom.links⟩
+    ⟨hinv.placesCounts.recorded, hinv.placesCounts.live⟩
+  let st1 : server.Server M B O D Pl J :=
+    { sDecl with arenas := { sDecl.arenas with places := p1 } }
   cases row with
   | none => exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
-      (.no_row hnb ho hob hroom hrow hns hsdmut hmark)⟩
+      (.no_row hnb ho hob hroom hrow hns hsdmut hmark hmp)⟩
   | some j =>
   obtain ⟨bv⟩ := bindings_view laws hinv
   have hsb := bv.as_ref
   have hmut := bv.as_mut
   have hview := bv.view
   set sb := bv.slice
+  set back := bv.back
   have hjs : j.val < sb.val.length := by
     have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
-  have hread := row_eq (sb := sb) { s with declined_len := n, arenas :=
-    { s.arenas with declined := backd s1 } } hsb j hjs
+  have hread := row_eq (sb := sb) st1 hsb j hjs
   by_cases ha : sb.val[j.val].address = a
-  · obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
+  · obtain ⟨sb0, back0, hsb0, hmut0, hback0⟩ := laws.bindings s.arenas.bindings
+    rw [hsb] at hsb0; cases DhcpServerEffect.ok_inj hsb0
+    rw [hmut] at hmut0
+    obtain ⟨-, hbeq⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hmut0)
+    subst hbeq
+    obtain ⟨p2, hunm2, -, -⟩ := DhcpServerPlacesCommit.release_places_inv inst laws st1 j sb back
+      (hrowl j rfl) bv.len_le hsb hback0 hpg1 hpc1
+    obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
     exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
-      (.released hnb ho hob hroom hrow hns hsdmut hmark hread ha hmut hidx)⟩
+      (.released hnb ho hob hroom hrow hns hsdmut hmark hmp hread ha hunm2 hmut hidx)⟩
   · exact ⟨_, (DhcpEffect.Server.decline_effect inst s r iface _ _).2
-      (.other hnb ho hob hroom hrow hns hsdmut hmark hread ha)⟩
+      (.other hnb ho hob hroom hrow hns hsdmut hmark hmp hread ha)⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
     (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.release inst s r iface = ok x := by
@@ -129,14 +142,24 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
     swap
     · exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2
         (.other hnb j hrow _ hrd ha)⟩
-    obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
+    obtain ⟨sb0, back0, hsb0, hmut0, hback0⟩ := laws.bindings s.arenas.bindings
+    rw [hsb] at hsb0; cases DhcpServerEffect.ok_inj hsb0
+    rw [hmut] at hmut0
+    obtain ⟨-, hbeq⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hmut0)
+    subst hbeq
+    obtain ⟨p', hunm, hpg', hpc'⟩ := DhcpServerPlacesCommit.release_places_inv inst laws s j sb back
+      (hrowl j rfl) bv.len_le hsb hback0 hinv.placesGeom hinv.placesCounts
+    obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
+    subst hd; subst hib
     obtain ⟨s1, hs1⟩ := DhcpServerTotalRequest.forget_offer_total inst laws
-      { s with arenas := { s.arenas with bindings := back (ib { d with state := .Released }) } }
-      hinv.olen (fun o ho => (hinv.offers o ho).key) _ hkey
+      { s with arenas := { s.arenas with
+          bindings := back (sb.set j { sb.val[j.val] with state := .Released }),
+          places := p' } }
+      hinv.olen (fun o ho => (hinv.offers o ho).key) hpg' hpc' _ hkey
     exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2
-      (.released hnb j hrow _ hrd ha sb back hmut d ib hidx s1 hs1)⟩
+      (.released hnb j hrow _ hrd ha _ hunm sb back hmut _ _ hidx s1 hs1)⟩
 
-theorem inform_total (config : server.config.Config) (s : server.Server M B O D J)
+theorem inform_total (config : server.config.Config) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8)
     (hpre : Premises inst config s r m out) :
     ∃ x, server.notice.Server.inform inst s r out = ok x := by

@@ -5,9 +5,10 @@ import DhcpEngine.Lemmas.Server.Select.Items
 /-! # `Server::tick`, the one place proofs read it
 
 `tick elapsed_ms`: refused, changing nothing, when the clock would pass
-`LIMIT`; else the clock moves on by `elapsed_ms`, the held offers whose hold
-has ended go (`drop_offers`) and so do the declined addresses whose
-probation is over (`drop_declined`).
+`LIMIT`; else the clock moves on by `elapsed_ms`, expired leases are unmarked
+(`unmark_expired`), ended offers are unmarked (`unmark_ended_offers`) and
+compacted (`drop_offers`), and declined addresses past probation are unmarked
+(`unmark_probation_over`) and compacted (`drop_declined`).
 
 Form: branching (two outcomes). `TickRun` has one constructor per outcome
 and `tick_effect` is the iff; `tick_late` and `tick_moves` build a run,
@@ -21,37 +22,44 @@ set_option autoImplicit false
 
 namespace DhcpEffect.Server
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `tick`, one constructor per outcome. -/
-inductive TickRun (inst : server.Memory M B O D J) (s : server.Server M B O D J) (ms : U64) :
-    Bool → server.Server M B O D J → Prop
+inductive TickRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (ms : U64) :
+    Bool → server.Server M B O D Pl J → Prop
   /-- The clock would pass `LIMIT`: refused, nothing changes. -/
   | late {left : U64} (room : 4611686018427387904#u64 - s.now_ms = ok left) (past : ms > left) :
       TickRun inst s ms false s
-  /-- The clock moves to `now`; the offers and the declined rows are compacted
-  at `now` and at `now` in seconds. -/
-  | moves {left now : U64} {offs offs' : Slice server.Offer} {back : Slice server.Offer → O}
-      {kept : Usize} {decl decl' : Slice server.Declined} {back1 : Slice server.Declined → D}
-      {secs : U64} {keptDeclined : Usize}
+  /-- The clock moves to `now`; the places are unmarked and the offers and
+  declined rows are compacted at `now` and at `now` in seconds. -/
+  | moves {left before_s now secs : U64}
+      {s1 s2 s3 : server.Server M B O D Pl J}
+      {offs offs' : Slice server.Offer} {back : Slice server.Offer → O} {kept : Usize}
+      {decl decl' : Slice server.Declined} {back1 : Slice server.Declined → D}
+      {keptDeclined : Usize}
       (room : 4611686018427387904#u64 - s.now_ms = ok left) (within : ¬ ms > left)
+      (before : s.now_ms / 1000#u64 = ok before_s)
       (clock : s.now_ms + ms = ok now)
-      (offers : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_OffersSliceOfferInst
-        s.arenas.offers = ok (offs, back))
-      (dropOffers : server.table.drop_offers offs s.offers_len now = ok (kept, offs'))
-      (declined : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst
-        s.arenas.declined = ok (decl, back1))
       (seconds : now / 1000#u64 = ok secs)
-      (dropDeclined : server.table.drop_declined decl s.declined_len secs
-        s.config.decline_probation_s = ok (keptDeclined, decl')) :
-      TickRun inst s ms true { s with
-        now_ms := now
-        offers_len := kept
+      (unmark_exp : server.upkeep.Server.unmark_expired inst { s with now_ms := now }
+        before_s secs = ok s1)
+      (unmark_off : server.upkeep.Server.unmark_ended_offers inst s1 now = ok s2)
+      (offers : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_OffersSliceOfferInst
+        s2.arenas.offers = ok (offs, back))
+      (dropOffers : server.table.drop_offers offs s2.offers_len now = ok (kept, offs'))
+      (unmark_prob : server.upkeep.Server.unmark_probation_over inst
+        { s2 with offers_len := kept, arenas := { s2.arenas with offers := back offs' } }
+        secs s2.config.decline_probation_s = ok s3)
+      (declined : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst
+        s3.arenas.declined = ok (decl, back1))
+      (dropDeclined : server.table.drop_declined decl s3.declined_len secs
+        s2.config.decline_probation_s = ok (keptDeclined, decl')) :
+      TickRun inst s ms true { s3 with
         declined_len := keptDeclined
-        arenas := { s.arenas with offers := back offs', declined := back1 decl' } }
+        arenas := { s3.arenas with declined := back1 decl' } }
 
-theorem tick_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (ms : U64) (b : Bool) (s' : server.Server M B O D J)
+theorem tick_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (ms : U64) (b : Bool) (s' : server.Server M B O D Pl J)
     (h : server.Server.tick inst s ms = ok (b, s')) : TickRun inst s ms b s' := by
   unfold server.Server.tick at h
   rw [DhcpEngineClient.limit_eq, bind_ok] at h
@@ -61,19 +69,23 @@ theorem tick_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D 
     simp only [Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact .late hi1 hgt
-  · obtain ⟨now, hz, h⟩ := bind_ok_inv h
+  · obtain ⟨bef, hbef, h⟩ := bind_ok_inv h
+    obtain ⟨now, hz, h⟩ := bind_ok_inv h
+    obtain ⟨y, hy, h⟩ := bind_ok_inv h
+    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+    obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
     obtain ⟨⟨offs, back⟩, hof, h⟩ := bind_ok_inv h
     obtain ⟨⟨k2, offs'⟩, hdo, h⟩ := bind_ok_inv h
+    obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
     obtain ⟨⟨decl, back1⟩, hde, h⟩ := bind_ok_inv h
-    obtain ⟨y, hy, h⟩ := bind_ok_inv h
     obtain ⟨⟨k4, decl'⟩, hdd, h⟩ := bind_ok_inv h
     have h := Result.ok_injective h
     simp only [Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact .moves hi1 hgt hz hof hdo hde hy hdd
+    exact .moves hi1 hgt hbef hz hy hs1 hs2 hof hdo hs3 hde hdd
 
-theorem tick_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (ms : U64) (b : Bool) (s' : server.Server M B O D J) (hr : TickRun inst s ms b s') :
+theorem tick_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (ms : U64) (b : Bool) (s' : server.Server M B O D Pl J) (hr : TickRun inst s ms b s') :
     server.Server.tick inst s ms = ok (b, s') := by
   unfold server.Server.tick
   rw [DhcpEngineClient.limit_eq, bind_ok]
@@ -81,48 +93,27 @@ theorem tick_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D 
   | late hi1 hgt =>
     rw [hi1, bind_ok]
     simp only [hgt, ↓reduceIte]
-  | moves hi1 hle hz hom hdo hdm hy hdd =>
+  | moves hi1 hle hbef hz hy hs1 hs2 hom hdo hs3 hdm hdd =>
     rw [hi1, bind_ok]
     simp only [hle, ↓reduceIte]
-    rw [hz, bind_ok, hom, DhcpServerDraft.bind_ok₂, hdo, DhcpServerDraft.bind_ok₂, hdm,
-      DhcpServerDraft.bind_ok₂, hy, bind_ok, hdd, DhcpServerDraft.bind_ok₂]
+    rw [hbef, bind_ok, hz, bind_ok, hy, bind_ok, hs1, bind_ok, hs2, bind_ok,
+      hom, DhcpServerDraft.bind_ok₂, hdo, DhcpServerDraft.bind_ok₂, hs3, bind_ok,
+      hdm, DhcpServerDraft.bind_ok₂, hdd, DhcpServerDraft.bind_ok₂]
 
 /-- The effect lemma of `Server::tick`. -/
-theorem tick_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (ms : U64) (b : Bool) (s' : server.Server M B O D J) :
+theorem tick_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (ms : U64) (b : Bool) (s' : server.Server M B O D Pl J) :
     server.Server.tick inst s ms = ok (b, s') ↔ TickRun inst s ms b s' :=
   ⟨tick_to_run inst s ms b s', tick_of_run inst s ms b s'⟩
 
 /-- `tick` past `LIMIT`: refused, nothing changes. -/
-theorem tick_late (inst : server.Memory M B O D J) (s : server.Server M B O D J) (ms i1 : U64)
+theorem tick_late (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (ms i1 : U64)
     (hi1 : 4611686018427387904#u64 - s.now_ms = ok i1) (hgt : ms > i1) :
     server.Server.tick inst s ms = ok (false, s) :=
   (tick_effect inst s ms false s).mpr (.late hi1 hgt)
 
-/-- `tick` within `LIMIT`: the clock moves to `now` and the offers and the
-declined rows are compacted. -/
-theorem tick_moves (inst : server.Memory M B O D J) (s : server.Server M B O D J) (ms i1 now : U64)
-    (offs offs' : Slice server.Offer) (back : Slice server.Offer → O) (k2 : Usize)
-    (decl decl' : Slice server.Declined) (back1 : Slice server.Declined → D) (y : U64) (k4 : Usize)
-    (hi1 : 4611686018427387904#u64 - s.now_ms = ok i1) (hle : ¬ ms > i1)
-    (hz : s.now_ms + ms = ok now)
-    (hom : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_OffersSliceOfferInst
-      s.arenas.offers = ok (offs, back))
-    (hdo : server.table.drop_offers offs s.offers_len now = ok (k2, offs'))
-    (hdm : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst
-      s.arenas.declined = ok (decl, back1))
-    (hy : now / 1000#u64 = ok y)
-    (hdd : server.table.drop_declined decl s.declined_len y s.config.decline_probation_s =
-      ok (k4, decl')) :
-    server.Server.tick inst s ms = ok (true, { s with
-      now_ms := now
-      offers_len := k2
-      declined_len := k4
-      arenas := { s.arenas with offers := back offs', declined := back1 decl' } }) :=
-  (tick_effect inst s ms true _).mpr (.moves hi1 hle hz hom hdo hdm hy hdd)
-
 /-- The clock a moving tick sets: the old clock plus `ms`, within `LIMIT`. -/
-theorem now_val {s : server.Server M B O D J} {ms left now : U64}
+theorem now_val {s : server.Server M B O D Pl J} {ms left now : U64}
     (room : 4611686018427387904#u64 - s.now_ms = ok left) (within : ¬ ms > left)
     (clock : s.now_ms + ms = ok now) :
     now.val = s.now_ms.val + ms.val ∧ now.val ≤ 2 ^ 62 := by

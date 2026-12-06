@@ -69,7 +69,7 @@ open DhcpEngineRfc DhcpServerEffect
 
 namespace DhcpServerCheck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-! ## Arithmetic and slices on literals -/
 
@@ -88,6 +88,11 @@ theorem u64_add (a b c : U64) (h : a.val + b.val = c.val) : a + b = ok c := by
 
 theorem u64_sub (a b c : U64) (h : b.val ≤ a.val) (hc : a.val - b.val = c.val) : a - b = ok c := by
   obtain ⟨z, hz, hzv⟩ := okOf (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
+  have : z = c := UScalar.eq_of_val_eq (by omega)
+  rwa [this] at hz
+
+theorem u64_mul (a b c : U64) (h : a.val * b.val = c.val) : a * b = ok c := by
+  obtain ⟨z, hz, hzv⟩ := okOf (UScalar.mul_spec (x := a) (y := b) (by scalar_tac))
   have : z = c := UScalar.eq_of_val_eq (by omega)
   rwa [this] at hz
 
@@ -122,13 +127,15 @@ theorem codes_none (code : U8) : Codes.has (Array.repeat 4#usize 0#u64) code = o
 
 /-- Each arena a slice, read and written in place. -/
 def mem : server.Memory Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
-    (Slice U8) where
+    (Slice server.places.Place) (Slice U8) where
   coreconvertAsRefSelf_BindingsSliceBindingInst := ⟨fun s => ok s⟩
   coreconvertAsMutSelf_BindingsSliceBindingInst := ⟨fun s => ok (s, fun s' => s')⟩
   coreconvertAsRefSelf_OffersSliceOfferInst := ⟨fun s => ok s⟩
   coreconvertAsMutSelf_OffersSliceOfferInst := ⟨fun s => ok (s, fun s' => s')⟩
   coreconvertAsRefSelf_DeclinedSliceDeclinedInst := ⟨fun s => ok s⟩
   coreconvertAsMutSelf_DeclinedSliceDeclinedInst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_PlacesSlicePlaceInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_PlacesSlicePlaceInst := ⟨fun s => ok (s, fun s' => s')⟩
   coreconvertAsRefSelf_JoinedSliceU8Inst := ⟨fun s => ok s⟩
   coreconvertAsMutSelf_JoinedSliceU8Inst := ⟨fun s => ok (s, fun s' => s')⟩
 
@@ -174,6 +181,7 @@ def cfg : server.config.Config where
   server_name := Slice.new U8
   boot_file := Slice.new U8
   client_id_bytes_max := 64#usize
+  hardware_clients_max := 1#usize
   vendor_items := .Several
 
 -- `cfg` as the loops rebuild it from its fields.
@@ -185,7 +193,8 @@ local notation "cfgR" =>
      lease_requests := cfg.lease_requests, offer_hold_ms := cfg.offer_hold_ms,
      decline_probation_s := cfg.decline_probation_s, unicast := cfg.unicast,
      boot_server := cfg.boot_server, server_name := cfg.server_name, boot_file := cfg.boot_file,
-     client_id_bytes_max := cfg.client_id_bytes_max, vendor_items := cfg.vendor_items } :
+     client_id_bytes_max := cfg.client_id_bytes_max,
+     hardware_clients_max := cfg.hardware_clients_max, vendor_items := cfg.vendor_items } :
     server.config.Config)
 
 /-! ## `config::sound` on `cfg` -/
@@ -358,6 +367,7 @@ def params0 : server.Params where
 def row0 : server.Binding where
   pool := 0#usize
   key := key0
+  hardware := server.Hardware.EMPTY
   address := 3232235620#u32
   expires_s := none
   state := .Live
@@ -374,25 +384,58 @@ def rows0 : Slice server.Binding := Slice.from [row0] (by scalar_tac)
   Slice.from (List.replicate 101 DhcpBuild.declined)
     (by rw [List.length_replicate]; scalar_tac)
 
+/-- A place row for each of the pool's 101 addresses plus two list heads. -/
+@[irreducible] def places0 : Slice server.places.Place :=
+  Slice.from (List.replicate 103 server.places.Place.EMPTY)
+    (by rw [List.length_replicate]; scalar_tac)
+
 def arenas0 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
-    (Slice U8) where
+    (Slice server.places.Place) (Slice U8) where
   bindings := rows0
   offers := Slice.new server.Offer
   declined := decl0
+  places := places0
   joined := joined0
 
 def restored0 : server.Restored := DhcpBuild.restored (bindings := 1#usize)
 
-/-- The server `Server::new` makes at one second. -/
-def s0 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
-    (Slice U8) where
+/-- The server before `build_places` populates its free lists. -/
+def s0_pre : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
+    (Slice server.places.Place) (Slice U8) where
   now_ms := 1000#u64
   bindings_len := 1#usize
   offers_len := 0#usize
   declined_len := 0#usize
   declined_outside_max := 0#usize
+  heads := 101#usize
   config := cfg
   arenas := arenas0
+
+theorem places0_len : Slice.len places0 = 103#usize :=
+  UScalar.eq_of_val_eq (by unfold places0; rw [Slice.len_val, Slice.length, Slice.from_val, List.length_replicate]; rfl)
+
+theorem built_places_exists :
+    ∃ p', server.upkeep.Server.build_places mem s0_pre =
+      ok { s0_pre with arenas := { s0_pre.arenas with places := p' } } := by
+  have hsum : DhcpServerView.poolSum cfg.pools.val = 101 := by
+    simp [DhcpServerView.poolSum, cfg, pools0_val, pool0]
+  obtain ⟨p', _, hok, -⟩ := DhcpServerUpkeep.build_places_spec
+    (P := DhcpServerInv.inPlaces (DhcpServerView.poolSum cfg.pools.val) 101 1)
+    mem (lawful _) s0_pre rows0 decl0 places0 rfl (by simp [s0_pre, rows0])
+    rfl (by simp [s0_pre]) rfl (by simp [s0_pre, hsum])
+    (by
+      have hpl : places0.val.length = 103 := by unfold places0; rw [Slice.from_val, List.length_replicate]
+      simp [s0_pre, cfg, pools0_val, hpl])
+    (fun _ => Iff.rfl)
+  exact ⟨p', hok⟩
+
+/-- The built places arena `Server::new` leaves in `s0`. -/
+noncomputable def places0_built : Slice server.places.Place := built_places_exists.choose
+
+/-- The server `Server::new` makes at one second. -/
+noncomputable def s0 : server.Server Unit (Slice server.Binding) (Slice server.Offer)
+    (Slice server.Declined) (Slice server.places.Place) (Slice U8) :=
+  { s0_pre with arenas := { arenas0 with places := places0_built } }
 
 theorem rows0_val : rows0.val = [row0] := Slice.from_val _ _
 
@@ -413,6 +456,7 @@ theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true :=
   (DhcpServerEffect.binding_sound_true cfgR row0 1#u64).2
     { pool := by simp [cfg, pools0_val, row0]
       key := by simp [row0, key0]
+      hw_len := by simp [row0, server.Hardware.EMPTY]
       hardware := fun _ => by simp [row0, key0]
       on_pool := by
         rw [on_pool_eq]
@@ -449,6 +493,18 @@ theorem joined_bytes : server.request.JOINED_BYTES = 196521#usize :=
 theorem rows_cast : UScalar.cast .U64 (101#usize : Usize) = 101#u64 :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; simp)
 
+theorem pools_cast : UScalar.cast .U64 (1#usize : Usize) = 1#u64 :=
+  UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; simp)
+
+theorem places_cast : UScalar.cast .U64 (103#usize : Usize) = 103#u64 :=
+  UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; simp)
+
+theorem heads_cast : UScalar.cast .Usize (101#u64 : U64) = 101#usize :=
+  UScalar.eq_of_val_eq (by
+    rw [UScalar.cast_val_eq]
+    have hb := System.Platform.numBits_eq
+    rcases hb with h | h <;> simp [h])
+
 theorem outside_cast : UScalar.cast .Usize (0#u64 : U64) = 0#usize :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; simp)
 
@@ -474,15 +530,20 @@ theorem declined_ok : server.table.declined_sound decl0 0#usize 1#u64 = ok true 
 /-- `Server::new` accepts the configuration, the arenas and the restored
 binding at one second. -/
 theorem new_ok : server.Server.new mem cfg arenas0 1000#u64 restored0 = ok (some s0) := by
-  rw [(DhcpEffect.Server.new_effect mem cfg arenas0 1000#u64 restored0 _).mpr
-    (DhcpEffect.Server.NewRun.made (sj := joined0) (sd := decl0) (inside := 101#u64)
-      (left := 0#u64) (secs := 1#u64) (sb := rows0) (outside := 0#usize)
+  exact (DhcpEffect.Server.new_effect mem cfg arenas0 1000#u64 restored0 (some s0)).mpr
+    (DhcpEffect.Server.NewRun.made (sj := joined0) (sd := decl0) (spl := places0) (inside := 101#u64)
+      (left := 0#u64) (lists := 2#u64) (need := 103#u64) (secs := 1#u64) (sb := rows0)
+      (outside := 0#usize) (built := s0)
       (by scalar_tac) sound_ok rfl (by rw [joined0_len, joined_bytes]; scalar_tac) rfl
       pool_addresses_ok (by rw [decl0_len, rows_cast]; scalar_tac)
       (by rw [decl0_len, rows_cast]; exact u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide))
+      (by show 2#u64 * UScalar.cast .U64 (Slice.len pools0) = ok 2#u64
+          rw [pools0_len, pools_cast]; exact u64_mul 2#u64 1#u64 2#u64 (by decide))
+      rfl (u64_add 101#u64 2#u64 103#u64 (by decide))
+      (by rw [places0_len, places_cast]; scalar_tac)
       (u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl) rfl bindings_ok declined_ok outside_ok
-      (by rw [outside_cast]; scalar_tac)), outside_cast]
-  rfl
+      (by rw [outside_cast]; scalar_tac)
+      (by rw [outside_cast, heads_cast]; exact built_places_exists.choose_spec))
 
 /-! ## A tick of the real server -/
 
@@ -497,15 +558,15 @@ theorem tick_ok : server.Server.tick mem s0 18446744073709551615#u64 = ok (false
 
 /-! ## The mutant: a tick that forgets every binding -/
 
-def mutTick (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (_ms : U64) : Result (Bool × server.Server M B O D J) :=
+def mutTick (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (_ms : U64) : Result (Bool × server.Server M B O D Pl J) :=
   ok (true, { s with bindings_len := 0#usize })
 
 /-- RFC 2131 keeps an active binding across a tick: a server whose tick
 forgets bindings breaks the statement on the one-tick run from `s0`. -/
 theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
     (fun i => if i = 0 then s0 else { s0 with bindings_len := 0#usize }) (fun _ => true)
     (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
     (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
@@ -513,34 +574,37 @@ theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
   obtain ⟨_, _, _, hticks⟩ := hrun
   have hmem := hticks _ (List.mem_filterMap.2 ⟨0, by simp, rfl⟩)
   have hkeep := hmem.1 (srvScoped cfg.pools.val row0.pool row0.key) (srvBinding row0)
-  simp [Dhcp.ServerDb.active, mem, s0, arenas0, rows0_val, Dhcp.ltT, row0] at hkeep
+  simp [Dhcp.ServerDb.active, mem, s0, s0_pre, arenas0, rows0_val, Dhcp.ltT, row0] at hkeep
 
 /-! ## The witness -/
 
 theorem witness :
-    ∃ (M B O D J : Type) (inst : server.Memory M B O D J)
+    ∃ (M B O D Pl J : Type) (inst : server.Memory M B O D Pl J)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
+        inst.coreconvertAsMutSelf_PlacesSlicePlaceInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
         inst.coreconvertAsMutSelf_JoinedSliceU8Inst)
-      (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D J)
+      (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D Pl J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
-      (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
+      (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
       (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)
       (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i)), True :=
-  ⟨Unit, Slice server.Binding, Slice server.Offer, ⟨Slice server.Declined, Slice U8, mem, ⟨lawful _,
-    lawful _, lawful _, ⟨lawful _, cfg, arenas0, ⟨1000#u64, restored0, s0, ⟨new_ok, 1, fun _ => s0, ⟨fun _ => true,
-    fun _ => 18446744073709551615#u64, fun _ => false, ⟨fun _ => Slice.new U8, fun _ => 0#u32, fun _ => Slice.new U8,
-    ⟨fun _ => .Silent, fun _ => Slice.new U8, rfl,
-    ⟨(fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined,
+    Slice server.places.Place, Slice U8, mem, lawful _, lawful _, lawful _, lawful _, lawful _,
+    cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
+    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
+    fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
+    (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩
 
 end DhcpServerCheck

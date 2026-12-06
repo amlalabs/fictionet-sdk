@@ -20,24 +20,71 @@ open DhcpServerView
 
 namespace DhcpServerInv
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The binding rows in use. -/
-def rowsOf (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def rowsOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Binding :=
   (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).take
     s.bindings_len.val
 
 /-- The held offers in use. -/
-def offersOf (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def offersOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Offer :=
   (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).take s.offers_len.val
 
 /-- The declined rows in use. -/
-def declinedOf (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def declinedOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Declined :=
   (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
     s.declined_len.val
+
+/-- The places arena slice. -/
+def placesOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
+    List server.places.Place :=
+  viewOf inst.coreconvertAsRefSelf_PlacesSlicePlaceInst s.arenas.places
+
+/-- Row `i` is a pool address row or one of the two list heads of a pool. -/
+def inPlaces (sum heads n i : Nat) : Prop :=
+  i < sum ∨ (heads ≤ i ∧ i < heads + 2 * n)
+
+/-- Every pool row and list head links only to pool rows and list heads. -/
+def LinkedIn (sum heads n : Nat) (pl : List server.places.Place) : Prop :=
+  ∀ i (hi : i < pl.length), inPlaces sum heads n i →
+    inPlaces sum heads n (pl[i]'hi).prev.val ∧ inPlaces sum heads n (pl[i]'hi).next.val
+
+/-- Whether a binding row is a live lease at second `now`. -/
+def rowActive (b : server.Binding) (now : Nat) : Bool :=
+  match b.state with
+  | .Released => false
+  | .Live => match b.expires_s with
+    | none => true
+    | some t => decide (now < t.val)
+
+/-- The places arena holds a row for every pool address before the heads, two
+list heads per pool after them, and every pool row and list head links only to
+pool rows and list heads. -/
+structure PlacesGeom (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
+    Prop where
+  sum : poolSum s.config.pools.val ≤ s.heads.val
+  len : s.heads.val + 2 * s.config.pools.val.length ≤ (placesOf inst s).length
+  links : LinkedIn (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length
+    (placesOf inst s)
+
+/-- Each pool address's recorded and live counters in the places arena are
+bounded by the corresponding counts of binding rows in `rowsOf`. -/
+structure PlacesCounts (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
+    Prop where
+  recorded : ∀ (a : U32) (f : server.places.Found),
+    server.places.find s.config.pools a = ok (some f) →
+    ∀ (hr : f.row.val < (placesOf inst s).length),
+      ((placesOf inst s)[f.row.val]'hr).recorded.val ≤
+        (rowsOf inst s).countP (fun b => decide (b.address = a))
+  live : ∀ (a : U32) (f : server.places.Found),
+    server.places.find s.config.pools a = ok (some f) →
+    ∀ (hr : f.row.val < (placesOf inst s).length),
+      ((placesOf inst s)[f.row.val]'hr).live.val ≤
+        (rowsOf inst s).countP (fun b => decide (b.address = a) && rowActive b (nowOf s))
 
 /-- An option 43 value encoded as "Encapsulated vendor-specific options"
 (RFC 2132 §8.4), the reading `Dhcp.VendorEncapsulationShould` asks for:
@@ -50,6 +97,7 @@ def VendorEnc (v : Dhcp.Bytes) : Prop :=
 structure RowOk (config : server.config.Config) (now : Nat) (b : server.Binding) : Prop where
   pool : b.pool.val < config.pools.val.length
   key : b.key.length.val ≤ 255
+  hardware : b.hardware.length.val ≤ 16
   count : b.params.count.val ≤ 154
   entries : ∀ e ∈ b.params.entries.val.take b.params.count.val,
     e.start.val + e.length.val ≤ 308
@@ -66,6 +114,7 @@ only, and a lease of at least a second the wire carries as itself. -/
 structure OfferOk (config : server.config.Config) (o : server.Offer) : Prop where
   pool : o.pool.val < config.pools.val.length
   key : o.key.length.val ≤ 255
+  hardware : o.hardware.length.val ≤ 16
   count : o.params.count.val ≤ 154
   entries : ∀ e ∈ o.params.entries.val.take o.params.count.val,
     e.start.val + e.length.val ≤ 308
@@ -75,8 +124,8 @@ structure OfferOk (config : server.config.Config) (o : server.Offer) : Prop wher
   leaseMax : o.lease ≠ .Seconds 4294967295#u32
 
 /-- The invariant. -/
-structure Inv (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) : Prop where
+structure Inv (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) : Prop where
   cfg : s.config = config
   sound : server.config.sound config = ok true
   now : s.now_ms.val ≤ 2 ^ 62
@@ -102,5 +151,7 @@ structure Inv (inst : server.Memory M B O D J) (config : server.config.Config)
     (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length
   outsideRows : (declinedOf inst s).countP (fun d => outside config.pools.val (ip d.address)) ≤
     s.declined_outside_max.val
+  placesGeom : PlacesGeom inst s
+  placesCounts : PlacesCounts inst s
 
 end DhcpServerInv

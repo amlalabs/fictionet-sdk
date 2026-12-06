@@ -200,7 +200,7 @@ pub(super) fn offer_of(rows: &[Offer], len: usize, address: u32) -> Option<usize
 }
 
 /// Whether offer row `o` is for `key` on `pool`, or of `address`.
-fn replaced(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
+pub(super) fn replaced(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
     if o.address == address {
         return true;
     }
@@ -339,7 +339,7 @@ pub(super) fn drop_offers(rows: &mut [Offer], len: usize, now_ms: u64) -> usize 
 }
 
 /// Whether row `d`'s probation is over at `now_s`.
-const fn probation_over(d: &Declined, now_s: u64, probation: Option<u64>) -> bool {
+pub(super) const fn probation_over(d: &Declined, now_s: u64, probation: Option<u64>) -> bool {
     match probation {
         None => false,
         Some(p) => (d.at_s <= now_s) & (now_s - d.at_s >= p),
@@ -460,6 +460,9 @@ fn binding_sound(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
     }
     let kind = b.key.kind;
     if matches!(kind, KeyKind::Hardware) & (b.key.length > 16) {
+        return false;
+    }
+    if b.hardware.length > 16 {
         return false;
     }
     if !on_pool(&config.pools[b.pool], b.address) {

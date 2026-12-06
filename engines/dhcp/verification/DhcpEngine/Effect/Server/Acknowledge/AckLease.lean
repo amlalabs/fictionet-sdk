@@ -21,10 +21,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `ack_lease`, one constructor per outcome. -/
-inductive AckLeaseRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive AckLeaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (row : Option Usize) (offer : Option server.Offer) (a : U32) :
     Option (Duration × Option U64) → Prop
   /-- The client's live lease of `a` is kept to the second. -/
@@ -54,7 +54,7 @@ inductive AckLeaseRun (inst : server.Memory M B O D J) (s : server.Server M B O 
       AckLeaseRun inst s r row offer a res
 
 /-- The effect lemma of `acknowledge::Server::ack_lease`. -/
-theorem ack_lease_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem ack_lease_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (row : Option Usize) (offer : Option server.Offer) (a : U32)
     (res : Option (Duration × Option U64)) :
     server.acknowledge.Server.ack_lease inst s r row offer a = ok res ↔

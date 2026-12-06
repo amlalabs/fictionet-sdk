@@ -27,11 +27,11 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The answers a DHCPREQUEST reads before the form's test: the address
 `net_of` gives, the client's pool `p`, the form `k`, and a client named. -/
-structure TailAsk (s : server.Server M B O D J) (r : server.request.Request) (iface : U32)
+structure TailAsk (s : server.Server M B O D Pl J) (r : server.request.Request) (iface : U32)
     (p : Usize) (k : server.receive.RequestKind) : Prop where
   net : ∃ i, server.receive.net_of r iface = ok i ∧
     server.config.pool_of s.config.pools i = ok (some p)
@@ -41,18 +41,18 @@ structure TailAsk (s : server.Server M B O D J) (r : server.request.Request) (if
 /-- What a DHCPREQUEST of form `k` on pool `p` gets, one constructor per
 outcome: a DHCPACK when the form allows it and `acknowledge` gives one,
 else a DHCPNAK when the client's notion is wrong, else silence. -/
-inductive TailRest (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive TailRest (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (key : server.Key) (p : Usize)
     (k : server.receive.RequestKind) (out : Slice U8) :
-    server.Outcome × server.Server M B O D J × Slice U8 → Prop
+    server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   /-- The form allows a DHCPACK and `acknowledge` answers. -/
-  | acked {oc : server.Outcome} {s1 : server.Server M B O D J} {out1 : Slice U8}
+  | acked {oc : server.Outcome} {s1 : server.Server M B O D Pl J} {out1 : Slice U8}
       (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (some oc, s1, out1)) :
       TailRest inst s r key p k out (oc, s1, out1)
   /-- The form allows a DHCPACK, none is given, and the client's notion is
   wrong: the DHCPNAK `nak` gives. -/
-  | unacked_nak {oc : server.Outcome} {s1 : server.Server M B O D J} {out1 out2 : Slice U8}
+  | unacked_nak {oc : server.Outcome} {s1 : server.Server M B O D Pl J} {out1 out2 : Slice U8}
       (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (none, s1, out1))
       (wrong : server.acknowledge.Server.should_nak inst s1 p key k = ok true)
@@ -60,7 +60,7 @@ inductive TailRest (inst : server.Memory M B O D J) (s : server.Server M B O D J
       TailRest inst s r key p k out (oc, s1, out2)
   /-- The form allows a DHCPACK, none is given, the client's notion is not
   wrong: silent. -/
-  | unacked_silent {s1 : server.Server M B O D J} {out1 : Slice U8}
+  | unacked_silent {s1 : server.Server M B O D Pl J} {out1 : Slice U8}
       (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (none, s1, out1))
       (wrong : server.acknowledge.Server.should_nak inst s1 p key k = ok false) :
@@ -81,9 +81,9 @@ inductive TailRest (inst : server.Memory M B O D J) (s : server.Server M B O D J
 
 /-- A run of `request` past the server identifier test, one constructor
 per outcome before the form's test and `asked` past it. -/
-inductive TailRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive TailRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (key : server.Key) (out : Slice U8) :
-    server.Outcome × server.Server M B O D J × Slice U8 → Prop
+    server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   /-- No pool for the client: silent. -/
   | no_pool {i : U32}
       (net : server.receive.net_of r iface = ok i)
@@ -104,16 +104,16 @@ inductive TailRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
       TailRun inst s r iface key out (.Silent, s, out)
   /-- A pool, a form and a client: what `TailRest` gives. -/
   | asked {p : Usize} {k : server.receive.RequestKind}
-      {res : server.Outcome × server.Server M B O D J × Slice U8}
+      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
       (ask : TailAsk s r iface p k)
       (rest : TailRest inst s r key p k out res) :
       TailRun inst s r iface key out res
 
 /-- A run of `request`, one constructor per outcome of the server
 identifier test. -/
-inductive RequestRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive RequestRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (out : Slice U8) :
-    server.Outcome × server.Server M B O D J × Slice U8 → Prop
+    server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   /-- A client identifier longer than the server keeps: silent. -/
   | long (long : r.client_id.length > s.config.client_id_bytes_max) :
       RequestRun inst s r iface out (.Silent, s, out)
@@ -126,7 +126,7 @@ inductive RequestRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       RequestRun inst s r iface out (.Silent, s, out)
   /-- Option 54 names another server: silent, the client's held offers let
   go. -/
-  | declined {j : Slice U8} {key : server.Key} {c : U32} {s1 : server.Server M B O D J}
+  | declined {j : Slice U8} {key : server.Key} {c : U32} {s1 : server.Server M B O D Pl J}
       (short : ¬ r.client_id.length > s.config.client_id_bytes_max)
       (joined : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
       (key_ : server.request.Request.key r j = ok key)
@@ -136,7 +136,7 @@ inductive RequestRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       RequestRun inst s r iface out (.Silent, s1, out)
   /-- No option 54: the rest of the request. -/
   | absent {j : Slice U8} {key : server.Key}
-      {res : server.Outcome × server.Server M B O D J × Slice U8}
+      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
       (short : ¬ r.client_id.length > s.config.client_id_bytes_max)
       (joined : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
       (key_ : server.request.Request.key r j = ok key)
@@ -145,7 +145,7 @@ inductive RequestRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       RequestRun inst s r iface out res
   /-- Option 54 names this server: the rest of the request. -/
   | chosen {j : Slice U8} {key : server.Key} {c : U32}
-      {res : server.Outcome × server.Server M B O D J × Slice U8}
+      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
       (short : ¬ r.client_id.length > s.config.client_id_bytes_max)
       (joined : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
       (key_ : server.request.Request.key r j = ok key)
@@ -230,9 +230,9 @@ local macro "tail_of_run" : tactic => `(tactic| (
     | silent hb hw =>
       simp only [uncurry_apply_pair, hb, bind_ok, ↓reduceIte, hw, Bool.false_eq_true]))
 
-theorem request_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem request_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8)
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
     (h : server.acknowledge.Server.request inst s r iface out = ok res) :
     RequestRun inst s r iface out res := by
   unfold server.acknowledge.Server.request at h
@@ -263,9 +263,9 @@ theorem request_to_run (inst : server.Memory M B O D J) (s : server.Server M B O
     refine .chosen hl hj hk hs hob ?_
   all_goals tail_to_run
 
-theorem request_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem request_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8)
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
     (hr : RequestRun inst s r iface out res) :
     server.acknowledge.Server.request inst s r iface out = ok res := by
   unfold server.acknowledge.Server.request
@@ -282,9 +282,9 @@ theorem request_of_run (inst : server.Memory M B O D J) (s : server.Server M B O
     tail_of_run
 
 /-- The effect lemma of `acknowledge::Server::request`. -/
-theorem request_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem request_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D J × Slice U8) :
+    (res : server.Outcome × server.Server M B O D Pl J × Slice U8) :
     server.acknowledge.Server.request inst s r iface out = ok res ↔
       RequestRun inst s r iface out res :=
   ⟨request_to_run inst s r iface out res, request_of_run inst s r iface out res⟩

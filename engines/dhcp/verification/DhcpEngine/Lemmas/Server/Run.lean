@@ -14,23 +14,25 @@ open DhcpServerView DhcpServerInv
 
 namespace DhcpServerRun
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The arenas' laws. -/
-structure Laws (inst : server.Memory M B O D J) : Prop where
+structure Laws (inst : server.Memory M B O D Pl J) : Prop where
   bindings : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
     inst.coreconvertAsMutSelf_BindingsSliceBindingInst
   offers : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
     inst.coreconvertAsMutSelf_OffersSliceOfferInst
   declined : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
     inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst
+  places : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
+    inst.coreconvertAsMutSelf_PlacesSlicePlaceInst
   joined : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
     inst.coreconvertAsMutSelf_JoinedSliceU8Inst
 
 /-- What one call keeps and does: a refused datagram is refused for a
 `Refusal`. -/
-def CallOk (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (c : Call) (a : Returned) (s' : server.Server M B O D J) : Prop :=
+def CallOk (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (c : Call) (a : Returned) (s' : server.Server M B O D Pl J) : Prop :=
   Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
   (∀ payload iface out out', c = .recv payload iface out → a = .received .Refused out' →
     Refusal inst config s payload out) ∧
@@ -40,20 +42,20 @@ def CallOk (inst : server.Memory M B O D J) (config : server.config.Config)
       r.db = dbOf inst s ∧ r.db' = dbOf inst s' ∧ r.now = nowOf s'
 
 /-- Every call from an invariant state is `CallOk`. -/
-def CallContract (inst : server.Memory M B O D J) : Prop :=
+def CallContract (inst : server.Memory M B O D Pl J) : Prop :=
   Laws inst → ∀ config s c a s', Inv inst config s → Called inst s c a s' →
     CallOk inst config s c a s'
 
 /-- The constructor establishes the invariant. -/
-def NewContract (inst : server.Memory M B O D J) : Prop :=
+def NewContract (inst : server.Memory M B O D Pl J) : Prop :=
   Laws inst → ∀ config arenas now restored s0,
     server.Server.new inst config arenas now restored = ok (some s0) → Inv inst config s0
 
 /-- What the first `n` calls of a run keep: the invariant, a trace
 `ServerRunOk` allows, whose last step ends where the run is. -/
-theorem prefix_ok (inst : server.Memory M B O D J) (config : server.config.Config)
+theorem prefix_ok (inst : server.Memory M B O D Pl J) (config : server.config.Config)
     (hc : ∀ s c a s', Inv inst config s → Called inst s c a s' → CallOk inst config s c a s')
-    (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
+    (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : Inv inst config (st 0)) (n : Nat)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     Inv inst config (st n) ∧
@@ -131,10 +133,10 @@ theorem prefix_ok (inst : server.Memory M B O D J) (config : server.config.Confi
         exact ⟨hdb', le_of_eq hrn⟩
 
 /-- The top theorem from the two contracts. -/
-theorem meets_rfc_of (inst : server.Memory M B O D J)
+theorem meets_rfc_of (inst : server.Memory M B O D Pl J)
     (hcall : CallContract inst) (hnew : NewContract inst) : MeetsRfc inst := by
-  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
-  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
+  intro hb ho hd hp hj config arenas now restored s0 hs0 n st call ans hst hcalls
+  have laws : Laws inst := ⟨hb, ho, hd, hp, hj⟩
   have h0 : Inv inst config (st 0) := hst ▸ hnew laws config arenas now restored s0 hs0
   obtain ⟨-, hrun, hrefs, -⟩ := prefix_ok inst config
     (fun s c a s' hi hc => hcall laws config s c a s' hi hc) st call ans h0 n hcalls

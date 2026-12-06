@@ -18,7 +18,7 @@ open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerStep DhcpServerRe
 namespace DhcpServerNak
 
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- The options of a DHCPNAK. -/
 def nakItems (r : server.request.Request) (j : List U8) (w : List U8) : List (U8 × List U8) :=
@@ -38,7 +38,7 @@ theorem nakItems_codes (r : server.request.Request) (j : List U8) (w : List U8) 
     simp [msgText, oct53, oct54, oct56, oct61, or_comm]
 
 /-- `nak` meets `NakContract`. -/
-theorem nak_contract (inst : server.Memory M B O D J) :
+theorem nak_contract (inst : server.Memory M B O D Pl J) :
     DhcpServerStep.NakContract inst := by
   intro s p k r j m rx db out o out' hj hp htype h
   have hpool := hp.pool

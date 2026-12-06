@@ -22,11 +22,12 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Arenas (M : Type _) (Clause0_Bindings : Type _)
-  (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Joined :
-  Type _) where
+  (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Places :
+  Type _) (Clause0_Joined : Type _) where
   bindings : Clause0_Bindings
   offers : Clause0_Offers
   declined : Clause0_Declined
+  places : Clause0_Places
   joined : Clause0_Joined
 
 end fictionet_engine_dhcp

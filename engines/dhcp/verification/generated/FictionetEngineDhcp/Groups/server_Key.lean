@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_Stored
+public import FictionetEngineDhcp.Groups.server_Hardware
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +38,7 @@ structure server.Key where
 structure server.Offer where
   pool : Std.Usize
   key : server.Key
+  hardware : server.Hardware
   address : Std.U32
   xid : Std.U32
   lease : Duration

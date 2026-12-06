@@ -48,7 +48,7 @@ theorem bindings_sound_true (config : server.config.Config) (rows : Slice server
         config.clients config.classes config.subnets config.recognized config.host
         config.default_lease config.maximum_lease config.lease_requests config.offer_hold_ms
         config.decline_probation_s config.unicast config.boot_server config.server_name
-        config.boot_file config.client_id_bytes_max config.vendor_items rows len now)
+        config.boot_file config.client_id_bytes_max config.vendor_items config.hardware_clients_max rows len now)
       (fun j hj => ∀ u : Usize, (hu : u.val = j) → BindingsSoundRow config rows now u (by omega))
       (by
         intro i z hi hz

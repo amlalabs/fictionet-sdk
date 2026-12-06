@@ -16,10 +16,10 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `params_of`, one constructor per outcome. -/
-inductive ParamsOfRun (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+inductive ParamsOfRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     Option Usize → server.Params → Prop
   /-- No row: no parameters. -/
   | empty : ParamsOfRun inst s none server.Params.EMPTY
@@ -28,7 +28,7 @@ inductive ParamsOfRun (inst : server.Memory M B O D J) (s : server.Server M B O 
       ParamsOfRun inst s (some j) b.params
 
 /-- The effect lemma of `receive::Server::params_of`. -/
-theorem params_of_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem params_of_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (row : Option Usize) (res : server.Params) :
     server.receive.Server.params_of inst s row = ok res ↔ ParamsOfRun inst s row res := by
   unfold server.receive.Server.params_of

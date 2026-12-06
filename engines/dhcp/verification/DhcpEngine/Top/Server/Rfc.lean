@@ -20,7 +20,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineRfc
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 set_option quotPrecheck false
 
@@ -232,19 +232,21 @@ every configuration and every lawful memory, is a trace `Dhcp.ServerRunOk`
 allows, and it refuses a datagram (no step of the trace) only for a
 `srvRefusal`. -/
 scoped notation "srvRunsRfc " tick:max =>
-  ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
+  ∀ {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
+        inst.coreconvertAsMutSelf_PlacesSlicePlaceInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
         inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
-    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D J),
+    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D Pl J),
       server.Server.new inst config arenas now restored = ok (some s0) →
-      ∀ (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
+      ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
         (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
@@ -274,14 +276,14 @@ theorem view_eq {X T : Type} (r : core.convert.AsRef X (Slice T)) (x : X) :
     DhcpServerView.viewOf r x = srvView r x := rfl
 
 /-- `dbOf` is `srvDb`. -/
-theorem db_eq (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem db_eq (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     DhcpServerView.dbOf inst s = srvDb inst s := by
   rfl
 
 /-- `MeetsRfc` for every memory is the written-out statement. -/
-theorem rfc_of_meets (h : ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
+theorem rfc_of_meets (h : ∀ {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J),
     DhcpServerView.MeetsRfc inst) : srvRunsRfc server.Server.tick := by
-  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+  intro M B O D Pl J inst hb ho hd hp hj config arenas now restored s0 hs0 n st ticks ms done payload
     iface out outcome out' h0 hcalls
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
@@ -289,7 +291,7 @@ theorem rfc_of_meets (h : ∀ {M B O D J : Type} (inst : server.Memory M B O D J
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  obtain ⟨hrun, hrefs⟩ := h inst hb ho hd hj config arenas now restored s0 hs0 n st _ _ h0 hc
+  obtain ⟨hrun, hrefs⟩ := h inst hb ho hd hp hj config arenas now restored s0 hs0 n st _ _ h0 hc
   refine ⟨fun i hi hk ho => ?_, ?_⟩
   · have hr := hrefs i hi (payload i) (iface i) (out i) (out' i) (by simp [hk]) (by simp [hk, ho])
     exact hr
@@ -309,7 +311,5 @@ of the translated server from `Server::new`, on every configuration it
 accepts and every lawful memory, is a trace `Dhcp.ServerRunOk` allows. -/
 theorem server_meets_rfc_rfc : srvRunsRfc server.Server.tick :=
   rfc_of_meets (fun inst => DhcpServerTop.server_meets_rfc inst)
-
-#print axioms server_meets_rfc_rfc
 
 end DhcpEngineRfc

@@ -14,6 +14,7 @@
 use fictionet_proto_dhcp::dhcp;
 
 use super::config::{Authority, Config, LeaseRequests, Pool, on_pool, pool_of};
+use super::places::Mark;
 use super::reply::{self, Answer, duration_octets};
 use super::request::{Address, Request};
 use super::select::{self, Context, Draft, Timer, config_param};
@@ -669,70 +670,6 @@ pub(super) fn available(t: Tables<'_>, pool: usize, key: &Key, a: u32) -> bool {
     !offered_elsewhere(t.offers, t.offers.len(), t.now_ms, pool, key, a)
 }
 
-/// Which addresses an allocation may take.
-#[derive(Clone, Copy)]
-enum Reuse {
-    /// Only addresses no binding records.
-    Never,
-    /// Any available address.
-    Allowed,
-}
-
-/// Whether some binding row, live or kept, records `a`.
-fn on_record(t: Tables<'_>, a: u32) -> bool {
-    let mut i = 0;
-    while i < t.bindings.len() {
-        if t.bindings[i].address == a {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
-/// Whether `a` is available to `key` and, unless `reuse` allows it, no
-/// binding records it.
-fn takes(t: Tables<'_>, pool: usize, key: &Key, a: u32, reuse: Reuse) -> bool {
-    if !available(t, pool, key, a) {
-        return false;
-    }
-    match reuse {
-        Reuse::Never => !on_record(t, a),
-        Reuse::Allowed => true,
-    }
-}
-
-/// The first address of pool `p` (row `pool`) that `key` `takes`.
-fn first_free(t: Tables<'_>, p: Pool, pool: usize, key: &Key, reuse: Reuse) -> Option<u32> {
-    let mut a = p.first;
-    while a < p.last {
-        if takes(t, pool, key, a, reuse) {
-            return Some(a);
-        }
-        a += 1;
-    }
-    if takes(t, pool, key, p.last, reuse) {
-        Some(p.last)
-    } else {
-        None
-    }
-}
-
-/// A new address for `key` from pool `p` (row `pool`): the first one no
-/// binding records, else the first available. RFC 2131 section 2.2: the
-/// server "attempts to return the same network address each time the
-/// client requests an address", and "In some environments it will be
-/// necessary to reassign network addresses due to exhaustion of available
-/// addresses. In such environments, the allocation mechanism will reuse
-/// addresses whose lease has expired." So an address an expired or
-/// released lease records is kept for its client while others are free.
-fn free_address(t: Tables<'_>, p: Pool, pool: usize, key: &Key) -> Option<u32> {
-    match first_free(t, p, pool, key, Reuse::Never) {
-        Some(a) => Some(a),
-        None => first_free(t, p, pool, key, Reuse::Allowed),
-    }
-}
-
 impl<M: Memory> Server<'_, M> {
     /// The clock in whole seconds.
     pub(super) const fn now_s(&self) -> u64 {
@@ -804,8 +741,15 @@ impl<M: Memory> Server<'_, M> {
 
     /// The address to offer `key` on pool `pool` (RFC 2131 section 4.3.1,
     /// `OfferAddrShould`): the client's current address, else its previous
-    /// address, else the address it asks for, else the first free address
-    /// of the pool.
+    /// address, else the address it asks for, else the address held for
+    /// its earlier offer, else the first free address of the pool: one no
+    /// binding records, else one an expired or released lease records (RFC
+    /// 2131 section 2.2: the server "attempts to return the same network
+    /// address each time the client requests an address", and "In some
+    /// environments it will be necessary to reassign network addresses due
+    /// to exhaustion of available addresses. In such environments, the
+    /// allocation mechanism will reuse addresses whose lease has
+    /// expired.").
     fn offer_address(
         &self,
         pool: usize,
@@ -829,12 +773,12 @@ impl<M: Memory> Server<'_, M> {
                 return Some(a);
             }
         }
-        self.free_address(pool, key)
-    }
-
-    /// The first address of pool `pool` available to `key`.
-    fn free_address(&self, pool: usize, key: &Key) -> Option<u32> {
-        free_address(self.tables(), self.config.pools[pool], pool, key)
+        if let Some(a) = self.own_offer(pool, key) {
+            if in_range(&p, a) & self.available(pool, key, a) {
+                return Some(a);
+            }
+        }
+        self.first_free(pool)
     }
 
     /// `OfferLeaseMust` (RFC 2131 section 4.3.1): the lease the client asks
@@ -875,6 +819,10 @@ impl<M: Memory> Server<'_, M> {
             return Outcome::Silent;
         }
         let key = request.key(self.arenas.joined.as_ref());
+        let hardware = request.hardware();
+        if !self.offers_room(pool, &key, &hardware) {
+            return Outcome::Silent;
+        }
         let row = self.binding_of(pool, &key);
         // An offer the server could not commit is not made: with every
         // binding row a live lease of another client, the DHCPREQUEST that
@@ -906,6 +854,7 @@ impl<M: Memory> Server<'_, M> {
         let offer = Offer {
             pool,
             key,
+            hardware,
             address,
             xid: request.header.xid,
             lease,
@@ -922,10 +871,14 @@ impl<M: Memory> Server<'_, M> {
 
     /// Holds `offer`; `false`, with nothing changed, when there is no room.
     fn hold(&mut self, offer: Offer) -> bool {
+        self.unmark_replaced(&offer);
         let len = self.offers_len;
         match table::hold(self.arenas.offers.as_mut(), len, offer) {
             Some(n) => {
                 self.offers_len = n;
+                if self.now_ms < offer.held_until_ms {
+                    self.mark(offer.address, Mark::Held);
+                }
                 true
             }
             None => false,

@@ -20,7 +20,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerTableD
 
 namespace DhcpServerAnswered
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- Row `o` is the offer of address `a` to `key` on pool row `pool` for
 'xid' `xid` (`table::is_offer`). -/
@@ -45,8 +45,8 @@ theorem offer_row_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
 /-- `answered`: for a SELECTING request, a held offer of the requested
 address to the client on its pool, for the request's 'xid'; none for the
 other forms. -/
-theorem answered_spec (inst : server.Memory M B O D J)
-    (config : server.config.Config) (laws : Laws inst) (s : server.Server M B O D J)
+theorem answered_spec (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (laws : Laws inst) (s : server.Server M B O D Pl J)
     (hI : Inv inst config s) (pool : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (kind : server.receive.RequestKind) (xid : U32) :
     ∃ res, server.acknowledge.Server.answered inst s pool key kind xid = ok res ∧

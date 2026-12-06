@@ -175,6 +175,82 @@ theorem loopFoldOut_iff {α β : Type _} (loop : α → Usize → Result β) (n 
         cases Library.ok_inj inc
         exact ⟨_, st, (ih i1 _ (by omega)).mpr ⟨last, rest, hr⟩⟩
 
+/-- A search loop over `[start, n)` returns whenever every index in `[start, n)`
+either skips or hits. -/
+theorem LoopFirst.exists_of_step {β : Type _} {n : Usize} {Skip : Usize → Prop}
+    {Hit : Usize → β → Prop} {dflt : β} {start : Usize}
+    (hstep : ∀ j : Usize, start.val ≤ j.val → j.val < n.val → Skip j ∨ ∃ r, Hit j r) :
+    ∃ r, LoopFirst n Skip Hit dflt start r := by
+  generalize hk : n.val - start.val = k
+  induction k generalizing start with
+  | zero =>
+    exact ⟨dflt, .none (fun j h1 h2 => by omega)⟩
+  | succ k ih =>
+    have hlt : start.val < n.val := by omega
+    rcases hstep start (le_refl _) hlt with hsk | ⟨r, hhit⟩
+    · obtain ⟨i1, _, hi1v⟩ := loopIndex_next start n hlt
+      obtain ⟨r, hrest⟩ := ih (start := i1) (fun j hj1 hj2 => hstep j (by omega) hj2) (by omega)
+      match hrest with
+      | .none (all := hall) =>
+        refine ⟨dflt, .none (fun j hj1 hj2 => ?_)⟩
+        by_cases hj : j.val = start.val
+        · rw [UScalar.eq_of_val_eq hj]; exact hsk
+        · exact hall j (by omega) hj2
+      | .hit (from_start := hfs) (below := hbl) (before := hbef) (at_i := hat) =>
+        refine ⟨r, .hit (by omega) hbl (fun j hj1 hj2 => ?_) hat⟩
+        by_cases hj : j.val = start.val
+        · rw [UScalar.eq_of_val_eq hj]; exact hsk
+        · exact hbef j (by omega) hj2
+    · exact ⟨r, .hit (le_refl _) hlt (fun j hj1 hj2 => by omega) hhit⟩
+
+/-- A fold over `[i, n)` reaches a final state satisfying `Post` whenever `Inv`
+holds at `i`, every step below `n` advances `Inv`, and `Inv` implies `Post`
+once the index reaches `n`. -/
+theorem LoopFold.exists_of_invariant {α : Type _} {n : Usize}
+    {Step : Usize → α → α → Prop} (Inv : Usize → α → Prop) (Post : α → Prop)
+    {i : Usize} {s : α}
+    (hinv : Inv i s)
+    (hstep : ∀ j j1 a, j.val < n.val → j + 1#usize = ok j1 → Inv j a →
+      ∃ a', Step j a a' ∧ Inv j1 a')
+    (hpost : ∀ j a, ¬ j.val < n.val → Inv j a → Post a) :
+    ∃ r, LoopFold n Step i s r ∧ Post r := by
+  generalize hk : n.val - i.val = k
+  induction k generalizing i s with
+  | zero =>
+    have hge : ¬ i.val < n.val := by omega
+    exact ⟨s, .done hge, hpost i s hge hinv⟩
+  | succ k ih =>
+    have hlt : i.val < n.val := by omega
+    obtain ⟨i1, hi1, hi1v⟩ := loopIndex_next i n hlt
+    obtain ⟨a', hst, hinv'⟩ := hstep i i1 s hlt hi1 hinv
+    obtain ⟨r, hrest, hp⟩ := ih (i := i1) (s := a') hinv' (by omega)
+    exact ⟨r, .step hlt hst hi1 hrest, hp⟩
+
+private theorem LoopFold.imp_of_inv {α : Type _} {n : Usize}
+    {Step1 Step2 : Usize → α → α → Prop} (P : α → Prop)
+    (hpres : ∀ j a a', j.val < n.val → P a → Step1 j a a' → P a')
+    (himp : ∀ j a a', j.val < n.val → P a → Step1 j a a' → Step2 j a a')
+    {i : Usize} {s r : α} (hp : P s) (h : LoopFold n Step1 i s r) :
+    LoopFold n Step2 i s r :=
+  match h with
+  | .done (past := past) => .done past
+  | .step (below := below) (st := st) (inc := inc) (rest := rest) =>
+    .step below (himp _ _ _ below hp st) inc
+      (LoopFold.imp_of_inv P hpres himp (hpres _ _ _ below hp st) rest)
+
+/-- Two folds whose step relations agree on states satisfying an invariant `P`
+preserved by the first step have the same runs from any state satisfying `P`. -/
+theorem LoopFold.congr_of_inv {α : Type _} {n : Usize}
+    {Step1 Step2 : Usize → α → α → Prop} (P : α → Prop)
+    (hpres : ∀ j a a', j.val < n.val → P a → Step1 j a a' → P a')
+    (hiff : ∀ j a a', j.val < n.val → P a → (Step1 j a a' ↔ Step2 j a a'))
+    {i : Usize} {s r : α} (hp : P s) :
+    LoopFold n Step1 i s r ↔ LoopFold n Step2 i s r :=
+  ⟨LoopFold.imp_of_inv P hpres (fun j a a' hj ha h => (hiff j a a' hj ha).1 h) hp,
+   LoopFold.imp_of_inv P
+     (fun j a a' hj ha h => hpres j a a' hj ha ((hiff j a a' hj ha).2 h))
+     (fun j a a' hj ha h => (hiff j a a' hj ha).2 h) hp⟩
+
 /-- An index that reads is below the array's length. -/
 theorem loopIndex_lt {α : Type _} {N : Usize} {a : Std.Array α N} {i : Usize} {x : α}
     (h : Std.Array.index_usize a i = ok x) : i.val < N.val := by

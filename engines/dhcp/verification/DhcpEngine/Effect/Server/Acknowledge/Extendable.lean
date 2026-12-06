@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `extendable`, one constructor per outcome. -/
-inductive ExtendableRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive ExtendableRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (a : U32) : Bool → Prop
   /-- On the server's own authority, in the pool's range: yes. -/
   | authorized {p : server.config.Pool}
@@ -52,7 +52,7 @@ inductive ExtendableRun (inst : server.Memory M B O D J) (s : server.Server M B 
       ExtendableRun inst s pool key a (act && decide (b.address = a))
 
 /-- The effect lemma of `acknowledge::Server::extendable`. -/
-theorem extendable_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem extendable_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (pool : Usize) (key : server.Key) (a : U32) (res : Bool) :
     server.acknowledge.Server.extendable inst s pool key a = ok res ↔
       ExtendableRun inst s pool key a res := by

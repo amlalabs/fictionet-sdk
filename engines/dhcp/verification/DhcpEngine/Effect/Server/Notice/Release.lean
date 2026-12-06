@@ -5,10 +5,9 @@ import DhcpEngine.Lemmas.Server.Select.Items
 
 `release request interface`: silent unless option 54 names this server
 (`named`) and the client has a row (`client_row`) whose address is
-'ciaddr' (`receive::Server::row`); then that row's state becomes
-`Released` (through the bindings arena) and the client's held offers go
-(`forget_offer`), RFC 2131 section 4.3.4. `release_effect`: `release`
-answers exactly as a `ReleaseRun` says.
+'ciaddr' (`receive::Server::row`); then its place is unmarked (`unmark_live`),
+the row's state becomes `Released` (through the bindings arena) and the
+client's held offers go (`forget_offer`), RFC 2131 section 4.3.4.
 
 Form: branching (four outcomes). `ReleaseRun` has one constructor per
 outcome and `release_effect` is the iff. -/
@@ -21,12 +20,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect.Server
 
-variable {M B O D J : Type}
+variable {M B O D Pl J : Type}
 
 /-- A run of `release`, one constructor per outcome. -/
-inductive ReleaseRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+inductive ReleaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) :
-    server.Outcome → server.Server M B O D J → Prop
+    server.Outcome → server.Server M B O D Pl J → Prop
   /-- Option 54 does not name this server: silent. -/
   | unnamed (named : server.notice.Server.named inst s r = ok false) :
       ReleaseRun inst s r iface .Silent s
@@ -40,25 +39,27 @@ inductive ReleaseRun (inst : server.Memory M B O D J) (s : server.Server M B O D
       (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
       (differs : lease.address ≠ r.header.ciaddr) :
       ReleaseRun inst s r iface .Silent s
-  /-- The client's row holds 'ciaddr': released, and its offers forgotten. -/
+  /-- The client's row holds 'ciaddr': unmarked live, released, and its offers forgotten. -/
   | released (named : server.notice.Server.named inst s r = ok true) (j : Usize)
       (row : server.notice.Server.client_row inst s r iface = ok (some j))
       (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
       (same : lease.address = r.header.ciaddr)
+      (s0 : server.Server M B O D Pl J)
+      (unmarked : server.upkeep.Server.unmark_live inst s j = ok s0)
       (sb : Slice server.Binding) (back : Slice server.Binding → B)
-      (view : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s.arenas.bindings =
+      (view : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s0.arenas.bindings =
         ok (sb, back))
       (b : server.Binding) (put : server.Binding → Slice server.Binding)
       (at_ : Slice.index_mut_usize sb j = ok (b, put))
-      (s1 : server.Server M B O D J)
+      (s1 : server.Server M B O D Pl J)
       (forget : server.acknowledge.Server.forget_offer inst
-        { s with arenas := { s.arenas with bindings := back (put { b with state := .Released }) } }
+        { s0 with arenas := { s0.arenas with bindings := back (put { b with state := .Released }) } }
         lease.key = ok s1) :
       ReleaseRun inst s r iface (.Released r.header.ciaddr) s1
 
-theorem release_to_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D J)
+    (s' : server.Server M B O D Pl J)
     (h : server.notice.Server.release inst s r iface = ok (o, s')) :
     ReleaseRun inst s r iface o s' := by
   unfold server.notice.Server.release at h
@@ -85,16 +86,17 @@ theorem release_to_run (inst : server.Memory M B O D J) (s : server.Server M B O
       exact .other hnb j hrow lease hl ha
     have hne : (lease.address != r.header.ciaddr) = false := by simpa using ha
     simp only [hne, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨s0, hs0, h⟩ := bind_ok_iff.1 h
     obtain ⟨⟨sb, back⟩, hmut, h⟩ := bind_ok_iff.1 h
     obtain ⟨⟨b, put⟩, hidx, h⟩ := bind_ok_iff.1 h
     obtain ⟨s1, hf, h⟩ := bind_ok_iff.1 h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact .released hnb j hrow lease hl ha sb back hmut b put hidx s1 hf
+    exact .released hnb j hrow lease hl ha s0 hs0 sb back hmut b put hidx s1 hf
 
-theorem release_of_run (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem release_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D J) (hr : ReleaseRun inst s r iface o s') :
+    (s' : server.Server M B O D Pl J) (hr : ReleaseRun inst s r iface o s') :
     server.notice.Server.release inst s r iface = ok (o, s') := by
   unfold server.notice.Server.release
   cases hr with
@@ -103,16 +105,16 @@ theorem release_of_run (inst : server.Memory M B O D J) (s : server.Server M B O
   | other hn j hrow lease hl ha =>
     have hne : (lease.address != r.header.ciaddr) = true := by simpa using ha
     simp only [hn, bind_ok, ↓reduceIte, hrow, hl, hne]
-  | released hn j hrow lease hl ha sb back hmut b put hidx s1 hf =>
+  | released hn j hrow lease hl ha s0 hs0 sb back hmut b put hidx s1 hf =>
     have hne : (lease.address != r.header.ciaddr) = false := by simpa using ha
-    simp only [hn, bind_ok, ↓reduceIte, hrow, hl, hne, Bool.false_eq_true]
+    simp only [hn, bind_ok, ↓reduceIte, hrow, hl, hne, Bool.false_eq_true, hs0]
     rw [hmut, DhcpServerDraft.bind_ok₂, hidx, DhcpServerDraft.bind_ok₂]
     simp only [hf, bind_ok]
 
 /-- The effect lemma of `notice::Server::release`. -/
-theorem release_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem release_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D J) :
+    (s' : server.Server M B O D Pl J) :
     server.notice.Server.release inst s r iface = ok (o, s') ↔ ReleaseRun inst s r iface o s' :=
   ⟨release_to_run inst s r iface o s', release_of_run inst s r iface o s'⟩
 

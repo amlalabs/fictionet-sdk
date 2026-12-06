@@ -56,9 +56,9 @@ def server.select.parameters_loop
   (d : Duration) (d1 : Duration) (lr : server.config.LeaseRequests)
   (i : Std.U64) (o : Option Std.U64) (u : server.config.Unicast) (i1 : Std.U32)
   (s6 : Slice Std.U8) (s7 : Slice Std.U8) (i2 : Std.Usize)
-  (vi : server.config.VendorItems) (i3 : Std.Usize) (k : server.Key)
-  (r : server.request.Request) (s8 : Slice Std.U8) (p : server.Params)
-  (code : Std.U32) :
+  (vi : server.config.VendorItems) (i3 : Std.Usize) (i4 : Std.Usize)
+  (k : server.Key) (r : server.request.Request) (s8 : Slice Std.U8)
+  (p : server.Params) (code : Std.U32) :
   Result (Bool × server.select.Draft)
   := do
   if code < 255#u32
@@ -90,9 +90,10 @@ def server.select.parameters_loop
                 server_name := s6,
                 boot_file := s7,
                 client_id_bytes_max := i2,
-                vendor_items := vi
+                vendor_items := vi,
+                hardware_clients_max := i3
               },
-            pool := i3,
+            pool := i4,
             key := k,
             request := r,
             joined := s8,
@@ -121,9 +122,10 @@ def server.select.parameters_loop
                 server_name := s6,
                 boot_file := s7,
                 client_id_bytes_max := i2,
-                vendor_items := vi
+                vendor_items := vi,
+                hardware_clients_max := i3
               },
-            pool := i3,
+            pool := i4,
             key := k,
             request := r,
             joined := s8,
@@ -133,12 +135,12 @@ def server.select.parameters_loop
       then
         let code1 ← code + 1#u32
         server.select.parameters_loop draft1 s s1 s2 s3 s4 s5 c hc d d1 lr i o
-          u i1 s6 s7 i2 vi i3 k r s8 p code1
+          u i1 s6 s7 i2 vi i3 i4 k r s8 p code1
       else ok (false, draft1)
     else
       let code1 ← code + 1#u32
       server.select.parameters_loop draft s s1 s2 s3 s4 s5 c hc d d1 lr i o u
-        i1 s6 s7 i2 vi i3 k r s8 p code1
+        i1 s6 s7 i2 vi i3 i4 k r s8 p code1
   else ok (true, draft)
 partial_fixpoint
 
@@ -155,7 +157,8 @@ def server.select.parameters
     ctx.config.default_lease ctx.config.maximum_lease ctx.config.lease_requests
     ctx.config.offer_hold_ms ctx.config.decline_probation_s ctx.config.unicast
     ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
-    ctx.config.client_id_bytes_max ctx.config.vendor_items ctx.pool ctx.key
-    ctx.request ctx.joined ctx.binding 1#u32
+    ctx.config.client_id_bytes_max ctx.config.vendor_items
+    ctx.config.hardware_clients_max ctx.pool ctx.key ctx.request ctx.joined
+    ctx.binding 1#u32
 
 end fictionet_engine_dhcp

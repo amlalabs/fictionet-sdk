@@ -26,14 +26,14 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerRequest
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 /-- What the answer to a DHCPREQUEST on the client's pool is: silence that
 changes nothing (for a request that names no client too), a DHCPNAK that
 changes nothing, or a DHCPACK that commits; an INIT-REBOOT client gets an answer only when the server has
 its binding or it is off its subnet. -/
-def TailOk (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
+def TailOk (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop :=
   (o = .Silent ∧ s' = s) ∨
   (s' = s ∧ (∃ len dest, o = .Reply len dest ∧
       ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
@@ -70,7 +70,7 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List
 
 /-- `may_acknowledge` passes a SELECTING request only when `answered` finds
 the offer it answers. -/
-theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
+theorem may_ack_selecting (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
     (q a xid : U32) (_hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Selecting q a) xid = ok true) :
     ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o) := by
@@ -88,7 +88,7 @@ theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : se
     | some o => exact ⟨o, ho⟩
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (out : Slice U8) (key : server.Key)
     (jsl : Slice U8)
     (hjsl : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok jsl)
@@ -97,7 +97,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
     (hidle : r.client_id.length.val ≤ 255)
     (hroom : 548 ≤ out.val.length) (hkeyOf : keyOf key = m.key) (hklen : key.length.val ≤ 255)
     (hreqs : ∀ c, server.request.Request.requests r jsl c = ok (m.requests (oct c)))
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (h : DhcpServerAck.TailRun inst s r iface key out (o, s', out')) :
     TailOk inst s m (ip iface) o s' out' := by
   have htype : m.msgType = some .request := by rw [hr.type, hkind]; rfl
@@ -326,8 +326,8 @@ theorem step_54_none (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now 
 theorem same_refl (db : Dhcp.ServerDb) : db.sameLeases db := ⟨rfl, rfl, rfl⟩
 
 /-- The answer of the tail, from a request naming no server. -/
-theorem answers_no54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
+theorem answers_no54 (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = false) (ht : TailOk inst s m (ip iface) o s' out') :
     Answers inst s.config s m iface o s' out' := by
@@ -366,8 +366,8 @@ theorem answers_no54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
       exact h3
 
 /-- The answer of the tail, from a request naming this server. -/
-theorem answers_54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
+theorem answers_54 (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = true) (sid : Dhcp.IPv4) (hsid : m.serverId = some sid)
     (hself : selfOf s.config sid) (ht : TailOk inst s m (ip iface) o s' out') :
@@ -402,8 +402,8 @@ theorem answers_54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
       exact h3
 
 /-- RFC 2131's SHOULDs on the tail's reply (`Holds`). -/
-theorem holds_of_tail (s : server.Server M B O D J) (m : Dhcp.Message) (iface : U32)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+theorem holds_of_tail (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (htype : m.msgType = some .request) (ht : TailOk inst s m (ip iface) o s' out') :
     Holds inst s.config s m iface o s' out' := by
   rcases ht with ⟨ho, hs⟩ | ⟨hs, ⟨len, dest, ho, ⟨hf, h56⟩⟩, -⟩ | ⟨hdone, -⟩
@@ -501,7 +501,7 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
       DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
     exact step_54_none _ _ _ _ _ _ m _ hop htype h54 hsid.2 ⟨rfl, same_refl _⟩
   | @declined j0 key0 chosen s1 hlong hj0 hk0 hs hob hforget =>
-    obtain ⟨key, hkey, -, -, -, -⟩ := short hlong
+    obtain ⟨key, hkey, -, hklen, -, -⟩ := short hlong
     rw [hjsl] at hj0
     have hj0 := DhcpServerEffect.ok_inj hj0
     subst j0
@@ -518,8 +518,9 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
     obtain ⟨ob, hob', hobiff⟩ := own_address_spec s.config.pools chosen
     rw [hob] at hob'
     cases DhcpServerEffect.ok_inj hob'
-    obtain ⟨hinv, hnow, hsame⟩ := forget_inv inst laws s s1 hI key hforget
-    have hoffers := (forget_offer_spec inst laws s hI.olen key s1 hforget).offers_eq
+    obtain ⟨hinv, hnow, hsame⟩ := forget_inv inst laws s s1 hI key hklen hforget
+    have hoffers := (forget_offer_spec inst laws s hI.olen (fun o ho => (hI.offers o ho).key)
+      hI.placesGeom hI.placesCounts key hklen s1 hforget).offers_eq
     refine ⟨⟨hinv, hnow, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩,
       DhcpServerShouldR.holds_none inst _ s m iface _ _ _ rfl (fun x hx => by
         rw [hoffers] at hx

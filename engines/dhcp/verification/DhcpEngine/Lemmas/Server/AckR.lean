@@ -4,6 +4,7 @@ import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.OutLen
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Request.RequestAddress
+import DhcpEngine.Lemmas.Server.Quota
 import DhcpEngine.Effect.Server.Acknowledge.Acked
 import DhcpEngine.Effect.Server.Acknowledge.Acknowledge
 
@@ -27,7 +28,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerAckR
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (o : Option U32) (h : server.request.Request.request_address r = ok o) :
@@ -86,7 +87,7 @@ theorem request_addr_requested (r : server.request.Request) (m : Dhcp.Message) {
   exact (ip_inj _ _).1 (Option.some.inj hra).symm
 
 /-- The client's active binding is its row, when `row` is the row of its key. -/
-theorem active_row (s : server.Server M B O D J) (k : Dhcp.ClientKey) (row : Option Usize)
+theorem active_row (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (row : Option Usize)
     (hnone : row = none → (dbOf inst s).binding k = none)
     (hsome : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
       (dbOf inst s).binding k = some (bindingOf b))
@@ -106,14 +107,14 @@ theorem active_row (s : server.Server M B O D J) (k : Dhcp.ClientKey) (row : Opt
       cases h
 
 /-- The rows of the table, through the view and the count. -/
-theorem rows_get (s : server.Server M B O D J) (i : Nat) :
+theorem rows_get (s : server.Server M B O D Pl J) (i : Nat) :
     (rowsOf inst s)[i]? = if i < s.bindings_len.val then (viewB inst s)[i]? else none := by
   unfold rowsOf
   rw [List.getElem?_take]
 
 /-- The committed `DHCPACK` witness produced by `acknowledge`. -/
-structure AckCommit (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) where
+structure AckCommit (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) where
   slot : Usize
   len : Usize
   dest : server.Dest
@@ -134,32 +135,33 @@ structure AckCommit (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.
       paramsOf h.params c = some w → v = w
 
 /-- What `acknowledge` does. -/
-structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop where
+structure AckDone (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop where
   commit : Nonempty (AckCommit inst s m rx o s' out')
   inv : Inv inst s.config s'
   now : s'.now_ms = s.now_ms
   sub : ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 
 /-- The DHCPNAK `acknowledge` sends in place of a DHCPACK. -/
-def AckNak (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+def AckNak (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (o : server.Outcome) (out' : Slice U8) : Prop :=
   o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
     (msgOf (octs (out'.val.take len.val))).has 56 = true
 
 /-- The fields of the binding a DHCPACK commits. -/
-structure BindingIs (b : server.Binding) (pool : Usize) (key : server.Key) (a : U32)
-    (exp : Option U64) (recorded : server.Params) : Prop where
+structure BindingIs (b : server.Binding) (pool : Usize) (key : server.Key) (hw : server.Hardware)
+    (a : U32) (exp : Option U64) (recorded : server.Params) : Prop where
   pool : b.pool = pool
   key : b.key = key
+  hardware : b.hardware = hw
   address : b.address = a
   expires_s : b.expires_s = exp
   state : b.state = server.LeaseState.Live
   params : b.params = recorded
 
 theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D J)
+    (s : server.Server M B O D Pl J)
     (hI : Inv inst s.config s) (r : server.request.Request) (m : Dhcp.Message)
     (rx : Dhcp.IPv4) (pool : Usize) (p : server.config.Pool)
     (hpp : s.config.pools.val[pool.val]? = some p)
@@ -172,7 +174,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     (hk54 : m.has 54 = true → ∃ q a, kind = .Selecting q a)
     (hans : ∀ q a, kind = .Selecting q a →
       ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
-    (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+    (o : Option server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
     (o = none ∧ s' = s ∧ out'.val.length = out.val.length) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
       (∃ oc, o = some oc ∧ s' = s ∧ m.has 54 = true ∧ AckNak inst s m rx oc out') := by
@@ -192,15 +194,22 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     simp only [Prod.mk.injEq] at hres
     obtain ⟨rfl, rfl, rfl⟩ := hres
     exact Or.inl ⟨rfl, rfl, rfl⟩
-  | no_lease _ _ _ _ _ =>
+  | over_quota _ _ _ _ _ =>
     simp only [Prod.mk.injEq] at hres
     obtain ⟨rfl, rfl, rfl⟩ := hres
     exact Or.inl ⟨rfl, rfl, rfl⟩
-  | no_slot _ _ _ _ _ _ =>
+  | no_lease _ _ _ _ _ _ _ =>
     simp only [Prod.mk.injEq] at hres
     obtain ⟨rfl, rfl, rfl⟩ := hres
     exact Or.inl ⟨rfl, rfl, rfl⟩
-  | @granted a row offer lease exp sl prm j' out1 o3 _ g hacked ht =>
+  | no_slot _ _ _ _ _ _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  | @granted a row hw offer lease exp sl prm j' out1 o3 _ g hacked ht =>
+          obtain ⟨hw', hhw', hhwlen⟩ := DhcpServerReq.hardware_spec r
+          rw [g.hardware] at hhw'
+          cases DhcpServerEffect.ok_inj hhw'
           have hoa := g.address
           have hra := request_address_spec r m hr _ hoa a rfl
           have hrow := g.binding
@@ -321,16 +330,36 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 obtain ⟨_, b, hb, ⟨_, hdb⟩⟩ := hfsome j hj
                 exact ⟨b, hb, hdb⟩) (nowOf s)
             -- the binding committed, and the offers after it
-            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J)
+            have hle : sl.val ≤ s.bindings_len.val := by
+              cases row with
+              | some j =>
+                rw [hslot.1 j rfl]
+                exact le_of_lt (hrowlen j rfl)
+              | none =>
+                rcases hslot.2 rfl with ⟨he, _⟩ | ⟨hlt, _⟩
+                · exact le_of_eq he
+                · exact le_of_lt hlt
+            have hsl_lt : sl.val < (viewB inst s).length := by
+              cases row with
+              | some j =>
+                rw [hslot.1 j rfl]
+                exact lt_of_lt_of_le (hrowlen j rfl) hI.blen
+              | none =>
+                rcases hslot.2 rfl with ⟨he, hlt⟩ | ⟨hlt, _⟩
+                · rw [he]; exact hlt
+                · exact lt_of_lt_of_le hlt hI.blen
+            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D Pl J)
                 (nb : server.Binding), server.acknowledge.Server.commit inst s sl nb = ok s1 →
-                BindingIs nb pool key a exp recorded →
+                BindingIs nb pool key hw a exp recorded →
                 s2.now_ms = s1.now_ms → s2.config = s1.config →
                 s2.bindings_len = s1.bindings_len → s2.declined_len = s1.declined_len →
                 s2.arenas.bindings = s1.arenas.bindings → s2.arenas.declined = s1.arenas.declined →
                 s2.arenas.joined = s1.arenas.joined →
                 s2.declined_outside_max = s1.declined_outside_max →
+                s2.heads = s1.heads →
                 s2.offers_len.val ≤ (viewO inst s2).length →
                 offersOf inst s2 = (offersOf inst s1).filter q →
+                PlacesGeom inst s2 → PlacesCounts inst s2 →
                 (m.has 54 = true → ∃ h ∈ offersOf inst s,
                   scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
                   UInt32.ofNat h.xid.val = m.xid ∧
@@ -338,8 +367,8 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                     (msgOf (octs (out1.val.take len.val))).opts c = some v →
                     paramsOf h.params c = some w → v = w) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
-              intro q s1 s2 nb hcommit hnb f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2olen
-                f2off hheld54
+              intro q s1 s2 nb hcommit hnb f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2heads
+                f2olen f2off f2pg f2pc hheld54
               have hnbk : keyAt s.config.pools.val nb = scopedOf s.config.pools.val pool key := by
                 show scopedOf s.config.pools.val nb.pool nb.key = _
                 rw [hnb.pool, hnb.key]
@@ -351,7 +380,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   params := paramsOf recorded
                   released := false } := by
                 simp only [bindingOf, hnb.address, hnb.expires_s, hnb.params, hnb.state]
-              have hc1 := commit_spec inst laws s sl _ s1 hcommit
+              have hc1 := commit_spec inst laws s hI sl hle hsl_lt _ s1 hcommit
               have c1now := hc1.now_ms
               have c1cfg := hc1.config
               have c1olen := hc1.offers_len
@@ -360,18 +389,10 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               have c1decl := hc1.declined
               have c1j := hc1.joined
               have c1m := hc1.outside_max
+              have c1heads := hc1.heads
               have hslv := hc1.slot_lt
               have hview := hc1.view_eq
               have hlen1 := hc1.bindings_len
-              have hle : sl.val ≤ s.bindings_len.val := by
-                cases row with
-                | some j =>
-                  rw [hslot.1 j rfl]
-                  exact le_of_lt (hrowlen j rfl)
-                | none =>
-                  rcases hslot.2 rfl with ⟨he, _⟩ | ⟨hlt, _⟩
-                  · exact le_of_eq he
-                  · exact le_of_lt hlt
               have hW1 := commit_written inst s s1 sl _ hslv hview hle hlen1
               have hrows2 : rowsOf inst s2 = rowsOf inst s1 := by
                 unfold rowsOf
@@ -507,9 +528,10 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   · exact hI.blen
                 exact commit_inv inst s s2 hI sl _ q hW2 (f2cfg.trans c1cfg)
                   (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) (f2j.trans c1j)
-                  (f2m.trans c1m) hblen2 f2olen hoffers2
+                  (f2m.trans c1m) (f2heads.trans c1heads) hblen2 f2olen hoffers2
                   { pool := by rw [hnb.pool]; exact hp
                     key := by rw [hnb.key]; exact hklen
+                    hardware := by rw [hnb.hardware]; exact hhwlen
                     count := by rw [hnb.params]; exact hrc
                     entries := by rw [hnb.params]; exact hre
                     codes := by rw [hnb.params]; exact hrk
@@ -520,7 +542,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                         (DhcpServerVendor.cfg_enc s.config hRP.sound hsev)
                         (DhcpServerVendor.db_enc inst s.config s hI hsev) v
                         (hconv 43 v (by decide) (by rw [hnb.params] at hv; exact hv)) }
-                  (by rw [hnbk]; exact hnew)
+                  (by rw [hnbk]; exact hnew) f2pg f2pc
               · rw [hoffers2] at hx
                 exact List.mem_of_mem_filter hx
             cases ht with
@@ -532,21 +554,27 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               subst ho hs2 hout
               right; left
               refine ⟨_, rfl, ?_⟩
-              have hc1 := commit_spec inst laws s sl _ s1 hcommit
+              have hc1 := commit_spec inst laws s hI sl hle hsl_lt _ s1 hcommit
               have holen1 : s1.offers_len.val ≤ (viewO inst s1).length := by
                 simp only [viewO, hc1.offers, hc1.offers_len]
                 exact hI.olen
-              have hf2 := forget_offer_spec inst laws s1 holen1 key s2 hforget
+              have hkeys1 : ∀ o ∈ offersOf inst s1, o.key.length.val ≤ 255 := by
+                simp only [offersOf, hc1.offers, hc1.offers_len]
+                exact fun o ho => (hI.offers o ho).key
+              have hf2 := forget_offer_spec inst laws s1 holen1 hkeys1 hc1.places_geom
+                hc1.places_counts key hklen s2 hforget
               refine finish (keepOffer key) s1 s2 _ hcommit (by exact {
                   pool := rfl
                   key := rfl
+                  hardware := rfl
                   address := rfl
                   expires_s := rfl
                   state := rfl
                   params := rfl })
                 hf2.now_ms hf2.config hf2.bindings_len
                 hf2.declined_len hf2.bindings hf2.declined hf2.joined hf2.outside_max
-                hf2.offers_len_le hf2.offers_eq (fun h54 => ?_)
+                hf2.heads hf2.offers_len_le hf2.offers_eq hf2.places_geom hf2.places_counts
+                (fun h54 => ?_)
               obtain ⟨q, a', hq⟩ := hk54 h54
               obtain ⟨o', ho'⟩ := hans q a' hq
               rw [hoffer] at ho'
@@ -581,16 +609,18 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               subst ho hs2 hout
               right; left
               refine ⟨_, rfl, ?_⟩
-              have hc1 := commit_spec inst laws s sl _ s1 hcommit
+              have hc1 := commit_spec inst laws s hI sl hle hsl_lt _ s1 hcommit
               refine finish (fun _ => true) s1 s1 _ hcommit (by exact {
                   pool := rfl
                   key := rfl
+                  hardware := rfl
                   address := rfl
                   expires_s := rfl
                   state := rfl
                   params := rfl })
-                rfl rfl rfl rfl rfl rfl rfl rfl
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl
                 (by simp only [viewO, hc1.offers, hc1.offers_len]; exact hI.olen) (by rw [List.filter_true])
+                hc1.places_geom hc1.places_counts
                 (fun _ => ⟨ofr, hmem, ?_, ⟨?_, ?_⟩⟩)
               · rw [hkey]
                 simp [scopedOf, hopool, hokey]
