@@ -158,7 +158,8 @@ input_file codecAcceptancePins where
   roots := #[`Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
-    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
+    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
+    `JoinDeferred, `LayerOnTime,
     `LayerNoHangs, `StackForm, `StreamOver, `Feed]
   plugins := #[`@fictionet/FragileLint:shared]
 

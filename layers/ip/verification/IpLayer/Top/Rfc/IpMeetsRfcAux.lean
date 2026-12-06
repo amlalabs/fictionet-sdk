@@ -1,6 +1,7 @@
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.IpRefusedV6
+import LayerDeferred
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -57,6 +58,7 @@ theorem ip_meets_rfc_aux
     exact hrq.kept
   · -- `arrive`
     intro s l h now b hrel
+    refine Machines.Calls.arrive_of_strict ?_
     obtain ⟨q, hrq⟩ := hrel
     have hrun := hrq.runs
     have hinv := hrq.inv
@@ -679,6 +681,10 @@ theorem ip_meets_rfc_aux
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
     intro s l h now hrel
+    refine Machines.Calls.prepare_of_strict (sizedDown := fun (rd : fictionet_interface_packets.Frame U32) n => n = rd.bytes.val) ?_ ?_
+    · intro _ _ _ _ hrel'
+      obtain ⟨q', hq'⟩ := hrel'
+      exact ⟨q', { hq' with kept := hq'.kept.deferred }⟩
     obtain ⟨q, hrq⟩ := hrel
     have hrun := hrq.runs
     have hinv := hrq.inv
@@ -830,6 +836,7 @@ theorem ip_meets_rfc_aux
     exact ⟨s, rfl, hrel⟩
   · -- `wake`
     intro s l h hrel
+    refine Machines.Calls.wake_of_strict h ?_
     obtain ⟨q, hrq⟩ := hrel
     have hrun := hrq.runs
     have hinv := hrq.inv

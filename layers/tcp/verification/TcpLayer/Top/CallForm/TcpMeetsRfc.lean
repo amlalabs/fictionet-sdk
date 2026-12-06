@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
+import LayerDeferred
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -614,7 +615,7 @@ theorem tcp_meets_rfc {Secret : Type}
             obtain ⟨a, s', ha, hh, hdisj⟩ := hf now b hrel
             rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
             · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-            · exact ⟨a, s', ha, hh, Or.inr h2⟩)
+            · exact Machines.Calls.arrive_of_strict ⟨a, s', ha, hh, Or.inr h2⟩)
           (?_ : ∀ {s l h} (now : U64)
             (b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8))), Rel s l h →
@@ -1150,6 +1151,10 @@ theorem tcp_meets_rfc {Secret : Type}
       exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
     · -- prepare
       intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      refine Machines.Calls.prepare_of_strict (sizedDown := fun _ _ => True) ?_ ?_
+      · intro _ _ _ _ hrel'
+        obtain ⟨q', hcl', hrep', hdef', hqm', hoq', hprs', hnd', hnc', hk'⟩ := hrel'
+        exact ⟨q', hcl', hrep', hdef', hqm', hoq', hprs', hnd', hnc', hk'.deferred⟩
       cases q with
       | nil =>
         have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by have := hqm.q_len; simp at this ⊢; omega)
@@ -1436,6 +1441,7 @@ theorem tcp_meets_rfc {Secret : Type}
         exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hk⟩
     · -- wake
       intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _⟩
+      refine Machines.Calls.wake_of_strict h ?_
       have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
       by_cases hpos : s.owed_len > 0#usize
       · rcases hdef_s with hdm0 | ⟨hdmo, _⟩

@@ -148,9 +148,11 @@ theorem net_default_8192_meets_rfc :
     obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1
     rw [Result.ok.injEq, Prod.mk.injEq] at harr2
     obtain ⟨rfl, rfl⟩ := harr2
-    rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes, -⟩
-    swap
+    rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes | ⟨n, hn, -⟩, -⟩
+    rotate_left
     · exact bound53_not_owes hOwes
+    · -- No deferral crossed: the history holds only the bind call and its answer.
+      simp [Machines.Calls.DeferredAt] at hn
     have hRel2 := hRel2 (by intro c; cases c)
     -- Step 3: receive on handle 0 returns `none`.
     let qRecv : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
@@ -284,7 +286,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 7425365265051271891)
+  (pin := 4311126718347621989)
 
 end UdpLayerAcceptance
 

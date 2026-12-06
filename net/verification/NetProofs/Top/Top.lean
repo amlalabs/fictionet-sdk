@@ -47,8 +47,9 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
 
 /-- **Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
 `DrivenReach` run from `netStackOf st tcp₀ udp₀` to state `s` at time `T`, the
-stack satisfies `StackOnTime` (joined Link/IP/TCP/UDP logs with zero missed RFC
-deadlines). -/
+stack satisfies `StackOnTime` (joined Link/IP/TCP/UDP logs, each with no
+missed RFC deadline unless what crossed the stack holds a deferral at a call
+before `T`). -/
 theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fictionet_layer_link.Medium}
     {address : Std.Array U8 6#usize} {mtu : Usize} {source : fictionet_core.entropy.NdSource} {st : Stack}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
@@ -56,14 +57,15 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD} {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hinit : NetStackInit medium address mtu source st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) {T : Nat} {s}
-    (run : Machines.Calls.DrivenReach (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem)) (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem)) (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True)) (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True)) (netStackOf st tcp₀ udp₀) T s) :
+    {D : List U64}
+    (run : Machines.Calls.DrivenReach (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem)) (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem)) (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True)) (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True)) (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem)) (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address source) _root_.Link.Calls.linkReading
       (netIpRfc mtu) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T :=
+      s T D :=
   net_on_time_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit run
 
 #print axioms net_meets_rfc
@@ -121,20 +123,21 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
     (hinit : NetOpenStackInit medium address mtu source st key tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
-    {T : Nat} {s}
+    {T : Nat} {s} {D : List U64}
     (run : Machines.Calls.DrivenReach
       (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
       (Machines.Calls.stackApi (netTcpOpenApi tmem) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => True) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (netStackOf st tcp₀ udp₀) T s) :
+      (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address source) _root_.Link.Calls.linkReading
       (netIpRfc mtu) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key)
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T :=
+      s T D :=
   net_on_time_open_of_link LinkLayerNdBridge.link_meets_rfc
     medium address mtu source st key tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit run

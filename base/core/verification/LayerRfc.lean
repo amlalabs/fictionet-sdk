@@ -107,7 +107,8 @@ timed at the call (`Rfc.At (r.clock l now)`).
   `Spec.RequiredBy.roomBelow` has it: a layer may leave a record from below
   untaken (answering `Done`, the record logged as `offered`, its events
   taking nothing) only while it holds an output for the layer below, that
-  is, only while its `prepare` at that time answers an output (`Owes`).
+  is, only while its `prepare` at that time answers an output (`Owes`), or
+  while an output it offered at that clock was deferred (below).
   With calls nothing is held between layers, so a record not taken is not
   kept by the neighbor, as it would be in the step form: it is lost, as
   one lost on the wire, and never answered by the RFC's events. `header`
@@ -129,6 +130,16 @@ timed at the call (`Rfc.At (r.clock l now)`).
   `c + 1`: whatever was due by `c` was done by then. And while the log can
   be finished by `t` and not later, the wake comes before `t` and is not
   never, as `Spec.RequiredBy.wakes`.
+* The one excuse is a deferral. When the layer below answers "later" to an
+  output offered at a call at `n` (`deferred`, logged as `Ev.deferred n`),
+  the output was offered at the clock `c` that call read; offering it again
+  at `c` would be a busy loop, so it is offered again at the next time. A
+  `prepare` that answers `none` at a call whose clock is `c`, after a
+  deferral at a call that read the same clock, leaves the log finishable
+  from `c` only, and the wake is no later than `c + 1`; the wake may then
+  reach the deadline `c + 1` itself, and no other. The excuse is keyed on
+  the clock, not on the call's `now`: a call at `999` after a deferral at
+  `1000` runs at the clock `1000` too.
 
 These are `Spec.RequiredBy`'s clauses with calls in place of steps and
 pulls: `onTimeBelow`/`onTimeAbove` (the deadline clauses), `holdsUp` and
@@ -251,6 +262,11 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   | above (w : Asked Rq Ur Q)
   /-- Handed down. -/
   | down (d : Item Rd Rf)
+  /-- An output offered down at a call at `now` and answered "later" by the
+  layer below (`deferred`): it is offered again at a later time. A join
+  logs here a deferral it makes inside, where it has no output of its own
+  kind, so the event carries only the call's time. -/
+  | deferred (now : U64)
   /-- Made up by the upper layer of a chain from a unit the lower layer held
   in its own memory, and let go by the join: the record lives no longer than
   that memory, so the join hands it nowhere (`held_through`). A single layer
@@ -259,6 +275,12 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   /-- Caller released a held reassembled unit without taking it
   (`HeldThen.drop`, `Holds::release(now, None)`). -/
   | released
+
+/-- The layer below answered "later" at `now` to an output this layer
+offered. -/
+def DeferredAt {Bl Ab Rq Ur Rd Rf Q A N : Type} (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+    (now : U64) : Prop :=
+  Ev.deferred now ∈ h
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer, and the calls the layer admits in a state
@@ -543,6 +565,18 @@ end Lost
     (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
 @[simp] theorem asDown_released :
     (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem asBelow_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem asArrival_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem asOffered_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem asUp_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asAbove_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asDown_deferred (now : U64) :
+    (Ev.deferred now : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
 
 /-- The items an arrival hands over, after the record itself: nothing for
 `Done`, the record for `Up`, a refusal down for `Refused`. -/
@@ -719,10 +753,12 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   /-- An arrival is taken by events at the call; a refusal holds the record
   refused. Right after an `Up`, the upper layer's refusal of the record
   handed up is taken as an input from above. Only while `prepare` owes a
-  downward output (`OwesPrepare`) AND the arrival is control-only
-  (`r.controlOnly`) may the layer leave the record untaken: it answers `Done`,
-  and its events take nothing. Upper-layer and open-connection data is always
-  taken. -/
+  downward output (`OwesPrepare`), or an output the layer offered was
+  deferred by the layer below at a call that read the same clock (it is
+  still owed: offered again at the next time), AND the arrival is
+  control-only (`r.controlOnly`) may the layer leave the record untaken: it
+  answers `Done`, and its events take nothing. Upper-layer and
+  open-connection data is always taken. -/
   arrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
@@ -732,7 +768,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-       (a = .Done ∧ OwesPrepare m s now ∧ r.controlOnly l (rd.below (downs h) (.record b)) ∧
+       (a = .Done ∧
+        (OwesPrepare m s now ∨ ∃ n, DeferredAt h n ∧ r.clock l n = r.clock l now) ∧
+        r.controlOnly l (rd.below (downs h) (.record b)) ∧
         ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
   /-- A call of the API the layer admits is taken by events at the call,
@@ -792,10 +830,16 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   writes exactly `hd.len` octets and its events make them an output down;
   `unsent` drops it when the layer below can never send it (RFC 1122 3.4);
   and `deferred` marks it waiting when the layer below answered `Later`
-  (Form 2 Decision 1). With `none`, what was due by now was done
-  (`OnTime (clock + 1) clock`), and when nothing is owed up
-  (`pull = .Nothing`), nothing is `Due` while `wake > clock` and with no
-  wake (`wake = U64.max`) the log is `Finished`. -/
+  (Form 2 Decision 1): the output was offered at `now`, and the history
+  records it (`.deferred now`). With `none`, what was due by now was done
+  (`OnTime (clock + 1) clock`), or the layer below deferred an output at a
+  call that read the same clock (`DeferredAt h n`, `clock n = clock now`):
+  then the output is offered again at the next time, the log is kept
+  finishable from the clock, and the wake is no later than `clock + 1`.
+  When nothing is owed up (`pull = .Nothing`), nothing is `Due` while
+  `wake > clock` (or, after such a deferral, the wake is no later than
+  `clock + 1`), and with no wake (`wake = U64.max`) the log is
+  `Finished`. -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
@@ -810,13 +854,18 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
       (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-        Rel s'' (l ++ es ++ es') h ∧
+        Rel s'' (l ++ es ++ es') (h ++ [.deferred now]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
-    (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+    (o = none →
+      (OnTime r l es (r.clock l now + 1) (r.clock l now) ∨
+        (∃ n, DeferredAt h n ∧ r.clock l n = r.clock l now) ∧
+          OnTime r l es (r.clock l now) (r.clock l now) ∧
+          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val ≠ U64.max ∧ w.val ≤ r.clock l now + 1) ∧
       ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
         (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
-          ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ¬ r.Due (l ++ es) (r.clock l now) ∨
+            (∃ n, DeferredAt h n ∧ r.clock l n = r.clock l now) ∧ w.val ≤ r.clock l now + 1) ∧
         ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
           r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
   /-- A lower layer handled a control arrival internally (`Arrival::Done`)
@@ -824,9 +873,13 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   preserves `Rel` with no RFC log change. -/
   unblocked : ∀ {s l h}, Rel s l h → ∃ s', m.LayerInst.unblocked s = ok s' ∧ Rel s' l h
   /-- The wake comes before every time the log can be finished only
-  before, unless a deadline was already missed. -/
+  before, unless a deadline was already missed. The one excuse is the time
+  right after a deferral: when the layer below deferred an output at a call
+  at `n` (`DeferredAt h n`), the wake may be the next time after that
+  call's clock itself, when the output is offered again. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
-    (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
+    (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧
+      (w.val < t ∨ ∃ n : U64, DeferredAt h n ∧ t = r.clock l n + 1 ∧ w.val ≤ t))
   /-- Combined well-founded progress across `pull`, quiet `prepare`, `wake`,
   and per-instant `emit`/`unsent` burst termination:
   (1) `pull = .Taken` strictly decreases `rank`;
@@ -979,68 +1032,77 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
       m.LayerInst.wrap s now rq out = ok (s', out') →
       Reach m api backUp s₀ sized s'
 
+/-- What a call does about deferrals: nothing (`plain`); calls `prepare`,
+inside which a join may defer one of its parts' outputs (`prepares`); or is
+the `deferred` call after a `prepare` (`defers`). -/
+inductive CallKind where
+  | plain
+  | prepares
+  | defers
+
 /-- One call the stack makes on a layer at `now`, from `s` to `s'`: one of
-the steps of `Reach`, alone, with its time. -/
+the steps of `Reach`, alone, with its time and its kind. -/
 inductive OneCall (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
-    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (now : U64) : S → S → Prop
+    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (now : U64) : S → S → CallKind → Prop
   | arrive {s s' : S} {b : Bl} {a : layer.Arrival Ab Rf} :
-      m.arrive s now b = ok (a, s') → a ≠ .Held → OneCall m api backUp sized now s s'
+      m.arrive s now b = ok (a, s') → a ≠ .Held → OneCall m api backUp sized now s s' .plain
   | refused {s s' s'' : S} {b : Bl} {x : Ab} {why : Ur} :
       m.arrive s now b = ok (.Up x, s') → backUp why x → m.refused s' now why = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .plain
   | release {s s' s'' : S} {b : Bl} :
       m.arrive s now b = ok (.Held, s') → m.HoldsInst.release s' now none = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .plain
   | heldRefused {s s' s'' : S} {b : Bl} {x : Ab} {why : Ur} {k : K} :
       m.arrive s now b = ok (.Held, s') → m.held s' = ok (some x) → backUp why x →
       m.held_refused s' why = ok k → m.HoldsInst.release s' now (some k) = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .plain
   | call {s s' : S} {q : Q} {x : A} :
-      api.admits s q → api.call s now q = ok (x, s') → OneCall m api backUp sized now s s'
+      api.admits s q → api.call s now q = ok (x, s') → OneCall m api backUp sized now s s' .plain
   | pull {s s' : S} {p : layer.Pulled Ab} :
-      m.pull s now = ok (p, s') → OneCall m api backUp sized now s s'
+      m.pull s now = ok (p, s') → OneCall m api backUp sized now s s' .plain
   | pulledRefused {s s' s'' : S} {x : Ab} {why : Ur} :
       m.pull s now = ok (.Up x, s') → backUp why x → m.refused s' now why = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .plain
   | want {s s' : S} {rq : Rq} :
-      m.LayerInst.want s now rq = ok s' → OneCall m api backUp sized now s s'
+      m.LayerInst.want s now rq = ok s' → OneCall m api backUp sized now s s' .plain
   | prepare {s s' : S} {o : Option (layer.Header Rd)} :
-      m.LayerInst.prepare s now = ok (o, s') → OneCall m api backUp sized now s s'
+      m.LayerInst.prepare s now = ok (o, s') → OneCall m api backUp sized now s s' .prepares
   | emit {s s' s'' : S} {hd : layer.Header Rd} {out out' : Slice U8} :
       m.LayerInst.prepare s now = ok (some hd, s') → out.length = hd.len.val →
-      m.LayerInst.emit s' now out = ok (s'', out') → OneCall m api backUp sized now s s''
+      m.LayerInst.emit s' now out = ok (s'', out') → OneCall m api backUp sized now s s'' .prepares
   | unsent {s s' s'' : S} {hd : layer.Header Rd} {f : N} :
       m.LayerInst.prepare s now = ok (some hd, s') → m.LayerInst.unsent s' now f = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .prepares
   | deferred {s s' s'' : S} {hd : layer.Header Rd} :
       m.LayerInst.prepare s now = ok (some hd, s') → m.LayerInst.deferred s' now = ok s'' →
-      OneCall m api backUp sized now s s''
+      OneCall m api backUp sized now s s'' .defers
   | wrap {s s' : S} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
       m.LayerInst.header s rq = ok (.Now hd) → hd.len.val ≤ out.length →
       sized rq (out.length - hd.len.val) → m.LayerInst.wrap s now rq out = ok (s', out') →
-      OneCall m api backUp sized now s s'
+      OneCall m api backUp sized now s s' .plain
 
 /-- A property every call keeps holds in every state the calls reach: each
 step of `Reach` is one call at its time. -/
 theorem Reach.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {s₀ s : S} {P : S → Prop}
     (run : Reach m api backUp s₀ sized s) (start : P s₀)
-    (step : ∀ {t t' : S} (now : U64), P t → OneCall m api backUp sized now t t' → P t') : P s := by
+    (step : ∀ {t t' : S} (now : U64) (k : CallKind), P t → OneCall m api backUp sized now t t' k → P t') :
+    P s := by
   induction run with
   | start => exact start
-  | arrive _ e hne ih => exact step _ ih (.arrive e hne)
-  | refused _ ea hb er ih => exact step _ ih (.refused ea hb er)
-  | release _ ea er ih => exact step _ ih (.release ea er)
-  | heldRefused _ ea eh hb ek er ih => exact step _ ih (.heldRefused ea eh hb ek er)
-  | call _ ha e ih => exact step _ ih (.call ha e)
-  | pull _ e ih => exact step _ ih (.pull e)
-  | pulledRefused _ ep hb er ih => exact step _ ih (.pulledRefused ep hb er)
-  | want _ e ih => exact step _ ih (.want e)
-  | prepare _ e ih => exact step _ ih (.prepare e)
-  | emit _ ep hl ee ih => exact step _ ih (.emit ep hl ee)
-  | unsent _ ep eu ih => exact step _ ih (.unsent ep eu)
-  | deferred _ ep ed ih => exact step _ ih (.deferred ep ed)
-  | wrap _ eh hl hsz ew ih => exact step _ ih (.wrap eh hl hsz ew)
+  | arrive _ e hne ih => exact step _ _ ih (.arrive e hne)
+  | refused _ ea hb er ih => exact step _ _ ih (.refused ea hb er)
+  | release _ ea er ih => exact step _ _ ih (.release ea er)
+  | heldRefused _ ea eh hb ek er ih => exact step _ _ ih (.heldRefused ea eh hb ek er)
+  | call _ ha e ih => exact step _ _ ih (.call ha e)
+  | pull _ e ih => exact step _ _ ih (.pull e)
+  | pulledRefused _ ep hb er ih => exact step _ _ ih (.pulledRefused ep hb er)
+  | want _ e ih => exact step _ _ ih (.want e)
+  | prepare _ e ih => exact step _ _ ih (.prepare e)
+  | emit _ ep hl ee ih => exact step _ _ ih (.emit ep hl ee)
+  | unsent _ ep eu ih => exact step _ _ ih (.unsent ep eu)
+  | deferred _ ep ed ih => exact step _ _ ih (.deferred ep ed)
+  | wrap _ eh hl hsz ew ih => exact step _ _ ih (.wrap eh hl hsz ew)
 
 variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
   {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
@@ -1194,7 +1256,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel sized siz
     rw [ed] at ed'
     simp only [ok.injEq] at ed'
     subst ed'
-    refine ⟨_, _, r'', pl.trans ?_, ph⟩
+    refine ⟨_, _, r'', pl.trans ?_, ph.trans (List.prefix_append _ _)⟩
     rw [List.append_assoc]; exact List.prefix_append _ _
   | wrap _ eh hl hsz ew ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
@@ -1321,10 +1383,14 @@ theorem nothing_fails [Nonempty Rq] (api : Api S Q A) (r : Rfc E B U W D)
 /-- With any wake, the layer that does nothing meets only an RFC spec under
 which every input from below can be taken by allowed events that hand
 nothing over, after which the log can still be finished from the next
-moment: every arrival is dropped and nothing is owed for it. It owes no
-output, so it never has the room exception to leave an arrival untaken. An
-RFC spec that requires an answer to some input by the time it arrives is
-met by no layer that does nothing. -/
+moment, unless the layer below deferred an output at a call that read the
+same clock: every arrival is dropped and nothing is owed for it. It owes
+no output, and offers none to be deferred (its `prepare` answers `none`,
+so no `deferred` call of it records one), so it never has the room
+exception to leave an arrival untaken; the statement is about the related
+states whose history holds no deferral at the arrival's clock, the only
+ones its calls reach. An RFC spec that requires an answer to some input by
+the time it arrives is met by no layer that does nothing. -/
 theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)} {bound : Nat}
     {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
@@ -1332,19 +1398,23 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown)
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h)
-    (now : U64) (b : Bl) :
+    (now : U64) (b : Bl) (nd : ¬ ∃ n, DeferredAt h n ∧ r.clock l n = r.clock l now) :
     ∃ es es', r.Allowed (l ++ es ++ es') ∧
       es.flatMap r.below = [rd.below (downs h) (.record b)] ∧ es.flatMap r.above = [] ∧
       es.flatMap r.up = [] ∧ es.flatMap r.down = [] ∧
       es'.flatMap r.below = [] ∧ es'.flatMap r.above = [] ∧
       es'.flatMap r.up = [] ∧ es'.flatMap r.down = [] ∧
-      (r.Recoverable l (r.clock l now) → r.Recoverable (l ++ es ++ es') (r.clock l now + 1)) := by
+      (r.Recoverable l (r.clock l now) →
+        r.Recoverable (l ++ es ++ es') (r.clock l now + 1) ∨
+          ∃ n, DeferredAt h n ∧ r.clock (l ++ es) n = r.clock l now) := by
   obtain ⟨a, s', e, -, k⟩ := hm.arrive now b rel
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e
   obtain ⟨rfl, rfl⟩ := e
-  rcases k with ⟨es, r', at', onA, -⟩ | ⟨-, ⟨hd, s₁, ep⟩, -⟩
+  rcases k with ⟨es, r', at', onA, -⟩ | ⟨-, ow, -⟩
   swap
-  · simp [nothing] at ep
+  · rcases ow with ⟨hd, s₁, ep⟩ | dn
+    · simp [nothing] at ep
+    · exact absurd dn nd
   have r' := r' (by intro c; cases c)
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
@@ -1369,7 +1439,9 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     have same := clock_append_at at'
     have rec' := onA rec
     rw [← same] at rec' ⊢
-    exact onP rec'
+    rcases onP with onP | ⟨⟨n, hd, hc⟩, -, -⟩
+    · exact Or.inl (onP rec')
+    · exact Or.inr ⟨n, by simpa [DeferredAt, answer] using hd, hc⟩
 
 /-- A layer that returns `pull = .Taken` without advancing state meets no RFC
 spec on any relation that relates some state: `progress` rules out infinite
@@ -1505,8 +1577,10 @@ theorem emit_loop_fails (api : Api S Q A) (r : Rfc E B U W D)
   exact Nat.lt_irrefl _ hlt
 
 /-- A quiet layer (`prepare = none`, `pull = .Nothing`, `wake > clock`) meets
-no RFC spec from a state where `r.Due` holds (and no silent event clears it):
-`MeetsRfc.prepare` requires `¬ r.Due` at rest. -/
+no RFC spec from a state where `r.Due` holds (and no silent event clears it),
+unless the layer below deferred an output at a call that read the same
+clock and the wake is no later than the clock's next time: `MeetsRfc.prepare`
+requires `¬ r.Due` at rest. -/
 theorem due_silent_fails (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
     (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
@@ -1514,6 +1588,7 @@ theorem due_silent_fails (api : Api S Q A) (r : Rfc E B U W D)
     (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
     (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (now wake : U64)
     (hgt : r.clock l now < wake.val)
+    (hnd : ¬ ((∃ n, DeferredAt h n ∧ r.clock l n = r.clock l now) ∧ wake.val ≤ r.clock l now + 1))
     (hdue : ∀ es, es.flatMap r.below = [] → es.flatMap r.above = [] →
       es.flatMap r.up = [] → es.flatMap r.down = [] → r.Due (l ++ es) (r.clock l now)) :
     ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
@@ -1523,7 +1598,7 @@ theorem due_silent_fails (api : Api S Q A) (r : Rfc E B U W D)
   obtain ⟨rfl, rfl⟩ := ep
   obtain ⟨-, hq⟩ := hnone rfl
   obtain ⟨hndue, -⟩ := hq ⟨s, rfl⟩
-  have hnot := hndue wake rfl hgt
+  have hnot := (hndue wake rfl hgt).resolve_right hnd
   have k := hm.kept rel
   have k' := hm.kept rel'
   obtain ⟨tb, ta, tu, td⟩ := Kept.step (es := es) (xs := []) k (by rw [List.append_nil]; exact k')
