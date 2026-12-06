@@ -1396,7 +1396,7 @@ lean_lib toolsLintTest where
     `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
     `Step.Base, `Step.Import, `ChainedObtain, `GeneratedNames, `ChainedProjection, `ExistsIntro,
     `AndIntro, `OrChain, `SmallChains, `CasesIntro, `NamedProjection,
-    `MatchPattern, `CasesAlternatives, `SimpAt, `ExistsWitnesses, `UnfoldByRfl]
+    `MatchPattern, `CasesAlternatives, `SimpAt, `ExistsWitnesses, `UnfoldByRfl, `Restated, `RflOpaque]
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩,
     ⟨`weak.fragile.strict, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]

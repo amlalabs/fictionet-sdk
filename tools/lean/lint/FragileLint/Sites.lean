@@ -1,6 +1,8 @@
 import FragileLint.Shapes
 import FragileLint.Resolve
 import FragileLint.Chains
+import FragileLint.Restated
+import FragileLint.Opaque
 
 /-!
 The sites of a command: each shape with what it touches, and whether the
@@ -15,8 +17,9 @@ The rules (the generated libraries do not load the plugin):
   a chain of smaller pieces;
 - `unfold`: `unfold`, `delta`, a `simp` lemma or a `rw` rule naming a
   translated function, outside an `Effect/` folder; and (shape `rfl`) `rfl`,
-  `Eq.refl`, `decide` or `eq_refl` closing a goal that names one, which
-  unfolds it by evaluation;
+  `Eq.refl`, `decide` or `eq_refl` closing a goal that names one and needs
+  its body: the goal does not close with every translated function kept
+  opaque (`FragileLint.Opaque`; a constant on both sides is not unfolded);
 - `loop`: an Aeneas loop (`*_loop`) named outside an `Effect/` folder;
 - `literal`: a structure instance with no `with` source, or an anonymous
   constructor, of a native record;
@@ -28,6 +31,10 @@ The rules (the generated libraries do not load the plugin):
   switch the lint) (as a command, with `in`, in a term or in a tactic block),
   `unlock_limits`, or a tactic configuration setting `maxSteps`. Unlike the
   other rules it is always on (`FragileLint.lean`);
+- `restated`: a theorem whose statement is that of a shared lemma of
+  `base/codec` or `base/core` the file imports (`FragileLint.Restated`). It
+  is an error where `fragile.restated` is set (a package with no copies
+  left), or where `fragile.strict` is;
 - `step-import` and `length` are module checks (`FragileLint.Module`).
 
 The sites of the rules added after packages had switched the lint on (the
@@ -117,16 +124,25 @@ def site (rule shape : String) (ref : Syntax) (name : Name) (size : Nat) (refuse
     (message : String) : Site :=
   { rule, shape, ref, name, size, refused, message }
 
-/-- The terms and tactics that close a goal by evaluation, and the goal each
-closes: `rfl`, `Eq.refl x`, `Iff.rfl`, `HEq.rfl` (by the term's type), and
-the tactics `rfl`, `decide`, `eq_refl` (by the goal before them). -/
-partial def evaluations (ix : Index) (stx : Syntax) : StateT (Array (Syntax × Expr)) IO Unit := do
+/-- The terms and tactics that close a goal by evaluation, the goal each
+closes, and whether it still closes with every translated function opaque
+(`closesOpaque`): `rfl`, `Eq.refl x`, `Iff.rfl`, `HEq.rfl` (by the type the
+term was elaborated against), and the tactics `rfl`, `decide`, `eq_refl` (by
+the goal before them). -/
+partial def evaluations (ix : Index) (stx : Syntax) :
+    StateT (Array (Syntax × Expr × Bool)) IO Unit := do
   let k := stx.getKind
   if k == `Lean.Parser.Tactic.tacticRfl || k == `Lean.Parser.Tactic.decide ||
       k == `Lean.Parser.Tactic.eqRefl then
     if let some t := tacticAt? ix stx then
       if let some g := t.before.head? then
-        if let some ty := goalType? t.mctxBefore g then modify (·.push (stx, ty))
+        if let some ty := goalType? t.mctxBefore g then
+          let closes ← match ix.ctx? with
+            | some ci => safely <| ci.runMetaM {} do
+                setMCtx t.mctxBefore
+                g.withContext (closesOpaque (← g.getType))
+            | none => pure false
+          modify (·.push (stx, ty, closes))
     return
   let term? : Option Syntax :=
     if stx.isIdent then some stx
@@ -135,7 +151,20 @@ partial def evaluations (ix : Index) (stx : Syntax) : StateT (Array (Syntax × E
   if let some id := term? then
     if let some e := exprAt? ix id then
       if [``rfl, ``Eq.refl, ``Iff.rfl, ``HEq.rfl].contains (e.getAppFn.constName?.getD .anonymous) then
-        if let some ty ← typeAt? ix stx then modify (·.push (stx, ty))
+        if let some r := rangeOf? stx then
+          if let some (ci, ti) := ix.terms[r]? then
+            let goal? ← (try
+                ci.runMetaM ti.lctx do
+                  let ty ← match ti.expectedType? with
+                    | some ty => pure ty
+                    | none => inferType ti.expr
+                  let ty ← instantiateMVars ty
+                  return some (ty, ← closesOpaque ty)
+              catch _ => pure none)
+            -- `Eq.refl x` and its head `Eq.refl` start at one place: one site.
+            let seen := (← get).any (·.1.getPos? == stx.getPos?)
+            if let some (ty, closes) := goal? then
+              unless seen do modify (·.push (stx, ty, closes))
   for a in stx.getArgs do evaluations ix a
 
 /-- `" of T"`, or nothing when the type was not resolved. -/
@@ -197,9 +226,11 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
     if generatedConst env n then
       out := out.push <| site "uses" "name" id n 0 false ""
-  -- Evaluation: `rfl` or `decide` closing a goal that names a translated function.
+  -- Evaluation: `rfl` or `decide` closing a goal that names a translated
+  -- function and needs its body (it does not close with them opaque).
   let (_, evals) ← (evaluations ix stx).run #[]
-  for (s, ty) in evals do
+  for (s, ty, closes) in evals do
+    if closes then continue
     if let some f := ty.find? (fun e => e.isConst && translatedFunction env e.constName!) then
       let n := f.constName!
       let msg := s!"fragile proof (unfold): the translated function {n} is unfolded (rfl) outside Effect/; use its @[step] effect lemma"
@@ -224,6 +255,10 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
   for (decl, id) in declsOf env (← getCurrNamespace) stx do
     let sites ← liftTermElabM <| try conjSites decl id catch _ => pure #[]
     out := out ++ sites
+    -- Restated: a theorem whose statement a shared lemma already has.
+    if let some (shared, mod) ← restates? decl then
+      out := out.push { site "restated" "statement" id shared 0 true
+        s!"fragile proof (restated): {privateToUserName decl} states what {shared} ({mod}) states; delete it and use {shared}" with strict := true }
   return out
 
 end FragileLint

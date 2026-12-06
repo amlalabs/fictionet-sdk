@@ -16,7 +16,9 @@ libraries' modules:
 - the other rules (the fragile proof shapes) are errors only in a library
   whose `leanOptions` set `fragile.enabled`; the `strict` sites (rules added
   after packages switched the lint on: chained reads and builds, `rfl`
-  unfolding) only where `fragile.strict` is set too (the lint's own tests).
+  unfolding, restated lemmas) only where `fragile.strict` is set too (the
+  lint's own tests); the `restated` rule also where `fragile.restated` is
+  set (each package once it has no copy of a shared lemma).
 
 The plugin reads no option a file could use to turn the `limit` rule off,
 and a file that sets one of the lint's options (`fragile.*`) breaks that rule:
@@ -76,8 +78,10 @@ def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit 
   if out.isEmpty then
     let all := fragile.enabled.get (← getOptions)
     let strict := fragile.strict.get (← getOptions)
+    let restated := fragile.restated.get (← getOptions)
     for s in sites do
-      if s.refused && ((all && (strict || !s.strict)) || s.rule == "limit") then
+      if s.refused && ((all && (strict || !s.strict)) || s.rule == "limit" ||
+          (s.rule == "restated" && restated)) then
         logErrorAt s.ref s.message
   else if !sites.isEmpty then
     let fileMap ← getFileMap

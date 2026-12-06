@@ -60,6 +60,10 @@ struct Declaration {
     simp: bool,
     #[serde(default)]
     doc: Option<String>,
+    /// The declaration's key: equal for two theorems that state the same
+    /// thing, and two definitions that also have the same body.
+    #[serde(default)]
+    shape: Option<String>,
 }
 
 /// A module's declarations as its file holds them.
@@ -404,6 +408,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     let mut limit = DEFAULT_LIMIT;
     let mut translation = false;
     let mut full = false;
+    let mut duplicates = false;
     let mut arguments = arguments;
     while let Some(argument) = arguments.next() {
         let argument = argument
@@ -428,6 +433,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             }
             "--translation" => translation = true,
             "--full" => full = true,
+            "--duplicates" => duplicates = true,
             "--help" | "-h" => return writeln!(io::stdout().lock(), "{USAGE}"),
             flag if flag.starts_with("--") => {
                 return Err(Error::other(format!(
@@ -438,6 +444,11 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
                 .words
                 .extend(words.split_whitespace().map(str::to_lowercase)),
         }
+    }
+    if duplicates {
+        let index = read_index(&top)?;
+        let text = copies(&top, &index);
+        return io::stdout().lock().write_all(text.as_bytes());
     }
     if query.is_empty() {
         return Err(Error::other(
@@ -577,10 +588,95 @@ fn report(
     text
 }
 
+/// The package of a source file: its path up to its `verification` folder
+/// (`engines/dns`), or its first two folders.
+fn package(file: &str) -> String {
+    let parts: Vec<&str> = file.split('/').collect();
+    let end = parts
+        .iter()
+        .position(|part| *part == "verification")
+        .unwrap_or_else(|| parts.len().saturating_sub(1).min(2));
+    parts[..end].join("/")
+}
+
+/// The copies among the hand-written declarations: theorems, definitions
+/// and abbreviations with the same `shape`, in groups, with counts per
+/// package (a group counts in each package that holds one of its members).
+fn copies(top: &Path, index: &Index) -> String {
+    let mut groups: BTreeMap<(&str, &str), Vec<(&Module, &Declaration)>> = BTreeMap::new();
+    for module in index
+        .modules
+        .iter()
+        .filter(|module| module.origin == "written")
+    {
+        for declaration in &module.declarations {
+            let kind = match declaration.kind.as_str() {
+                "theorem" => "theorem",
+                "def" | "abbrev" => "def",
+                _ => continue,
+            };
+            if let Some(shape) = &declaration.shape {
+                groups
+                    .entry((kind, shape.as_str()))
+                    .or_default()
+                    .push((module, declaration));
+            }
+        }
+    }
+    let mut groups: Vec<Vec<(&Module, &Declaration)>> = groups
+        .into_values()
+        .filter(|group| group.len() > 1)
+        .collect();
+    for group in &mut groups {
+        group.sort_by(|a, b| a.0.file.cmp(&b.0.file).then(a.1.line.cmp(&b.1.line)));
+    }
+    groups.sort_by(|a, b| {
+        b.len()
+            .cmp(&a.len())
+            .then_with(|| a[0].1.name.cmp(&b[0].1.name))
+    });
+    let mut packages: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for group in &groups {
+        let mut seen = BTreeMap::new();
+        for (module, _) in group {
+            *seen.entry(package(&module.file)).or_insert(0) += 1;
+        }
+        for (name, members) in seen {
+            let entry = packages.entry(name).or_default();
+            entry.0 += 1;
+            entry.1 += members;
+        }
+    }
+    let members: usize = groups.iter().map(Vec::len).sum();
+    let mut text = format!(
+        "{} groups of copies, {members} declarations ({})\n{}\npackage\tgroups\tdeclarations\n",
+        groups.len(),
+        top.display(),
+        coverage(index)
+    );
+    for (name, (count, members)) in &packages {
+        let _ = writeln!(text, "{name}\t{count}\t{members}");
+    }
+    for group in &groups {
+        let _ = writeln!(text, "\n{} {}s:", group.len(), group[0].1.kind);
+        for (module, declaration) in group {
+            let private = if declaration.private { " private" } else { "" };
+            let stale = if module.stale { " stale" } else { "" };
+            let _ = writeln!(
+                text,
+                "  {}{private}{stale}  {}:{}",
+                declaration.name, module.file, declaration.line
+            );
+        }
+    }
+    text
+}
+
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask lemmas [--mentions <constant>]... [--concl <constant>]... [--text <text>]...\n\
         \x20                  [--kind <kind>]... [--limit <n>] [--translation] [--full] [--tree <folder>]\n\
         \x20                  [<words>...]\n\
+        cargo xtask lemmas --duplicates [--tree <folder>]\n\
         Search the declarations of the built Lean modules for one close to what a proof\n\
         needs. `lake build lemmas` leaves each module's declarations in .lake/build/lemmas;\n\
         this reads them as they are, so the index is what the tree last built. Each word is looked for in the name (best: the last component),\n\
@@ -595,4 +691,8 @@ pub const USAGE: &str = "cargo xtask lemmas [--mentions <constant>]... [--concl 
         --translation          also search the Aeneas translations' declarations\n\
         --full                 print whole statements (else cut at 400 characters)\n\
         --tree <folder>        the built tree to read (default: this one)\n\
-        A hit marked stale is from a module edited since its last build.\n";
+        A hit marked stale is from a module edited since its last build.\n\
+        --duplicates lists the copies among the hand-written theorems and definitions instead:\n\
+        declarations with the same statement up to bound variable names, binder kinds, universes\n\
+        and eta (definitions: and the same body), by the key the index holds (`shape`), in groups,\n\
+        with how many groups and declarations each package holds.\n";

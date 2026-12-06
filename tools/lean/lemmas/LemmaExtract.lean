@@ -1,4 +1,5 @@
 import Lean
+import FragileLint.Statement
 
 /-!
 `lemma-extract`: the declarations of built Lean modules, one file per
@@ -32,6 +33,13 @@ name:
 - `mentions`: the constants the statement uses (instances and Lean's
   auxiliary definitions left out), and `concl`: those its conclusion uses
   (the statement after every `∀` and `→`);
+- `shape`, for a theorem and for a definition of a function (its body a
+  `fun`; named constants are left out, since two of the same value are not
+  copies): the declaration's key (`FragileLint.declKey`, 16 hex digits),
+  the same for two theorems that state the same thing up to bound variable
+  names, binder kinds, universes, η and notation, and for two definitions
+  that also have the same body; `cargo xtask lemmas --duplicates` groups by
+  it;
 - `private`, when the declaration is private (usable only in its module),
   `simp`, when it is a `@[simp]` lemma, and `doc`, its doc string.
 
@@ -102,6 +110,12 @@ def entry (name : Name) (kind : String) (info : ConstantInfo) (simps : SimpTheor
     ("line", toJson ranges.range.pos.line),
     ("mentions", toJson (searchable env info.type)),
     ("concl", toJson (searchable env (conclusion info.type)))]
+  let keyed := match info with
+    | .thmInfo _ => true
+    | .defnInfo d => d.value.isLambda
+    | _ => false
+  if keyed then
+    fields := fields ++ [("shape", toJson (FragileLint.keyHex (← FragileLint.declKey info)))]
   if isPrivateName name then
     fields := fields ++ [("private", toJson true)]
   if simps.isLemma (.decl name) then

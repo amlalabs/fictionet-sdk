@@ -36,13 +36,14 @@ pub const USAGE: &str = "cargo xtask lint sites [--jobs <n>] [--against <git ref
         must build.\n";
 
 /// The rules, in the order the counts list them.
-const RULES: [&str; 9] = [
+const RULES: [&str; 10] = [
     "projection",
     "slots",
     "unfold",
     "loop",
     "literal",
     "conjunction",
+    "restated",
     "limit",
     "step-import",
     "length",

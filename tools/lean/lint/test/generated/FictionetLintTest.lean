@@ -11,4 +11,6 @@ def double (n : Nat) : Nat := n + n
 
 def count_loop (n : Nat) : Nat := n
 
+def far : Nat := 7
+
 end FictionetLintTest
