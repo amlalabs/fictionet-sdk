@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,10 +114,10 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
     env.cong env.rtt_valid env.rtt_bounded flight c2 hest synAcked outstanding rfl lifted hgo ece
     (sameHold.symm.trans held)
-  have rtoSame : TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 c2 := by
-    unfold TcpLayerTopCloseSpec.connRtoU64
-    rw [sameRtt]
-  have bound : (core.num.U64.saturating_add c'.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤ c'.timers.retransmit.val := by
+  have rtoSame : TcpEffect.rtoMs c' = TcpEffect.rtoMs c2 := by
+    unfold TcpEffect.rtoMs
+    rw [show c'.incarnation.rtt = c2.incarnation.rtt from sameRtt]
+  have bound : (core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')).val ≤ c'.timers.retransmit.val := by
     rw [sameNow, rtoSame, sameTimer]
     exact native
   have range := go_slice_rto_range lwB lwE env hm hwf hruns hroom hle hedge
@@ -125,7 +126,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     rewrite [seq.FAR_eq]
     decide
   have clamp : min c'.rtt.rto.val seq.FAR.val = c'.rtt.rto.val := Nat.min_eq_left (by omega)
-  rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, TcpLayerTopDataGeneralGo.connRtoU64_val_far, clamp] at bound
+  rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, TcpEffect.rtoMs_val, clamp] at bound
   refine ⟨c'.now.val, le_rfl, ?_⟩
   simpa only [Nat.max_eq_right range.1] using bound
 

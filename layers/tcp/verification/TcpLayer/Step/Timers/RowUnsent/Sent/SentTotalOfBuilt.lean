@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -251,7 +253,7 @@ private theorem sent_tail_total
     else ok self7) = ok self8 := by
     cases tc3
     · simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨self7, rfl⟩
-    · obtain ⟨w, hw, _⟩ := TcpLayerTopTimersTickRow.timers_settle_spec self7.incarnation.timers
+    · obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists self7.incarnation.timers
       simp only [↓reduceIte, hw, bind_ok]; exact ⟨_, rfl⟩
   obtain ⟨self8, hs9_eq⟩ := hstep9
   rw [hs9_eq, bind_ok]
@@ -1173,7 +1175,7 @@ theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
       (((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
       (b.plan.seq < row.incarnation.send.max))) = true
   · rw [ite_eq_left hcond6]
-    obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM self5
+    obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists bR bM eR eM self5
     dsimp only [bR, bM, eR, eM] at hrto
     rw [hrto, bind_ok]
     have hbind_eq : ∀ {α β : Type} {x₁ x₂ : Result α} {k₁ k₂ : α → Result β},

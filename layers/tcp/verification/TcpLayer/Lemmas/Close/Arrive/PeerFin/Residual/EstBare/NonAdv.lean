@@ -101,6 +101,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on a non-advancing ACK: ProcRowOk -/
 
@@ -489,9 +490,9 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       exact h0
     · obtain ⟨e, he, het⟩ := TcpLayerTopDataGeneralGoAdvRtt.lastSend_time _ _ _ _ last
       have sentBy : t0 ≤ c.now.val := het ▸ htime e he
-      have deadline : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val
+      have deadline : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val
           = r.timers.retransmit.val := by rw [armed]
-      rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
         at deadline
       have hfar : seq.FAR.val = 18446744073709551615 := by
         simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -504,7 +505,9 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
         rw [hrt']
         apply UScalar.eq_of_val_eq
         rw [hv, hfar]
-      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by omega
+      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by
+        have _rtt_0 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
+        omega
       have cast : ((t0 + c.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
         Nat.cast_le.mpr restart
       push_cast at cast

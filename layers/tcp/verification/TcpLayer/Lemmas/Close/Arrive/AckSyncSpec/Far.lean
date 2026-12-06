@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR -/
 
@@ -73,7 +74,7 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
     {ack : U64} {ece : Bool}
     (nonadv : ¬ c.send.una.val < ack.val →
       (r.timers.retransmit = c.timers.retransmit ∨
-        r.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+        r.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
       (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)))
     (adv : c.send.una.val < ack.val → AdvanceUnaTimers c r ack ece)
     (after : arrive.Conn.after_ack iR iM eR eM r = ok (step, c')) :

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.Timers.Min5Perm
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,10 +145,6 @@ theorem probeAtSent_left {B E : Type} {pl : output.Plan} {prevMax : U64} {x x' y
     ProbeAtSent pl prevMax x' y := by
   unfold ProbeAtSent at *
   rw [hw, hu, hp]; exact h
-
-theorem min5_perm (a b c d e : Nat) :
-    min a (min b (min c (min d e))) = min a (min d (min c (min b e))) := by
-  omega
 
 /-- Bounds on `conn.Conn.window_offered`: the returned window never exceeds the buffer room
 (given `edge - next ≤ room`) and its shifted 16-bit field stays strictly below `LIMIT - 1`. -/

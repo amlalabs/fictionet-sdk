@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Timer clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoTimers`)
 
@@ -101,9 +102,11 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
 armed now. -/
 private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
     (lo : 1000 ≤ x.rtt.rto.val)
-    (h : (core.num.U64.saturating_add now (TcpLayerTopCloseSpec.connRtoU64 x)).val ≤ rt.val) :
+    (h : (core.num.U64.saturating_add now (TcpEffect.rtoMs x)).val ≤ rt.val) :
     min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
-  rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at h
+  change 1000 ≤ x.incarnation.rtt.rto.val at lo
+  show min (now.val + max 1000 x.incarnation.rtt.rto.val) seq.FAR.val ≤ rt.val
+  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at h
   have far : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
@@ -588,7 +591,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       rw [kNow, kRtt]
       have lo : 1000 ≤ r.rtt.rto.val := by rw [← hcr.1]; exact synRange.1
       have deadline : (core.num.U64.saturating_add c.now
-          (TcpLayerTopCloseSpec.connRtoU64 r)).val ≤ r.timers.retransmit.val := by
+          (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val := by
         rcases r_rt with far | running | ⟨full, noEcho, hold, _⟩
         · exact absurd far finite
         · exact running

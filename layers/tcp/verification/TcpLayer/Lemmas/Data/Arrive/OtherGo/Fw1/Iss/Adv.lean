@@ -102,6 +102,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (`TcpLayerTopDataArriveOtherGoFw1IssAdv`)
 
@@ -628,7 +629,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         have sentBy : t0 ≤ c.now.val := het ▸ htime e he
         rcases a_rt with afar | deadline | ⟨full, -, -, -⟩
         · exact absurd (t_rt.trans afar) running
-        · rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+        · rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
             at deadline
           have hfar : seq.FAR.val = 18446744073709551615 := by
             simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -647,6 +648,8 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
             rw [UScalarTy.U64_numBits_eq] at this
             exact this
           have restart : t0 + c'.rtt.rto.val ≤ c2.timers.retransmit.val := by
+            have _rtt_1 : c'.rtt.rto.val = c'.incarnation.rtt.rto.val := rfl
+            have _rtt_2 : c2.rtt.rto.val = c2.incarnation.rtt.rto.val := rfl
             have hrt_def : c2.incarnation.timers.retransmit.val = c2.timers.retransmit.val := rfl
             omega
           have cast : ((t0 + c'.rtt.rto.val : Nat) : Rat) ≤ (c2.timers.retransmit.val : Rat) :=

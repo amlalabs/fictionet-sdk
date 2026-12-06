@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
 import TcpLayer.Lemmas.Timers.Burst.Rows.IdleDueBurst
 import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # `output.Conn.tick` does not raise a row's burst measure
 
@@ -190,11 +191,7 @@ theorem tick_body_burst_le {B E : Type}
       obtain rfl := ok_inj h
       have ht_f : t.time_wait = self2.incarnation.timers.time_wait ∧ t.idle = self2.incarnation.timers.idle ∧
           t.retransmit = self2.incarnation.timers.retransmit ∧ t.ack = i1 := by
-        unfold conn.Timers.settle at ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        rw [TcpEffect.settle_eq] at ht
         obtain rfl := ok_inj ht
         exact ⟨rfl, rfl, rfl, rfl⟩
       have hi1_le : timerReached i1 now ≤ timerReached self2.incarnation.timers.ack now ∧

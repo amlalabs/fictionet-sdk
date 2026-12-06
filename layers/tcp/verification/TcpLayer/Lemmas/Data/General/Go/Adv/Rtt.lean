@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # The advancing ACK's RTT sample and retransmission timer (`TcpLayerTopDataGeneralGoAdvRtt`)
 
@@ -359,7 +360,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
         (UInt32.ofNat row.send.una.val) = some (t0, r0) →
       r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
     (timer : row.timers.retransmit = seq.FAR ∨
-      (core.num.U64.saturating_add now (TcpLayerTopCloseSpec.connRtoU64 row)).val ≤
+      (core.num.U64.saturating_add now (TcpEffect.rtoMs row)).val ≤
         row.timers.retransmit.val ∨
       row.send.una = row.send.max) :
     Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' row
@@ -422,7 +423,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
   have sentBy : t0 ≤ now.val := het ▸ htime e he
   rcases timer with far | deadline | allAcked
   · exact absurd far running
-  · rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+  · rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
       at deadline
     have hfar : seq.FAR.val = 18446744073709551615 := by
       simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -438,7 +439,9 @@ theorem advancing_ack_retrans_timer {B E : Type}
       apply running
       apply UScalar.eq_of_val_eq
       rw [hv, hfar]
-    have restart : t0 + row.rtt.rto.val ≤ row.timers.retransmit.val := by omega
+    have restart : t0 + row.rtt.rto.val ≤ row.timers.retransmit.val := by
+      have _rtt_1 : row.rtt.rto.val = row.incarnation.rtt.rto.val := rfl
+      simp only [conn.Conn.rtt] at *; omega
     have cast : ((t0 + row.rtt.rto.val : Nat) : Rat) ≤ (row.timers.retransmit.val : Rat) :=
       Nat.cast_le.mpr restart
     push_cast at cast

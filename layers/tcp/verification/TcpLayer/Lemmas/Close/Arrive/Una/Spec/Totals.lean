@@ -12,6 +12,7 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # Phase 3 (close): total Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
 
@@ -89,13 +90,6 @@ theorem slice_index_mut_total {α : Type} (s : Slice α) (i : Usize) (hi : i.val
   unfold Slice.index_mut_usize
   simp only [hx, bind_tc_ok]
 
-theorem rto_ms_total {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ rto : U64, conn.Conn.rto_ms iR iM eR eM c = ok rto :=
-  conn_rto_ms_spec iR iM eR eM c
-
 theorem set_retransmit_total {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -106,7 +100,7 @@ theorem set_retransmit_total {B E : Type}
       tm.wake.val = min at_.val
         (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
   unfold conn.Conn.set_retransmit
-  obtain ⟨w, hw, hwv⟩ := TcpLayerTopCloseArriveAckSpec.timers_settle_spec { c.incarnation.timers with retransmit := at_ }
+  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
   refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, by simp only [hw, bind_ok],
     rfl, rfl, rfl, rfl, rfl, hwv⟩
 

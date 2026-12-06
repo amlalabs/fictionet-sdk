@@ -20,6 +20,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
@@ -228,10 +230,10 @@ theorem arm_deferred_first_fields {B E : Type}
         if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
         else row.incarnation.retrans.probe_since }
     let arming : conn.Conn B E := { row with incarnation.retrans := retrans }
-    obtain ⟨rto, call, val⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM arming
+    obtain ⟨rto, call, val⟩ := TcpEffect.rto_ms_exists bR bM eR eM arming
     let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
       else core.num.U64.saturating_add now rto
-    obtain ⟨wake, settle, wakeEq⟩ := TcpLayerTopTimersTickRow.timers_settle_spec { row.incarnation.timers with retransmit := deadline }
+    obtain ⟨wake, settle, wakeEq⟩ := TcpEffect.settle_exists { row.incarnation.timers with retransmit := deadline }
     have deadlineEq : deadline.val = (if row.incarnation.ecn.timer_hold then
         row.incarnation.timers.retransmit.val else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) := by
       unfold deadline

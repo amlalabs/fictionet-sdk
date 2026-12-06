@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,7 +62,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       tm.ack = c.incarnation.timers.ack ∧ tm.time_wait = c.incarnation.timers.time_wait ∧
       tm.persist = c.incarnation.timers.persist ∧ tm.idle = c.incarnation.timers.idle ∧
       (tm.retransmit = c.incarnation.timers.retransmit ∨
-       tm.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+       tm.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.incarnation.timers) ∧
@@ -88,9 +90,9 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
     · simp only [hle, ↓reduceIte]
       set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with incarnation.ecn := ecn1 }
-      have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
+      have hrto := TcpEffect.rto_ms_eq iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
-      set at_ := core.num.U64.saturating_add c.now (connRtoU64 c_ecn)
+      set at_ := core.num.U64.saturating_add c.now (TcpEffect.rtoMs c_ecn)
       have hself1 : ∃ tm : conn.Timers,
           (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
             (at_ > c.incarnation.timers.retransmit)
@@ -105,7 +107,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
             c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) := by
         by_cases hrt : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
             (at_ > c.incarnation.timers.retransmit)) = true
-        · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with retransmit := at_ }
+        · obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
           refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
             Or.inr rfl, Or.inl hwv, ?_⟩
           · simp only [hrt, ↓reduceIte]
@@ -270,7 +272,7 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
           rw [held] at off
           cases off
         obtain ⟨_, rto, rtoRun, set, _⟩ := (cut hne lower upper).2.2.1 small
-        rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
+        rw [TcpEffect.rto_ms_eq] at rtoRun
         obtain rfl := TcpLayerArrive.ok_inj rtoRun
         have deadline := (set (Or.inl ⟨oldFar, off⟩)).1
         exact Or.inr (deadline.symm.trans far)

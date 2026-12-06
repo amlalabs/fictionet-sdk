@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -133,20 +134,21 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hiu : c.send.iss.val < c.send.una.val) :
-    core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) ≠ seq.FAR →
+    core.num.U64.saturating_add c.now (TcpEffect.rtoMs c) ≠ seq.FAR →
     c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat) := by
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat) := by
   intro finite _ hfl t0 r0 hls
-  have deadlineLt : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val <
+  have deadlineLt : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val <
       seq.FAR.val :=
     lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far _)
       (fun equal => finite (UScalar.eq_of_val_eq equal))
   rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-    TcpLayerTopDataGeneralGo.connRtoU64_val_far] at deadlineLt
-  have hclock : c.now.val + c.rtt.rto.val < seq.FAR.val := by omega
+    TcpEffect.rtoMs_val] at deadlineLt
+  have hclock : c.now.val + c.rtt.rto.val < seq.FAR.val := by
+    simp only [conn.Conn.rtt] at *; omega
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
@@ -168,10 +170,10 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
       hss0.2.1 hss0.2.2.1 hfl env.flight_le
   have hr0_le : r0 ≤ (c.rtt.rto.val : Rat) := by
     exact (hmatch0.last_send_rto hft hestL _ _ _ hout hls).trans (hmatch0.rto_sync hft).1
-  have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val =
+  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val =
       c.now.val + c.rtt.rto.val := by
     rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      TcpEffect.rtoMs_val]
     have : min c.rtt.rto.val seq.FAR.val = c.rtt.rto.val := Nat.min_eq_left (by omega)
     rw [this]; exact Nat.min_eq_left (by omega)
   rw [hsat]

@@ -88,29 +88,6 @@ def finQueuedState (st : conn.State) : conn.State :=
   | .Established => .FinWait1
   | s => s
 
-/-- Pure `U64` value returned by `conn.Conn.rto_ms`. -/
-def connRtoU64 {B E : Type} (c : conn.Conn B E) : U64 :=
-  if c.rtt.rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 c.rtt.rto
-
-/-- `conn.Conn.rto_ms` equals `ok (connRtoU64 c)`. -/
-theorem rto_ms_spec (c : conn.Conn B E) :
-    conn.Conn.rto_ms iR iM eR eM c = ok (connRtoU64 c) := by
-  unfold conn.Conn.rto_ms connRtoU64 fictionet_core.rtt.Tcp.impl.rto
-  simp only [bind_ok, lift]
-  split_ifs <;> rfl
-
-/-- `conn.Timers.settle` sets `wake` to the minimum of the five timer deadlines. -/
-theorem timers_settle_spec (tm : conn.Timers) :
-    ∃ w : U64, conn.Timers.settle tm = ok { tm with wake := w } ∧
-      w.val = min tm.retransmit.val
-        (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) := by
-  unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists tm.retransmit tm.persist
-  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists tm.time_wait tm.ack
-  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 tm.idle
-  refine ⟨m4, by simp [hm1, hm2, hm3, hm4], by omega⟩
-
 /-- The text of row `c` not yet sent: `Conn::unsent`. -/
 def unsentNat (c : conn.Conn B E) : Nat :=
   c.send_buffer.len.val - (c.send.next.val - c.send.una.val)

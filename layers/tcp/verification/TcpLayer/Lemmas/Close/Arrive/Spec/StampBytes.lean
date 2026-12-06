@@ -24,6 +24,8 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,7 +51,7 @@ def userTimeoutVal (c : conn.Conn B E) : U64 :=
   else if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
   else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
     TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-      (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+      (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.rtoMs c))
   else seq.FAR
 
 /-- Pure `U64` keep-alive deadline computed by `alive.Conn.arm_idle` in any state. -/
@@ -62,16 +64,16 @@ def keepAliveVal (c : conn.Conn B E) : U64 :=
     else
       let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
       let by_probe := if c.probes_unanswered > 0#u8 then
-        TcpEffect.greater by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+        TcpEffect.greater by_idle (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.rtoMs c))
       else by_idle
       if c.last_keep_alive = seq.FAR then by_probe
-      else TcpEffect.greater by_probe (core.num.U64.saturating_add c.last_keep_alive (connRtoU64 c))
+      else TcpEffect.greater by_probe (core.num.U64.saturating_add c.last_keep_alive (TcpEffect.rtoMs c))
 
 theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (userTimeoutVal c) := by
   unfold alive.Conn.user_timeout_deadline userTimeoutVal
   cases hst : c.state <;> cases hp : c.probe_answered <;>
-    simp [hst, hp, lift, rto_ms_spec, TcpEffect.max64_eq] <;> split_ifs <;> rfl
+    simp [hst, hp, lift, TcpEffect.rto_ms_eq, TcpEffect.max64_eq] <;> split_ifs <;> rfl
 
 theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
     (keepAliveVal c).val = keepAliveDeadline c := by
@@ -92,10 +94,10 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
        else
          let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
          let by_probe := if c.probes_unanswered > 0#u8 then
-           TcpEffect.greater by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+           TcpEffect.greater by_idle (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.rtoMs c))
          else by_idle
          if c.last_keep_alive = seq.FAR then by_probe
-         else TcpEffect.greater by_probe (core.num.U64.saturating_add c.last_keep_alive (connRtoU64 c))).val =
+         else TcpEffect.greater by_probe (core.num.U64.saturating_add c.last_keep_alive (TcpEffect.rtoMs c))).val =
       if c.keep_alive_ms = seq.FAR ∨ c.send.max ≠ c.send.una then seq.FAR.val
       else
         let byIdle := min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val
@@ -112,12 +114,12 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
         by_cases hpr : c.probes_unanswered > 0#u8
         · have hprv : 0 < c.probes_unanswered.val := hpr
           by_cases hl : c.last_keep_alive = seq.FAR
-          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
-          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, TcpEffect.rtoMs_val]
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, TcpEffect.rtoMs_val]
         · have hprv : ¬ (0 < c.probes_unanswered.val) := hpr
           by_cases hl : c.last_keep_alive = seq.FAR
           · simp only [hpr, hprv, hl, ↓reduceIte, hsat]
-          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, TcpEffect.rtoMs_val]
       · simp [hms, hmx]
   cases hko : c.keep_alive_owed <;> cases hst : c.state <;>
     simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
@@ -146,7 +148,7 @@ theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
         (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
          else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
            TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-             (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+             (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.rtoMs c))
          else seq.FAR).val =
         if c.send.una.val < c.send.max.val then
           min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val
@@ -164,7 +166,7 @@ theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
             simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
             exact ⟨hka.1, hka.2⟩
           simp only [hkab, ↓reduceIte]; split_ifs
-          rw [hmax64, hsat, hsat, connRtoU64_val_far]
+          rw [hmax64, hsat, hsat, TcpEffect.rtoMs_val]
         · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
             cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
             · rfl
@@ -208,7 +210,7 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
           (min c.incarnation.timers.time_wait.val
             (min c.incarnation.timers.persist.val idl.val))) := by
   obtain ⟨idl, hidl, hidlv⟩ := TcpEffect.min64_exists (keepAliveVal c) (userTimeoutVal c)
-  obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with idle := idl }
+  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with idle := idl }
   refine ⟨idl, w, ?_, hidlv, hwv⟩
   have hst_eta : ∀ st, c.incarnation.state = st → ({ c with incarnation.state := st } : conn.Conn B E) = c := fun _ h => by rw [← h]
   have hst_ka : ∀ st ka, c.incarnation.state = st →
@@ -219,7 +221,7 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
       { c with incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } :=
     fun _ _ _ _ h => by rw [← h]
   have hut_any : ∀ ka, userTimeoutVal { c with incarnation.keep_alive_at := ka } = userTimeoutVal c := fun _ => by
-    simp [userTimeoutVal, connRtoU64]
+    simp [userTimeoutVal, TcpEffect.rtoMs]
   have htail : ∀ (st : conn.State) (ka : U64), c.incarnation.state = st → ka = keepAliveVal c →
       (do
         let i ← alive.Conn.user_timeout_deadline iR iM eR eM { c with incarnation.state := st, incarnation.keep_alive_at := ka }
@@ -253,17 +255,17 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
           else
             let by_idle := core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms
             let by_probe := if c.incarnation.probes_unanswered > 0#u8 then
-              TcpEffect.greater by_idle (core.num.U64.saturating_add c.incarnation.keep_alive_from (connRtoU64 c))
+              TcpEffect.greater by_idle (core.num.U64.saturating_add c.incarnation.keep_alive_from (TcpEffect.rtoMs c))
             else by_idle
             if c.incarnation.last_keep_alive = seq.FAR then by_probe
-            else TcpEffect.greater by_probe (core.num.U64.saturating_add c.incarnation.last_keep_alive (connRtoU64 c))) := by
+            else TcpEffect.greater by_probe (core.num.U64.saturating_add c.incarnation.last_keep_alive (TcpEffect.rtoMs c))) := by
     intro st inelig hst _
     by_cases hcond : ((c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una)) = true
     · simp only [hcond, ↓reduceIte]
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
       by_cases hp : c.incarnation.probes_unanswered > 0#u8 <;>
         by_cases hl : c.incarnation.last_keep_alive = seq.FAR <;>
-        simp only [hp, ↓reduceIte, hst_eta _ hst, rto_ms_spec, bind_ok, lift, TcpEffect.max64_eq] <;>
+        simp only [hp, ↓reduceIte, hst_eta _ hst, TcpEffect.rto_ms_eq, bind_ok, lift, TcpEffect.max64_eq] <;>
         simp only [hl, ↓reduceIte, bind_ok, TcpEffect.max64_eq]
   unfold alive.Conn.arm_idle
   split <;> (

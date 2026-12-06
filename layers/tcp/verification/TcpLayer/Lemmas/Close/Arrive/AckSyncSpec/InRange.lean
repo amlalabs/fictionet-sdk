@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # In-range TCP acknowledgment facts and their producer -/
 
@@ -228,7 +229,7 @@ theorem accept_ack_sync_detail_spec
         (c'.send_cold.urgent = c.send_cold.urgent ∧
           c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((c'.timers.retransmit = c.timers.retransmit ∨
-           c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+           c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
         (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
@@ -270,7 +271,7 @@ theorem accept_ack_sync_detail_spec
         ((((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
           c'.ecn.timer_hold = true) →
-        (core.num.U64.saturating_add c'.now (connRtoU64 c')).val ≤ c'.timers.retransmit.val) ∧
+        (core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')).val ≤ c'.timers.retransmit.val) ∧
       (c.state = .Established → c.send.una.val < ack.val →
         AckAdvancingTimers c c' ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8))) ∧

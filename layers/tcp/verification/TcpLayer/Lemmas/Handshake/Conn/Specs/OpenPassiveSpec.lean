@@ -27,6 +27,8 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +242,7 @@ theorem arm_idle_spec {B E : Type}
           exact ⟨hc.1.1, by cases eligible <;> simp_all, hc.2⟩
         by_cases hp : c.incarnation.probes_unanswered > 0#u8
         · simp only [hp, ↓reduceIte]
-          obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with incarnation.state := s }
+          obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM { c with incarnation.state := s }
           rw [hrto, bind_ok]
           obtain ⟨m, hm64, hmv⟩ := TcpEffect.max64_exists
             (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
@@ -268,7 +270,7 @@ theorem arm_idle_spec {B E : Type}
             rw [ka_body_eq c eligible false hel_iff (by simp [hno]), sat_add_u64_val_far]
             simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
           · simp only [hl, ↓reduceIte, lift, bind_ok]
-            obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with incarnation.state := s }
+            obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM { c with incarnation.state := s }
             rw [hrto, bind_ok]
             obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists
               (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
@@ -302,8 +304,8 @@ theorem arm_idle_spec {B E : Type}
     have hut_dl_c : (c.incarnation.probe_answered = .Yes → c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) → ut.val = userTimeoutDeadline c := by
       intro hiss; rw [hut_dl hiss]; unfold userTimeoutDeadline; rw [hse]
     obtain ⟨idle1, hidle1, hidle1v⟩ := TcpEffect.min64_exists ka ut
-    obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with idle := idle1 }
-    refine ⟨ka, ut, idle1, w, ?_, hidle1v, hwv, (fun hcl => ?_), hka_dl, hut_dl_c⟩
+    obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with idle := idle1 }
+    refine ⟨ka, ut, idle1, w, ?_, hidle1v, (by have h := hwv; dsimp only at h; omega), (fun hcl => ?_), hka_dl, hut_dl_c⟩
     · simp only [hka0, hbo, hka, hut, hidle1, hw, bind_ok]
     · have hel : eligible = false := hcl_el hcl
       have hka0_far : ka0 = seq.FAR := hka0_el hel

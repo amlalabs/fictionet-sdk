@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # The same-ACK slice with its open fields named (`TcpLayerTopDataGeneralGoSameAck`)
 
@@ -117,7 +118,7 @@ theorem same_ack_retransmit_tail {B E : Type}
     (hsame : c'.send.una = c.send.una) :
     (c'.timers.retransmit = c.timers.retransmit ∨
       c'.timers.retransmit =
-        core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+        core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.timers.retransmit ≠ seq.FAR →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -189,7 +190,7 @@ theorem same_ack_retransmit {B E : Type}
     (hsame : c'.send.una = c.send.una) :
     (c'.timers.retransmit = c.timers.retransmit ∨
       c'.timers.retransmit =
-        core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+        core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.timers.retransmit ≠ seq.FAR →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) := by
   obtain ⟨view, _, _, sameTimer, _, _, _⟩ :=
@@ -218,15 +219,15 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
     (hu : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
     (timer : (c'.timers.retransmit = c.timers.retransmit ∨
         c'.timers.retransmit =
-          core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+          core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
       (c.timers.retransmit ≠ seq.FAR →
         c.timers.retransmit.val ≤ c'.timers.retransmit.val))
-    (armed : core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) ≠ seq.FAR →
+    (armed : core.num.U64.saturating_add c.now (TcpEffect.rtoMs c) ≠ seq.FAR →
       c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
     TcpLayerTopFrame.Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
   dsimp only [TcpLayerTopFrame.Fld.holds]

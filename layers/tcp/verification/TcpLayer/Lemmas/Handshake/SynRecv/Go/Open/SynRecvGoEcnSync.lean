@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,7 +160,7 @@ theorem synRecv_go_ecn_native
     (c'.ecn.timer_hold = true →
       ((c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true) →
         c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
         c'.timers.retransmit.val) ∧
     TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
   · have hst : c.state = .SynReceived := state
@@ -352,8 +353,8 @@ theorem synRecv_go_ecn_native
         rw [e_ecn] at hh
         rw [← tc3]
         exact hh
-      have hrto : TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 c2 := by
-        unfold TcpLayerTopCloseSpec.connRtoU64; rw [e_rtt]
+      have hrto : TcpEffect.rtoMs c' = TcpEffect.rtoMs c2 := by
+        simp only [TcpEffect.rtoMs, conn.Conn.rtt] at e_rtt ⊢; rw [e_rtt]
       obtain ⟨m1, m2⟩ := timer h2nt hh2
       rw [e_rt, hrto]
       exact ⟨m1, m2⟩
@@ -550,10 +551,10 @@ theorem synRecv_go_ecn_sync
     rwa [List.take_length] at h
   have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
     unfold TcpLayerTopDataGeneralGo.ecnB ecnOn; rfl
-  have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val =
+  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val =
       min (c.now.val + c'.rtt.rto.val) seq.FAR.val := by
     rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      TcpEffect.rtoMs_val]
     by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
     · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),

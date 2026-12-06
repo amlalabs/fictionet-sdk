@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -551,7 +552,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       · simp only [i3, h, ↓reduceIte]
       · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
     rw [hi3, bind_ok]
-    obtain ⟨w, hw, _⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
+    obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
     rw [hw, bind_ok]
     refine ⟨_, rfl,
       ⟨rfl, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,

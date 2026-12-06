@@ -21,6 +21,8 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,50 +80,7 @@ theorem u64_sat_add_val (a b : U64) :
   rw [core.num.U64.saturating_add_val_eq, Nat.min_comm, seq.FAR_val_max]
   simp [U64.max]
 
-theorem conn_rto_ms_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    ∃ r, conn.Conn.rto_ms bR bM eR eM row = ok r ∧ r.val = min row.incarnation.rtt.rto.val seq.FAR.val := by
-  unfold conn.Conn.rto_ms fictionet_core.rtt.Tcp.impl.rto
-  simp only [lift, bind_ok]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [seq.FAR_val]; decide
-    exact Nat.mod_eq_of_lt hlt
-  by_cases hgt : row.incarnation.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < row.incarnation.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < row.incarnation.rtt.rto.val := by
-        simpa [uscalar_gt_iff] using hgt
-      omega
-    exact ⟨seq.FAR, by simp [hgt], by omega⟩
-  · have hlev : row.incarnation.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ (UScalar.cast .U128 seq.FAR).val < row.incarnation.rtt.rto.val := by
-        simpa [uscalar_gt_iff] using hgt
-      omega
-    refine ⟨UScalar.cast .U64 row.incarnation.rtt.rto, by simp [hgt], ?_⟩
-    rw [UScalar.cast_val_eq]
-    have hlt264 : row.incarnation.rtt.rto.val < 2 ^ UScalarTy.U64.numBits := by
-      have : seq.FAR.val < 2 ^ UScalarTy.U64.numBits := by rw [seq.FAR_val]; decide
-      omega
-    rw [Nat.mod_eq_of_lt hlt264]
-    omega
-
 /-! ## 2. `conn.Timers.settle`, `refresh_cold_mask`, `Ring.clear`, `Runs.clear` -/
-
-theorem timers_settle_spec (t : conn.Timers) :
-    ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
-      w.val = min t.retransmit.val
-        (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
-  unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 t.idle
-  rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
-  refine ⟨m4, rfl, ?_⟩
-  omega
 
 theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
     ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
@@ -297,7 +256,7 @@ theorem user_timeout_deadline_spec {B E : Type}
             · have hka_b : (decide (row.settings.keep_alive_ms != seq.FAR) && decide (row.incarnation.probes_unanswered >= 2#u8)) = true := by
                 simp [hka.1, uscalar_ge_iff, hka.2]
               simp only [hka_b, hka.1, hka.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte, lift, bind_ok]
-              obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+              obtain ⟨r, hr, hrv⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
               rw [hr, bind_ok]
               obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
                 (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
@@ -391,7 +350,7 @@ theorem arm_idle_spec {B E : Type}
       · have hpgt : row.incarnation.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
         simp only [hpgt, hp, ↓reduceIte]
         rw [hrow_st]
-        obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+        obtain ⟨r, hr, hrv⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
         rw [hr, bind_ok]
         obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
           (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
@@ -414,7 +373,7 @@ theorem arm_idle_spec {B E : Type}
           exact ⟨_, rfl, by simp [u64_sat_add_val]⟩
         · simp only [hl, ↓reduceIte, lift, bind_ok]
           rw [hrow_st]
-          obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+          obtain ⟨r, hr, hrv⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
           rw [hr, bind_ok]
           obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists
             (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
@@ -440,7 +399,7 @@ theorem arm_idle_spec {B E : Type}
   obtain ⟨ut, hut, hutv⟩ := user_timeout_deadline_spec bR bM eR eM row1 hiss
   rw [hut_eq] at hutv
   obtain ⟨idle_t, hidle, hidlev⟩ := TcpEffect.min64_exists ka ut
-  obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { row.incarnation.timers with idle := idle_t }
+  obtain ⟨wake_t, hwake, hwakev⟩ := TcpEffect.settle_exists { row.incarnation.timers with idle := idle_t }
   refine ⟨ka, ut, idle_t, wake_t, ?_, hka_val, hutv, hidlev, hwakev⟩
   have hstep : (do
       let ka0_v ←
@@ -677,8 +636,6 @@ theorem check_retrans_r1_r2_spec {B E : Type}
           elapsedValue] using due
       exact ⟨true, row, by rw [ite_eq_right notReady, ← probe], Bool.noConfusion,
         fun _ => ⟨rfl, fun hit => due ⟨hit.2.2.1, hit.2.2.2.1⟩⟩⟩
-
-#print axioms timers_settle_spec
 #print axioms arm_idle_spec
 #print axioms check_retrans_r1_r2_spec
 

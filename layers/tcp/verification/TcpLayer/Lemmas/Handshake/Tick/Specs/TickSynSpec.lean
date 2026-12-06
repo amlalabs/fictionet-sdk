@@ -23,6 +23,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Timers.Min5Perm
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,7 +139,7 @@ private theorem tick_tail_exists {B E : Type}
   refine syn_bind_cont (P := fun _ => True) ?_ ?_
   · split <;> exact ⟨_, rfl, trivial⟩
   intro i3 _
-  obtain ⟨w, hw, _⟩ := timers_settle_spec { r.incarnation.timers with persist := i3, ack := i1 }
+  obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists { r.incarnation.timers with persist := i3, ack := i1 }
   refine syn_bind_cont
     (P := fun t => t = { { r.incarnation.timers with persist := i3, ack := i1 } with wake := w })
     ⟨_, hw, rfl⟩ ?_
@@ -495,7 +498,7 @@ theorem tick_syn_spec {B E : Type}
             match x.incarnation.state with | .SynSent | .SynReceived => true | _ => false))
           · cases x.incarnation.state <;> rfl
           · simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
-            obtain ⟨w0, hw0, hw0_v⟩ := timers_settle_spec
+            obtain ⟨w0, hw0, hw0_v⟩ := TcpEffect.settle_exists
               { x.incarnation.timers with persist := seq.FAR, ack := seq.FAR }
             rw [hw0, bind_ok]
             have hw0_eq : w0 = x.incarnation.timers.wake := by
@@ -634,7 +637,7 @@ theorem tick_syn_spec {B E : Type}
             let i3 := if perDue then seq.FAR else s2.incarnation.timers.persist
             obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM
               { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } }
-            obtain ⟨w_out, hw_out, hw_out_v⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
+            obtain ⟨w_out, hw_out, hw_out_v⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
             let c_out : conn.Conn B E :=
               { s2 with
                 incarnation.ack_owed := b4,
@@ -656,7 +659,7 @@ theorem tick_syn_spec {B E : Type}
               exact h
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao (Or.inl hs1_per)
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hIdleAt hs1_id,
+              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
               congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
               congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
@@ -728,7 +731,7 @@ theorem tick_syn_spec {B E : Type}
             let i3 := if perDue then seq.FAR else s2.incarnation.timers.persist
             obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM
               { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } }
-            obtain ⟨w_out, hw_out, hw_out_v⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
+            obtain ⟨w_out, hw_out, hw_out_v⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
             let c_out : conn.Conn B E :=
               { s2 with
                 incarnation.ack_owed := b4,
@@ -745,7 +748,7 @@ theorem tick_syn_spec {B E : Type}
               f18.trans hs1_ends, f40.trans hs1_bnd, f19.trans hs1_tbs, f20.trans hs1_tml,
               f21.trans hs1_ag, f41.trans hs1_rst,
               f10.trans (congrArg (· &&& conn.COLD_DEFERRED) hs1_cm), f11, f23.trans hs1_tw,
-              (f28d.trans hs1_twf).trans htw_far.2, hw_out_v,
+              (f28d.trans hs1_twf).trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)),
               (by
                 show s2.timers.idle.val = min s2.keep_alive_at.val s2.user_timeout_at.val
                 rw [f25, f47, f48]; exact hs1_id),
@@ -845,7 +848,7 @@ theorem tick_syn_spec {B E : Type}
                 (if ready.timers.retransmit.val ≤ now.val ∧ ready.timers.retransmit.val < seq.FAR.val
                  then output.Conn.retransmit_timeout bR bM eR eM ready now = ok r2 else r2 = ready)) ?_ ?_
             · simp only [hmark, bind_ok, uncurry_apply_pair, ↓reduceIte]
-              obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM
+              obtain ⟨rto, hrto, hrto_v⟩ := TcpEffect.rto_ms_exists bR bM eR eM
                 ({ s1 with
                   incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
                   incarnation.ecn.timer_hold := false } : conn.Conn B E)
@@ -981,7 +984,7 @@ theorem tick_syn_spec {B E : Type}
           let i3 := if perDue then seq.FAR else s2.incarnation.timers.persist
           obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM
             { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } }
-          obtain ⟨w_out, hw_out, hw_out_v⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
+          obtain ⟨w_out, hw_out, hw_out_v⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
           let c_out : conn.Conn B E :=
             { s2 with
               incarnation.ack_owed := b4,
@@ -990,7 +993,7 @@ theorem tick_syn_spec {B E : Type}
           · tick_tail
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
+            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
             congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
@@ -1044,7 +1047,7 @@ theorem tick_syn_spec {B E : Type}
           let i3 := if perDue then seq.FAR else s2.incarnation.timers.persist
           obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM
             { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } }
-          obtain ⟨w_out, hw_out, hw_out_v⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
+          obtain ⟨w_out, hw_out, hw_out_v⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
           let c_out : conn.Conn B E :=
             { s2 with
               incarnation.ack_owed := b4,
@@ -1053,7 +1056,7 @@ theorem tick_syn_spec {B E : Type}
           · tick_tail
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
+            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
             congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,

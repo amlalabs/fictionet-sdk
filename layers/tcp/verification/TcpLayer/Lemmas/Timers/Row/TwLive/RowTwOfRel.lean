@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.TwLive
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,7 +202,7 @@ theorem plan_row_keep {B E : Type}
             obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
             have timersKeep : timers.time_wait = checked.incarnation.timers.time_wait := by
               split at htimers
-              · obtain ⟨w, hw, _⟩ := TcpLayerTopCloseArriveAckSpec.timers_settle_spec
+              · obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
                   { checked.incarnation.timers with persist := seq.FAR }
                 rw [hw] at htimers; obtain rfl := ok_inj htimers; rfl
               · obtain rfl := ok_inj htimers; rfl

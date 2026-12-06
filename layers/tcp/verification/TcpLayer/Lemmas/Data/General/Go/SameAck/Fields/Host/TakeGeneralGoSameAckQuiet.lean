@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -381,7 +382,7 @@ theorem take_general_go_same_ack_quiet
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with

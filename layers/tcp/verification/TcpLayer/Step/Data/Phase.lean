@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -274,7 +275,7 @@ theorem arrive_data_quiet_same_ack_marked
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ArriveObl mem laws config key s l h now b := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,7 +71,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
         (c2.send_cold.urgent = c.send_cold.urgent ∧
           c2.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((c2.timers.retransmit = c.timers.retransmit ∨
-           c2.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+           c2.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c2.timers.retransmit.val)) ∧
         (c2.retrans.una_since = c.retrans.una_since ∨ c2.retrans.una_since = c.now) ∧
@@ -162,7 +163,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       ((((match c.agreed.ecn with | .Off => false | .On => true) &&
         ((sg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
         c2.ecn.timer_hold = true) →
-      (core.num.U64.saturating_add c2.now (connRtoU64 c2)).val ≤ c2.timers.retransmit.val) ∧
+      (core.num.U64.saturating_add c2.now (TcpEffect.rtoMs c2)).val ≤ c2.timers.retransmit.val) ∧
     (c.send.una.val < ack.val →
       AckAdvancingTimers c c2 ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
         ((sg.flags &&& arrive.ECE) != 0#u8))) ∧

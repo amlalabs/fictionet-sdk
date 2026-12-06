@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.InRange
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Synchronized TCP acknowledgment and retransmission proofs -/
 
@@ -369,7 +370,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         (c'.send_cold.urgent = c.send_cold.urgent ∧
           c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((c'.timers.retransmit = c.timers.retransmit ∨
-           c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+           c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
         (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧

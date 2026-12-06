@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,7 +48,7 @@ def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Pro
   (c'.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∨ c'.incarnation.retrans.probe_since = seq.FAR) ∧
   (c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ c'.incarnation.outstanding_since = c.now) ∧
   (c'.incarnation.timers.retransmit = seq.FAR ∨
-    (core.num.U64.saturating_add c.now (connRtoU64 c')).val ≤ c'.incarnation.timers.retransmit.val ∨
+    (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤ c'.incarnation.timers.retransmit.val ∨
     (ack = c.incarnation.send.max ∧ ece_block = false ∧ c.incarnation.ecn.timer_hold = true ∧
       c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
   (ack.val < c.incarnation.send.max.val → ackClocks c'.retrans = (c.now, c.now) ∧ c'.incarnation.retrans.r1_advised = false ∧

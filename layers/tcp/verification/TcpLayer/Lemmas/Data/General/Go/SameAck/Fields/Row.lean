@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopDataGeneralGoSameAckFields: the processed row's ECN state on the same-ACK slice -/
 
@@ -110,14 +111,14 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       (eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val)) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
       s2.ecn.timer_hold = true ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val ≤
         s2.timers.retransmit.val ∧
       (c.timers.retransmit = seq.FAR ∧ c.ecn.timer_hold = false →
         s2.timers.retransmit =
-          core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) := by
+          core.num.U64.saturating_add c.now (TcpEffect.rtoMs c))) := by
   -- `handle_ece` on `s1`
-  have hrto : TcpLayerTopCloseSpec.connRtoU64 s1 = TcpLayerTopCloseSpec.connRtoU64 c := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [e1rtt]
+  have hrto : TcpEffect.rtoMs s1 = TcpEffect.rtoMs c := by
+    unfold TcpEffect.rtoMs; rw [show s1.incarnation.rtt = c.incarnation.rtt from e1rtt]
   have hguard1 : (s1.send.una.val = s1.send.iss.val ∨ s1.send.una.val < s1.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) ↔ eceGuard c := by
     unfold eceGuard
@@ -168,7 +169,7 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
         (Nat.lt_of_not_ge fun h => hng (Or.inr h))
       obtain ⟨hhold, rto, hrto1, hset, hkeep⟩ := hfloor
         (by rw [show s1.incarnation.congestion = c.congestion from e1cong]; exact hfl1)
-      rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto1
+      rw [TcpEffect.rto_ms_eq] at hrto1
       have hrv := (TcpLayerArrive.ok_inj hrto1).symm
       rw [hrv, hrto, e1now] at hset hkeep
       rw [show s1.incarnation.timers = c.incarnation.timers from e1tim,
@@ -177,7 +178,7 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       by_cases start : c.timers.retransmit = seq.FAR ∧ c.ecn.timer_hold = false
       · rw [(hset (Or.inl start)).1]
       · by_cases later : (core.num.U64.saturating_add c.now
-            (TcpLayerTopCloseSpec.connRtoU64 c)).val > c.timers.retransmit.val
+            (TcpEffect.rtoMs c)).val > c.timers.retransmit.val
         · rw [(hset (Or.inr later)).1]
         · have running : c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true := by
             by_cases far : c.timers.retransmit = seq.FAR
@@ -255,12 +256,12 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       (eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val)) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val ≤
         c'.timers.retransmit.val ∧
       (c.timers.retransmit = seq.FAR ∧ c.ecn.timer_hold = false →
-        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) ∧
+        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c))) ∧
     (c'.timers.retransmit = c.timers.retransmit ∨
-      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (¬ eceCut c sg → c'.timers.retransmit = c.timers.retransmit) ∧
     (c2.congestion.recovery ≠ c.congestion.recovery →
@@ -589,12 +590,12 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       (eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val)) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val ≤
         c'.timers.retransmit.val ∧
       (c.timers.retransmit = seq.FAR ∧ c.ecn.timer_hold = false →
-        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) ∧
+        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c))) ∧
     (c'.timers.retransmit = c.timers.retransmit ∨
-      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (¬ eceCut c sg → c'.timers.retransmit = c.timers.retransmit) ∧
     (c2.congestion.recovery ≠ c.congestion.recovery →

@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -181,9 +182,9 @@ theorem set_ack_spec {B E : Type}
       w.val = min c.incarnation.timers.retransmit.val (min c.incarnation.timers.persist.val
         (min c.incarnation.timers.time_wait.val (min at_.val c.incarnation.timers.idle.val))) := by
   unfold conn.Conn.set_ack
-  obtain ⟨w, hw, hw_v⟩ := timers_settle_spec { c.incarnation.timers with ack := at_ }
+  obtain ⟨w, hw, hw_v⟩ := TcpEffect.settle_exists { c.incarnation.timers with ack := at_ }
   rw [hw, bind_ok]
-  exact ⟨w, rfl, hw_v⟩
+  exact ⟨w, rfl, by have h := hw_v; dsimp only at h; omega⟩
 
 theorem text_taken_delayed_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

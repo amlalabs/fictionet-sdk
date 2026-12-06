@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -401,7 +402,7 @@ theorem plan_row_denied_shape {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
       rfl
   by_cases hit : row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
-  · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.incarnation.timers with persist := seq.FAR }
+  · obtain ⟨wake, settled, wakeEq⟩ := TcpEffect.settle_exists { row.incarnation.timers with persist := seq.FAR }
     refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
     rw [operational, seq_reached_eq, bind_ok]
     simp [hit, settled]
@@ -594,7 +595,7 @@ theorem plan_row_result_with_iss {B E : Type}
                 rfl
               | true =>
                 simp only [↓reduceIte] at selectedTimers
-                obtain ⟨wake, settled, _⟩ := timers_settle_spec { checked.incarnation.timers with persist := seq.FAR }
+                obtain ⟨wake, settled, _⟩ := TcpEffect.settle_exists { checked.incarnation.timers with persist := seq.FAR }
                 obtain rfl := ok_inj (settled.symm.trans selectedTimers)
                 rfl
             obtain ⟨ack, _, finished⟩ := bind_ok_inv finished

@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocTimerEntry
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -341,7 +342,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [hpair] at kept
           rw [heq]
           exact rmi_wake_set w kept
-        obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
+        obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
           (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
           (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr rfl rfl

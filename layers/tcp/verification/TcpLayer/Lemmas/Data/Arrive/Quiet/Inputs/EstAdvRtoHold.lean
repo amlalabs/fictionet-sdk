@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -479,13 +480,14 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have lo : 1000 ≤ c2.rtt.rto.val := by rw [← t_rtt]; exact rtoRange.1
   refine ⟨c.now.val, Nat.le_refl _, ?_⟩
   rw [a_now, core.num.U64.saturating_add_val_eq,
-    TcpLayerTopDataGeneralGo.connRtoU64_val_far] at hdl
+    TcpEffect.rtoMs_val] at hdl
   have hfar : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     simp [U64.max, U64.numBits]
   rw [hmax] at hdl
   rw [hfar] at hdl ⊢
+  simp only [conn.Conn.rtt] at *
   omega
 
 /-- Receive-tail keep-alive and zero-window probe readback on an `Established` pre-FIN

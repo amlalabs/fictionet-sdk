@@ -30,6 +30,7 @@ import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,24 +81,6 @@ theorem seq_lt32_spec (a b : U32) :
   · have ha1 : ¬ (0#u32 < core.num.U32.wrapping_sub b a) := mt h1.mp hc1
     simp only [ha1, hc1, decide_false, Bool.false_and]
 
-theorem connRtoU64_val_far (c : conn.Conn B E) :
-    (connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
-  unfold connRtoU64
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
-  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt; omega
-    simp only [hgt, ↓reduceIte]; omega
-  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt; omega
-    simp only [hgt, ↓reduceIte]
-    rw [UScalar.cast_val_eq]
-    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
-    rw [h64, Nat.mod_eq_of_lt (by omega)]; omega
-
 /-! ## `enter_time_wait_spec` -/
 
 theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
@@ -128,7 +111,7 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
       dsimp only [i1]; rw [core.num.U64.saturating_add_val_eq, hmax]; rfl
     have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
     rw [hsat, hmsl, hfar]; omega
-  obtain ⟨w, hw, hwv⟩ := timers_settle_spec { conn.Timers.NONE with time_wait := i1 }
+  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { conn.Timers.NONE with time_wait := i1 }
   have hw_eq : w = i1 := by
     apply UScalar.eq_of_val_eq
     have hi1_le : i1.val ≤ seq.FAR.val := by

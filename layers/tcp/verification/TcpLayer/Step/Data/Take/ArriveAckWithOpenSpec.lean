@@ -37,6 +37,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -246,7 +248,7 @@ theorem output_tick_open_spec {B E : Type}
               rintro ⟨fh, pending⟩ -
               refine take_bind_exists_cont ?_ ?_
               · split
-                · obtain ⟨r, hr, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM
+                · obtain ⟨r, hr, _⟩ := TcpEffect.rto_ms_exists bR bM eR eM
                     ({ c1 with
                       incarnation.retrans.first_handoff := fh,
                       incarnation.ecn.timer_hold := false } : conn.Conn B E)
@@ -406,7 +408,9 @@ theorem output_tick_open_spec {B E : Type}
           set i3 := if pers_due = true then seq.FAR else c2.incarnation.timers.persist
           have hpers_step : (if pers_due = true then ok seq.FAR else ok c2.incarnation.timers.persist) = ok i3 := by
             by_cases hp : pers_due = true <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, i3]
-          obtain ⟨t', ht', ht'eq, hwake'⟩ := timers_settle_spec { c2.incarnation.timers with persist := i3, ack := i1 }
+          obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle { c2.incarnation.timers with persist := i3, ack := i1 } = ok t' :=
+            ⟨_, TcpEffect.settle_eq _⟩
+          obtain ⟨ht'eq, hwake'⟩ := TcpEffect.settle_wake _ _ ht'
           rw [hpers_step, bind_ok, ht', bind_ok]
           refine ⟨{ c2 with incarnation.ack_owed := b5, incarnation.timers := t' }, rfl,
             ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2, hgen2, hends2, hrep2, ?_⟩, hnow2⟩

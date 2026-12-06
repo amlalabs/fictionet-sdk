@@ -13,6 +13,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -243,26 +245,16 @@ theorem set_retransmit_spec
   unfold conn.Conn.set_retransmit at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   have hc' := ok_inj h
-  unfold conn.Timers.settle at ht
-  obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
-  obtain ⟨s, hs, ht⟩ := bind_ok_inv ht
-  obtain ⟨fs, hfs, ht⟩ := bind_ok_inv ht
-  obtain ⟨w, hw, ht⟩ := bind_ok_inv ht
-  have ht' := ok_inj ht
-  have hfv := TcpEffect.min64_val hf
-  dsimp only at hfv
-  have hfsv := TcpEffect.min64_val hfs
-  have hwv := TcpEffect.min64_val hw
+  obtain ⟨frame, wake⟩ := TcpEffect.settle_wake _ t ht
   refine ⟨t, hc'.symm, ?_, ?_⟩
-  · rw [← ht']
-  · rw [← ht']; dsimp only; omega
+  · rw [frame]
+  · rw [wake]; dsimp only; omega
 
 theorem rto_ms_congr_rtt
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c1 c2 : conn.Conn B E) (hrtt : c1.incarnation.rtt = c2.incarnation.rtt) :
     conn.Conn.rto_ms iR iM eR eM c1 = conn.Conn.rto_ms iR iM eR eM c2 := by
-  unfold conn.Conn.rto_ms
-  rw [hrtt]
+  simp only [TcpEffect.rto_ms_eq, TcpEffect.rtoMs, hrtt]
 
 theorem loss_threshold_val (flight mss th : U64)
     (h : congestion.loss_threshold flight mss = ok th) :

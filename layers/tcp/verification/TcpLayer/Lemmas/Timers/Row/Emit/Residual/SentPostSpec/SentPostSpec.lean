@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -636,11 +637,11 @@ private theorem sent_tail_preserves {B E : Type}
     cases tc2 with
     | true =>
       simp only [↓reduceIte] at hs8
-      obtain ⟨w, hw, hwv⟩ := TcpLayerTopHandshakeConnSpecs.timers_settle_spec self7.incarnation.timers
+      obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists self7.incarnation.timers
       obtain ⟨t1, ht1, hs8⟩ := bind_ok_inv hs8
       obtain rfl := ok_inj (hw.symm.trans ht1)
       obtain rfl := ok_inj hs8
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => by rw [min5_perm]; exact hwv⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => by omega⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hs8
       obtain rfl := ok_inj hs8

@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -176,7 +178,7 @@ private theorem sent_finish_after_cold {B E : Type}
     | false => exact ⟨self7, rfl, hp7⟩
     | true =>
       simp only [↓reduceIte]
-      obtain ⟨_, hsettle, _⟩ := TcpLayerTopHandshakeConnSpecs.timers_settle_spec self7.incarnation.timers
+      obtain ⟨_, hsettle, _⟩ := TcpEffect.settle_exists self7.incarnation.timers
       rw [hsettle, bind_ok]
       exact ⟨_, rfl, hp7.trans (by sent_core_rfl)⟩
   obtain ⟨self8, hs8, hp8⟩ := hs8_ex
@@ -747,7 +749,7 @@ theorem sent_total_and_core {B E : Type}
   apply exists_bind_step hs5 rfl; simp only [uncurry_apply_pair]
   -- Step 6: tuple block + `sent_finish_syn_fin_cold`, zero `simp` on 57-tuples!
   split
-  · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
+  · obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists bR bM eR eM self5
     apply exists_bind_bind_step hrto rfl
     split
     · -- `b.plan.text > 0#u64` (`b.plan.text = 0#u64` is vacuously false!)

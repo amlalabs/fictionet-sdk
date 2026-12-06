@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Phase 4 `output.Conn.tick` specification (`TcpLayerTopTimersTickRto`)
 
@@ -189,7 +191,7 @@ theorem tickEcnRelease_deferred_step {B E : Type}
           output.Conn.retransmit_timeout bR bM eR eM ready now
         else ok ready := by
   let cleared : conn.Conn B E := { row with incarnation.ecn.timer_hold := false }
-  obtain ⟨rto, hRto, val⟩ := conn_rto_ms_spec bR bM eR eM cleared
+  obtain ⟨rto, hRto, val⟩ := TcpEffect.rto_ms_exists bR bM eR eM cleared
   let deadline := core.num.U64.saturating_add row.retrans.retry_since rto
   let pre : conn.Conn B E := { row with
     incarnation.timers.retransmit := deadline, incarnation.ecn := deferredReleaseEcn row deadline now }
@@ -510,7 +512,7 @@ theorem output_tick_spec {B E : Type}
             dsimp only [persist_t']
             rw [ite_eq_right hc]
         rw [hpers_step, bind_ok]
-        obtain ⟨wake_t', hwake, hwakev⟩ := timers_settle_spec
+        obtain ⟨wake_t', hwake, hwakev⟩ := TcpEffect.settle_exists
           { row2.incarnation.timers with persist := persist_t', ack := ack_t' }
         rw [hwake, bind_ok]
         have hack_s :

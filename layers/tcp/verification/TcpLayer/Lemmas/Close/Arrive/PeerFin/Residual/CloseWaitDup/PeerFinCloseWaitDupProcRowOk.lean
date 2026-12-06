@@ -103,6 +103,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPin
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -540,13 +541,13 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
             inRange32_of_lt_of_le hadv hlt env.flight_le⟩
         exact hmatch0.last_send_rto hft hestL _ t0 r0 hout0 hls
       have htimer_disj : c'.timers.retransmit = seq.FAR ∨
-          (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤
+          (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
             c'.timers.retransmit.val ∨
           c'.send.una = c'.send.max := by
         rcases r_rt with h1 | h2 | hfull
         · exact Or.inl (hrt_c2.trans h1)
         · exact Or.inr (Or.inl (by
-            rw [hrt_c2]; simpa [TcpLayerTopCloseSpec.connRtoU64, htk.rtt] using h2))
+            rw [hrt_c2]; simpa [TcpEffect.rtoMs, htk.rtt] using h2))
         · exact Or.inr (Or.inr (by rw [huna_eq, g_max, hfull]))
       rw [hes_split]
       exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_timer hestL hestAfter
@@ -748,9 +749,9 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       · -- armed at now plus the old RTO, or saturated at FAR
         obtain ⟨e, he, het⟩ := TcpLayerTopDataGeneralGoAdvRtt.lastSend_time _ _ _ _ last
         have sentBy : t0 ≤ c.now.val := het ▸ htime e he
-        have deadline : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val
+        have deadline : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val
             = r.timers.retransmit.val := by rw [armed]
-        rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+        rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
           at deadline
         have hfar : seq.FAR.val = 18446744073709551615 := by
           simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -763,7 +764,10 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           rw [hrt']
           apply UScalar.eq_of_val_eq
           rw [hv, hfar]
-        have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by omega
+        have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by
+          have _rtt_1 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
+          have _rtt_2 : c'.rtt.rto.val = c'.incarnation.rtt.rto.val := rfl
+          omega
         have cast : ((t0 + c.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
           Nat.cast_le.mpr restart
         push_cast at cast

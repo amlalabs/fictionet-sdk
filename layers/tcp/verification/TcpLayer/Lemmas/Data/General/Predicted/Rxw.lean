@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # `advance_una` never reads the last ACK's window field (`TcpLayerTopDataGeneralPredictedRxw`)
 
@@ -70,7 +71,7 @@ theorem tx_tsval_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
 
 theorem rto_ms_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.rto_ms iR iM eR eM (rxw a b x) = conn.Conn.rto_ms iR iM eR eM x := by
-  unfold conn.Conn.rto_ms; rfl
+  rw [TcpEffect.rto_ms_eq, TcpEffect.rto_ms_eq]; rfl
 
 theorem unsent_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.unsent iR iM eR eM (rxw a b x) = conn.Conn.unsent iR iM eR eM x := by

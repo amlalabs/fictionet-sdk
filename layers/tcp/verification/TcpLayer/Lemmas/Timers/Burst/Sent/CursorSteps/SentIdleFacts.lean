@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -192,11 +193,7 @@ theorem sent_tail_shape {B E : Type}
       self7.incarnation.timers.ack = self6.incarnation.timers.ack := by
     split at hs7
     · obtain ⟨t1, ht1, hs7⟩ := bind_ok_inv hs7; obtain rfl := ok_inj hs7
-      unfold conn.Timers.settle at ht1
-      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+      rw [TcpEffect.settle_eq] at ht1
       obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · obtain rfl := ok_inj hs7; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hs8_eq : self8 = self7 := by

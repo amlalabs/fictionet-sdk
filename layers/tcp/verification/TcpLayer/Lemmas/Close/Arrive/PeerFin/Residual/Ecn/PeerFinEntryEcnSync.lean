@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -202,8 +203,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
-  have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [hrtt]
+  have hrto2 : TcpEffect.rtoMs c2 = TcpEffect.rtoMs c' := by
+    simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hrtt ⊢; rw [hrtt]
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
@@ -239,10 +240,10 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     intro hntw' hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
     refine ⟨by rw [tc3]; exact hh2, ?_⟩
-    have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
+    have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c2)).val =
         min (c.now.val + c'.rtt.rto.val) seq.FAR.val := by
       rw [hrto2, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-        TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+        TcpEffect.rtoMs_val]
       by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
       · rw [Nat.min_eq_left fits]
       · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),

@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import CoreProofs.Effect.Rtt.Rto
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -443,9 +444,9 @@ theorem round_sent_spec (cold : conn.SendCold) (rtt : fictionet_core.rtt.Tcp)
       have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
       obtain ⟨q, hq, _⟩ := ok_of_spec (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
       exact ⟨some (UScalar.cast .U64 q), by simp only [core.num.U128.div_ceil, hq, bind_ok, lift]⟩
-  unfold output.round_sent fictionet_core.rtt.Tcp.impl.rto
+  unfold output.round_sent
   cases mrs <;> cases sm <;>
-    simp only [hsm, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq, Option.getD_none, Option.getD_some] <;>
+    simp only [hsm, bind_ok, lift, CoreEffect.Rtt.rto_eq, TcpEffect.max64_eq, ite_ok_eq, Option.getD_none, Option.getD_some] <;>
     exact ⟨_, rfl⟩
 
 /-- What `round_sent` returned is `roundSentCold` for some round RTT. -/

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs -/
 
@@ -194,7 +195,7 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
           unfold seq.arm; simp only [lift, bind_ok]; dsimp only [at_]; split
           · exact hfm1
           · rfl
-        obtain ⟨w, hw, hwv⟩ := TcpLayerTopCloseArriveAckSpec.timers_settle_spec { c.timers with ack := at_ }
+        obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with ack := at_ }
         refine ⟨c.ack_owed, { c.timers with ack := at_, wake := w },
           ?_, rfl, rfl, rfl, rfl, Or.inl hwv, id⟩
         simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack, hw]

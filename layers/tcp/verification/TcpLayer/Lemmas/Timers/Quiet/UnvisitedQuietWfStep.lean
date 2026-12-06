@@ -33,6 +33,7 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -518,7 +519,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
               simp only [↓reduceIte] at ht_p
               have hr3_eq : row3 = { row2 with owes := false, incarnation.timers := t_p } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
-              obtain ⟨htp_eq, htp_wake⟩ := timers_settle_wake _ t_p ht_p
+              obtain ⟨htp_eq, htp_wake⟩ := TcpEffect.settle_wake _ t_p ht_p
               refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
               · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
                 rw [hr3_eq]; dsimp only; rw [htp_wake]; dsimp only

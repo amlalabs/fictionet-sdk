@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row -/
 
@@ -97,7 +98,7 @@ theorem accept_ack_stage_core
         (r.send_cold.urgent = c.send_cold.urgent ∧
           r.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((r.timers.retransmit = c.timers.retransmit ∨
-           r.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+           r.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
         (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)) ∧
@@ -137,7 +138,7 @@ theorem accept_ack_stage_core
         ((((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
           r.ecn.timer_hold = true) →
-        (core.num.U64.saturating_add r.now (connRtoU64 r)).val ≤ r.timers.retransmit.val) ∧
+        (core.num.U64.saturating_add r.now (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val) ∧
       (c.send.una.val < ack.val →
         AckAdvancingTimers c r ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
@@ -349,7 +350,7 @@ theorem accept_ack_stage_core
          tm2 = c.timers) ∧
         tm2.idle = c.timers.idle ∧
         (tm2.retransmit = c.timers.retransmit ∨
-         tm2.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+         tm2.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
         (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ tm2.retransmit.val) ∧
         EceAckFrame c.congestion cg2 ∧
         (ece_on = false → tm2 = c.timers ∧ ecn2 = c.ecn) ∧
@@ -767,7 +768,7 @@ theorem accept_ack_stage_core
         (self6.send_cold.urgent = c.send_cold.urgent ∧
           self6.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((self6.timers.retransmit = c.timers.retransmit ∨
-           self6.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+           self6.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ self6.timers.retransmit.val)) ∧
         (ackClocks self6.retrans = ackClocks c.retrans ∨ ackClocks self6.retrans = (c.now, c.now)) ∧
@@ -813,8 +814,8 @@ theorem accept_ack_stage_core
       ⟨(advanceStage adv).2.1, (advanceStage adv).2.2.1 data⟩
     have fullHeldDeadline (adv : c.send.una.val < ack.val) (full : ack = c.send.max)
         (hold : (ece_on = false ∧ c.ecn.timer_hold = true) ∨ self6.ecn.timer_hold = true) :
-        (core.num.U64.saturating_add self6.now (connRtoU64 self6)).val ≤ self6.timers.retransmit.val := by
-      change (core.num.U64.saturating_add self3.now (connRtoU64 self3)).val ≤ tm6.retransmit.val
+        (core.num.U64.saturating_add self6.now (TcpEffect.rtoMs self6)).val ≤ self6.timers.retransmit.val := by
+      change (core.num.U64.saturating_add self3.now (TcpEffect.rtoMs self3)).val ≤ tm6.retransmit.val
       rw [h6_rt]
       apply h3_deadline adv full
       rcases hold with ⟨noEcho, before⟩ | after

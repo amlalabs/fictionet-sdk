@@ -85,6 +85,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -373,13 +374,14 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       change _ ≤ c2.incarnation.timers.retransmit.val
       have lo : 1000 ≤ c2.rtt.rto.val := by rw [← t_rtt]; exact rtoRange.1
       rw [core.num.U64.saturating_add_val_eq,
-        TcpLayerTopDataGeneralGo.connRtoU64_val_far] at deadline
+        TcpEffect.rtoMs_val] at deadline
       have hfar : seq.FAR.val = 18446744073709551615 := by
         simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         simp [U64.max, U64.numBits]
       rw [hmax] at deadline
       rw [hfar] at deadline ⊢
+      simp only [conn.Conn.rtt] at *
       omega
     · exact w_rto_hold full hold kept finite
   obtain ⟨persist, persistWake, timeWait, farFlag, -, -, configEq⟩ :=
@@ -623,8 +625,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     · rcases a_rt with far | deadline | ⟨full, -, -, -⟩
       · left; rw [t_rt]; exact far
       · right; left
-        rw [t_rt, show TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 c2 by
-          unfold TcpLayerTopCloseSpec.connRtoU64; rw [t_rtt]]
+        rw [t_rt, show TcpEffect.rtoMs c' = TcpEffect.rtoMs c2 by
+          simp only [TcpEffect.rtoMs, conn.Conn.rtt] at t_rtt ⊢; rw [t_rtt]]
         exact deadline
       · right; right; rw [k_una, k_max, full]
   -- `last_send_rto`: the positions outstanding after the ACK were outstanding before.

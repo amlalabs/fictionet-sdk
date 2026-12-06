@@ -65,6 +65,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -524,10 +525,10 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       simp [hecex]
     have hc : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := ⟨hbk, hng⟩
     obtain ⟨hh, hr, -⟩ := hfloor2 hc hcw
-    have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val =
+    have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val =
         min (c.now.val + c.rtt.rto.val) seq.FAR.val := by
       rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-        TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+        TcpEffect.rtoMs_val]
       by_cases fits : c.rtt.rto.val ≤ seq.FAR.val
       · rw [Nat.min_eq_left fits]
       · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),

@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -369,7 +370,7 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         cases this
     -- the RTT state kept, the timer kept or armed at now + RTO
     have fin : ∀ (rt : c2.rtt = c.rtt) (e : c2.timers.retransmit = c.timers.retransmit ∨
-        c2.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)),
+        c2.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)),
         c2.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ c2.now.val + max 1000 c2.rtt.rto.val := by
       intro rt e
       rcases e with e | e

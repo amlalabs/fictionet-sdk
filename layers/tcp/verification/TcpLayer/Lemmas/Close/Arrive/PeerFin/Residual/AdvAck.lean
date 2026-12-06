@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: advancing ACK stage facts: sequence ranges, ACK stage, entry epoch -/
 
@@ -127,7 +128,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2)) :
     c2.send.una = ack ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
     (c2.timers.retransmit = seq.FAR ∨
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c2)).val ≤
         c2.timers.retransmit.val ∨
       ack = c.send.max) ∧
     (ack.val < c.send.max.val →
@@ -174,8 +175,8 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
         obtain ⟨idl, w, heq, -, -⟩ := hon hidle
         rw [heq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hk_rt, hk_retrans, hk_os, hk_cold, hk_send, hk_karn, hk_rtt⟩ := hc2r
-  have hk_conn : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 r := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [hk_rtt]
+  have hk_conn : TcpEffect.rtoMs c2 = TcpEffect.rtoMs r := by
+    simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hk_rtt ⊢; rw [hk_rtt]
   obtain ⟨⟨_, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
   obtain ⟨ack', step', c2', hstep', hlift', -, hin2'⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _

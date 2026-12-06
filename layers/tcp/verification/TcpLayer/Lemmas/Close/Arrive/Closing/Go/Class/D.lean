@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Class D of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClassD`)
 
@@ -532,13 +533,14 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     · intro _ _ _ _ hcw
       obtain ⟨th, hdl, -⟩ := rfloor hcut hcw
       refine ⟨th, ?_⟩
-      rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at hdl
+      rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at hdl
       have hfar : seq.FAR.val = 18446744073709551615 := by
         simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         simp [U64.max, U64.numBits]
       rw [hmax, hfar] at hdl
       have hnat : min (c.now.val + c.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val := by
+        have _rtt_0 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
         rw [hfar]; omega
       have hcast : (min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat)) =
           ((min (c.now.val + c.rtt.rto.val) seq.FAR.val : Nat) : Rat) := by

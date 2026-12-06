@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -518,7 +519,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       rw [hrtt1_eq]; exact RttSpec.FiniteTcp.expire_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩ _ true hbnd
     by_cases hfl : c.incarnation.send.max = c.incarnation.send.una
     · -- No flight: mark the pending SYN and back off the estimator and timer.
-      obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM
+      obtain ⟨rto, hrto, hrto_v⟩ := TcpEffect.rto_ms_exists bR bM eR eM
         ({ R1x with
           incarnation.rtt := rtt1,
           incarnation.congestion.recover := c.incarnation.send.iss,
@@ -648,7 +649,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           incarnation.resend := conn.Resend.No,
           incarnation.timers := { c.incarnation.timers with persist := seq.FAR } }
       obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM preU
-      obtain ⟨rto1, hrto1, hrto1_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM pre2
+      obtain ⟨rto1, hrto1, hrto1_v⟩ := TcpEffect.rto_ms_exists bR bM eR eM pre2
       let c_out : conn.Conn B E :=
         { pre2 with
           incarnation.timers := { c.incarnation.timers with
@@ -698,7 +699,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       refine ⟨c_out, hrun, fun h => absurd h hR2, fun _ h => absurd h hfl, fun _ _ => ?_⟩
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms1,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, by dsimp only [c_out]; rw [sat_add_val, hrto1_v],
+        rfl, rfl, rfl, rfl, by dsimp only [c_out]; rw [sat_add_val, hrto1_v]; rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

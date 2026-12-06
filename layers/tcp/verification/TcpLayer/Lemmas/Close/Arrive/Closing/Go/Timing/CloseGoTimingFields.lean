@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,7 +137,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         r.rtt = c.rtt ∧
         ((r.timers.retransmit = c.timers.retransmit ∨
            r.timers.retransmit =
-             core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+             core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ r.timers.retransmit.val))) ∧
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
@@ -319,12 +320,12 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val ≤
         c'.timers.retransmit.val ∧
       (c.timers.retransmit = seq.FAR ∧ c.ecn.timer_hold = false →
-        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) ∧
+        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c))) ∧
     (c'.timers.retransmit = c.timers.retransmit ∨
-      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
@@ -896,8 +897,8 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hsa env.una_le_max
   have hss_old := TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hm hft hiss_max
-  have hrto_c : TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 r := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [s_rtt]
+  have hrto_c : TcpEffect.rtoMs c' = TcpEffect.rtoMs r := by
+    simp only [TcpEffect.rtoMs, conn.Conn.rtt] at s_rtt ⊢; rw [s_rtt]
   have hrto1 : (rtoAfter tcpEndpointConfig.rto
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).agreed
       (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).rto
@@ -966,9 +967,9 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     · -- armed at now plus the old RTO, or saturated at FAR
       obtain ⟨e, he, het⟩ := TcpLayerTopDataGeneralGoAdvRtt.lastSend_time _ _ _ _ last
       have sentBy : t0 ≤ c.now.val := het ▸ htime e he
-      have deadline : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val
+      have deadline : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val
           = r.timers.retransmit.val := by rw [armed]
-      rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
         at deadline
       have hfar : seq.FAR.val = 18446744073709551615 := by
         simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -981,7 +982,11 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         rw [hrt']
         apply UScalar.eq_of_val_eq
         rw [hv, hfar]
-      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by omega
+      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by
+        have _rtt_2 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
+        have _rtt_3 : c'.rtt.rto.val = c'.incarnation.rtt.rto.val := rfl
+        have _rtt_4 : r.rtt.rto.val = r.incarnation.rtt.rto.val := rfl
+        simp only [conn.Conn.rtt] at *; omega
       have cast : ((t0 + c.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
         Nat.cast_le.mpr restart
       push_cast at cast
@@ -1684,9 +1689,9 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       have hrto_old := (hm.rto_sync hft).1
       obtain ⟨e, he, het⟩ := TcpLayerTopDataGeneralGoAdvRtt.lastSend_time _ _ _ _ last
       have sentBy : t0 ≤ c.now.val := het ▸ htime e he
-      have deadline : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val
+      have deadline : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val
           = r.timers.retransmit.val := by rw [armed]
-      rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
         at deadline
       have hfar' : seq.FAR.val = 18446744073709551615 := by
         simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -1699,7 +1704,9 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         rw [hrt']
         apply UScalar.eq_of_val_eq
         rw [hv, hfar']
-      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by omega
+      have restart : t0 + c.rtt.rto.val ≤ r.timers.retransmit.val := by
+        have _rtt_1 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
+        simp only [conn.Conn.rtt] at *; omega
       have cast : ((t0 + c.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
         Nat.cast_le.mpr restart
       push_cast at cast
@@ -1910,7 +1917,7 @@ theorem close_go_retrans_timer_synack (lwB : PoolProofs.Lawful iR iM)
     · exact absurd h running
   rcases a_rt with afar | deadline | ⟨full, -, -, -⟩
   · exact absurd (hrt'.trans afar) running
-  · rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+  · rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
       at deadline
     have hfar : seq.FAR.val = 18446744073709551615 := by
       simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -1927,9 +1934,12 @@ theorem close_go_retrans_timer_synack (lwB : PoolProofs.Lawful iR iM)
       rw [hrt']
       apply UScalar.eq_of_val_eq
       rw [hv, hfar]
-    have hrtt : c'.rtt.rto.val = r.rtt.rto.val := by rw [s_rtt]
+    have hrtt : c'.incarnation.rtt.rto.val = r.incarnation.rtt.rto.val := by
+      rw [show c'.incarnation.rtt = r.incarnation.rtt from s_rtt]
     have hrt_def : r.incarnation.timers.retransmit.val = r.timers.retransmit.val := rfl
-    have restart : t0 + c'.rtt.rto.val ≤ r.timers.retransmit.val := by omega
+    have restart : t0 + c'.rtt.rto.val ≤ r.timers.retransmit.val := by
+      have _rtt_1 : c'.rtt.rto.val = c'.incarnation.rtt.rto.val := rfl
+      omega
     have cast : ((t0 + c'.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
       Nat.cast_le.mpr restart
     push_cast at cast

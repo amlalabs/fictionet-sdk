@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopRowsInvPlusPrepare: what output.Conn.sent keeps of the path and the congestion state -/
 
@@ -632,7 +633,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       exact hs4_p
   -- Step 6: step through the 57-field tuple block with `step_bind*_ok` (zero `simp` on 57-tuples!).
   split at hsent
-  · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
+  · obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists bR bM eR eM self5
     have hsent := step_bind2_ok hrto rfl hsent
     split at hsent
     · rename_i htxt_gt

@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # `arm_idle` with its deadlines spelled out, for the burst measure
 
@@ -91,7 +93,7 @@ private theorem user_timeout_deadline_val {B E : Type}
         split
         · obtain ⟨rto, hrto, h_body⟩ := bind_ok_inv h_body
           have hm := TcpEffect.max64_val h_body
-          rw [hm, sat_add_val, sat_add_val, rto_ms_val iR iM eR eM row rto hrto, hfu]
+          rw [hm, sat_add_val, sat_add_val, TcpEffect.rto_ms_val iR iM eR eM row rto hrto, hfu]
         · exact absurd hka ‹_›
       · have hka' : ¬ (((row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8)) = true) := by
           intro ht; apply hka; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at ht; exact ht
@@ -178,11 +180,7 @@ theorem arm_idle_spec_with_far {B E : Type}
   obtain rfl := ok_inj h
   have ht1_f : t1.time_wait = row.incarnation.timers.time_wait ∧ t1.retransmit = row.incarnation.timers.retransmit ∧
       t1.ack = row.incarnation.timers.ack ∧ t1.idle = idle1 := by
-    unfold conn.Timers.settle at ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+    rw [TcpEffect.settle_eq] at ht1
     obtain rfl := ok_inj ht1
     exact ⟨rfl, rfl, rfl, rfl⟩
   have hka1_val : ka1.val = kaDeadline row := by
@@ -235,7 +233,7 @@ theorem arm_idle_spec_with_far {B E : Type}
           obtain ⟨m, hinner, hka0⟩ := bind_ok_inv hka0
           obtain ⟨rto, hrto, hm0⟩ := bind_ok_inv hinner
           have hm := TcpEffect.max64_val hm0
-          have hrto_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
+          have hrto_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
           by_cases hl : row.incarnation.last_keep_alive = seq.FAR
           · simp only [hl, ↓reduceIte] at hka0 ⊢
             obtain rfl := ok_inj hka0
@@ -243,7 +241,7 @@ theorem arm_idle_spec_with_far {B E : Type}
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
           · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
             obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
-            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hrto2_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
             have hm2 := TcpEffect.max64_val hka0
             rw [hm2, hm, sat_add_val, sat_add_val, sat_add_val, hrto_v, hrto2_v, hfu]
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
@@ -256,7 +254,7 @@ theorem arm_idle_spec_with_far {B E : Type}
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
           · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
             obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
-            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hrto2_v := TcpEffect.rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
             have hm2 := TcpEffect.max64_val hka0
             rw [hm2, sat_add_val, sat_add_val, hrto2_v, hfu]
             cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])

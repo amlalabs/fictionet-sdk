@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -599,7 +600,8 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨t, by rw [k_now]; exact ht, by rw [k_rtt]; exact hfl⟩
       · refine ⟨c'.now.val, Nat.le_refl _, ?_⟩
         rw [h, k_rtt, k_now, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-          connRtoU64_val_far]
+          TcpEffect.rtoMs_val]
+        simp only [conn.Conn.rtt] at *
         omega
     persist_floor := t1
     persist_at_una := t2.clock_mono hclk

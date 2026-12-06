@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the timer and clock clauses (NotBeforeInv, ColdMaskSound, slot_wf timers) after the ACK stage -/
 
@@ -92,9 +93,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
     (lo : 1000 ≤ x.rtt.rto.val)
-    (h : (core.num.U64.saturating_add now (TcpLayerTopCloseSpec.connRtoU64 x)).val ≤ rt.val) :
+    (h : (core.num.U64.saturating_add now (TcpEffect.rtoMs x)).val ≤ rt.val) :
     min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
-  rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at h
+  change 1000 ≤ x.incarnation.rtt.rto.val at lo
+  show min (now.val + max 1000 x.incarnation.rtt.rto.val) seq.FAR.val ≤ rt.val
+  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at h
   have far : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
@@ -379,7 +382,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨-, -, -, rt, -, -⟩, -, -, -⟩ := r_adv hadv
       have deadline : (core.num.U64.saturating_add c.now
-          (TcpLayerTopCloseSpec.connRtoU64 r)).val ≤ r.timers.retransmit.val := by
+          (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val := by
         rcases rt with far | running | ⟨full, noEcho, hold, _⟩
         · exact absurd far finite
         · exact running

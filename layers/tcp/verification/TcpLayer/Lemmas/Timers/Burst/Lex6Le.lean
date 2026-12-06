@@ -16,6 +16,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -513,15 +514,14 @@ theorem owe_with_burst_fields
       have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
       obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, le_of_eq hiv⟩
 
-def refusalWake (t : conn.Timers) : U64 :=
-  TcpEffect.lesser (TcpEffect.lesser (TcpEffect.lesser t.retransmit seq.FAR)
-    (TcpEffect.lesser t.time_wait t.ack)) t.idle
+/-- The wake time a refusal leaves: `settle` with the persist timer cleared. -/
+def refusalWake (t : conn.Timers) : U64 := TcpEffect.wakeOf { t with persist := seq.FAR }
 
 theorem refusalWake_settle (t : conn.Timers) :
     conn.Timers.settle { t with persist := seq.FAR } =
       ok { t with persist := seq.FAR, wake := refusalWake t } := by
-  unfold conn.Timers.settle refusalWake
-  simp only [TcpEffect.min64_eq, bind_ok]
+  rw [TcpEffect.settle_eq]
+  rfl
 
 /-- Whether a planned segment occupies sequence space: text, a SYN or a FIN. -/
 def planOccupies (p : output.Plan) : Bool :=

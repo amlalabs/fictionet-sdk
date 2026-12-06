@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -80,7 +81,7 @@ theorem advance_una_cubic_total_spec (c : conn.Conn B E) (ack acked next : U64)
       ⟨by rw [hm]; exact hwf.1, by rw [hrec]; exact hwf.2.1, by rw [hrec]; exact hwf.2.2⟩, repair, hrec, hm⟩
   cases o with
   | none =>
-    obtain ⟨rtt_ms, hrtt⟩ := rto_ms_total iR iM eR eM c
+    obtain ⟨rtt_ms, hrtt, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM c
     obtain ⟨cg, cb, hok, hwf', repair, recover, mss⟩ := hfinish rtt_ms
     exact ⟨cg, cb, by simp only [hrtt, bind_ok]; exact hok, hwf', repair, recover, mss⟩
   | some r =>

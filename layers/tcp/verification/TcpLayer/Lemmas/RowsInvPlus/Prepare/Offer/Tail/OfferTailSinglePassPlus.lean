@@ -69,6 +69,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -561,7 +562,7 @@ theorem offer_tail_single_pass_plus
             restarted.owes = true ∧ restarted.reset = .None) := by
         by_cases hPos : plan.text > 0#u64
         · obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists (effNow s now) row.incarnation.last_send
-          obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec
+          obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
           by_cases hgt : idle > rto

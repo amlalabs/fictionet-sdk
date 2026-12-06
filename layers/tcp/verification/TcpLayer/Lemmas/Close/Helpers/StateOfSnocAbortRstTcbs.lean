@@ -650,25 +650,4 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
     fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],
       by unfold userTimeoutDeadline; simp [hst, hut]⟩, KaOwedDue.of_no how⟩
 
-theorem connRtoU64_val_eq {Bf Rn : Type} (c : conn.Conn Bf Rn) :
-    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
-  unfold TcpLayerTopCloseSpec.connRtoU64
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
-  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
-      omega
-    simp only [hgt, ↓reduceIte]; omega
-  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
-      omega
-    simp only [hgt, ↓reduceIte]
-    rw [UScalar.cast_val_eq]
-    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
-    rw [h64, Nat.mod_eq_of_lt (by omega)]
-    omega
-
 end TcpLayerTopCloseHelpers

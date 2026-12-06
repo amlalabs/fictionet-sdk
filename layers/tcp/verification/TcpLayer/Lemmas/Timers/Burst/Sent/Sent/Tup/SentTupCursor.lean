@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -323,7 +324,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
   split at htup
   · obtain ⟨rto, hrto_eq, htup⟩ := bind_ok_inv htup
     have hrto_pos : 0 < rto.val := by
-      have hv := rto_ms_val' iR iM eR eM self5 rto hrto_eq
+      have hv := TcpEffect.rto_ms_val iR iM eR eM self5 rto hrto_eq
       have hfar : 1000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
       omega
     obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
@@ -395,7 +396,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.retransmit
     have allocated : (core.num.U64.saturating_add now rto).val =
         min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max := by
-      rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
+      rw [sat_add_val, TcpEffect.rto_ms_val iR iM eR eM self5 rto hrto_eq]
     have innerHold : es1_t.timer_hold = self5.ecn.timer_hold :=
       htup2_f.ecn_timer_hold
     have timerPick :

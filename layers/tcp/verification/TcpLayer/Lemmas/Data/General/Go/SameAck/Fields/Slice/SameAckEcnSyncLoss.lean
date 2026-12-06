@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -177,10 +178,10 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [env.snd_una]; exact hnoadv)
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val =
+  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val =
       min (c.now.val + c.rtt.rto.val) seq.FAR.val := by
     rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      TcpEffect.rtoMs_val]
     by_cases fits : c.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
     · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),

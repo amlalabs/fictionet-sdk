@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: held and ECE deadlines, advancing timers and Karn kept through arrive_ack_with -/
 
@@ -72,7 +73,7 @@ theorem arrive_ack_with_full_held_deadline
     (hold : ((((match c.agreed.ecn with | .Off => false | .On => true) &&
       ((seg.flags &&& arrive.ECE) != 0#u8)) = false) ∧ c.ecn.timer_hold = true) ∨
       result.ecn.timer_hold = true) :
-    (core.num.U64.saturating_add result.now (connRtoU64 result)).val ≤ result.timers.retransmit.val := by
+    (core.num.U64.saturating_add result.now (TcpEffect.rtoMs result)).val ≤ result.timers.retransmit.val := by
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by
@@ -125,7 +126,7 @@ theorem arrive_ack_with_full_ece_deadline
     (_ece : ((match c.agreed.ecn with | .Off => false | .On => true) &&
       ((seg.flags &&& arrive.ECE) != 0#u8)) = true)
     (hold : result.ecn.timer_hold = true) :
-    (core.num.U64.saturating_add result.now (connRtoU64 result)).val ≤ result.timers.retransmit.val :=
+    (core.num.U64.saturating_add result.now (TcpEffect.rtoMs result)).val ≤ result.timers.retransmit.val :=
   arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c seg sack sack_len ack hir
     hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
     hvalid hbound hflight_usize result established synAcked advancing full lifted run (Or.inr hold)

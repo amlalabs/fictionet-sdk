@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -618,7 +619,7 @@ theorem refusedRow_timersWake {B E : Type} {sent : conn.Conn B E}
       (min t.time_wait.val (min t.persist.val t.idle.val))) := by
   dsimp only [refusedRow]
   by_cases clears : refusalClearsPersist sent = true
-  · simp only [clears, ↓reduceIte, refusalWake, TcpEffect.lesser_val]
+  · simp only [clears, ↓reduceIte, refusalWake, TcpEffect.wakeOf, TcpEffect.lesser_val]
     change min (min (min sent.timers.retransmit.val seq.FAR.val)
       (min sent.timers.time_wait.val sent.timers.ack.val)) sent.timers.idle.val =
         min sent.timers.retransmit.val (min sent.timers.ack.val

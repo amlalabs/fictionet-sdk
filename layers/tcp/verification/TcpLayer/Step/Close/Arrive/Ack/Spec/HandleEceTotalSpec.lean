@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,7 +83,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
       tm.ack = c.incarnation.timers.ack ∧ tm.time_wait = c.incarnation.timers.time_wait ∧
       tm.persist = c.incarnation.timers.persist ∧ tm.idle = c.incarnation.timers.idle ∧
       (tm.retransmit = c.incarnation.timers.retransmit ∨
-       tm.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+       tm.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.incarnation.timers) ∧

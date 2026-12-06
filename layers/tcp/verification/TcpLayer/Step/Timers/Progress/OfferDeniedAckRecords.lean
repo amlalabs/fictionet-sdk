@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -362,7 +363,7 @@ theorem offer_denied_ack_records
       wake := wake } := by
     by_cases hit : row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
     · rw [ite_eq_left hit] at cleanup
-      obtain ⟨nextWake, settled, value⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
+      obtain ⟨nextWake, settled, value⟩ := TcpEffect.settle_exists
         { row.timers with persist := seq.FAR }
       obtain rfl := TcpLayerScoreboard.ok_inj (cleanup.symm.trans settled)
       have sameWake : nextWake = wake := UScalar.eq_of_val_eq (value.trans (whenReached hit).symm)

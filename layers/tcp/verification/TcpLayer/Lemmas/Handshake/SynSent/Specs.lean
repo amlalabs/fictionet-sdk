@@ -27,12 +27,14 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
 Invariant-independent Aeneas `*_spec` lemmas (named projections only) for:
 * `sample_spec`, `sample_karn_spec`, `sample_from_ack_spec`
-* `rto_ms_spec`, `set_retransmit_spec`, `syn_acked_spec`
+* `TcpEffect.rto_ms_eq`, `set_retransmit_spec`, `syn_acked_spec`
 * `note_urgent_spec`
 * `close_row_spec`, `reset_non_syn_recv_spec`
 -/
@@ -127,39 +129,6 @@ theorem sample_from_ack_spec {B E : Type}
 
 /-! ## `rto_ms`, `set_retransmit`, and `syn_acked` -/
 
-theorem rto_ms_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ rto : U64,
-      conn.Conn.rto_ms bR bM eR eM c = ok rto ∧
-      rto.val = min (RttProofs.tcp c.rtt).rto seq.FAR.val := by
-  unfold conn.Conn.rto_ms
-  obtain ⟨r, hr, hrv⟩ := ok_of_spec (RttProofs.tcp_rto_spec c.rtt)
-  rw [hr, bind_ok]
-  simp only [lift, bind_ok]
-  have hcast : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]
-    have : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by scalar_tac
-    exact Nat.mod_eq_of_lt this
-  by_cases hgt : r > UScalar.cast .U128 seq.FAR
-  · simp only [hgt, ↓reduceIte]
-    refine ⟨seq.FAR, rfl, ?_⟩
-    have : r.val > seq.FAR.val := by
-      have : r.val > (UScalar.cast .U128 seq.FAR).val := by scalar_tac
-      omega
-    omega
-  · simp only [hgt, ↓reduceIte]
-    refine ⟨UScalar.cast .U64 r, rfl, ?_⟩
-    have hle : r.val ≤ seq.FAR.val := by
-      have : r.val ≤ (UScalar.cast .U128 seq.FAR).val := by scalar_tac
-      omega
-    have hlt64 : r.val < 2 ^ UScalarTy.U64.numBits := by
-      have : seq.FAR.val < 2 ^ UScalarTy.U64.numBits := by scalar_tac
-      omega
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt hlt64]
-    omega
-
 theorem set_retransmit_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -171,9 +140,9 @@ theorem set_retransmit_spec {B E : Type}
         min at'.val (min c.timers.persist.val
           (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) := by
   unfold conn.Conn.set_retransmit
-  obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with retransmit := at' }
+  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with retransmit := at' }
   rw [hw, bind_ok]
-  exact ⟨w, rfl, hwv⟩
+  exact ⟨w, rfl, by have h := hwv; dsimp only at h; omega⟩
 
 theorem syn_acked_initial_count_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -293,7 +262,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
           change c.send.max.val ≤ c.send.una.val at hge
           exact (Nat.not_le_of_gt hlt hge).elim, hwv, iwSet, rfl, rfl⟩
     · simp only [hge, ↓reduceIte]
-      obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM
+      obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM
         { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
       rw [hrto, bind_ok]
       simp only [lift, bind_ok]
@@ -306,7 +275,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
         rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl,
         fun h => by
           change ¬ c.send.max.val ≤ c.send.una.val at hge
-          exact (hge h).elim, fun _ => by rw [hatv, hrtov], hwv, iwSet, rfl, rfl⟩
+          exact (hge h).elim, fun _ => by rw [hatv, hrtov]; rfl, hwv, iwSet, rfl, rfl⟩
   obtain ⟨c2, hc2, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
     h2_rc, h2_rtt, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm, h2_txb, h2_txm,
     h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, h2_rlt, h2_tw, h2_iw, h2_count, h2_min⟩ := hstep2

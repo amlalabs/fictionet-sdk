@@ -21,6 +21,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,7 +40,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 /-! # Phase 1 (`Handshake`) connection-level `*_spec` lemmas and refusal `CallObl` helpers
 
 Reusable thin per-function `*_spec` lemmas (named projections only) for:
-* `TcpEffect.min64_exists`, `timers_settle_spec` (exact 5-way `min`),
+* `TcpEffect.min64_exists`, `TcpEffect.settle_exists` (exact 5-way `min`),
 * `refresh_cold_mask_spec` (all non-`cold_mask` fields unchanged + `COLD_DEFERRED` bit preserved),
 * `shift_for_spec` (matches `tcpShiftFor capacity.val` and `≤ 14`),
 * `user_timeout_deadline_spec`, `arm_idle_spec`, `start_idle_spec`, `heard_spec`,
@@ -46,17 +48,6 @@ Reusable thin per-function `*_spec` lemmas (named projections only) for:
 -/
 
 /-! ## `seq.min64` and `conn.Timers.settle` -/
-
-theorem timers_settle_spec (t : conn.Timers) :
-    ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
-      w.val = min t.retransmit.val (min t.persist.val (min t.time_wait.val (min t.ack.val t.idle.val))) := by
-  unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 t.idle
-  rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
-  exact ⟨m4, rfl, by omega⟩
 
 theorem reopenState_none_full_spec :
     conn.ReopenState.NONE.from_tw = false ∧ conn.ReopenState.NONE.saved = none := by
@@ -186,32 +177,6 @@ theorem shift_for_spec (capacity : Usize) :
 
 /-! ## `alive.Conn` helpers (`user_timeout_deadline`, `arm_idle`, `start_idle`, `heard`) -/
 
-theorem rto_ms_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ r : U64, conn.Conn.rto_ms bR bM eR eM c = ok r ∧ r.val = min c.incarnation.rtt.rto.val seq.FAR.val := by
-  unfold conn.Conn.rto_ms fictionet_core.rtt.Tcp.impl.rto
-  simp only [lift, bind_ok]
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hcast128 : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
-    have hlt : 18446744073709551615 < (2 : Nat) ^ 128 := by norm_num
-    exact Nat.mod_eq_of_lt (by omega)
-  by_cases hgt : c.incarnation.rtt.rto > UScalar.cast .U128 seq.FAR
-  · simp only [hgt, ↓reduceIte]
-    have : seq.FAR.val < c.incarnation.rtt.rto.val := by rw [← hcast128]; exact hgt
-    exact ⟨seq.FAR, rfl, by omega⟩
-  · simp only [hgt, ↓reduceIte]
-    have hle : c.incarnation.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.incarnation.rtt.rto.val) := hgt
-      omega
-    refine ⟨UScalar.cast .U64 c.incarnation.rtt.rto, rfl, ?_⟩
-    rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
-    have h64 : (2 : Nat) ^ 64 = 18446744073709551616 := by norm_num
-    rw [Nat.mod_eq_of_lt (by omega)]; omega
-
 theorem sat_add_u64_val_far (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := by
   unfold core.num.U64.saturating_add UScalar.saturating_add
@@ -299,7 +264,7 @@ theorem user_timeout_deadline_spec {B E : Type}
         have hle : ¬ (c.incarnation.send.una.val < c.incarnation.send.max.val) := hgt
         by_cases hka2 : ((c.settings.keep_alive_ms != seq.FAR) && (c.incarnation.probes_unanswered >= 2#u8)) = true
         · simp only [hka2, ↓reduceIte, lift, bind_ok]
-          obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM c
+          obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM c
           rw [hrto, bind_ok]
           obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
             (core.num.U64.saturating_add c.incarnation.last_heard c.settings.user_timeout_ms)

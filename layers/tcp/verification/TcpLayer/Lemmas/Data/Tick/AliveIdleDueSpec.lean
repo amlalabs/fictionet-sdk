@@ -139,13 +139,6 @@ theorem exists_ok_of {α : Type} {x : Result α} {P Q : α → Prop}
     (h : ∃ a, x = ok a ∧ P a) (hq : ∀ a, P a → Q a) : ∃ a, x = ok a ∧ Q a := by
   obtain ⟨a, ha, hp⟩ := h; exact ⟨a, ha, hq a hp⟩
 
-theorem rto_ms_ok {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) : ∃ r : U64, conn.Conn.rto_ms bR bM eR eM c = ok r := by
-  obtain ⟨r, h, -⟩ := conn_rto_ms_spec bR bM eR eM c
-  exact ⟨r, h⟩
-
 /-! ## What the tick proofs read of `alive.Conn.idle_due`
 
 `idle_due` is read through `TcpEffect.idle_due_effect`. These are the facts the

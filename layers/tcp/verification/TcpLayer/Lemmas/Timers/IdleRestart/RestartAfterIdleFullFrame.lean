@@ -28,6 +28,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -420,7 +421,7 @@ theorem restart_after_idle_gap {B E : Type}
   obtain ⟨idle', hidle', hidlev⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec now row.incarnation.last_send
   rw [hidle'] at hidle
   obtain rfl := ok_inj hidle
-  obtain ⟨rto', hrto', hrtov⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM row
+  obtain ⟨rto', hrto', hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
   rw [hrto'] at hrto
   obtain rfl := ok_inj hrto
   have hgap : rto'.val < idle'.val := by

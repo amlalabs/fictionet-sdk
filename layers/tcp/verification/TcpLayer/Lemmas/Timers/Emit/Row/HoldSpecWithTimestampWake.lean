@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -137,7 +139,7 @@ theorem persist_ms_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     ∃ delay, output.Conn.persist_ms bR bM eR eM row = ok delay ∧ delay.val = persistDelay row := by
-  obtain ⟨rto, read, value⟩ := conn_rto_ms_spec bR bM eR eM row
+  obtain ⟨rto, read, value⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
   have ceiling : output.SWS_OVERRIDE_MS.val ≤ seq.FAR.val := u64_val_le_far _
   unfold output.Conn.persist_ms
   rw [read, bind_ok]
@@ -345,7 +347,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       exact absurd (hp1_off hdisj) hne
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     then (if next_ms < p1 then next_ms else p1) else p1
-  obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.incarnation.timers with persist := p2 }
+  obtain ⟨w', hw', hw'v⟩ := TcpEffect.settle_exists { row.incarnation.timers with persist := p2 }
   refine ⟨p2, w', ?_, hw'v, ?_, ?_, ?_⟩
   · refine Eq.trans (by
       have hm : ∀ {γ} (m : Result (conn.Stamps × Bool)) (f : conn.Stamps × Bool → Result γ),
@@ -459,7 +461,7 @@ theorem hold_keeps_selection {B E : Type}
       rfl
     · obtain rfl := ok_inj selected
       rfl
-  obtain ⟨wake, settled, _⟩ := timers_settle_spec timers
+  obtain ⟨wake, settled, _⟩ := TcpEffect.settle_exists timers
   rw [settled, bind_ok] at run
   obtain rfl := ok_inj run
   exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩

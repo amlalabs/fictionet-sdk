@@ -32,6 +32,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -130,8 +131,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       (ack = c.incarnation.send.max → (c.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
         c.incarnation.ecn.timer_hold = true →
         (c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-          (core.num.U64.saturating_add c'.now (connRtoU64 c')).val ≤ c'.incarnation.timers.retransmit.val) ∨
-        c'.incarnation.timers.retransmit = core.num.U64.saturating_add c'.now (connRtoU64 c')) ∧
+          (core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')).val ≤ c'.incarnation.timers.retransmit.val) ∨
+        c'.incarnation.timers.retransmit = core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')) ∧
       c'.incarnation.karn.seq = c.incarnation.karn.seq ∧ c'.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (c'.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.incarnation.rtt hvalid) ∧
@@ -518,13 +519,13 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         (ack = self1.incarnation.send.max → (self1.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
           self1.incarnation.ecn.timer_hold = true →
             (tm.retransmit = self1.incarnation.timers.retransmit ∧
-              (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤ tm.retransmit.val) ∨
-            tm.retransmit = core.num.U64.saturating_add self1.now (connRtoU64 self1)) ∧
+              (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤ tm.retransmit.val) ∨
+            tm.retransmit = core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)) ∧
         (ackClocks ret = ackClocks self1.retrans ∨ ackClocks ret = (self1.now, self1.now)) ∧
         (ret.probe_since = self1.incarnation.retrans.probe_since ∨ ret.probe_since = seq.FAR) ∧
         (os = self1.incarnation.outstanding_since ∨ os = self1.now) ∧
         (tm.retransmit = seq.FAR ∨
-          (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤ tm.retransmit.val ∨
+          (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤ tm.retransmit.val ∨
           (ack = self1.incarnation.send.max ∧ ece_block = false ∧ self1.incarnation.ecn.timer_hold = true ∧
             tm.retransmit = self1.incarnation.timers.retransmit)) ∧
         (ack.val < self1.incarnation.send.max.val → ackClocks ret = (self1.now, self1.now) ∧
@@ -557,11 +558,11 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
               Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl hre, fun p => (noPartial p).elim, fun _ _ => hre⟩⟩
         | true =>
           simp only [↓reduceIte]
-          obtain ⟨rto, hrto⟩ := rto_ms_total iR iM eR eM base
+          obtain ⟨rto, hrto, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM base
           set at_ := core.num.U64.saturating_add self1.now rto
-          have rtoEq : rto = connRtoU64 self1 := by
-            have values := hrto.symm.trans (TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM base)
-            simpa only [Result.ok.injEq, connRtoU64, base] using values
+          have rtoEq : rto = TcpEffect.rtoMs self1 := by
+            have values := hrto.symm.trans (TcpEffect.rto_ms_eq iR iM eR eM base)
+            simpa only [Result.ok.injEq, TcpEffect.rtoMs, base] using values
           dsimp only [base] at hrto
           simp only [↓reduceIte, hrto, bind_ok, lift]
           have noRearm : (decide (¬ True) : Bool) = false := by decide
@@ -571,11 +572,11 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             exact ⟨{ base with changed := true, incarnation.timers := tm },
               by simp only [noRearm, Bool.and_false, Bool.false_or, decide_eq_true_eq, hc2, ↓reduceIte]; change Std.bind (conn.Conn.set_retransmit iR iM eR eM base at_) _ = _; rw [hsr, bind_ok],
               tm, base.incarnation.retrans, self1.incarnation.outstanding_since,
-              (by simp only [tailCold, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inr (by rw [hre]; change at_ = core.num.U64.saturating_add self1.now (connRtoU64 self1); rw [← rtoEq]),
+              (by simp only [tailCold, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inr (by rw [hre]; change at_ = core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1); rw [← rtoEq]),
                 Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inl (Nat.le_of_eq (congrArg UScalar.val
                   (by rw [hre, ← rtoEq])))), fun p => (noPartial p).elim,
                 fun _ free => absurd free (by decide)⟩⟩
-          · have deadlineLe : (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤
+          · have deadlineLe : (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤
                 self1.incarnation.timers.retransmit.val := by
               have bound : at_.val ≤ self1.incarnation.timers.retransmit.val :=
                 Nat.le_of_not_gt hc2
@@ -588,14 +589,14 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
                 fun _ free => absurd free (by decide)⟩⟩
     · simp only [hge, ↓reduceIte]
       let base := partialAck
-      obtain ⟨rto, hrto⟩ := rto_ms_total iR iM eR eM base
+      obtain ⟨rto, hrto, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM base
       set at_ := core.num.U64.saturating_add self1.now rto
       have rtoLe : rto.val ≤ self1.incarnation.rtt.rto.val := by
-        have same : rto = connRtoU64 base := by
-          have values := hrto.symm.trans (TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM base)
+        have same : rto = TcpEffect.rtoMs base := by
+          have values := hrto.symm.trans (TcpEffect.rto_ms_eq iR iM eR eM base)
           simpa only [Result.ok.injEq] using values
         rw [same]
-        unfold connRtoU64
+        unfold TcpEffect.rtoMs
         split
         · rename_i large
           have bound : (UScalar.cast .U128 seq.FAR).val < self1.incarnation.rtt.rto.val := large
@@ -650,10 +651,10 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             · exact ⟨self1.incarnation.timers, by simp [hrx, hth, hgt]; rfl,
                 rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr ⟨rfl, rfl⟩), Nat.le_of_not_gt hgt⟩
       obtain ⟨tm, hs2_ok, ha, htw, hp, hi, hw, timerArmed, atLe⟩ := hs2
-      have sameRto : rto = connRtoU64 self1 := by
-        have values := hrto.symm.trans (TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM base)
-        simpa only [Result.ok.injEq, connRtoU64, base] using values
-      have deadlineLe : (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤
+      have sameRto : rto = TcpEffect.rtoMs self1 := by
+        have values := hrto.symm.trans (TcpEffect.rto_ms_eq iR iM eR eM base)
+        simpa only [Result.ok.injEq, TcpEffect.rtoMs, base] using values
+      have deadlineLe : (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤
           tm.retransmit.val := by
         rw [← sameRto]; exact atLe
       have hidle : ∃ b : Bool, alive.Conn.idle_on iR iM eR eM { base with incarnation.timers := tm } = ok b := by
@@ -769,7 +770,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         exact hrx (congrArg UScalar.val zero)
       have tail := timerTail (by rw [hs1_max]; exact full) coldSelf (by rw [h_ecn]; exact hold)
       rw [hc'_eq]
-      simpa only [h_tm, connRtoU64] using tail
+      simpa only [h_tm, TcpEffect.rtoMs] using tail
     · rw [hc'_eq]
       refine ⟨karnSeq, karnTime, karnActive, ?_, ?_, ?_, ?_, ?_⟩
       · intro data
@@ -957,8 +958,8 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
         (row.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-          (core.num.U64.saturating_add row.now (connRtoU64 row)).val ≤ row.incarnation.timers.retransmit.val) ∨
-        row.incarnation.timers.retransmit = core.num.U64.saturating_add row.now (connRtoU64 row)) := by
+          (core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)).val ≤ row.incarnation.timers.retransmit.val) ∨
+        row.incarnation.timers.retransmit = core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)) := by
   obtain ⟨row, -, facts, _, tail, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   refine ⟨row, facts.1, ?_⟩
@@ -989,7 +990,7 @@ theorem advance_una_inner_full_ack_ece_deadline (lwB : PoolProofs.Lawful iR iM) 
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps true = ok row ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
-        (core.num.U64.saturating_add row.now (connRtoU64 row)).val ≤ row.incarnation.timers.retransmit.val) := by
+        (core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)).val ≤ row.incarnation.timers.retransmit.val) := by
   obtain ⟨row, run, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE c ack stamps true
     hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   refine ⟨row, run, ?_⟩
@@ -1050,7 +1051,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
     · right
       have sat := congrArg UScalar.val (allocated.symm.trans far)
       rw [core.num.U64.saturating_add_val_eq,
-        TcpLayerTopCloseArriveSpec.connRtoU64_val_far] at sat
+        TcpEffect.rtoMs_val] at sat
       have bound := Nat.min_le_right (UScalar.max .U64)
         (row.now.val + min row.rtt.rto.val seq.FAR.val)
       rw [sat] at bound

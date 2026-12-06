@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.OfferNonePreservesDeferred
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,9 +84,8 @@ theorem plan_row_idle_guard (row after : conn.Conn Bf Rn) (key : Array U8 32#usi
   have before : idle.val = now.val - row.incarnation.last_send.val := sub0_val idleRun
   have strict : rto.val < idle.val := due
   refine ⟨selected, plan, rto, planned, hasText, ?_, by omega⟩
-  unfold conn.Conn.rto_ms at rtoRun ⊢
-  rw [clocks.2] at rtoRun
-  exact rtoRun
+  rw [TcpEffect.rto_ms_eq] at rtoRun ⊢
+  simpa only [TcpEffect.rtoMs, clocks.2] using rtoRun
 
 #print axioms plan_row_idle_guard
 

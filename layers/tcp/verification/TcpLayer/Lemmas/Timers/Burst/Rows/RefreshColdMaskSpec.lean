@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,42 +35,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstRows
 
-theorem rto_ms_val {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (rto : U64)
-    (h : conn.Conn.rto_ms iR iM eR eM c = ok rto) :
-    rto.val = min c.rtt.rto.val seq.FAR.val := by
-  unfold conn.Conn.rto_ms at h
-  obtain ⟨r, hr, h⟩ := bind_ok_inv h
-  have hrv : r.val = c.rtt.rto.val := by
-    have hsp := RttProofs.tcp_rto_spec c.rtt
-    rw [hr] at hsp
-    simpa [RttProofs.tcp] using hsp
-  simp only [lift, bind_ok] at h
-  have hfar128 : (UScalar.cast UScalarTy.U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [seq.FAR_val]; decide
-    exact Nat.mod_eq_of_lt hlt
-  split at h
-  · rename_i hgt
-    obtain rfl := ok_inj h
-    have hgtv : seq.FAR.val < r.val := by rw [← hfar128]; exact hgt
-    omega
-  · rename_i hle
-    obtain rfl := ok_inj h
-    have hlev : r.val ≤ seq.FAR.val := by
-      have : ¬ (UScalar.cast UScalarTy.U128 seq.FAR).val < r.val := hle
-      rw [hfar128] at this; omega
-    rw [UScalar.cast_val_eq]
-    have hlt64 : r.val < 2 ^ UScalarTy.U64.numBits := by
-      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      have h2 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
-      omega
-    rw [Nat.mod_eq_of_lt hlt64, hrv]
-    omega
-
 theorem rto_ms_pos {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -76,8 +42,9 @@ theorem rto_ms_pos {B E : Type}
     (h1000 : 1000 ≤ c.rtt.rto.val)
     (h : conn.Conn.rto_ms iR iM eR eM c = ok rto) :
     0 < rto.val := by
-  have hv := rto_ms_val iR iM eR eM c rto h
+  have hv := TcpEffect.rto_ms_val iR iM eR eM c rto h
   have hfar : 1000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
+  have h1000' : 1000 ≤ c.incarnation.rtt.rto.val := h1000
   omega
 
 theorem reached_iff (t now : U64) (b : Bool) (h : seq.reached t now = ok b) :
@@ -169,11 +136,7 @@ theorem hold_burst_eq {B E : Type}
     · obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
   have ht1_fields : t1.time_wait = row1.incarnation.timers.time_wait ∧ t1.idle = row1.incarnation.timers.idle ∧
       t1.retransmit = row1.incarnation.timers.retransmit ∧ t1.ack = row1.incarnation.timers.ack := by
-    unfold conn.Timers.settle at ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-    obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+    rw [TcpEffect.settle_eq] at ht1
     obtain rfl := ok_inj ht1
     exact ht_fields
   have hr1_eq : probeAnsBit row1 = probeAnsBit row ∧
@@ -209,7 +172,7 @@ theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)
   cases reached with
   | false => exact Or.inl (ok_inj settled).symm
   | true =>
-    obtain ⟨wake, ran, _⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
+    obtain ⟨wake, ran, _⟩ := TcpEffect.settle_exists
       { before with persist := seq.FAR }
     exact Or.inr ⟨wake, ok_inj (settled.symm.trans ran)⟩
 

@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,12 +197,12 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
       (by rcases hest.1 with he | he <;> rw [he] <;> intro no <;> cases no) env.iss_le_una hgo hlift hadv range.2
   have w6 := timing (by rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro no <;> cases no)
-  have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [sameRtt]
-  have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
+  have hrto2 : TcpEffect.rtoMs c2 = TcpEffect.rtoMs c' := by
+    simp only [TcpEffect.rtoMs, conn.Conn.rtt] at sameRtt ⊢; rw [sameRtt]
+  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c2)).val =
       min (c.now.val + c'.rtt.rto.val) seq.FAR.val := by
     rw [hrto2, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpLayerTopDataGeneralGo.connRtoU64_val_far]
+      TcpEffect.rtoMs_val]
     by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
     · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),

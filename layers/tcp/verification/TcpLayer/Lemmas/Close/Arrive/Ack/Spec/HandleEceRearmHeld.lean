@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -346,24 +347,6 @@ theorem ack_timestamp_elapsed (c : conn.Conn B E) {tv echo : U32} {sent : Nat}
 
 /-! ## 4. Total `loss_threshold`, `cubic_w_max_update`, `cubic_on_ece`, and `handle_ece` -/
 
-theorem timers_settle_spec (t : conn.Timers) :
-    ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
-      w.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
-  unfold conn.Timers.settle
-  obtain ⟨first, h1, h1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨second, h2, h2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨i, h3, h3v⟩ := TcpEffect.min64_exists first second
-  obtain ⟨i1, h4, h4v⟩ := TcpEffect.min64_exists i t.idle
-  refine ⟨i1, by simp only [h1, bind_ok, h2, h3, h4], ?_⟩
-  omega
-
-theorem conn_rto_ms_spec (c : conn.Conn B E) :
-    ∃ rto : U64, conn.Conn.rto_ms iR iM eR eM c = ok rto := by
-  obtain ⟨r128, hr128, _⟩ := ok_of_spec (RttProofs.tcp_rto_spec c.incarnation.rtt)
-  unfold conn.Conn.rto_ms
-  simp only [hr128, bind_ok, lift]
-  split <;> exact ⟨_, rfl⟩
-
 theorem loss_threshold_total_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
       th.val = max (flight.val / 2) (2 * mss.val) := by
@@ -526,7 +509,7 @@ theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
 pre-ACK timeout estimate. -/
 def EcnHoldSource {B E : Type} (row : conn.Conn B E) : Prop :=
   (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
-    core.num.U64.saturating_add row.now (connRtoU64 row) = seq.FAR
+    core.num.U64.saturating_add row.now (TcpEffect.rtoMs row) = seq.FAR
 
 /-- The source of a saturated pacing deadline after processing an ACK. -/
 def AckHoldSource {B E : Type} (before after : conn.Conn B E) : Prop :=

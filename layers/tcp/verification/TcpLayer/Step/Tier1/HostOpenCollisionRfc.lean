@@ -39,16 +39,6 @@ theorem hold_fin_keeps_earlier {B E : Type}
 
 #print axioms hold_fin_keeps_earlier
 
-private theorem timers_settle_eq (t : conn.Timers) :
-    ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } := by
-  unfold conn.Timers.settle
-  obtain ⟨m1, hm1, _⟩ := TcpEffect.min64_exists t.retransmit t.persist
-  obtain ⟨m2, hm2, _⟩ := TcpEffect.min64_exists t.time_wait t.ack
-  obtain ⟨m3, hm3, _⟩ := TcpEffect.min64_exists m1 m2
-  obtain ⟨m4, hm4, _⟩ := TcpEffect.min64_exists m3 t.idle
-  rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
-  exact ⟨m4, rfl⟩
-
 /-- RFC 9293 §3.8.3 MUST-20/21: `set_r2` configures R2 per connection (a time
 limit of its own; R1 stays `R1_RETRANSMISSIONS`), and `take_negative_advice`
 delivers/clears pending negative advice to IP. -/

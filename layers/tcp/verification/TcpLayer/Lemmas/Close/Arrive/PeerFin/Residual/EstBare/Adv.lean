@@ -101,6 +101,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on an advancing ACK: ProcRowOk -/
 
@@ -509,14 +510,14 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
           inRange32_of_lt_of_le hadv hlt env.flight_le⟩
       exact hmatch0.last_send_rto hft hestL _ t0 r0 hout0 hls
     have htimer_disj : c'.timers.retransmit = seq.FAR ∨
-        (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤
+        (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
           c'.timers.retransmit.val ∨
         c'.send.una = c'.send.max := by
       have hrt_eq : c'.timers.retransmit = c2.timers.retransmit := (hntw_t hntw').1
       have hrtt_eq : c'.rtt = c2.rtt := htk.rtt
       rcases r_rt with h1 | h2 | hfull
       · exact Or.inl (hrt_eq.trans h1)
-      · exact Or.inr (Or.inl (by rw [hrt_eq]; simpa [TcpLayerTopCloseSpec.connRtoU64, hrtt_eq] using h2))
+      · exact Or.inr (Or.inl (by rw [hrt_eq]; simpa [TcpEffect.rtoMs, hrtt_eq] using h2))
       · exact Or.inr (Or.inr (by rw [huna_eq, g_max, hfull]))
     rw [hes_split]
     exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_timer hestL hready hes2_react

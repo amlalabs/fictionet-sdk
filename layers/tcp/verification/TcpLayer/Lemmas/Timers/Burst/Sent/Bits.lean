@@ -94,39 +94,6 @@ theorem timerReached_mono_ge (t1 t2 clk : U64) (hle : t1.val ≤ t2.val) :
     simp [h1]
   · exact Nat.zero_le _
 
-theorem rto_ms_val' {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (rto : U64)
-    (h : conn.Conn.rto_ms iR iM eR eM c = ok rto) :
-    rto.val = min c.incarnation.rtt.rto.val seq.FAR.val := by
-  unfold conn.Conn.rto_ms at h
-  obtain ⟨r, hr, h⟩ := bind_ok_inv h
-  have hrv : r.val = c.incarnation.rtt.rto.val := by
-    have hsp := RttProofs.tcp_rto_spec c.incarnation.rtt
-    rw [hr] at hsp
-    simpa [RttProofs.tcp] using hsp
-  simp only [lift, bind_ok] at h
-  have hfar128 : (UScalar.cast UScalarTy.U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [seq.FAR_val]; decide
-    exact Nat.mod_eq_of_lt hlt
-  split at h
-  · rename_i hgt; obtain rfl := ok_inj h
-    have : seq.FAR.val < r.val := by rw [← hfar128]; exact hgt
-    omega
-  · rename_i hle; obtain rfl := ok_inj h
-    have hlev : r.val ≤ seq.FAR.val := by
-      have : ¬ (UScalar.cast UScalarTy.U128 seq.FAR).val < r.val := hle
-      rw [hfar128] at this; omega
-    rw [UScalar.cast_val_eq]
-    have hlt64 : r.val < 2 ^ UScalarTy.U64.numBits := by
-      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      have h2 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
-      omega
-    rw [Nat.mod_eq_of_lt hlt64, hrv]; omega
-
 theorem add_ok_val64 (a b c : U64) (h : a + b = ok c) : c.val = a.val + b.val :=
   add_ok a b c h
 

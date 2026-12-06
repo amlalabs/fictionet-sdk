@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -256,7 +257,7 @@ theorem tick_quiet_timers {B E : Type}
         obtain ⟨i3, hi3, hb⟩ := bind_ok_inv hb
         obtain ⟨t, ht, hb⟩ := bind_ok_inv hb
         obtain rfl := ok_inj hb
-        obtain ⟨ht_eq, ht_wake⟩ := timers_settle_wake _ t ht
+        obtain ⟨ht_eq, ht_wake⟩ := TcpEffect.settle_wake _ t ht
         have hack_gt : i1 ≠ seq.FAR → now.val < i1.val := by
           cases b3 with
           | true =>

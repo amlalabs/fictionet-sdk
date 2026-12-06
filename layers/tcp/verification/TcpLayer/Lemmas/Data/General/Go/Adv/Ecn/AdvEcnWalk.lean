@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,9 +99,9 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     d.ecn = x.ecn ∧ d.now = x.now ∧
     (x.ecn.timer_hold = true →
       x.timers.retransmit.val ≤ d.timers.retransmit.val ∧
-      (core.num.U64.saturating_add x.now (TcpLayerTopCloseSpec.connRtoU64 d)).val ≤
+      (core.num.U64.saturating_add x.now (TcpEffect.rtoMs d)).val ≤
         d.timers.retransmit.val ∧
-      (d.timers.retransmit = core.num.U64.saturating_add x.now (TcpLayerTopCloseSpec.connRtoU64 d) ∨
+      (d.timers.retransmit = core.num.U64.saturating_add x.now (TcpEffect.rtoMs d) ∨
         d.timers.retransmit = x.timers.retransmit)) := by
   obtain ⟨d', hrun', -, -, -, -, -, -, -, -, -, hcmsD, -, -, hnowD, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hecnD, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec iR iM eR eM lwB lwE x ack stamps eb
@@ -174,10 +175,10 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have tail : d'.ecn = x1.ecn ∧ d'.cold_mask = x1.cold_mask ∧ d'.now = x1.now ∧ d'.rtt = x1.rtt ∧
       ((x1.cold_mask &&& conn.COLD_RX) ≠ 0#u8 → x1.ecn.timer_hold = true →
         x1.timers.retransmit.val ≤ d'.timers.retransmit.val ∧
-        (core.num.U64.saturating_add x1.now (TcpLayerTopCloseSpec.connRtoU64 x1)).val ≤
+        (core.num.U64.saturating_add x1.now (TcpEffect.rtoMs x1)).val ≤
           d'.timers.retransmit.val ∧
         (d'.timers.retransmit = core.num.U64.saturating_add x1.now
-            (TcpLayerTopCloseSpec.connRtoU64 x1) ∨
+            (TcpEffect.rtoMs x1) ∨
           d'.timers.retransmit = x1.timers.retransmit)) := by
     split at h
     · -- SND.MAX acknowledged
@@ -189,8 +190,8 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         exact ⟨e1, e2, e3, e4, fun hrx _ => absurd hrx0 hrx⟩
       · split at h
         · obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-          rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto
-          have hrv : rto = TcpLayerTopCloseSpec.connRtoU64 x1 := (ok_inj hrto).symm
+          rw [TcpEffect.rto_ms_eq] at hrto
+          have hrv : rto = TcpEffect.rtoMs x1 := (ok_inj hrto).symm
           subst hrv
           split at h
           · rename_i hcond
@@ -219,18 +220,18 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           exact ⟨e1, e2, e3, e4, fun _ hh => absurd hh hth⟩
     · -- data still outstanding
       obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-      rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto
-      have hrv : rto = TcpLayerTopCloseSpec.connRtoU64 x1 := (ok_inj hrto).symm
+      rw [TcpEffect.rto_ms_eq] at hrto
+      have hrv : rto = TcpEffect.rtoMs x1 := (ok_inj hrto).symm
       subst hrv
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : after.ecn = x1.ecn ∧ after.cold_mask = x1.cold_mask ∧ after.now = x1.now ∧
           after.rtt = x1.rtt ∧
           ((x1.cold_mask &&& conn.COLD_RX) ≠ 0#u8 → x1.ecn.timer_hold = true →
             x1.timers.retransmit.val ≤ after.timers.retransmit.val ∧
-            (core.num.U64.saturating_add x1.now (TcpLayerTopCloseSpec.connRtoU64 x1)).val ≤
+            (core.num.U64.saturating_add x1.now (TcpEffect.rtoMs x1)).val ≤
               after.timers.retransmit.val ∧
             (after.timers.retransmit = core.num.U64.saturating_add x1.now
-                (TcpLayerTopCloseSpec.connRtoU64 x1) ∨
+                (TcpEffect.rtoMs x1) ∨
               after.timers.retransmit = x1.timers.retransmit)) := by
         split at timer
         · rename_i hrx0
@@ -258,8 +259,8 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
   obtain ⟨t1, t2, t3, t4, t5⟩ := tail
-  have hrto : TcpLayerTopCloseSpec.connRtoU64 x1 = TcpLayerTopCloseSpec.connRtoU64 d' := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [t4]
+  have hrto : TcpEffect.rtoMs x1 = TcpEffect.rtoMs d' := by
+    simp only [TcpEffect.rtoMs, conn.Conn.rtt] at t4 ⊢; rw [t4]
   have hnow : x1.now = x.now := t3.symm.trans hnowD
   have hecnD' : d'.ecn = x.ecn := hecnD
   have hhold1 : x1.ecn.timer_hold = true := by rw [← t1, hecnD']; exact hhold
@@ -311,7 +312,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (c2.state ≠ .TimeWait → c2.ecn.timer_hold = true →
       ((c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true) →
         c.timers.retransmit.val ≤ c2.timers.retransmit.val) ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c2)).val ≤
         c2.timers.retransmit.val) ∧
     (c2.congestion.recovery = .Fast →
       ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val) →
@@ -654,8 +655,8 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   · obtain ⟨-, k2', k3'⟩ := hrest.2.1 notTimeWait
     have k2 := k2'.trans e9t.1
     have k3 := k3'.trans e9t.2
-    have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 self3 := by
-      unfold TcpLayerTopCloseSpec.connRtoU64
+    have hrto2 : TcpEffect.rtoMs c2 = TcpEffect.rtoMs self3 := by
+      simp only [TcpEffect.rtoMs, conn.Conn.rtt] at k3 ⊢
       rw [k3]
     have hh2 : self2.ecn.timer_hold = true := by rw [← d1, ← e9o.2, ← hrest.1]; exact h
     obtain ⟨m1, m2, _⟩ := d3 hh2
@@ -705,7 +706,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (c2.state ≠ .TimeWait → c2.ecn.timer_hold = true →
       ((c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true) →
         c.timers.retransmit.val ≤ c2.timers.retransmit.val) ∧
-      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val ≤
+      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c2)).val ≤
         c2.timers.retransmit.val) ∧
     (c2.congestion.recovery = .Fast →
       ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val) →

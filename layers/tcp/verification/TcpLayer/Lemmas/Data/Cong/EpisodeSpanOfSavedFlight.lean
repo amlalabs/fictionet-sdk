@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -223,7 +224,7 @@ theorem arrive_handle_ece_spec {B E : Type}
     · simp only [hle, ↓reduceIte]
       set c0 : conn.Conn B E :=
         { c with incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true } }
-      obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c0
+      obtain ⟨rto_v, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM c0
       set at_ := core.num.U64.saturating_add c.now rto_v
       have hatv : at_.val = min (c.now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val := by
         show (core.num.U64.saturating_add c.now rto_v).val = _

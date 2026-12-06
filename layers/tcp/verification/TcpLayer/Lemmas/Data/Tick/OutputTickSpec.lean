@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -211,7 +213,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         exact RttSpec.FiniteTcp.expire_bounded
           ⟨RttProofs.config c.incarnation.rtt_config, hrtt_cfg⟩ (RttProofs.tcp c.incarnation.rtt) _ hrtt_b
       refine bind_ok_cont ht_rtt ?_
-      refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
+      refine bind_exists_cont ⟨_, TcpEffect.rto_ms_eq bR bM eR eM _⟩ ?_
       intro rto
       refine bind_ok_cont rfl ?_
       let backed : conn.Conn B E :=
@@ -390,7 +392,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           exact ⟨_, rfl, Or.inr ⟨rfl, h.1.1, h.1.2⟩⟩
         · exact ⟨_, rfl, Or.inl rfl⟩
       rintro r4 hr4
-      refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
+      refine bind_exists_cont ⟨_, TcpEffect.rto_ms_eq bR bM eR eM _⟩ ?_
       intro rto
       refine bind_ok_cont rfl ?_
       refine ⟨_, rfl, by rw [hs2eq]; exact hwf_tx, by rw [hs2eq]; exact hwf_rx,
@@ -543,7 +545,7 @@ theorem output_tick_spec {B E : Type}
               rintro ⟨fh, pending⟩ -
               refine bind_exists_cont ?_ ?_
               · split
-                · obtain ⟨r, hr⟩ := rto_ms_ok bR bM eR eM
+                · obtain ⟨r, hr, -⟩ := TcpEffect.rto_ms_exists bR bM eR eM
                     ({ c1 with
                       incarnation.retrans.first_handoff := fh,
                       incarnation.ecn.timer_hold := false } : conn.Conn B E)
@@ -637,7 +639,9 @@ theorem output_tick_spec {B E : Type}
         subst hs
         refine bind_cont (P := fun _ => True) (by split <;> exact ⟨_, rfl, trivial⟩) ?_
         intro i3 _
-        obtain ⟨t', ht', ht'eq, -⟩ := timers_settle_spec { c2.incarnation.timers with persist := i3, ack := i1 }
+        obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle { c2.incarnation.timers with persist := i3, ack := i1 } = ok t' :=
+          ⟨_, TcpEffect.settle_eq _⟩
+        obtain ⟨ht'eq, -⟩ := TcpEffect.settle_wake _ _ ht'
         refine bind_ok_cont ht' ?_
         refine ⟨_, rfl, htx2, hrx2, htxst, hrxst, hest, hsst, hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
         rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2,

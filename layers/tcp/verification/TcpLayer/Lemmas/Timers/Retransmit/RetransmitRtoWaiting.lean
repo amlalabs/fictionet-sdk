@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -204,7 +205,7 @@ theorem retransmit_rto_tail {B E : Type}
       incarnation.timers := { self1.timers with persist := seq.FAR },
       incarnation.send := { self1.send with next := next' },
       incarnation.rtt := rtt' }
-  obtain ⟨rto_u64, hrto_ms, hrto_ms_v⟩ := conn_rto_ms_spec bR bM eR eM rowRto
+  obtain ⟨rto_u64, hrto_ms, hrto_ms_v⟩ := TcpEffect.rto_ms_exists bR bM eR eM rowRto
   set retrans' := core.num.U64.saturating_add now rto_u64
   have hretrans_v : retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val := by
     have hfar : rtt'.rto.val ≤ seq.FAR.val := by rw [seq.FAR_val]; omega
@@ -263,7 +264,7 @@ theorem retransmit_rto_waiting {B E : Type}
   let syn : Bool := decide (marked.send.una = marked.send.iss)
   obtain ⟨rtt, expiry, rttBounded, rttValue, rttFloor, rttCap, rttShort⟩ :=
     rtt_expire_spec marked.rtt_config marked.rtt syn cfg valid bounded floor cap
-  obtain ⟨rto, rtoRead, rtoValue⟩ := conn_rto_ms_spec bR bM eR eM
+  obtain ⟨rto, rtoRead, rtoValue⟩ := TcpEffect.rto_ms_exists bR bM eR eM
     { marked with
       incarnation.rtt := rtt
       incarnation.congestion.recover := marked.incarnation.send.una

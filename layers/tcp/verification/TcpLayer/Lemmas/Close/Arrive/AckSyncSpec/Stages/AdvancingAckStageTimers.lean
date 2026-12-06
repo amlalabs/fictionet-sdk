@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -157,7 +158,7 @@ theorem ack_stage_spec
         self3.congestion.recovery = self2.congestion.recovery)) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       (self2.ecn.timer_hold = true ∨ self3.ecn.timer_hold = true) →
-      (core.num.U64.saturating_add self3.now (connRtoU64 self3)).val ≤ self3.timers.retransmit.val) ∧
+      (core.num.U64.saturating_add self3.now (TcpEffect.rtoMs self3)).val ≤ self3.timers.retransmit.val) ∧
     self3.probe_answered = c.probe_answered ∧ self3.congestion.repair = cg2.repair ∧
     self3.congestion.mss = cg2.mss ∧
     self3.ecn.timer_hold = ecn2.timer_hold ∧

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import CoreProofs.Effect.Rtt.Rto
 
 /-! # TcpLayerTopRoundSentUntil: what `Conn::sent` writes to `ep_round_until`
 
@@ -98,12 +99,11 @@ theorem round_sent_rr {cold sc : conn.SendCold} {rtt : fictionet_core.rtt.Tcp}
     ∃ rr, RoundRr rtt rr ∧
       sc.ep_round_until = TcpEffect.greater cold.ep_round_until
         (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
-  unfold output.round_sent fictionet_core.rtt.Tcp.smoothed_rtt
-    fictionet_core.rtt.Tcp.impl.rto at h
+  unfold output.round_sent fictionet_core.rtt.Tcp.smoothed_rtt at h
   cases hest : rtt.estimate with
   | none =>
     cases mrs <;>
-      simp only [hest, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq] at h <;>
+      simp only [hest, bind_ok, lift, CoreEffect.Rtt.rto_eq, TcpEffect.max64_eq, ite_ok_eq] at h <;>
       obtain rfl := ok_inj h <;>
       refine ⟨_, ⟨fun est he => (by rw [hest] at he; cases he), fun _ => ?_⟩, rfl⟩ <;>
       rw [TcpEffect.greater_val] <;>

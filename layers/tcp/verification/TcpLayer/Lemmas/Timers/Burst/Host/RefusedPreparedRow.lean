@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersSettle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -244,19 +245,11 @@ theorem tick_preserves_ft_wf {B E : Type}
         obtain ⟨t, ht, hb⟩ := bind_ok_inv hb
         obtain rfl := ok_inj hb
         have ht_ret : t.retransmit = self2.timers.retransmit := by
-          unfold conn.Timers.settle at ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+          rw [TcpEffect.settle_eq] at ht
           obtain rfl := ok_inj ht
           rfl
         have ht_id : t.idle = self2.timers.idle := by
-          unfold conn.Timers.settle at ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+          rw [TcpEffect.settle_eq] at ht
           obtain rfl := ok_inj ht; rfl
         have hcl_wake : (self2.state = .Closed ∨ self2.state = .Listen) → t.wake = seq.FAR := by
           intro hcl
@@ -269,16 +262,9 @@ theorem tick_preserves_ft_wf {B E : Type}
             split at hi3_eq
             · exact (ok_inj hi3_eq).symm
             · rw [(ok_inj hi3_eq).symm, hnone]; unfold conn.Timers.NONE; rfl
-          unfold conn.Timers.settle at ht
           rw [hnone, hi1_far, hi3_far] at ht
-          obtain ⟨_, h1, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, h2, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, h3, ht⟩ := bind_ok_inv ht
-          obtain ⟨_, h4, ht⟩ := bind_ok_inv ht
-          obtain rfl := ok_inj ht
-          have m1 := TcpEffect.min64_val h1; have m2 := TcpEffect.min64_val h2
-          have m3 := TcpEffect.min64_val h3; have m4 := TcpEffect.min64_val h4
-          apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE] at m1 m2 m3 m4 ⊢; omega
+          obtain ⟨-, wake⟩ := TcpEffect.settle_wake _ _ ht
+          apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE] at wake ⊢; omega
         refine ⟨⟨fun hft2 hnt => hwf2.ka_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
           fun hft2 hnt => hwf2.ut_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
           hwf2.idle_off_iff, hwf2.idle_off_ka,

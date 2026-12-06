@@ -30,6 +30,8 @@ import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -335,22 +337,6 @@ def IdleExact {B E : Type} (row : conn.Conn B E) : Prop :=
   (row.incarnation.idle = conn.Idle.On →
     row.incarnation.keep_alive_at.val = kaDeadline row ∧ row.incarnation.user_timeout_at.val = utDeadline row)
 
-/-- Helper: `conn.Timers.settle` computes `wake = min(retransmit, ack, time_wait, persist, idle)`. -/
-theorem timers_settle_wake (t t' : conn.Timers)
-    (h : conn.Timers.settle t = ok t') :
-    t' = { t with wake := t'.wake } ∧
-    t'.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
-  unfold conn.Timers.settle at h
-  obtain ⟨m1, h1, h⟩ := bind_ok_inv h
-  obtain ⟨m2, h2, h⟩ := bind_ok_inv h
-  obtain ⟨m3, h3, h⟩ := bind_ok_inv h
-  obtain ⟨m4, h4, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have v1 := TcpEffect.min64_val h1; have v2 := TcpEffect.min64_val h2
-  have v3 := TcpEffect.min64_val h3; have v4 := TcpEffect.min64_val h4
-  refine ⟨rfl, ?_⟩
-  dsimp only; omega
-
 /-- Helper: after `alive.Conn.idle_due` returns `(false, self1)`, `self1.incarnation.timers.idle` is strictly
 greater than `now` (when `now < FAR`). -/
 structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
@@ -401,7 +387,7 @@ theorem hold_quiet_timers {B E : Type}
   obtain ⟨t_pre, ht_pre, h⟩ := bind_ok_inv h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  obtain ⟨ht_eq, ht_wake⟩ := timers_settle_wake t_pre t ht
+  obtain ⟨ht_eq, ht_wake⟩ := TcpEffect.settle_wake t_pre t ht
   have hs1_p : self1.owes = row.owes ∧ self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
       self1.incarnation.timers.ack = row.incarnation.timers.ack ∧ self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
       self1.incarnation.timers.idle = row.incarnation.timers.idle ∧
@@ -420,7 +406,7 @@ theorem hold_quiet_timers {B E : Type}
             simp only [lift, bind_ok] at hs1
             obtain rfl := ok_inj hs1
             have hrto_pos : 0 < rto_v.val := by
-              obtain ⟨r_ms, hr_ms, hr_msv⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec iR iM eR eM row
+              obtain ⟨r_ms, hr_ms, hr_msv⟩ := TcpEffect.rto_ms_exists iR iM eR eM row
               unfold output.Conn.persist_ms at hrto_v
               rw [hr_ms, bind_ok] at hrto_v
               split at hrto_v
