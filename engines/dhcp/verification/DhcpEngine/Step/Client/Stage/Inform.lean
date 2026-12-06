@@ -122,14 +122,10 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
   -- The send.
-  obtain ⟨secs, send', -, ⟨hmsg', hsecs, hsend⟩⟩ :=
-    DhcpEngineSend.message_spec asRef cl inst cM (.Inform addr)
-  rw [hmsg, Result.ok.injEq] at hmsg'
-  subst hmsg'
-  have hsecs0 : secs.val = 0 := by
-    rcases hsecs with h0 | h0
-    · exact h0
-    · rw [h0]; simp [cM]
+  have hsend : send = DhcpEngineSend.messageOf cM (.Inform addr) :=
+    DhcpEffect.ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst cM (.Inform addr)))
+  have hsecs0 : (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0 := by
+    rw [DhcpEffect.elapsedOf_val]; simp [cM]
   have hdst : dst.dstIp = ofU32 (DhcpEngineSend.knownDest false c.config.known_server) := by
     show (DhcpEngineSend.sendToDest send).dstIp = _
     rw [hsend]; rfl
@@ -195,7 +191,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hmsecs : msg.secs = 0 := by
     show DhcpEngineSend.u16Of send.secs = 0
     rw [hsend]
-    show UInt16.ofNat secs.val = 0
+    show UInt16.ofNat (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0
     rw [hsecs0]; rfl
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by

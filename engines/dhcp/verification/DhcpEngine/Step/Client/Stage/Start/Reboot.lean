@@ -71,21 +71,17 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
   have hvals := valsOf_eq inst c vals hI.values
   have hknown := known_host c.config OUT hI.sound
   -- the message
-  obtain ⟨secs, send', -, ⟨hmsg', hsecs, hsend⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
-    (rebootFrom c a w ei) (.Reboot L.configuration.address)
-  rw [hmsg] at hmsg'
-  have hss : send' = send := (ok_inj hmsg').symm
-  subst hss
-  have hs0 : secs.val = 0 := by
-    rcases hsecs with h | h
-    · exact h
-    · rw [h]; simp [rebootFrom]
-  have hdest : send'.destination = DhcpEngineSend.knownDest false c.config.known_server := by
-    rw [hsend]; simp [DhcpEngineSend.expectedSend, rebootFrom, hkt]
-  have hsx : send'.xid = w := by rw [hsend]; rfl
-  have hsecs' : send'.secs = secs := by rw [hsend]; rfl
-  have hprl : send'.prl = .Configured := by rw [hsend]; rfl
-  have hreq : send'.requested_ip = some L.configuration.address := by rw [hsend]; rfl
+  have hsend : send = DhcpEngineSend.messageOf (rebootFrom c a w ei) (.Reboot L.configuration.address) :=
+    ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst _ _))
+  have hs0 : send.secs.val = 0 := by
+    rw [hsend]
+    show (DhcpEffect.elapsedOf _ _).val = 0
+    rw [DhcpEffect.elapsedOf_val]; simp [rebootFrom]
+  have hdest : send.destination = DhcpEngineSend.knownDest false c.config.known_server := by
+    rw [hsend]; simp [DhcpEngineSend.messageOf, DhcpEngineSend.expectedSend, rebootFrom, hkt]
+  have hsx : send.xid = w := by rw [hsend]; rfl
+  have hprl : send.prl = .Configured := by rw [hsend]; rfl
+  have hreq : send.requested_ip = some L.configuration.address := by rw [hsend]; rfl
   -- the client after
   have f_phase : c₁.phase = .Rebooting := by subst hc₁; rfl
   have f_xid : c₁.xid = w := by subst hc₁; rfl
@@ -110,26 +106,26 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
   have f_out : c₁.outputs = q := by subst hc₁; rfl
   have f_next : c₁.next_at = some t := by subst hc₁; rfl
   -- the step
-  have hsends : sendsIn c c₁ = [send'] := by
+  have hsends : sendsIn c c₁ = [send] := by
     unfold sendsIn
     rw [f_out, itemsOf_of_holds q _ hq]
     simp
-  let dst : Dhcp.IPv4 := ofU32 send'.destination
-  let m := DhcpEngineSend.sendToMessage c.config vals.val send'
+  let dst : Dhcp.IPv4 := ofU32 send.destination
+  let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
-    [(.requestInitReboot (leaseOf L).addr, m, bytesOf c.config vals send',
-      DhcpEngineSend.sendToDest send')]
+    [(.requestInitReboot (leaseOf L).addr, m, bytesOf c.config vals send,
+      DhcpEngineSend.sendToDest send)]
   let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩
   have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.boot (some (leaseOf L)) c.now.val)
       (sendsIn c c₁) = out := by
     rw [hsends, hvals]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.boot (some (leaseOf L)) c.now.val) c₁ out = g' := rfl
   have hmx : m.xid = ofU32 w := by
-    show UInt32.ofNat send'.xid.val = UInt32.ofNat w.val
+    show UInt32.ofNat send.xid.val = UInt32.ofNat w.val
     rw [hsx]
   have hms : m.secs = 0 := by
-    show UInt16.ofNat send'.secs.val = 0
-    rw [hsecs', hs0]; rfl
+    show UInt16.ofNat send.secs.val = 0
+    rw [hs0]; rfl
   have hstate := reboot_state asRef inst c c₁ g w dst m hl hch hinf L f_phase f_xid f_req
     f_started f_secs f_dd f_count f_chosen f_lease f_rem f_inf f_cand f_cfg f_arenas hmx
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .boot (some (leaseOf L)) c.now.val,
@@ -169,14 +165,14 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
   have hlab : DhcpEngineSend.kindToClientSend (rebootFrom c a w ei) Dhcp.Examples.discoverMessage
       (.Reboot L.configuration.address) = .requestInitReboot (leaseOf L).addr := rfl
   have hsm := DhcpEngineSend.message_client_send_must asRef cl inst (rebootFrom c a w ei)
-    (.Reboot L.configuration.address) Dhcp.Examples.discoverMessage send' vals.val
+    (.Reboot L.configuration.address) Dhcp.Examples.discoverMessage send vals.val
     (fun _ _ _ h => by cases h) hmsg
   rw [hlab] at hsm
   have hdo := DhcpEngineSend.message_client_dest_ok asRef cl inst (rebootFrom c a w ei)
-    (.Reboot L.configuration.address) Dhcp.Examples.discoverMessage send' (fun a ha => hknown a ha)
+    (.Reboot L.configuration.address) Dhcp.Examples.discoverMessage send (fun a ha => hknown a ha)
     (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   rw [hlab] at hdo
-  have hwire := wire_ok asRef cl inst (rebootFrom c a w ei) (.Reboot L.configuration.address) send'
+  have hwire := wire_ok asRef cl inst (rebootFrom c a w ei) (.Reboot L.configuration.address) send
     vals hI.accepted hmsg
   refine ⟨?_, ⟨f_now, by rw [f_ei]; exact grow_two _ _ hei2, by rw [f_tries]; exact Nat.le_add_left _ _⟩⟩
   unfold StageConcl
@@ -266,7 +262,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
               rw [f_rr]; exact hI.no_reuse
             | tried =>
               exact (fun _ => by
-                show (ofU32 send'.destination == Dhcp.limitedBroadcast) = triedOf c₁
+                show (ofU32 send.destination == Dhcp.limitedBroadcast) = triedOf c₁
                 unfold triedOf
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
                 generalize BROADCAST = _b
@@ -303,7 +299,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
       have hx' := List.mem_singleton.1 hx
       subst hx'
       refine ⟨rfl, fun _ => ?_⟩
-      show (match send'.prl with
+      show (match send.prl with
         | .Omitted => none
         | .Configured => c.config.prl.map (fun sp => DhcpEngineSend.specBytes
             (DhcpEngineSend.spanOctets vals.val sp))

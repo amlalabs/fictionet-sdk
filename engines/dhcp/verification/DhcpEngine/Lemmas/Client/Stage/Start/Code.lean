@@ -3,6 +3,7 @@ import DhcpEngine.Effect.Client.RebootAddress
 import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Timer
+import DhcpEngine.Effect.Client.KnownOrBroadcast
 
 /-! # `Client.start`, read as the client it leaves
 
@@ -159,7 +160,8 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
     (hr : c.phase = .InitReboot → c.remembered = none) :
     ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) xs
       .Discover send w := by
-  obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
+  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with started_at := c.now }
+  generalize Array.repeat OFFERS none = a at ha
   cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
   | reboot h1 hnt ho hem h =>
     cases DhcpEffect.ok_inj (ha.symm.trans h1)
@@ -171,7 +173,7 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
   obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
-  rw [DhcpEngineSend.known_or_broadcast_spec] at hi
+  rw [DhcpEngineSend.known_or_broadcast_eq] at hi
   have hi' := ok_inj hi
   subst hi'
   obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom
@@ -189,7 +191,8 @@ theorem start_reboot_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (hp : c.phase = .InitReboot) (hl : c.remembered = some l) :
     ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (rebootFrom c a w ei) xs
       (.Reboot l.configuration.address) send w := by
-  obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
+  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with started_at := c.now }
+  generalize Array.repeat OFFERS none = a at ha
   cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
   | discover h1 hnt ho hi hem h =>
     cases DhcpEffect.ok_inj (ha.symm.trans h1)

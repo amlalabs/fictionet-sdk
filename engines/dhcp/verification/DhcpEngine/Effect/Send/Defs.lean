@@ -10,6 +10,7 @@ import FictionetEngineDhcp.Groups.identity_sound
 import FictionetEngineDhcp.Groups.fresh_identifiers
 import FictionetEngineDhcp.Groups.lease_request_sound
 import DhcpBehavior
+import DhcpEngine.Record.Build
 import DhcpEngine.Effect.Client.Broadcast
 
 
@@ -173,15 +174,13 @@ def needsBroadcastFor (cfg : ClientConfig) : Kind → Bool
     !cfg.can_receive_unconfigured_unicast || cfg.hlen == 0#u8
   | .Renew .. | .Rebind _ | .Inform _ | .Decline .. | .Release .. => false
 
-/-- The fields `Client.message` fixes, given elapsed `secs`, written over
-the send `_s`: a send `s` the code made has these fields exactly when
-`s = expectedSend self secs s kind`. Today they are all of `Send`'s fields,
-so nothing of `_s` is read; a field Rust adds comes from `_s`. -/
+/-- The send `Client.message` builds for `kind`, given the elapsed `secs`
+(`DhcpEngineSend.messageOf` fills them in). -/
 def expectedSend {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (secs : U16) (_s : Send) : Kind → Send
+    (self : Client B M V D W S OFFERS OUT) (secs : U16) : Kind → Send
   | .Discover =>
     let dst := knownDest self.known_tried self.config.known_server
-    { _s with
+    { DhcpBuild.send with
       kind := .Discover
       xid := self.xid
       secs := secs
@@ -199,7 +198,7 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := decide (dst = BROADCAST) }
   | .Select xid server address =>
     let dst := selectDest self.tries self.known_tried self.discover_destination
-    { _s with
+    { DhcpBuild.send with
       kind := .Request
       xid := if self.tries = 1#u64 then xid else self.xid
       secs := self.discover_secs
@@ -217,7 +216,7 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := decide (dst = BROADCAST) }
   | .Reboot address =>
     let dst := knownDest self.known_tried self.config.known_server
-    { _s with
+    { DhcpBuild.send with
       kind := .Request
       xid := self.xid
       secs := secs
@@ -234,7 +233,7 @@ def expectedSend {OFFERS OUT : Usize}
       destination := dst
       link_broadcast := decide (dst = BROADCAST) }
   | .Renew address server =>
-    { _s with
+    { DhcpBuild.send with
       kind := .Request
       xid := self.xid
       secs := secs
@@ -250,7 +249,7 @@ def expectedSend {OFFERS OUT : Usize}
       destination := server
       link_broadcast := decide (server = BROADCAST) }
   | .Rebind address =>
-    { _s with
+    { DhcpBuild.send with
       kind := .Request
       xid := self.xid
       secs := secs
@@ -267,7 +266,7 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := true }
   | .Inform address =>
     let dst := knownDest self.known_tried self.config.known_server
-    { _s with
+    { DhcpBuild.send with
       kind := .Inform
       xid := self.xid
       secs := secs
@@ -283,7 +282,7 @@ def expectedSend {OFFERS OUT : Usize}
       destination := dst
       link_broadcast := decide (dst = BROADCAST) }
   | .Decline address server =>
-    { _s with
+    { DhcpBuild.send with
       kind := .Decline
       xid := self.xid
       secs := 0#u16
@@ -299,7 +298,7 @@ def expectedSend {OFFERS OUT : Usize}
       destination := BROADCAST
       link_broadcast := true }
   | .Release address server =>
-    { _s with
+    { DhcpBuild.send with
       kind := .Release
       xid := self.xid
       secs := 0#u16
@@ -404,96 +403,6 @@ theorem no_lease_codes_filtered (l : List U8) :
   obtain ⟨u, hu_mem, rfl⟩ := hc
   rw [List.mem_filter] at hu_mem
   exact keptBeforeDiscover_specOctet u hu_mem.2
-
-/-! ## Configuration predicates -/
-
-/-- `identity_sound` holds iff the hardware address fits in the 16-octet
-`chaddr` field, the client identifier sent (if any) has length ≥ 2 or the
-hardware address is non-empty, and an empty hardware address forbids
-unconfigured unicast. -/
-theorem identity_sound_spec (config : ClientConfig) :
-    ∃ b, identity_sound config = ok b ∧
-      (b = true ↔
-        config.hlen.val ≤ 16 ∧
-        (match config.client_id with
-         | .Absent => config.hlen.val ≠ 0
-         | .Hardware => config.hlen.val ≠ 0
-         | .Octets id => 2 ≤ id.length.val) ∧
-        (config.hlen.val ≠ 0 ∨ config.can_receive_unconfigured_unicast = false)) := by
-  unfold identity_sound
-  have hcast : lift (UScalar.cast .Usize config.hlen) = ok (UScalar.cast .Usize config.hlen) := rfl
-  rw [hcast, bind_ok]
-  generalize hn : UScalar.cast .Usize config.hlen = n
-  have hnv : n.val = config.hlen.val := by rw [← hn]; scalar_tac
-  have hle16 : n ≤ 16#usize ↔ config.hlen.val ≤ 16 := by
-    simp [UScalar.le_equiv, hnv]
-  have hne0 : (n != 0#usize) = true ↔ config.hlen.val ≠ 0 := by
-    simp only [bne_iff_ne, ne_eq]
-    constructor
-    · intro h heq
-      apply h
-      apply UScalar.eq_of_val_eq
-      simpa [hnv] using heq
-    · intro h heq
-      apply h
-      have := congrArg UScalar.val heq
-      simpa [hnv] using this
-  cases hcid : config.client_id with
-  | Absent =>
-    simp only [bind_ok]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
-      Bool.not_eq_true, and_assoc]
-  | Hardware =>
-    simp only [bind_ok]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
-      Bool.not_eq_true, and_assoc]
-  | Octets id =>
-    have hge2 : id.length ≥ 2#usize ↔ 2 ≤ id.length.val := by
-      simp [ge_iff_le, UScalar.le_equiv]
-    simp only [bind_ok]
-    refine ⟨_, rfl, ?_⟩
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0, hge2,
-      Bool.not_eq_true, and_assoc]
-
-/-- Any `ClientConfig` accepted by `identity_sound` has `hlen ≤ 16`. -/
-theorem identity_sound_hw_len {config : ClientConfig} (h : identity_sound config = ok true) :
-    config.hlen.val ≤ 16 := by
-  obtain ⟨b, hb, hiff⟩ := identity_sound_spec config
-  rw [h, Result.ok.injEq] at hb
-  subst hb
-  exact (hiff.mp rfl).1
-
-/-- `fresh_identifiers` accepts `Random` and `Sequential` and rejects `Reuse`
-(RFC 2131 §4.1). -/
-theorem fresh_identifiers_spec (policy : XidPolicy) :
-    ∃ b, fresh_identifiers policy = ok b ∧
-      (b = true ↔ policy = .Random ∨ policy = .Sequential) := by
-  cases policy <;> simp [fresh_identifiers]
-
-/-- `lease_request_sound` rejects finite `Seconds 0xFFFFFFFF` (reserved for
-infinity, RFC 2131 §3.3). -/
-theorem lease_request_sound_spec (lease : Option fictionet_engine_dhcp.Duration) :
-    ∃ b, lease_request_sound lease = ok b ∧
-      (b = true ↔ ∀ n, lease = some (.Seconds n) → n ≠ 4294967295#u32) := by
-  cases lease with
-  | none => simp [lease_request_sound]
-  | some d =>
-    cases d with
-    | Seconds n => simp [lease_request_sound, bne_iff_ne]
-    | Infinity => simp [lease_request_sound]
-
-/-- `Client.known_or_broadcast` returns the configured server or `BROADCAST`. -/
-theorem known_or_broadcast_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    Client.known_or_broadcast coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-      ok (knownDest false self.config.known_server) := by
-  unfold Client.known_or_broadcast knownDest
-  cases self.config.known_server <;> rfl
 
 
 end DhcpEngineSend

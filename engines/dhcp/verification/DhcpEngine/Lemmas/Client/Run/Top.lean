@@ -230,7 +230,7 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 theorem within_fresh (c : Client B M V D W S OFFERS OUT)
     (h : Client.within asRef cl inst c = ok true) :
     c.now.val ≤ 2 ^ 62 ∧ c.entropy_index.val ≤ 2 ^ 62 ∧ c.tries.val ≤ 2 ^ 62 := by
-  rw [DhcpEngineClient.within_spec] at h
+  rw [DhcpEngineClient.within_eq] at h
   simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   have e1 := (UScalar.le_equiv _ _).1 h1
@@ -373,7 +373,7 @@ theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
     subst hneed
     have h1 : ¬ (Slice.len scratch).val < fictionet_proto_dhcp.dhcp.MAX_MESSAGE.val :=
       fun h' => hlt ((UScalar.lt_equiv _ _).2 h')
-    rw [Slice.len_val, DhcpClientEncode.max_message_val] at h1
+    rw [Slice.len_val, DhcpEffect.max_message_val] at h1
     have h3 : scratch.length = scratch.val.length := rfl
     omega
   obtain ⟨q', hq', hholds⟩ := QueueProofs.new_spec (Output B) OUT

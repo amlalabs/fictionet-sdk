@@ -118,21 +118,14 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     new_xid := fun hxe => by
       obtain ⟨hs, hoc⟩ := hcase' hxe
       refine ⟨?_, hoc⟩
-      obtain ⟨secs, send', hel, ⟨hm', -, hsend'⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
+      have hm' := DhcpEngineSend.message_eq asRef cl inst
         { retryClient c x i ei2 with
           discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
           discover_destination := BROADCAST } .Discover
       rw [hm] at hm'
       obtain rfl := ok_inj hm'
-      rw [hsend']
-      show ds = secs
-      have h2 : Client.elapsed asRef cl inst
-          ({ retryClient c x i ei2 with
-            discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-            discover_destination := BROADCAST } : Client B M V D W S OFFERS OUT) = ok ds :=
-        (DhcpEffect.elapsed_congr asRef cl inst (retryClient c x i ei2) _ rfl rfl).trans hs
-      rw [h2] at hel
-      exact ok_inj hel
+      rw [DhcpEffect.elapsed_eq] at hs
+      exact (ok_inj hs).symm
     queue_holds := hq'
     ei'_val := hei'
     bounded_ok := hb

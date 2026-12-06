@@ -61,9 +61,10 @@ theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay :
         inform_address := none } := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst d entropy delay c').mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { d with
+    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { d with
       next_at := some at_, phase := Phase.Init, entropy_index := index,
       lease := none, candidate := none, chosen := none, remembered := none }
+    generalize Array.repeat OFFERS none = a at ha
     rw [ha] at hc
     obtain rfl := DhcpEffect.ok_inj hc
     obtain ⟨x, hx, hjv⟩ := DhcpEffect.draw_ok hj

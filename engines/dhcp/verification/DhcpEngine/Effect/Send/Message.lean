@@ -76,15 +76,14 @@ theorem message_client_send_must
     Dhcp.ClientSendMust (⟨self.config.htype.bv⟩) (specBytes (hwOf self.config))
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
-    message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
-  rw [hmsg', Result.ok.injEq] at hmsg
+  rw [message_eq coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind,
+    Result.ok.injEq] at hmsg
   subst hmsg
-  rw [hsend_eq]
+  unfold messageOf
   obtain ⟨hhlen, hhwAddr⟩ := sendToMessage_hwAddr self.config vals _
-  have hmt := sendToMessage_msgType self.config vals (expectedSend self secs send' kind)
-  have hsid := sendToMessage_serverId self.config vals (expectedSend self secs send' kind)
-  have hrip := sendToMessage_requestedIp self.config vals (expectedSend self secs send' kind)
+  have hmt := sendToMessage_msgType self.config vals (expectedSend self (DhcpEffect.elapsedOf self.now self.started_at) kind)
+  have hsid := sendToMessage_serverId self.config vals (expectedSend self (DhcpEffect.elapsedOf self.now self.started_at) kind)
+  have hrip := sendToMessage_requestedIp self.config vals (expectedSend self (DhcpEffect.elapsedOf self.now self.started_at) kind)
   cases kind with
   | Discover =>
     refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
@@ -217,11 +216,10 @@ theorem message_client_dest_ok
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.ClientDestOk (kindToClientSend self offer kind)
       (self.config.known_server.map u32Of) (sendToDest send) := by
-  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
-    message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
-  rw [hmsg', Result.ok.injEq] at hmsg
+  rw [message_eq coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind,
+    Result.ok.injEq] at hmsg
   subst hmsg
-  rw [hsend_eq]
+  unfold messageOf
   cases kind with
   | Discover =>
     refine ⟨rfl, rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
@@ -261,11 +259,10 @@ theorem message_client_send_should
     Dhcp.ClientSendShould (needsBroadcastFor self.config kind)
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
-    message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
-  rw [hmsg', Result.ok.injEq] at hmsg
+  rw [message_eq coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind,
+    Result.ok.injEq] at hmsg
   subst hmsg
-  rw [hsend_eq]
+  unfold messageOf
   have hbcast_eq :
       ((!self.config.can_receive_unconfigured_unicast) ||
         decide (self.config.hlen = 0#u8)) =
@@ -366,11 +363,10 @@ theorem message_vendor_class_should
     Dhcp.VendorClassShould (self.config.vendor_class.map (fun sp => specBytes (spanOctets vals sp)))
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
-    message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
-  rw [hmsg', Result.ok.injEq] at hmsg
+  rw [message_eq coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind,
+    Result.ok.injEq] at hmsg
   subst hmsg
-  rw [hsend_eq]
+  unfold messageOf
   cases kind <;> intro hdr
   all_goals first
     | rfl

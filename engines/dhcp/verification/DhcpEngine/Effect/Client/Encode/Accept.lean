@@ -1,6 +1,7 @@
 import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Effect.Client.Encode.Parts
 import DhcpEngine.Effect.Dhcp.Limits
+import DhcpEngine.Effect.Client.IdentitySound
 
 /-! # What `Client::new` checks of a configuration
 
@@ -27,26 +28,22 @@ theorem octs_le (n : Nat) : octs n ≤ 66022 := by
   · omega
   · split <;> omega
 
-theorem max_message_val : dhcp.MAX_MESSAGE.val = 65507 := DhcpEffect.max_message_val
-
 /-- The longest send `Client::new` allows (`MAX_SEND`): a 576-octet IPv4 datagram
 less its 20-octet IP header and 8-octet UDP header (RFC 791 section 3.1). -/
 theorem max_send_val : MAX_SEND.val = 548 := by simp [MAX_SEND]
-
-theorem min_message_val : dhcp.MIN_MESSAGE.val = 240 := DhcpEffect.min_message_val
 
 /-- `option_octets`. -/
 theorem option_octets_spec (n : Usize) :
     ∃ r, option_octets n = ok r ∧ r.val = octs n.val := by
   unfold option_octets octs
   by_cases hgt : n > dhcp.MAX_MESSAGE
-  · have hgt' : 65507 < n.val := by have := (UScalar.lt_equiv _ _).1 hgt; rw [max_message_val] at this; omega
+  · have hgt' : 65507 < n.val := by have := (UScalar.lt_equiv _ _).1 hgt; rw [DhcpEffect.max_message_val] at this; omega
     simp only [hgt, ↓reduceIte, hgt']
     obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := dhcp.MAX_MESSAGE) (y := 1#usize) (by rw [max_message_val]; scalar_tac))
-    exact ⟨r, hr, by rw [hrv, max_message_val]; rfl⟩
+      (Usize.add_spec (x := dhcp.MAX_MESSAGE) (y := 1#usize) (by rw [DhcpEffect.max_message_val]; scalar_tac))
+    exact ⟨r, hr, by rw [hrv, DhcpEffect.max_message_val]; rfl⟩
   · have hle : ¬ 65507 < n.val := by
-      intro h; exact hgt ((UScalar.lt_equiv _ _).2 (by rw [max_message_val]; omega))
+      intro h; exact hgt ((UScalar.lt_equiv _ _).2 (by rw [DhcpEffect.max_message_val]; omega))
     simp only [hgt, ↓reduceIte, hle]
     obtain ⟨r, hr, hrv⟩ := min_tlv_cost_spec n (by unfold minTlvCost; split <;> scalar_tac)
     unfold dhcp.min_tlv_cost at hr
@@ -137,8 +134,8 @@ theorem sends_fit_tail (cfg : ClientConfig) (idr : Usize) (hid : idr.val = idOct
     · have h1 : ¬ 28 < sel.val := h; simp [rest, h]; omega
   rw [hrest_eval, bind_ok]
   obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec (Usize.add_spec (x := dhcp.MIN_MESSAGE)
-    (y := 4#usize) (by rw [min_message_val]; scalar_tac))
-  have hi4v' : i4.val = 244 := by rw [hi4v, min_message_val]; rfl
+    (y := 4#usize) (by rw [DhcpEffect.min_message_val]; scalar_tac))
+  have hi4v' : i4.val = 244 := by rw [hi4v, DhcpEffect.min_message_val]; rfl
   rw [hi4, bind_ok]
   obtain ⟨i5, hi5, hi5v⟩ := Library.ok_of_spec (Usize.add_spec (x := i4) (y := idr)
     (by rw [hi4v', hid]; scalar_tac))
@@ -367,21 +364,21 @@ theorem spans_inside_true (cfg : ClientConfig) (values : Slice U8) (defaults : S
   · intro sp hsp
     rw [hsp] at hid
     dsimp only at hid
-    rw [DhcpEngineClient.inside_spec, Result.ok.injEq] at hid
+    rw [DhcpEngineClient.inside_eq, Result.ok.injEq] at hid
     rw [← hid] at hidt
     simpa using hidt
   · intro sp hsp
     rw [hsp] at hb
     unfold maybe_inside at hb
     dsimp only at hb
-    rw [DhcpEngineClient.inside_spec, Result.ok.injEq] at hb
+    rw [DhcpEngineClient.inside_eq, Result.ok.injEq] at hb
     rw [← hb] at hbt
     simpa using hbt
   · intro sp hsp
     rw [hsp] at hb1
     unfold maybe_inside at hb1
     dsimp only at hb1
-    rw [DhcpEngineClient.inside_spec, Result.ok.injEq] at hb1
+    rw [DhcpEngineClient.inside_eq, Result.ok.injEq] at hb1
     rw [← hb1] at hb1t
     simpa using hb1t
 

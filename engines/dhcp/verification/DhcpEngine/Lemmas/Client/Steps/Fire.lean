@@ -177,9 +177,10 @@ theorem fire_expire_spec {OFFERS OUT : Usize}
   obtain ⟨q', hnot, hq'⟩ := notice_spec asRef cl inst
     ({ self with previous_address := some l.configuration.address }) xs hq
     (.StopAddress l.configuration.address) hroom
-  obtain ⟨t, ei', a, ⟨hres, -, hlo, hhi⟩⟩ := restart_spec asRef cl inst EInst
+  obtain ⟨t, ei', a, ⟨hres, -, hlo, hhi⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
     ({ self with previous_address := some l.configuration.address, outputs := q' })
-    entropy 0#u64 hn he (by decide) x hb
+    entropy 0#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      (DhcpEngineSend.index_fits he) x hb
   dsimp only at hlo hhi
   have hltFalse : Dhcp.ltT (some self.now.val) (leaseOf l).expiry = false := by
     simp only [leaseOf, hexp, Option.map_some, Dhcp.ltT]
@@ -308,7 +309,7 @@ theorem select_xid_spec {OFFERS OUT : Usize}
   have hv : i1.val = self.entropy_index.val + 1 := by
     have := DhcpEffect.add_val hi1
     simpa using this
-  have hseq := DhcpEngineSend.transaction_sequence_spec asRef cl inst self
+  have hseq := DhcpEngineSend.transaction_sequence_eq asRef cl inst self
   have hword : Client.transaction_sequence asRef cl inst self = ok none →
       ∃ xid ei',
         Client.select_xid asRef cl inst EInst self entropy =
@@ -359,8 +360,7 @@ theorem message_ok {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) :
     ∃ send, Client.message asRef cl inst self kind = ok send := by
-  obtain ⟨-, send, -, h, -⟩ := DhcpEngineSend.message_spec asRef cl inst self kind
-  exact ⟨send, h⟩
+  exact ⟨_, DhcpEngineSend.message_eq asRef cl inst self kind⟩
 
 theorem emit_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
@@ -438,17 +438,18 @@ theorem begin_renewal_spec {OFFERS OUT : Usize}
   obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ := emit_spec asRef cl inst self1
     (if rebinding then Kind.Rebind l.configuration.address
      else Kind.Renew l.configuration.address l.server) xs hq hroom
-  obtain ⟨secs, send', -, ⟨hm', -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst self1
+  have hm' := DhcpEngineSend.message_eq asRef cl inst self1
     (if rebinding then Kind.Rebind l.configuration.address
      else Kind.Renew l.configuration.address l.server)
   rw [hmsg] at hm'
-  obtain rfl := DhcpEffect.ok_inj hm'
+  have hs := DhcpEffect.ok_inj hm'
   have hfields : send.xid = xid ∧ send.kind = SendType.Request ∧
       send.ciaddr = l.configuration.address ∧ send.server_id = none ∧
       send.requested_ip = none ∧
       send.destination = (if rebinding then BROADCAST else l.server) ∧
       send.source = l.configuration.address := by
     rw [hs]
+    unfold DhcpEngineSend.messageOf
     cases rebinding <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hxid, hkd, hci, hsid, hreq, hdest, hsrc⟩ := hfields
   generalize hE : ({ self1 with

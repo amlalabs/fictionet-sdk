@@ -115,6 +115,17 @@ def times (server : U32) (t1 : Option U64 := none) (t2 : Option U64 := none)
     Offer B :=
   { message, server, acceptable }
 
+/-- A send (a DHCPDISCOVER with every field zero, `none` or `false` by
+default). -/
+def send (kind : SendType := .Discover) (xid : U32 := 0#u32) (secs : U16 := 0#u16)
+    (broadcast : Bool := false) (ciaddr : U32 := 0#u32) (server_id : Option U32 := none)
+    (requested_ip : Option U32 := none) (lease_time : Option Duration := none)
+    (prl : Prl := .Omitted) (extras : Bool := false) (diagnostic : Diagnostic := .None)
+    (source : U32 := 0#u32) (destination : U32 := 0#u32) (link_broadcast : Bool := false) :
+    Send :=
+  { kind, xid, secs, broadcast, ciaddr, server_id, requested_ip, lease_time, prl, extras,
+    diagnostic, source, destination, link_broadcast }
+
 /-- A client layout of `scratch_bytes` scratch octets. -/
 def layout (scratch_bytes : Usize) : Layout :=
   { scratch_bytes }

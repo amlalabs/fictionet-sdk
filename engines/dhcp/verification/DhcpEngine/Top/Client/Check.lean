@@ -10,6 +10,9 @@ import DhcpEngine.Effect.Client.NewClosure
 import DhcpEngine.Effect.Client.Encode.Accept
 import DhcpEngine.Top.Client.Rfc
 import DhcpEngine.Top.Check
+import DhcpEngine.Effect.Client.IdentitySound
+import DhcpEngine.Effect.Client.FreshIdentifiers
+import DhcpEngine.Effect.Client.LeaseRequestSound
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -58,7 +61,7 @@ theorem fallback_ok : fallback_sound sampleConfig (emptySlice Parameter) = ok tr
   DhcpEffect.fallback_sound_of_empty sampleConfig _ DhcpEffect.standard_keepalive_ge (len_empty Parameter)
 
 theorem inside_empty : inside (emptySlice U8) emptySpan = ok true := by
-  rw [DhcpEngineClient.inside_spec]
+  rw [DhcpEngineClient.inside_eq]
   simp [emptySpan, emptySlice]
 
 theorem spans_ok : spans_inside sampleConfig (emptySlice U8) (emptySlice Parameter)
@@ -106,7 +109,7 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
     (fun _ _ _ _ => by
       simp [DhcpEffect.new_closure_call_mut]))
   obtain ⟨q, hq, -⟩ := QueueProofs.new_spec (Output (Slice U8)) 8#usize
-  have hmax := DhcpClientEncode.max_message_val
+  have hmax := DhcpEffect.max_message_val
   have hlt : ¬ (Slice.len bigScratch < dhcp.MAX_MESSAGE) := by
     rw [big_len]; scalar_tac
   have hh : sampleConfig.host = HostContext.STANDARD := rfl

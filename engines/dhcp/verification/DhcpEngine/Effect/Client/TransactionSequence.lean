@@ -2,7 +2,7 @@ import FictionetEngineDhcp.Groups.Client_transaction_sequence
 
 /-! # `Client::transaction_sequence`, the one place proofs read it
 
-Form: one equation lemma (`transaction_sequence_spec`), since the call always answers.
+Form: one equation lemma (`transaction_sequence_eq`), since the call always answers.
 
 With sequential identifiers the next 'xid' follows the last one picked;
 with random or reused ones there is none to follow. -/
@@ -17,7 +17,7 @@ namespace DhcpEngineSend
 variable {B M V D W S : Type _}
 
 /-- Exact behavior of `Client.transaction_sequence`. -/
-theorem transaction_sequence_spec
+theorem transaction_sequence_eq
      {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)

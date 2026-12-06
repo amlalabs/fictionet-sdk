@@ -16,15 +16,6 @@ variable {B E M V D W S : Type _}
 
 /-! ## Retransmission backoff (`retry_center`, `draw`, `Client.schedule_retry`) -/
 
-/-- `draw` clamps the entropy draw to `[0, upper]`. -/
-theorem draw_spec {E : Type _} (EntropyInst : Entropy E) (entropy : E)
-    (index upper x : U64)
-    (hbound : EntropyInst.bounded entropy index upper = ok x) :
-    ∃ j, draw EntropyInst entropy index upper = ok j ∧
-      j.val = min x.val upper.val ∧ j.val ≤ upper.val := by
-  exact ⟨_, DhcpEffect.draw_of_bounded hbound, DhcpEffect.drawn_val x upper,
-    DhcpEffect.drawn_le x upper⟩
-
 private theorem u64_add_ok (a b : U64) (h : a.val + b.val ≤ U64.max) :
     ∃ c : U64, a + b = ok c ∧ c.val = a.val + b.val :=
   ok_of_spec (U64.add_spec (x := a) (y := b) h)
@@ -83,7 +74,9 @@ theorem schedule_retry_backoff
       obtain ⟨a, ha_eq, ha_val⟩ := u64_sub_ok self.tries 1#u64 (by omega)
       refine ⟨a, by simp [hz, ha_eq], ?_⟩
       simp [hne, ha_val, h1]
-  obtain ⟨jitter, hj_eq, -, hj_le⟩ := draw_spec EntropyInst entropy self.entropy_index 2000#u64 x hx
+  have hj_eq := DhcpEffect.draw_of_bounded (upper := 2000#u64) hx
+  have hj_le := DhcpEffect.drawn_le x 2000#u64
+  generalize DhcpEffect.drawn x 2000#u64 = jitter at hj_eq hj_le
   obtain ⟨center, hc_eq, hc_val, ⟨hc_lo, hc_hi⟩⟩ := retry_center_spec attempt
   obtain ⟨i1, hi1_eq, hi1_val⟩ := u64_add_ok self.now center (by omega)
   obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_sub_ok i1 1000#u64 (by omega)
@@ -138,7 +131,10 @@ theorem schedule_retry_exact
       obtain ⟨a, ha_eq, ha_val⟩ := u64_sub_ok self.tries 1#u64 (by omega)
       refine ⟨a, by simp [hz, ha_eq], ?_⟩
       simp [hne, ha_val, h1]
-  obtain ⟨jitter, hj_eq, hj_val, hj_le⟩ := draw_spec EntropyInst entropy self.entropy_index 2000#u64 x hdraw
+  have hj_eq := DhcpEffect.draw_of_bounded (upper := 2000#u64) hdraw
+  have hj_val := DhcpEffect.drawn_val x 2000#u64
+  have hj_le := DhcpEffect.drawn_le x 2000#u64
+  generalize DhcpEffect.drawn x 2000#u64 = jitter at hj_eq hj_val hj_le
   obtain ⟨center, hc_eq, hc_val, ⟨hc_lo, hc_hi⟩⟩ := retry_center_spec attempt
   obtain ⟨i1, hi1_eq, hi1_val⟩ := u64_add_ok self.now center (by omega)
   obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_sub_ok i1 1000#u64 (by omega)
@@ -267,7 +263,7 @@ theorem client_random_must_spec
       Client.new_transaction asRef cl inst ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
     intro w
     have hseq : Client.transaction_sequence asRef cl inst self = ok none := by
-      rw [transaction_sequence_spec, hpol]
+      rw [transaction_sequence_eq, hpol]
     obtain ⟨i1, hi1, hi1v⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
     have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := hword _ _
     refine ⟨_, (DhcpEffect.new_transaction_effect asRef cl inst ent self w _).mpr
@@ -380,84 +376,61 @@ theorem schedule_renewal_wait
 
 /-! ## Clearing offers and restarting (`Client.clear_offers`, `Client.restart`) -/
 
-/-- Result of `Client.restart`: clears state to `Phase.Init` and schedules
-`next_at` in `[now + delay + 1000, now + delay + 10000]`. -/
-structure RestartResult {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EntropyInst : Entropy E)
-    (cl : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64) where
-  client' : Client B M V D W S OFFERS OUT
-  next_at : U64
-  result : Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-    cl entropy delay = ok client'
-  next_at_eq : client'.next_at = some next_at
-  phase : client'.phase = Phase.Init
-  now : client'.now = cl.now
-  started_at : client'.started_at = cl.started_at
-  tries : client'.tries = 0#u64
-  lease : client'.lease = none
-  candidate : client'.candidate = none
-  chosen : client'.chosen = none
-  remembered : client'.remembered = none
-  choose_at : client'.choose_at = none
-  known_tried : client'.known_tried = false
-  inform_address : client'.inform_address = none
-  offer_count : client'.offer_count = 0#usize
-  entropy_index : client'.entropy_index.val = cl.entropy_index.val + 1
-  delay_lo : cl.now.val + delay.val + 1000 ≤ next_at.val
-  delay_hi : next_at.val ≤ cl.now.val + delay.val + 10000
-
-/-- General specification of `Client.restart`: clears state to `Phase.Init` and
-schedules `next_at` in `[now + delay + 1000, now + delay + 10000]`. -/
-theorem restart_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
+/-- `Client.restart` from a client whose clock and entropy index leave room:
+the client set back to INIT, the next start between `delay` plus one and
+`delay` plus ten seconds from now, one entropy word taken. -/
+theorem restart_spec {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
+    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
     (hnow : self.now.val + delay.val + 10000 ≤ U64.max)
     (hent : self.entropy_index.val < U64.max)
-    (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
-    Nonempty (RestartResult coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-      self entropy delay) := by
-  obtain ⟨x, hx⟩ := hdraw
-  have h1 : (1#u64).val = 1 := rfl
+    (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
+    ∃ t ei' a, Client.restart asRef cl inst EInst self entropy delay =
+      ok { self with
+        next_at := some t,
+        choose_at := none,
+        phase := Phase.Init,
+        entropy_index := ei',
+        tries := 0#u64,
+        known_tried := false,
+        inform_address := none,
+        offer_count := 0#usize,
+        lease := none,
+        candidate := none,
+        chosen := none,
+        remembered := none,
+        offers := a } ∧
+      ei'.val = self.entropy_index.val + 1 ∧
+      self.now.val + delay.val + 1000 ≤ t.val ∧
+      t.val ≤ self.now.val + delay.val + 10000 := by
   have h1000 : (1000#u64).val = 1000 := rfl
   have h9000 : (9000#u64).val = 9000 := rfl
-  obtain ⟨jitter, hj_eq, -, hj_le⟩ := draw_spec EntropyInst entropy self.entropy_index 9000#u64 x hx
-  obtain ⟨i, hi_eq, hi_val⟩ := u64_add_ok self.now delay (by omega)
-  obtain ⟨i1, hi1_eq, hi1_val⟩ := u64_add_ok i 1000#u64 (by omega)
-  obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_add_ok i1 jitter (by omega)
-  obtain ⟨i3, hi3_eq, hi3_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
-  let s0 : Client B M V D W S OFFERS OUT :=
-    { self with
-      next_at := some i2
-      phase := Phase.Init
-      entropy_index := i3
-      lease := none
-      candidate := none
-      chosen := none
-      remembered := none }
-  obtain ⟨offers', hclr, -⟩ :=
-    clear_offers_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst s0
-  let s' : Client B M V D W S OFFERS OUT :=
-    { s0 with
-      offers := offers'
-      offer_count := 0#usize
-      choose_at := none
-      tries := 0#u64
-      known_tried := false
-      inform_address := none }
-  refine ⟨{ client' := s', next_at := i2, result := ?_, next_at_eq := rfl, phase := rfl,
-            now := rfl, started_at := rfl, tries := rfl, lease := rfl, candidate := rfl,
-            chosen := rfl, remembered := rfl, choose_at := rfl, known_tried := rfl,
-            inform_address := rfl, offer_count := rfl, entropy_index := by rw [hi3_val, h1],
-            delay_lo := by omega, delay_hi := by omega }⟩
-  have r := DhcpEffect.RestartRun.run (asRef := coreconvertAsRefBSliceU8Inst)
-    (cl := corecloneCloneInst) (inst := inst) (EInst := EntropyInst) (c := self)
-    (entropy := entropy) (delay := delay) hj_eq (by omega) (by omega) (by rw [hi3_val, h1]) hclr
-  exact (DhcpEffect.restart_effect _ _ _ _ _ _ _ _).mpr r
+  have h1 : (1#u64).val = 1 := rfl
+  have hj := DhcpEffect.draw_of_bounded (upper := 9000#u64) hb
+  have hjv := DhcpEffect.drawn_le x 9000#u64
+  obtain ⟨i, -, hiv⟩ := DhcpEffect.u64_add_ok self.now delay (by omega)
+  obtain ⟨i1, -, hi1v⟩ := DhcpEffect.u64_add_ok i 1000#u64 (by omega)
+  obtain ⟨t, -, htv⟩ := DhcpEffect.u64_add_ok i1 (DhcpEffect.drawn x 9000#u64) (by omega)
+  obtain ⟨ei, -, heiv⟩ := DhcpEffect.u64_add_ok self.entropy_index 1#u64 (by omega)
+  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { self with
+    next_at := some t, phase := Phase.Init, entropy_index := ei,
+    lease := none, candidate := none, chosen := none, remembered := none }
+  generalize Array.repeat OFFERS none = a at ha
+  have r := DhcpEffect.RestartRun.run (asRef := asRef) (cl := cl) (inst := inst) (EInst := EInst)
+    (c := self) (entropy := entropy) (delay := delay) hj (by omega) (by omega) (by omega) ha
+  exact ⟨t, ei, a, (DhcpEffect.restart_effect asRef cl inst EInst self entropy delay _).mpr r,
+    by omega, by omega, by omega⟩
+
+/-- A clock below `2 ^ 62` leaves room for a restart up to ten seconds late. -/
+theorem restart_fits {now delay : U64} (hn : now.val ≤ 2 ^ 62) (hd : delay.val ≤ 10000) :
+    now.val + delay.val + 10000 ≤ U64.max := by
+  have hmax : U64.max = 18446744073709551615 := U64.max_eq
+  omega
+
+/-- An entropy index below `2 ^ 62` leaves room for one more word. -/
+theorem index_fits {ei : U64} (he : ei.val ≤ 2 ^ 62) : ei.val < U64.max := by
+  have hmax : U64.max = 18446744073709551615 := U64.max_eq
+  omega
 
 /-- `Client.restart` with `delay = 0` meets `Dhcp.StartDelayShould` (RFC 2131
 §4.4.1: 1–10 s startup desynchronization), and with `delay = 10000` (used by
@@ -484,19 +457,20 @@ theorem restart_delay_should
       Dhcp.DeclineRestartShould self.now.val t10.val) := by
   have h0 : (0#u64).val = 0 := rfl
   have h10000 : (10000#u64).val = 10000 := rfl
+  obtain ⟨x, hx⟩ := hdraw
   constructor
-  · obtain ⟨r⟩ :=
+  · obtain ⟨t, _, _, hres, -, hlo, hhi⟩ :=
       restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-        self entropy 0#u64 (by omega) hent hdraw
-    refine ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, ?_⟩⟩
+        self entropy 0#u64 (by omega) hent x hx
+    refine ⟨_, t, hres, ⟨rfl, ?_⟩⟩
     unfold Dhcp.StartDelayShould
-    have hlo := r.delay_lo; have hhi := r.delay_hi; omega
-  · obtain ⟨r⟩ :=
+    omega
+  · obtain ⟨t, _, _, hres, -, hlo, -⟩ :=
       restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-        self entropy 10000#u64 (by omega) hent hdraw
-    refine ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, ?_⟩⟩
+        self entropy 10000#u64 (by omega) hent x hx
+    refine ⟨_, t, hres, ⟨rfl, ?_⟩⟩
     unfold Dhcp.DeclineRestartShould
-    have hlo := r.delay_lo; omega
+    omega
 
 /-- `Client.restart` with `delay = 0` meets `Dhcp.StartDelayShould`. -/
 theorem restart_start_delay_should
@@ -514,11 +488,11 @@ theorem restart_start_delay_should
       self'.next_at = some t ∧
       Dhcp.StartDelayShould self.now.val t.val := by
   have h0 : (0#u64).val = 0 := rfl
-  obtain ⟨r⟩ :=
+  obtain ⟨x, hx⟩ := hdraw
+  obtain ⟨t, _, _, hres, -, hlo, hhi⟩ :=
     restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-      self entropy 0#u64 (by omega) hent hdraw
-  have hlo := r.delay_lo; have hhi := r.delay_hi
-  exact ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, by unfold Dhcp.StartDelayShould; omega⟩⟩
+      self entropy 0#u64 (by omega) hent x hx
+  exact ⟨_, t, hres, ⟨rfl, by unfold Dhcp.StartDelayShould; omega⟩⟩
 
 /-- `Client.restart` with `delay = 10000` meets `Dhcp.DeclineRestartShould`. -/
 theorem restart_decline_delay_should
@@ -536,11 +510,11 @@ theorem restart_decline_delay_should
       self'.next_at = some t ∧
       Dhcp.DeclineRestartShould self.now.val t.val := by
   have h10000 : (10000#u64).val = 10000 := rfl
-  obtain ⟨r⟩ :=
+  obtain ⟨x, hx⟩ := hdraw
+  obtain ⟨t, _, _, hres, -, hlo, -⟩ :=
     restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-      self entropy 10000#u64 (by omega) hent hdraw
-  have hlo := r.delay_lo
-  exact ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, by unfold Dhcp.DeclineRestartShould; omega⟩⟩
+      self entropy 10000#u64 (by omega) hent x hx
+  exact ⟨_, t, hres, ⟨rfl, by unfold Dhcp.DeclineRestartShould; omega⟩⟩
 
 /-! ## Transaction identifier generation (`Client.new_transaction`, `Client.retransmission_xid`) -/
 
@@ -595,7 +569,7 @@ theorem new_transaction_spec
       client' := s'
       result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
         (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-          (.word (by rw [transaction_sequence_spec, hp]) hword hi_nat)))
+          (.word (by rw [transaction_sequence_eq, hp]) hword hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
@@ -615,7 +589,7 @@ theorem new_transaction_spec
       client' := s'
       result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
         (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-          (.word (by rw [transaction_sequence_spec, hp]) hword hi_nat)))
+          (.word (by rw [transaction_sequence_eq, hp]) hword hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
@@ -637,7 +611,7 @@ theorem new_transaction_spec
         client' := s'
         result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
           (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-            (.word (by rw [transaction_sequence_spec, hp, hl]) hword hi_nat)))
+            (.word (by rw [transaction_sequence_eq, hp, hl]) hword hi_nat)))
         last_xid := rfl
         tries := rfl
         request_at := rfl
@@ -658,7 +632,7 @@ theorem new_transaction_spec
         client' := s'
         result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
           (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-            (.next (by rw [transaction_sequence_spec, hp, hl]) hi_nat)))
+            (.next (by rw [transaction_sequence_eq, hp, hl]) hi_nat)))
         last_xid := rfl
         tries := rfl
         request_at := rfl

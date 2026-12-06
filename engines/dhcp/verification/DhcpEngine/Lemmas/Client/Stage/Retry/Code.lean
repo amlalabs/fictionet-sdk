@@ -91,7 +91,7 @@ theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   cases (DhcpEffect.retry_effect asRef cl inst EInst c entropy c₁).mp h with
   | @run x used i i1 ei2 _ hx hu hiv hi1 hei2v h =>
   have hd : used.val = retryDraws c := by
-    rw [DhcpEngineSend.retransmission_draws_spec] at hu
+    rw [DhcpEngineSend.retransmission_draws_eq] at hu
     unfold retryDraws
     cases hp : c.config.retransmission_identifiers <;> simp only [hp] at hu <;>
       rw [← ok_inj hu] <;> rfl
@@ -178,7 +178,8 @@ theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
   | same hx => generalize BROADCAST = _b; exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
   | @fresh secs c'' hx hs hc =>
     refine ⟨fun h' => absurd h' hx, fun _ => ?_⟩
-    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with discover_secs := secs }
+    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with discover_secs := secs }
+    generalize Array.repeat OFFERS none = a at ha
     cases DhcpEffect.ok_inj (ha.symm.trans hc)
     generalize BROADCAST = _b
     exact ⟨secs, a, hs, rfl⟩

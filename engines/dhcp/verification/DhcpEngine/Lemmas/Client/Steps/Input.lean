@@ -102,8 +102,9 @@ theorem input_nak_spec {OFFERS OUT : Usize}
         index := idx', arenas := { self.arenas with scratch := scratch' },
         reboot_rejected := self.reboot_rejected || isReb,
         previous_address := none, lease := none }
-    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := restart_spec asRef cl inst EInst
-      self1 entropy 0#u64 hn he (by decide) x hb
+    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
+      self1 entropy 0#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      (DhcpEngineSend.index_fits he) x hb
     dsimp only [self1] at hlo
     let self' : Client B M V D W S OFFERS OUT := {
       self1 with
@@ -146,8 +147,9 @@ theorem input_nak_spec {OFFERS OUT : Usize}
     obtain ⟨q', hnot, -⟩ := notice_spec asRef cl inst
       self1 xs hq (.StopAddress l.configuration.address) hroom
     let self2 : Client B M V D W S OFFERS OUT := { self1 with outputs := q' }
-    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := restart_spec asRef cl inst EInst
-      self2 entropy 0#u64 hn he (by decide) x hb
+    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
+      self2 entropy 0#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      (DhcpEngineSend.index_fits he) x hb
     dsimp only [self2, self1] at hlo
     let self' : Client B M V D W S OFFERS OUT := {
       self2 with
@@ -226,7 +228,8 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
     self with
       next_at := none, phase := Phase.Bound, lease := some cand,
       candidate := none, chosen := none, remembered := none }
-  obtain ⟨a, hclr⟩ := clear_offers_spec asRef cl inst selfB
+  have hclr := DhcpEngineSend.clear_offers_eq asRef cl inst selfB
+  generalize Array.repeat OFFERS none = a at hclr
   let selfB1 : Client B M V D W S OFFERS OUT := {
     selfB with choose_at := none, offer_count := 0#usize, offers := a }
   obtain ⟨q1, hn1, hq1⟩ := notice_spec asRef cl inst selfB1 xs hq (.Initialized cand.configuration) (by omega)
@@ -355,15 +358,16 @@ theorem probe_in_use_spec {OFFERS OUT : Usize}
   have hfields : send.kind = SendType.Decline ∧
       send.requested_ip = some cand.configuration.address ∧
       send.server_id = some cand.server := by
-    obtain ⟨secs, send', -, ⟨hm', -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
+    have hm' := DhcpEngineSend.message_eq asRef cl inst
       { self with last_xid := some xid, entropy_index := ei1 }
       (.Decline cand.configuration.address cand.server)
     rw [hmsg] at hm'
     obtain rfl := DhcpEffect.ok_inj hm'
-    rw [hs]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := restart_spec asRef cl inst EInst
+    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
     { self with last_xid := some xid, entropy_index := ei1, outputs := q' }
-    entropy 10000#u64 hn (by dsimp only; omega) (by decide) x (hb ei1 hei1)
+    entropy 10000#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      (DhcpEngineSend.index_fits (by dsimp only; omega)) x (hb ei1 hei1)
   dsimp only at hlo
   have h10k : (10000#u64).val = 10000 := rfl
   have hdec10 : Dhcp.DeclineRestartShould self.now.val t.val := by
@@ -474,12 +478,12 @@ theorem command_release_spec {OFFERS OUT : Usize}
     DhcpClientView.stopped_timer_none asRef cl inst _ rfl rfl rfl rfl
   have hfields : msg.kind = SendType.Release ∧ msg.destination = l.server ∧
       msg.ciaddr = l.configuration.address ∧ msg.server_id = some l.server := by
-    obtain ⟨secs, send', -, ⟨hm', -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
+    have hm' := DhcpEngineSend.message_eq asRef cl inst
       { self with lease := none, last_xid := some xid, entropy_index := ei1 }
       (.Release l.configuration.address l.server)
     rw [hmsg] at hm'
     obtain rfl := DhcpEffect.ok_inj hm'
-    rw [hs]; exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨hmkind, hmdest, hmci, hmsid⟩ := hfields
   have hslease : s.lease = some (leaseOf l) := by rw [href.lease, hl]; rfl
   let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val { msg with xid := xid }
@@ -566,7 +570,9 @@ theorem command_inform_spec {OFFERS OUT : Usize}
   obtain ⟨send, q1, hmsg, ⟨hemit, hq1⟩⟩ := emit_spec asRef cl inst selfInf1 (.Inform addr) xs hq (by omega)
   dsimp only [selfInf] at hei1
   obtain ⟨xj, hxj⟩ := hbj ei1 hei1
-  obtain ⟨j, hj, hjv⟩ := draw_spec EInst entropy ei1 2000#u64 xj hxj
+  have hj := DhcpEffect.draw_of_bounded (upper := 2000#u64) hxj
+  have hjv := DhcpEffect.drawn_le xj 2000#u64
+  generalize DhcpEffect.drawn xj 2000#u64 = j at hj hjv
   obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.add_spec (x := self.now) (y := 4000#u64) (by scalar_tac))
   have h4000 : (4000#u64).val = 4000 := rfl
   have h1000 : (1000#u64).val = 1000 := rfl
@@ -584,11 +590,11 @@ theorem command_inform_spec {OFFERS OUT : Usize}
         simp only [selfInf2, selfInf1, selfInf]
         omega)
   have hfields : send.xid = xid ∧ send.kind = SendType.Inform ∧ send.ciaddr = addr ∧ send.source = addr := by
-    obtain ⟨secs, send', -, ⟨hm', -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst selfInf1
+    have hm' := DhcpEngineSend.message_eq asRef cl inst selfInf1
       (.Inform addr)
     rw [hmsg] at hm'
     obtain rfl := DhcpEffect.ok_inj hm'
-    rw [hs]; exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨hfx, hfk, hfc, hfs⟩ := hfields
   let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val send
   have hmust := DhcpEngineSend.message_client_send_must asRef cl inst selfInf1

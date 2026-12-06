@@ -46,12 +46,11 @@ theorem sendsOk_of_accepted (config : ClientConfig) (vals : Slice U8)
 seconds. -/
 theorem message_eq (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (h : Client.message asRef cl inst c kind = ok send) :
-    ∃ secs : U16, send = DhcpEngineSend.expectedSend c secs send kind ∧
+    ∃ secs : U16, send = DhcpEngineSend.expectedSend c secs kind ∧
       (secs.val = 0 ∨ secs.val = (c.now.val - c.started_at.val) / 1000) := by
-  obtain ⟨secs, send', -, ⟨hm, hs, he⟩⟩ := DhcpEngineSend.message_spec asRef cl inst c kind
-  rw [hm] at h
+  rw [DhcpEngineSend.message_eq asRef cl inst c kind] at h
   obtain rfl := ok_inj h
-  exact ⟨secs, he, hs⟩
+  exact ⟨_, rfl, DhcpEffect.elapsedOf_zero_or c.now c.started_at⟩
 
 /-- A picked 'xid' meets `Dhcp.XidMust` in a step that is not a start. -/
 theorem xidMust_of_pick (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32)

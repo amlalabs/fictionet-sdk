@@ -99,14 +99,14 @@ theorem select_xid_reads {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {x
           ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
   cases (select_xid_effect asRef cl inst EInst c entropy xid c').mp h with
   | @word x index seq hw hidx =>
-    rw [DhcpEngineSend.transaction_sequence_spec] at seq
+    rw [DhcpEngineSend.transaction_sequence_eq] at seq
     refine ⟨index, rfl, hidx, Or.inl ⟨?_, hw⟩⟩
     cases hp : c.config.transaction_identifiers
     · exact Or.inl (by simp)
     · rw [hp] at seq; exact Or.inr (ok_inj seq)
     · exact Or.inl (by simp)
   | @next prev index seq hidx =>
-    rw [DhcpEngineSend.transaction_sequence_spec] at seq
+    rw [DhcpEngineSend.transaction_sequence_eq] at seq
     refine ⟨index, rfl, hidx, Or.inr ?_⟩
     cases hp : c.config.transaction_identifiers
     · rw [hp] at seq; exact absurd (ok_inj seq) (by simp)

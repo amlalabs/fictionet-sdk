@@ -101,15 +101,13 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
   let O := msgOf asRef o.message
   let X := o'.message.reading.header.xid
   -- the message
-  obtain ⟨secs, send', -, ⟨hmsg2, -, hsend⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
-    (chooseFrom c o') (.Select X o'.server o'.message.reading.header.yiaddr)
-  rw [hmsg] at hmsg2
-  have hss : send' = send := (ok_inj hmsg2).symm
-  subst hss
+  have hsend : send = DhcpEngineSend.messageOf
+      (chooseFrom c o') (.Select X o'.server o'.message.reading.header.yiaddr) :=
+    ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst _ _))
   have hdest : send.destination = c.discover_destination := by
-    rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.selectDest, chooseFrom]
+    rw [hsend]; simp [DhcpEngineSend.messageOf, DhcpEngineSend.expectedSend, DhcpEngineSend.selectDest, chooseFrom]
   have hsx : send.xid = X := by
-    rw [hsend]; simp [DhcpEngineSend.expectedSend, chooseFrom, X]
+    rw [hsend]; simp [DhcpEngineSend.messageOf, DhcpEngineSend.expectedSend, chooseFrom, X]
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
   have hXc : X = c.xid := by
     show o'.message.reading.header.xid = c.xid

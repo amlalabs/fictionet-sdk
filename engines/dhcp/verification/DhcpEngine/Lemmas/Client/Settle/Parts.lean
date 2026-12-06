@@ -83,7 +83,8 @@ theorem emit_post (c c₁ : Client B M V D W S OFFERS OUT) (k : Kind)
 theorem clear_offers_post (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.clear_offers asRef cl inst c = ok c₁) :
     ∃ a, c₁ = { c with offer_count := 0#usize, offers := a } := by
-  obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst c
+  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst c
+  generalize Array.repeat OFFERS none = a at ha
   rw [ha] at h
   simp only [Result.ok.injEq] at h
   exact ⟨a, h.symm⟩
@@ -103,9 +104,10 @@ theorem restart_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d :
     RestartPost c c₁ := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy d c₁).mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with
+    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with
       next_at := some at_, phase := Phase.Init, entropy_index := index,
       lease := none, candidate := none, chosen := none, remembered := none }
+    generalize Array.repeat OFFERS none = a at ha
     rw [ha] at hc
     obtain rfl := DhcpEffect.ok_inj hc
     exact {

@@ -72,9 +72,10 @@ theorem restart_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (de
       t.val ≤ c.now.val + delay.val + 10000 := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy delay c₁).mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with
+    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with
       next_at := some at_, phase := Phase.Init, entropy_index := index,
       lease := none, candidate := none, chosen := none, remembered := none }
+    generalize Array.repeat OFFERS none = a at ha
     rw [ha] at hc
     obtain rfl := DhcpEffect.ok_inj hc
     obtain ⟨x, -, hjv⟩ := DhcpEffect.draw_ok hj
@@ -201,7 +202,8 @@ theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
   let c1 : Client B M V D W S OFFERS OUT := { c with
     next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
     chosen := none, remembered := none }
-  obtain ⟨a, hclr⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst c1
+  have hclr := DhcpEngineSend.clear_offers_eq asRef cl inst c1
+  generalize Array.repeat OFFERS none = a at hclr
   cases DhcpEffect.ok_inj (hclr.symm.trans h1)
   let c2 : Client B M V D W S OFFERS OUT := { c1 with
     choose_at := none, offer_count := 0#usize, offers := a }

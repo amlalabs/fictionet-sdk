@@ -36,8 +36,8 @@ structure Shaped (cfg : ClientConfig) (s : Send) : Prop where
 
 /-- `Client::message` builds sends of this shape. -/
 theorem expectedSend_shaped {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (secs : U16) (s : Send) (kind : Kind) :
-    Shaped self.config (DhcpEngineSend.expectedSend self secs s kind) := by
+    (self : Client B M V D W S OFFERS OUT) (secs : U16) (kind : Kind) :
+    Shaped self.config (DhcpEngineSend.expectedSend self secs kind) := by
   cases kind <;> exact ⟨by simp [DhcpEngineSend.expectedSend],
     by simp [DhcpEngineSend.expectedSend]⟩
 
@@ -51,10 +51,9 @@ theorem message_shaped {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (hmsg : Client.message asRef cl inst self kind = ok send) : Shaped self.config send := by
-  obtain ⟨secs, send', -, ⟨hm, -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst self kind
-  rw [hm, Result.ok.injEq] at hmsg
-  rw [← hmsg, hs]
-  exact expectedSend_shaped self secs send' kind
+  rw [DhcpEngineSend.message_eq asRef cl inst self kind, Result.ok.injEq] at hmsg
+  rw [← hmsg]
+  exact expectedSend_shaped self _ kind
 
 /-! ## The options fit a datagram -/
 

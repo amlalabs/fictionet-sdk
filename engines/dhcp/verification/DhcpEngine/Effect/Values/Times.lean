@@ -524,12 +524,6 @@ theorem times_none_no_lease {OFFERS OUT : Usize}
 
 /-! ## 7. Lease timer fuzzing (`Client.fuzz`) -/
 
-private theorem draw_spec {E : Type _} (entInst : Entropy E) (entropy : E)
-    (index upper : U64) (hbounded : ∃ x, entInst.bounded entropy index upper = ok x) :
-    ∃ r, draw entInst entropy index upper = ok r ∧ r.val ≤ upper.val := by
-  obtain ⟨x, hx⟩ := hbounded
-  exact ⟨_, DhcpEffect.draw_of_bounded hx, DhcpEffect.drawn_le x upper⟩
-
 /-- Bounded forward shift of default `t1` and `t2` timers under `Client.fuzz`. -/
 structure FuzzShift (fuzzed : Times) (a b c : U64) where
   t1' : U64
@@ -634,7 +628,10 @@ theorem fuzz_spec {OFFERS OUT : Usize}
               ⟨⟨BitVec.ofNat 64 (DhcpEffect.fuzzRadius a b c - 1)⟩, by
                 show (BitVec.ofNat 64 _).toNat = _
                 rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlt⟩
-            obtain ⟨f, hf, hfv⟩ := draw_spec entInst entropy self.entropy_index i (hbounded i)
+            obtain ⟨xf, hxf⟩ := hbounded i
+            have hf := DhcpEffect.draw_of_bounded hxf
+            have hfv := DhcpEffect.drawn_le xf i
+            generalize DhcpEffect.drawn xf i = f at hf hfv
             exact ⟨f, .drawn i f hr0 hiv' hf, Or.inr (by omega)⟩
         have hrad : DhcpEffect.fuzzRadius a b c = min (b.val - a.val) (c.val - b.val) / 4 := rfl
         have hfle : f.val ≤ min (b.val - a.val) (c.val - b.val) / 4 := by omega

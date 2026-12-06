@@ -3,13 +3,13 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::elapsed`, the one place proofs read it
 
-Form: Run + iff (`ElapsedRun`, `elapsed_effect`), one constructor per outcome.
-The seconds since the exchange started ('secs', RFC 2131 §2), from the
-clock and the start alone: the whole seconds since the start when they fit
-in 16 bits, `0` when they do not, and the seconds of nothing when the clock
-went back. `elapsed_effect` is the only proof that unfolds `Client.elapsed`;
-`elapsed_ok` (it always answers, and what) and `elapsed_congr` (it reads only
-the clock and the start) are read from it. -/
+Form: one outcome, `elapsed_eq`: `elapsed` always answers `elapsedOf`, the
+seconds since the exchange started ('secs', RFC 2131 §2), from the clock and
+the start alone: the whole seconds since the start when they fit in 16 bits,
+`0` when they do not or when the clock went back. The private run below is
+the only proof that unfolds `Client.elapsed`; `elapsedOf_val`,
+`elapsedOf_zero_or` and `elapsed_congr` (it reads only the clock and the
+start) are read from `elapsed_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -22,8 +22,35 @@ variable {B M V D W S : Type _} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S)
 
+/-- The seconds `Client::elapsed` answers for the clock `now` and the start
+`started`. -/
+def elapsedOf (now started : U64) : U16 :=
+  if h : started.val ≤ now.val ∧ (now.val - started.val) / 1000 ≤ 65535 then
+    UScalar.ofNatCore ((now.val - started.val) / 1000)
+      (by have := h.2; show _ < 2 ^ 16; omega)
+  else 0#u16
+
+theorem elapsedOf_val (now started : U64) :
+    (elapsedOf now started).val =
+      if started.val ≤ now.val ∧ (now.val - started.val) / 1000 ≤ 65535 then
+        (now.val - started.val) / 1000
+      else 0 := by
+  unfold elapsedOf
+  by_cases h : started.val ≤ now.val ∧ (now.val - started.val) / 1000 ≤ 65535
+  · rw [dite_eq_left h, ite_eq_left h, UScalar.ofNatCore_val_eq]
+  · rw [dite_eq_right h, ite_eq_right h]; rfl
+
+/-- The seconds are `0` or the whole seconds since the start. -/
+theorem elapsedOf_zero_or (now started : U64) :
+    (elapsedOf now started).val = 0 ∨
+      (elapsedOf now started).val = (now.val - started.val) / 1000 := by
+  rw [elapsedOf_val]
+  split
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
 /-- A run of `Client::elapsed`: one constructor per outcome. -/
-inductive ElapsedRun (now started : U64) : U16 → Prop
+private inductive ElapsedRun (now started : U64) : U16 → Prop
   | counted {since seconds : U64} (forward : now ≥ started) (diff : now - started = ok since)
       (div : since / 1000#u64 = ok seconds) (fits : seconds ≤ 65535#u64) :
       ElapsedRun now started (UScalar.cast .U16 seconds)
@@ -34,8 +61,8 @@ inductive ElapsedRun (now started : U64) : U16 → Prop
       (fits : seconds ≤ 65535#u64) :
       ElapsedRun now started (UScalar.cast .U16 seconds)
 
-/-- The effect lemma of `Client::elapsed`. -/
-theorem elapsed_effect (c : Client B M V D W S OFFERS OUT) (s : U16) :
+/-- The runs of `Client::elapsed`. -/
+private theorem elapsed_effect (c : Client B M V D W S OFFERS OUT) (s : U16) :
     Client.elapsed asRef cl inst c = ok s ↔ ElapsedRun c.now c.started_at s := by
   unfold Client.elapsed
   constructor
@@ -77,7 +104,7 @@ theorem elapsed_effect (c : Client B M V D W S OFFERS OUT) (s : U16) :
 
 /-- `Client::elapsed` always answers: `0`, or the whole seconds since the
 start when the clock has not gone back and they fit in 16 bits. -/
-theorem elapsed_ok (c : Client B M V D W S OFFERS OUT) :
+private theorem elapsed_ok (c : Client B M V D W S OFFERS OUT) :
     ∃ s, Client.elapsed asRef cl inst c = ok s ∧
       (s.val = 0 ∨ s.val = (c.now.val - c.started_at.val) / 1000) ∧
       s.val =
@@ -124,13 +151,18 @@ theorem elapsed_ok (c : Client B M V D W S OFFERS OUT) :
     refine ⟨_, (elapsed_effect asRef cl inst c _).mpr (.backwards hge hv hle0), Or.inl rfl, ?_⟩
     simp [hlt_nat]
 
+/-- The effect lemma of `Client::elapsed`. -/
+theorem elapsed_eq (c : Client B M V D W S OFFERS OUT) :
+    Client.elapsed asRef cl inst c = ok (elapsedOf c.now c.started_at) := by
+  obtain ⟨s, h, -, hv⟩ := elapsed_ok asRef cl inst c
+  rw [h]
+  congr 1
+  exact UScalar.eq_of_val_eq (by rw [hv, elapsedOf_val])
+
 /-- `Client::elapsed` reads only the clock and the start of the exchange. -/
 theorem elapsed_congr (c c' : Client B M V D W S OFFERS OUT) (hn : c'.now = c.now)
     (hs : c'.started_at = c.started_at) :
     Client.elapsed asRef cl inst c' = Client.elapsed asRef cl inst c := by
-  obtain ⟨s, h, -⟩ := elapsed_ok asRef cl inst c
-  rw [h]
-  rw [elapsed_effect, hn, hs]
-  exact (elapsed_effect asRef cl inst c s).mp h
+  rw [elapsed_eq, elapsed_eq, hn, hs]
 
 end DhcpEffect

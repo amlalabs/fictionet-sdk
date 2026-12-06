@@ -109,7 +109,14 @@ theorem sound_true_iff (config : ClientConfig) (out : Usize) :
     cases r with
     | @run known b b1 b2 b3 i hn hs hb hb1 hb2 hi hb3 =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at e
-      obtain ⟨⟨⟨⟨⟨⟨⟨⟨eb, ek⟩, eb1⟩, emax⟩, eatt⟩, eb2⟩, ecol⟩, eb3⟩, eout⟩ := e
+      obtain ⟨e, eout⟩ := e
+      obtain ⟨e, eb3⟩ := e
+      obtain ⟨e, ecol⟩ := e
+      obtain ⟨e, eb2⟩ := e
+      obtain ⟨e, eatt⟩ := e
+      obtain ⟨e, emax⟩ := e
+      obtain ⟨e, eb1⟩ := e
+      obtain ⟨eb, ek⟩ := e
       subst eb ek eb1 eb2 eb3
       exact { known := hs, identity := hb, sends := hb1,
               maximum_size := (UScalar.le_equiv _ _).1 emax, attempts := eatt, fresh := hb2,
