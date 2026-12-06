@@ -142,7 +142,7 @@ theorem ack_lease : s3.LeaseOf ack lease := by
   have h51 : ack.durationOpt 51 = some (.seconds 3600) := by decide +kernel
   have h58 : ack.durationOpt 58 = none := by decide +kernel
   have h59 : ack.durationOpt 59 = none := by decide +kernel
-  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
+  refine ⟨(leaseFromWithMin_zero_iff _ _ _).mpr ⟨rfl, by decide +kernel, by decide +kernel, ?_,
     leaseTimers_of_ordered h51 h58 h59 (fun h => by cases h) (Or.inl ⟨rfl, rfl⟩),
     by decide +kernel⟩, rfl⟩
   rw [h51]; rfl

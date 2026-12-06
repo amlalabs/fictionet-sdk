@@ -240,7 +240,7 @@ theorem sampleAck_matches :
 
 theorem sampleAck_leaseOf :
     (sampleClientState .requesting none (some sampleAckMsg)).LeaseOf sampleAckMsg sampleSpecLease :=
-  ⟨sampleAck_leaseFrom, rfl⟩
+  ⟨(Dhcp.leaseFromWithMin_zero_iff _ _ _).mpr sampleAck_leaseFrom, rfl⟩
 
 /-! ## Concrete valid `DHCPNAK` wire frame (`nakWire`) -/
 

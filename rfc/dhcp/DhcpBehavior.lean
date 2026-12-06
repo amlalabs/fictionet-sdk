@@ -2033,6 +2033,10 @@ structure ClientState where
   the address is not already in use". The DHCPACK has arrived, so the
   request is answered while the check runs. -/
   checking : Option Lease := none
+  /-- Minimum lease duration in seconds (`LeaseFromWithMin`, see
+  `rfc/dhcp/DEVIATIONS.md`). Default `0` is strict RFC 2131 §4.4.5
+  (`LeaseFrom`). No step changes it. -/
+  minLease : Nat := 0
 
 /- RFC text (verbatim):
 RFC 2131 4.4.4:
@@ -2325,6 +2329,42 @@ def LeaseTimesShould (fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
     (∃ x, l.t2 = some x ∧ sentAt + base2 ≤ x + fuzz ∧ x ≤ sentAt + base2 + fuzz)
   | _ => True
 
+/-- Profile clause for `LeaseTimesShould` under a client minimum lease floor
+`minLease` (seconds, default 20 s; see `rfc/dhcp/DEVIATIONS.md`). With
+`minLease = 0` or a granted lease of at least `minLease` seconds, this is
+equivalent to `LeaseTimesShould`. -/
+def LeaseTimesShouldWithMin (minLease fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
+  match ack.durationOpt 51 with
+  | some (.seconds n) =>
+    let eff := max n minLease
+    let base1 := match ack.durationOpt 58 with | some (.seconds x) => 1000 * x | _ => 1000 * eff / 2
+    let base2 := match ack.durationOpt 59 with | some (.seconds x) => 1000 * x | _ => 1000 * eff * 7 / 8
+    LeaseTimesOk (givenTimer sentAt ack 58 (defaultTimer sentAt 1 2 (.seconds eff)))
+      (givenTimer sentAt ack 59 (defaultTimer sentAt 7 8 (.seconds eff))) (some (sentAt + 1000 * eff)) →
+    (∃ x, l.t1 = some x ∧ sentAt + base1 ≤ x + fuzz ∧ x ≤ sentAt + base1 + fuzz) ∧
+    (∃ x, l.t2 = some x ∧ sentAt + base2 ≤ x + fuzz ∧ x ≤ sentAt + base2 + fuzz)
+  | _ => True
+
+/-- When the ACK grants at least `minLease` seconds (or infinity),
+`LeaseTimesShouldWithMin` agrees with `LeaseTimesShould`. -/
+theorem leaseTimesShouldWithMin_of_ge_iff (minLease fuzz sentAt : Nat) (ack : Message) (l : Lease)
+    (hge : ∀ n, ack.durationOpt 51 = some (.seconds n) → minLease ≤ n) :
+    LeaseTimesShouldWithMin minLease fuzz sentAt ack l ↔ LeaseTimesShould fuzz sentAt ack l := by
+  unfold LeaseTimesShouldWithMin LeaseTimesShould
+  cases h51 : ack.durationOpt 51 with
+  | none => rfl
+  | some d =>
+    cases d with
+    | infinity => rfl
+    | seconds n =>
+      have hmax : max n minLease = n := Nat.max_eq_left (hge n h51)
+      simp [hmax]
+
+/-- Setting the floor to `0` recovers `LeaseTimesShould` exactly. -/
+theorem leaseTimesShouldWithMin_zero_iff (fuzz sentAt : Nat) (ack : Message) (l : Lease) :
+    LeaseTimesShouldWithMin 0 fuzz sentAt ack l ↔ LeaseTimesShould fuzz sentAt ack l :=
+  leaseTimesShouldWithMin_of_ge_iff 0 fuzz sentAt ack l fun _ _ => Nat.zero_le _
+
 /- RFC text (verbatim):
 RFC 6842 2:
   The problem may get aggravated when a client receives a response from
@@ -2440,14 +2480,15 @@ RFC 2131 4.1:
   host) MAY use any of its network addresses in outgoing DHCP messages.
 -/
 /-- The lease a DHCPACK gives for the outstanding DHCPREQUEST, timed from
-`sentAt` (`LeaseFrom`), the time the DHCPREQUEST was sent. §3.1 step 4: "The 'yiaddr' field in the
-DHCPACK messages is filled in with the selected network address", so a
-DHCPACK for another address does not answer the request. Its 'server
-identifier' may be any address of the server: "A server with multiple
-network address (e.g., a multi-homed host) MAY use any of its network
-addresses in outgoing DHCP messages" (§4.1). -/
+`sentAt` under the client's minimum lease floor (`LeaseFromWithMin`, which
+equals `LeaseFrom` at `minLease = 0`), the time the DHCPREQUEST was sent.
+§3.1 step 4: "The 'yiaddr' field in the DHCPACK messages is filled in with the
+selected network address", so a DHCPACK for another address does not answer the
+request. Its 'server identifier' may be any address of the server: "A server
+with multiple network address (e.g., a multi-homed host) MAY use any of its
+network addresses in outgoing DHCP messages" (§4.1). -/
 def ClientState.LeaseOf (s : ClientState) (ack : Message) (l : Lease) : Prop :=
-  LeaseFrom s.sentAt ack l ∧ s.requested = some l.addr
+  LeaseFromWithMin s.minLease s.sentAt ack l ∧ s.requested = some l.addr
 
 -- RFC text (verbatim):
 -- RFC 2131 4.4:

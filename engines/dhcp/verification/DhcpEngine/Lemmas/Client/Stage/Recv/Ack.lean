@@ -163,34 +163,41 @@ theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {addre
   exact ⟨q, hq', he⟩
 
 /-- `Client.nak`: in REBOOTING the remembered address is refused for good,
-the address in use is stopped (a notice), then a restart. -/
+the address in use is stopped (a notice), then a restart with `nak_backoff_ms`
+and updated `nak_backoff_ms`. -/
 theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     (hn : Client.nak asRef cl inst EInst c entropy = ok c') {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q ns, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
+    ∃ q ns c₂ nb, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
       Client.restart asRef cl inst EInst
-        { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase), previous_address := c.lease.map (·.configuration.address), outputs := q }
-        entropy 0#u64 = ok c' := by
-  cases (DhcpEffect.nak_effect asRef cl inst EInst c c' entropy).mp hn with
-  | quiet hb _ hr =>
+        { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
+                 previous_address := c.lease.map (·.configuration.address), outputs := q }
+        entropy c.nak_backoff_ms = ok c₂ ∧
+      c' = { c₂ with nak_backoff_ms := nb } := by
+  have hrun := (DhcpEffect.nak_effect asRef cl inst EInst c c' entropy).mp hn
+  clear hn
+  match hrun with
+  | .quiet (rebooting := hb) (lease := _) (restart := hr) =>
     rw [DhcpEffect.rebooting_eq, Result.ok.injEq] at hb
     subst hb
-    exact ⟨c.outputs, [], by simpa using hq, ⟨by simp, by simp, hr⟩⟩
-  | @stopped b l c₁ _ hb _ hnot hr =>
+    exact ⟨c.outputs, [], _, _, by simpa using hq, ⟨by simp, by simp, hr, rfl⟩⟩
+  | .stopped (l := l) (rebooting := hb) (lease := _) (notice := hnot) (restart := hr) =>
     rw [DhcpEffect.rebooting_eq, Result.ok.injEq] at hb
     subst hb
     obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hnot hq hroom
-    exact ⟨q, [.Notice (.StopAddress l.configuration.address)], hq',
-      ⟨by simp, by simp [NotSend], hr⟩⟩
+    exact ⟨q, [.Notice (.StopAddress l.configuration.address)], _, _, hq',
+      ⟨by simp, by simp [NotSend], hr, rfl⟩⟩
 
-/-- Frame result for `Client.inform_ack`: moves to `Informed`, queues at most
-two non-send notices, and preserves message indexing. -/
+/-- Frame result for `Client.inform_ack`: moves to `Informed`, resets
+`nak_backoff_ms`, queues at most two non-send notices, and preserves message
+indexing. -/
 structure InformAckFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
     (sl : Slice U8) (xs : List (Output B)) where
   scratch : S
   outputs : fictionet_core.queue.Queue (Output B) OUT
   added : List (Output B)
-  client_eq : c' = { withScratch c scratch with next_at := none, phase := .Informed, outputs := outputs }
+  client_eq : c' = { withScratch c scratch with
+    next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := outputs }
   queue_holds : QueueProofs.Holds outputs (xs ++ added)
   added_len : added.length ≤ 2
   not_send : ∀ o ∈ added, NotSend o
@@ -203,8 +210,10 @@ theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 2 ≤ OUT.val) :
     Nonempty (InformAckFrame asRef inst c c' m sl xs) := by
-  cases (DhcpEffect.inform_ack_effect asRef cl inst c c' m).mp hi with
-  | @run c₁ c₂ c₃ conf hv hcf hn =>
+  have hrun := (DhcpEffect.inform_ack_effect asRef cl inst c c' m).mp hi
+  clear hi
+  match hrun with
+  | .run (conf := conf) (vendor := hv) (configure := hcf) (notice := hn) =>
     obtain ⟨rv⟩ :=
       vendor_notices_frame asRef cl inst hlaw hv (h.congr asRef inst rfl rfl) hq (by omega)
     rw [rv.client_eq] at hcf

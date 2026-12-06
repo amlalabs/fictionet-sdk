@@ -101,7 +101,7 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
   · refine DhcpClientInvFrame.inv_frame_step asRef inst EInst hinv
       [.nextAt, .chooseAt, .phase, .xid, .entropyIndex, .tries, .startedAt, .requestAt,
        .discoverSecs, .discoverDestination, .knownTried, .discoverSent, .rebootRejected,
-       .informAddress, .previousAddress, .offerCount, .lease, .candidate, .chosen,
+       .nakBackoffMs, .informAddress, .previousAddress, .offerCount, .lease, .candidate, .chosen,
        .remembered, .releasing, .releaseAhead, .offers, .outputs, .config, .hostRows,
        .fallbackBroadcast, .fallbackMask, .index, .arenasValues, .arenasDefaults,
        .arenasVendors, .arenasScratch]

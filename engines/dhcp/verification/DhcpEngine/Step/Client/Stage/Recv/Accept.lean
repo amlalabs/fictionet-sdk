@@ -49,15 +49,19 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     StageConcl asRef inst EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with
-            entropy_index := e, outputs := q, next_at := none, candidate := some l }⟩ ∧
+            nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+            candidate := some l }⟩ ∧
       Grow c { reread c i scr with
-        entropy_index := e, outputs := q, next_at := none, candidate := some l } ∧
+        nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+        candidate := some l } ∧
       Settles asRef cl inst EInst entropy 3
         { reread c i scr with
-          entropy_index := e, outputs := q, next_at := none, candidate := some l } := by
+          nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+          candidate := some l } := by
   set c₁ : Client B M V D W S OFFERS OUT :=
     { reread c i scr with
-      entropy_index := e, outputs := q, next_at := none, candidate := some l } with hc₁
+      nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+      candidate := some l } with hc₁
   have hinv := hpre.inv
   set s := stateOf asRef inst c g with hs
   set msg := msgOf asRef m with hmsg
@@ -81,7 +85,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
     DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .entropyIndex, .outputs, .nextAt, .candidate]
+      [.index, .arenasScratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .candidate]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf
@@ -162,19 +166,19 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     StageConcl asRef inst EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with
-            entropy_index := e, outputs := q, next_at := none, phase := .Bound,
-            lease := some l, candidate := none }⟩ ∧
+            nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+            phase := .Bound, lease := some l, candidate := none }⟩ ∧
       Grow c { reread c i scr with
-        entropy_index := e, outputs := q, next_at := none, phase := .Bound,
-        lease := some l, candidate := none } ∧
+        nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+        phase := .Bound, lease := some l, candidate := none } ∧
       Settles asRef cl inst EInst entropy 3
         { reread c i scr with
-          entropy_index := e, outputs := q, next_at := none, phase := .Bound,
-          lease := some l, candidate := none } := by
+          nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+          phase := .Bound, lease := some l, candidate := none } := by
   set c₁ : Client B M V D W S OFFERS OUT :=
     { reread c i scr with
-      entropy_index := e, outputs := q, next_at := none, phase := .Bound,
-      lease := some l, candidate := none } with hc₁
+      nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
+      phase := .Bound, lease := some l, candidate := none } with hc₁
   have hinv := hpre.inv
   set s := stateOf asRef inst c g with hs
   set msg := msgOf asRef m with hmsg
@@ -198,7 +202,8 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
     DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .entropyIndex, .outputs, .nextAt, .phase, .lease, .candidate]
+      [.index, .arenasScratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .phase, .lease,
+       .candidate]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf

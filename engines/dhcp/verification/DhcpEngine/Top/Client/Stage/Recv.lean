@@ -80,8 +80,8 @@ theorem step_waiting_other (s : Dhcp.ClientState) (msg : Dhcp.Message) (now : Na
 /-- A lease a DHCPACK gives whose expiry is still ahead has its times in
 order: only a lease of zero seconds takes its expiry for T1 and T2
 (`Dhcp.LeaseTimers`), and that lease has ended at its start. -/
-theorem timesOk_of_live {sentAt now : Nat} {ack : Dhcp.Message} {l : Dhcp.Lease}
-    (h : Dhcp.LeaseFrom sentAt ack l) (hle : sentAt ≤ now)
+theorem timesOk_of_live {minLease sentAt now : Nat} {ack : Dhcp.Message} {l : Dhcp.Lease}
+    (h : Dhcp.LeaseFromWithMin minLease sentAt ack l) (hle : sentAt ≤ now)
     (hlive : Dhcp.ltT (some now) l.expiry = true) : Dhcp.LeaseTimesOk l.t1 l.t2 l.expiry := by
   obtain ⟨-, -, -, ⟨hexp, ⟨d, hd, -, ⟨-, hord⟩⟩, -⟩⟩ := h
   rcases hord with hok | ⟨hno, -, -⟩
@@ -95,13 +95,13 @@ theorem timesOk_of_live {sentAt now : Nat} {ack : Dhcp.Message} {l : Dhcp.Lease}
       exact Or.inr ⟨rfl, rfl, rfl⟩
     | seconds n =>
       rw [hexp] at hlive hno
-      by_cases hn : n = 0
-      · subst hn
+      by_cases hn : max n minLease = 0
+      · rw [hn] at hlive
         simp only [Dhcp.ltT, decide_eq_true_eq] at hlive
         omega
       · apply hno
         left
-        simp only [Dhcp.defaultTimer, Dhcp.ltT, decide_eq_true_eq]
+        simp only [Dhcp.floorDuration, Dhcp.defaultTimer, Dhcp.ltT, decide_eq_true_eq]
         omega
 
 /-! ## The stage -/
@@ -291,7 +291,7 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hack : (msgOf asRef m).msgType = some .ack)
     (hfacts : DhcpEngineValues.FactsMatch f (msgOf asRef m))
-    (hfrom : Dhcp.LeaseFrom c.request_at.val (msgOf asRef m)
+    (hfrom : Dhcp.LeaseFromWithMin c.config.lease_seconds_min.val c.request_at.val (msgOf asRef m)
       (DhcpEngineValues.leaseOf m.reading.header.yiaddr t))
     (hreq : (stateOf asRef inst c g).requested = some (ofU32 m.reading.header.yiaddr))
     (h : Client.accept_ack asRef cl inst EInst (reread c idx scr) entropy m f t = ok c₁) :
@@ -302,35 +302,34 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
   have hroom1 : (itemsOf c.outputs).length < OUT.val := by have := hpre.room; omega
   have hlo : (stateOf asRef inst c g).LeaseOf (msgOf asRef m)
       (DhcpEngineValues.leaseOf m.reading.header.yiaddr t) := ⟨hfrom, hreq⟩
-  cases (DhcpEffect.accept_ack_effect asRef cl inst EInst _ entropy m f t c₁).mp h with
-  | restarted hb hl h =>
+  have hrun := (DhcpEffect.accept_ack_effect asRef cl inst EInst _ entropy m f t c₁).mp h
+  clear h
+  match hrun with
+  | .restarted (ended := hb) (held := hl) (restart := h) =>
     have h1 : (!Dhcp.ltT (some c.now.val) (t.expires.map (·.val))) = true :=
       DhcpEffect.ok_inj ((DhcpEngineClient.reached_iff_ltT _ _).symm.trans hb)
     have hlive : Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) = false := by
       revert h1; cases Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) <;> simp
     have hx : Dhcp.ltT (some c.now.val)
         (DhcpEngineValues.leaseOf m.reading.header.yiaddr t).expiry = false := hlive
-    have hself : { reread c idx scr with lease := none } = reread c idx scr := by rw [← hl]
-    rw [← hself] at h
     obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst h
     exact recv_expired asRef cl inst EInst c g T m _ tt e a [] _ hpre
       (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl he hfl (by simpa using hinv.queue) (by simp) (by simp)
-  | expired hb l0 hl h =>
+  | .expired (ended := hb) (l := l0) (held := hl) (expire := h) =>
     have h1 : (!Dhcp.ltT (some c.now.val) (t.expires.map (·.val))) = true :=
       DhcpEffect.ok_inj ((DhcpEngineClient.reached_iff_ltT _ _).symm.trans hb)
     have hlive : Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) = false := by
       revert h1; cases Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) <;> simp
     have hx : Dhcp.ltT (some c.now.val)
         (DhcpEngineValues.leaseOf m.reading.header.yiaddr t).expiry = false := hlive
-    have hself : { reread c idx scr with lease := some l0 } = reread c idx scr := by rw [← hl]
-    rw [← hself] at h
     obtain ⟨q, hq, h⟩ := expire_frame asRef cl inst EInst h hinv.queue hroom1
     obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst h
     exact recv_expired asRef cl inst EInst c g T m _ tt e a _ _ hpre
       (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl he hfl hq (by simp) (by simp [NotSend])
-  | live hb fz hfz conf _ hcf i1 hi1v _ hvn _ haw take =>
+  | .live (live := hb) (fuzzed := fz) (fuzz := hfz) (conf := conf) (configure := hcf)
+      (i := i1) (spent := hi1v) (notices := hvn) (awaits := haw) (take := take) =>
     have h1 : (!Dhcp.ltT (some c.now.val) (t.expires.map (·.val))) = false :=
       DhcpEffect.ok_inj ((DhcpEngineClient.reached_iff_ltT _ _).symm.trans hb)
     have hlive : Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) = true := by
@@ -343,7 +342,8 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     have hfexp := hff.expires
     have hfok := hff.times_ok
     have hfrom' := fuzz_from asRef cl inst EInst hfacts hfrom hok hfz
-    obtain ⟨haddr, scr3, rfl, hix3⟩ := configure_frame asRef cl inst hlaw.1 hcf hix
+    obtain ⟨haddr, scr3, rfl, hix3⟩ :=
+      configure_frame asRef cl inst hlaw.1 hcf (hix.congr asRef inst rfl rfl)
     obtain ⟨rv⟩ := vendor_notices_frame asRef cl inst hlaw.1 hvn
       (Indexed.congr asRef inst hix3 rfl rfl) hinv.queue hroom1
     have hc4 := rv.client_eq
@@ -383,42 +383,51 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       · subst ho; trivial
     rw [DhcpEffect.awaits_check_eq, Result.ok.injEq] at haw
     unfold DhcpEffect.awaitsOf at haw
-    have hph : (({ withScratch { withScratch (reread c idx scr) scr3 with entropy_index := i1 } scr4 with outputs := q1 } : Client B M V D W S OFFERS OUT)).phase = c.phase := rfl
+    have hph : (({ withScratch { withScratch { reread c idx scr with nak_backoff_ms := 0#u64 } scr3
+        with entropy_index := i1 } scr4 with outputs := q1 } :
+        Client B M V D W S OFFERS OUT)).phase = c.phase := rfl
     rw [hph] at haw
-    rcases hp with hp | hp | hp | hp <;> rw [hp] at haw <;> simp only [] at haw <;>
-      subst haw <;> cases take <;> rename_i h
-    · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
-      rw [List.append_assoc] at hq2
-      refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
-        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
-        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
-        hhost he hq2 (by simp; omega) hnot2
-    · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
-      rw [List.append_assoc] at hq2
-      refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
-        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
-        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
-        hhost he hq2 (by simp; omega) hnot2
-    · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
-      rw [List.append_assoc] at hq2
-      refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
-        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
-        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
-        hhost he hq2 (by simp; omega)
-        (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
-            rcases ho with ho | ho
-            · exact hnot1 o ho
-            · subst ho; trivial)
-    · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
-      rw [List.append_assoc] at hq2
-      refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
-        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
-        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
-        hhost he hq2 (by simp; omega)
-        (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
-            rcases ho with ho | ho
-            · exact hnot1 o ho
-            · subst ho; trivial)
+    rcases hp with hp | hp | hp | hp <;> rw [hp] at haw <;> simp only [] at haw <;> subst haw
+    · match take with
+      | .hold (hold := h) =>
+        obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+        rw [List.append_assoc] at hq2
+        refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+          hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+          (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+          hhost he hq2 (by simp; omega) hnot2
+    · match take with
+      | .hold (hold := h) =>
+        obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+        rw [List.append_assoc] at hq2
+        refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+          hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+          (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+          hhost he hq2 (by simp; omega) hnot2
+    · match take with
+      | .bind (bind := h) =>
+        obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+        rw [List.append_assoc] at hq2
+        refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+          hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+          (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+          hhost he hq2 (by simp; omega)
+          (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
+              rcases ho with ho | ho
+              · exact hnot1 o ho
+              · subst ho; trivial)
+    · match take with
+      | .bind (bind := h) =>
+        obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+        rw [List.append_assoc] at hq2
+        refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+          hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+          (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+          hhost he hq2 (by simp; omega)
+          (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
+              rcases ho with ho | ho
+              · exact hnot1 o ho
+              · subst ho; trivial)
 
 /-- `Client.answer` in REQUESTING, REBOOTING, RENEWING or REBINDING, on a
 message of the outstanding transaction that names this client. -/
@@ -470,9 +479,15 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
   | other hA hN => exact noop scr hfl (other hA hN) rfl
   | nak hk hn =>
     have hroom1 : (itemsOf c.outputs).length < OUT.val := by have := hpre.room; omega
-    obtain ⟨q, ns, hq, ⟨hns, hnot, h⟩⟩ := nak_frame asRef cl inst EInst hn hinv.queue hroom1
-    obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst h
-    exact recv_nak asRef cl inst EInst c g T m _ tt e a ns hpre hp (hm _ hk rfl)
+    obtain ⟨q, ns, c₂, nb, hq, ⟨hns, hnot, hres, rfl⟩⟩ :=
+      nak_frame asRef cl inst EInst hn hinv.queue hroom1
+    obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst hres
+    exact recv_nak asRef cl inst EInst c g T m
+      { reread c idx scr with
+        reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
+        previous_address := c.lease.map (·.configuration.address),
+        outputs := q, nak_backoff_ms := nb }
+      tt e a ns hpre hp (hm _ hk rfl)
       (by rw [hmt, hk]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl he hfl hq (by omega) hnot
   | waiting hk l hc' =>
     have hc : c.candidate = some l := hc'

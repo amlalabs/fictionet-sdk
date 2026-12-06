@@ -45,17 +45,22 @@ inductive AcceptAckRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Re
     (facts : Facts) (times : Times) : Client B M V D W S OFFERS OUT → Prop
   | restarted {c' : Client B M V D W S OFFERS OUT}
       (ended : reached c.now times.expires = ok true) (held : c.lease = none)
-      (restart : Client.restart asRef cl inst EInst c entropy 0#u64 = ok c') :
+      (restart : Client.restart asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy
+        0#u64 = ok c') :
       AcceptAckRun c entropy m facts times c'
   | expired {c' : Client B M V D W S OFFERS OUT}
       (ended : reached c.now times.expires = ok true) (l : Lease B) (held : c.lease = some l)
-      (expire : Client.expire asRef cl inst EInst c entropy l.configuration.address = ok c') :
+      (expire : Client.expire asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy
+        l.configuration.address = ok c') :
       AcceptAckRun c entropy m facts times c'
   | live {c' : Client B M V D W S OFFERS OUT}
       (live : reached c.now times.expires = ok false)
-      (fuzzed : Times) (fuzz : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed)
+      (fuzzed : Times)
+      (fuzz : Client.fuzz asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy facts
+        times = ok fuzzed)
       (conf : Configuration B) (c1 : Client B M V D W S OFFERS OUT)
-      (configure : Client.configure asRef cl inst c m m.reading.header.yiaddr = ok (conf, c1))
+      (configure : Client.configure asRef cl inst { c with nak_backoff_ms := 0#u64 } m
+        m.reading.header.yiaddr = ok (conf, c1))
       (i : U64) (spent : i.val = c1.entropy_index.val + 1)
       (c2 : Client B M V D W S OFFERS OUT)
       (notices : Client.vendor_notices asRef cl inst { c1 with entropy_index := i } m = ok c2)
@@ -92,28 +97,32 @@ theorem accept_ack_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m :
       | none =>
         rw [hc] at hp
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hp)
-        have hself : { c with lease := none } = c := by rw [← hc]
+        have hself : { c with nak_backoff_ms := 0#u64, lease := none } =
+            { c with nak_backoff_ms := 0#u64 } := by rw [← hc]
         rw [hself] at h
         exact .restarted hb hc h
       | some l =>
         rw [hc] at hp
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hp)
-        have hself : { c with lease := some l } = c := by rw [← hc]
+        have hself : { c with nak_backoff_ms := 0#u64, lease := some l } =
+            { c with nak_backoff_ms := 0#u64 } := by rw [← hc]
         rw [hself] at h
         exact .expired hb l hc h
   · intro run
-    cases run with
-    | restarted hb hl hrs =>
+    match run with
+    | .restarted (ended := hb) (held := hl) (restart := hrs) =>
       refine bind_eq_ok.mpr ⟨true, hb, ?_⟩
       simp only [↓reduceIte]
       refine bind_eq_ok.mpr ⟨(c.lease, none), by simp [hl], ?_⟩
       exact hrs
-    | expired hb l hl hex =>
+    | .expired (ended := hb) (l := l) (held := hl) (expire := hex) =>
       refine bind_eq_ok.mpr ⟨true, hb, ?_⟩
       simp only [↓reduceIte]
       refine bind_eq_ok.mpr ⟨(c.lease, some l.configuration.address), by simp [hl], ?_⟩
       exact hex
-    | live hb fz hfz conf c1 hcf i hi c2 hvn aw haw take =>
+    | .live (live := hb) (fuzzed := fz) (fuzz := hfz) (conf := conf) (c1 := c1) (configure := hcf)
+        (i := i) (spent := hi) (c2 := c2) (notices := hvn) (aw := aw) (awaits := haw)
+        (take := take) =>
       refine bind_eq_ok.mpr ⟨false, hb, ?_⟩
       simp only [Bool.false_eq_true, ↓reduceIte]
       refine bind_eq_ok.mpr ⟨fz, hfz, ?_⟩
@@ -122,8 +131,8 @@ theorem accept_ack_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m :
       refine bind_eq_ok.mpr ⟨i, (u64_add_iff _ _ _).mpr (by rw [hi]; rfl), ?_⟩
       refine bind_eq_ok.mpr ⟨c2, hvn, ?_⟩
       refine bind_eq_ok.mpr ⟨aw, haw, ?_⟩
-      cases take with
-      | hold h => simp only [↓reduceIte]; exact h
-      | bind h => simp only [Bool.false_eq_true, ↓reduceIte]; exact h
+      match take with
+      | .hold (hold := h) => simp only [↓reduceIte]; exact h
+      | .bind (bind := h) => simp only [Bool.false_eq_true, ↓reduceIte]; exact h
 
 end DhcpEffect

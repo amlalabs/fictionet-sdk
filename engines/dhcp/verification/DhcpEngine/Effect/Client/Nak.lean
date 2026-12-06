@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Client_rebooting
+import DhcpEngine.Effect.Client.NakBackoffNext
 import DhcpEngine.Effect.Result
 
 /-! # `Client::nak`, the one place proofs read it
@@ -8,7 +9,8 @@ Form: Run + iff (`NakRun`, `nak_effect`).
 On a DHCPNAK the client refuses the remembered address for good when it is
 in REBOOTING (`Client.rebooting`), remembers the address of the lease it
 held (`nakCleared`), queues that address's stop notice (`Client.notice`)
-when it held one, and restarts (`Client.restart`). `nak_effect` states a
+when it held one, restarts (`Client.restart`) with delay `nak_backoff_ms`,
+and advances `nak_backoff_ms` via `nak_backoff_next`. `nak_effect` states a
 run as `NakRun`. It is the only proof that unfolds `Client.nak`. -/
 
 open Aeneas Aeneas.Std Result
@@ -31,16 +33,19 @@ def nakCleared (c : Client B M V D W S OFFERS OUT) (b : Bool) : Client B M V D W
 /-- A run of `Client::nak`: one constructor per outcome. -/
 inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
     Client B M V D W S OFFERS OUT → Prop
-  | quiet {b : Bool} {c' : Client B M V D W S OFFERS OUT}
+  | quiet {b : Bool} {c₂ : Client B M V D W S OFFERS OUT}
       (rebooting : Client.rebooting asRef cl inst c = ok b) (lease : c.lease = none)
-      (restart : Client.restart asRef cl inst EInst (nakCleared c b) entropy 0#u64 = ok c') :
-      NakRun c entropy c'
-  | stopped {b : Bool} {l : Lease B} {c₁ c' : Client B M V D W S OFFERS OUT}
+      (restart : Client.restart asRef cl inst EInst (nakCleared c b) entropy c.nak_backoff_ms =
+        ok c₂) :
+      NakRun c entropy
+        { c₂ with nak_backoff_ms := nakBackoffNext c.nak_backoff_ms c₂.config.nak_backoff_milliseconds_max }
+  | stopped {b : Bool} {l : Lease B} {c₁ c₂ : Client B M V D W S OFFERS OUT}
       (rebooting : Client.rebooting asRef cl inst c = ok b) (lease : c.lease = some l)
       (notice : Client.notice asRef cl inst (nakCleared c b)
         (.StopAddress l.configuration.address) = ok c₁)
-      (restart : Client.restart asRef cl inst EInst c₁ entropy 0#u64 = ok c') :
-      NakRun c entropy c'
+      (restart : Client.restart asRef cl inst EInst c₁ entropy c₁.nak_backoff_ms = ok c₂) :
+      NakRun c entropy
+        { c₂ with nak_backoff_ms := nakBackoffNext c₁.nak_backoff_ms c₂.config.nak_backoff_milliseconds_max }
 
 /-- The client a DHCPNAK leaves when no lease was held. -/
 theorem nakCleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.lease = none) :
@@ -72,25 +77,31 @@ theorem nak_effect (c c' : Client B M V D W S OFFERS OUT) (entropy : E) :
     | none =>
       rw [hlease] at h1
       simp only [bind_ok, uncurry_apply_pair] at h1
-      exact .quiet hb hlease (by rw [nakCleared_none hlease]; exact h1)
+      obtain ⟨c₂, hr, h2⟩ := bind_eq_ok.mp h1
+      rw [nak_backoff_next_eq, bind_ok] at h2
+      cases ok_inj h2
+      exact .quiet hb hlease (by rw [nakCleared_none hlease]; exact hr)
     | some l =>
       rw [hlease] at h1
       simp only [bind_ok, uncurry_apply_pair] at h1
       obtain ⟨c₁, hc, h2⟩ := bind_eq_ok.mp h1
-      exact .stopped hb hlease (by rw [nakCleared_some hlease]; exact hc) h2
+      obtain ⟨c₂, hr, h3⟩ := bind_eq_ok.mp h2
+      rw [nak_backoff_next_eq, bind_ok] at h3
+      cases ok_inj h3
+      exact .stopped hb hlease (by rw [nakCleared_some hlease]; exact hc) hr
   · intro run
-    cases run with
-    | quiet hb hlease hr =>
+    match run with
+    | .quiet (rebooting := hb) (lease := hlease) (restart := hr) =>
       rw [nakCleared_none hlease] at hr
       refine bind_eq_ok.mpr ⟨_, hb, ?_⟩
       rw [hlease]
       simp only [bind_ok, uncurry_apply_pair]
-      exact hr
-    | stopped hb hlease hn hr =>
+      exact bind_eq_ok.mpr ⟨_, hr, by rw [nak_backoff_next_eq, bind_ok]⟩
+    | .stopped (rebooting := hb) (lease := hlease) (notice := hn) (restart := hr) =>
       rw [nakCleared_some hlease] at hn
       refine bind_eq_ok.mpr ⟨_, hb, ?_⟩
       rw [hlease]
       simp only [bind_ok, uncurry_apply_pair]
-      exact bind_eq_ok.mpr ⟨_, hn, hr⟩
+      exact bind_eq_ok.mpr ⟨_, hn, bind_eq_ok.mpr ⟨_, hr, by rw [nak_backoff_next_eq, bind_ok]⟩⟩
 
 end DhcpEffect

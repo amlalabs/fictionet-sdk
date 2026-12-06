@@ -41,12 +41,16 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hnot : ∀ o ∈ ns, NotSend o) :
     StageConcl asRef inst EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
-          { reread c i scr with next_at := none, phase := .Informed, outputs := q }⟩ ∧
-      Grow c { reread c i scr with next_at := none, phase := .Informed, outputs := q } ∧
+          { reread c i scr with
+            next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q }⟩ ∧
+      Grow c { reread c i scr with
+        next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } ∧
       Settles asRef cl inst EInst entropy 3
-        { reread c i scr with next_at := none, phase := .Informed, outputs := q } := by
+        { reread c i scr with
+          next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } := by
   set c₁ : Client B M V D W S OFFERS OUT :=
-    { reread c i scr with next_at := none, phase := .Informed, outputs := q } with hc₁
+    { reread c i scr with
+      next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } with hc₁
   have hinv := hpre.inv
   set s := stateOf asRef inst c g with hs
   set msg := msgOf asRef m with hmsg
@@ -76,7 +80,7 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
     DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .nextAt, .phase, .outputs]
+      [.index, .arenasScratch, .nextAt, .phase, .nakBackoffMs, .outputs]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf

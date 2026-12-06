@@ -1688,7 +1688,8 @@ theorem begin_refused_neg : ∀ s', ¬ ClientStep sRefused (.begin (some lease) 
   | begin _ _ hr => exact (hr lease rfl).2 (by decide)
 
 /-- LeaseFrom positive: the DHCPACK of server 192.0.2.1 gives the lease. -/
-theorem lease_from_host_pos : LeaseFrom 0 ack lease := ack_lease.1
+theorem lease_from_host_pos : LeaseFrom 0 ack lease :=
+  (leaseFromWithMin_zero_iff _ _ _).mp ack_lease.1
 
 /-- LeaseFrom negative: a DHCPACK naming 255.255.255.255 as its server gives no
 lease (§4.1: unicast requests go to the server identifier). -/
@@ -1754,7 +1755,7 @@ theorem select_records_request_time_pos :
   have h51 : ack.durationOpt 51 = some (.seconds 3600) := by decide +kernel
   have h58 : ack.durationOpt 58 = none := by decide +kernel
   have h59 : ack.durationOpt 59 = none := by decide +kernel
-  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
+  refine ⟨(leaseFromWithMin_zero_iff _ _ _).mpr ⟨rfl, by decide +kernel, by decide +kernel, ?_,
     leaseTimers_of_ordered h51 h58 h59 (fun h => by cases h) (Or.inl ⟨rfl, rfl⟩),
     by decide +kernel⟩, rfl⟩
   rw [h51]; rfl
@@ -1762,8 +1763,8 @@ theorem select_records_request_time_pos :
 /-- A selection records its own time as the time the lease counts from. -/
 private theorem select_sentAt {s s' : ClientState} {o : Message} {now : Nat}
     {out : List (ClientSend × Message)} (h : ClientStep s (.select o now) s' out) :
-    s'.sentAt = now := by
-  cases h; rfl
+    s'.sentAt = now ∧ s'.minLease = s.minLease := by
+  cases h; exact ⟨rfl, rfl⟩
 
 /-- Negative: after the selection at 200 ms, the lease counted from the
 DHCPDISCOVER at 0 ms is not the DHCPACK's. -/
@@ -1774,8 +1775,10 @@ theorem select_discover_anchored_neg :
   intro s' h hl
   have h51 : ack.durationOpt 51 = some (.seconds 3600) := by decide +kernel
   have h4 := hl.1.2.2.2.1
-  rw [h51, select_sentAt h] at h4
-  simp [lease] at h4
+  have ⟨hsent, hmin⟩ := select_sentAt h
+  rw [h51, hsent, hmin] at h4
+  simp [lease, s2] at h4
+  omega
 
 #print axioms select_records_request_time_pos
 #print axioms select_discover_anchored_neg

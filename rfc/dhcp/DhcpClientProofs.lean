@@ -363,7 +363,7 @@ theorem exAck_matches : exRequesting.matches exAck := by
   exact ⟨rfl, by decide +kernel⟩
 
 theorem exAck_lease : exRequesting.LeaseOf exAck exLease := by
-  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
+  refine ⟨(leaseFromWithMin_zero_iff _ _ _).mpr ⟨rfl, by decide +kernel, by decide +kernel, ?_,
     leaseTimers_of_ordered exAck_lease51 exAck_t1 exAck_t2 (fun h => by cases h)
       (Or.inl ⟨rfl, rfl⟩), by decide +kernel⟩, rfl⟩
   rw [exAck_lease51]; rfl

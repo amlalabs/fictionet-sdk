@@ -39,6 +39,7 @@ theorem sound_ok : sound sampleConfig 8#usize = ok true := by
       identity := hb, sends := hb1, maximum_size := by simp [sampleConfig]
       attempts := by simp [sampleConfig], fresh := hb2
       collect := ⟨_, DhcpEngineClient.limit_eq, by simp [sampleConfig]⟩
+      nak_backoff := ⟨_, DhcpEngineClient.limit_eq, by simp [sampleConfig]⟩
       lease := hb3, out := by simp }
 
 

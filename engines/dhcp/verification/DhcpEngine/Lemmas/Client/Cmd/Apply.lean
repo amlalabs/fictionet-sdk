@@ -55,6 +55,7 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.boot asRef cl inst EInst c entropy saved = ok c₁) :
     ∃ (rb : Bool), ∃ t ei' a, c₁ = { c with
         last_xid := none,
+        nak_backoff_ms := 0#u64,
         next_at := if rb then some c.now else some t,
         choose_at := none,
         phase := if rb then Phase.InitReboot else Phase.Init,
@@ -73,25 +74,27 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
       (rb = true → ∃ l, saved = some l ∧ TimesOk l ∧
         Dhcp.hostAddress (ofU32 l.server) = true ∧ c.reboot_rejected = false) := by
   have h0 : (0#u64).val = 0 := rfl
-  cases (DhcpEffect.boot_effect asRef cl inst EInst c entropy saved c₁).mp h with
-  | fresh hc₂ =>
+  have hrun := (DhcpEffect.boot_effect asRef cl inst EInst c entropy saved c₁).mp h
+  clear h
+  match hrun with
+  | .fresh (restart := hc₂) =>
     obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
-      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
-        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none, nak_backoff_ms := 0#u64 }
+        _ 0#u64 (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
         (show (0#u64).val ≤ 10000 by decide) hc₂
     exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
-  | reboot hc₂ hb hb1 hrej =>
+  | .reboot (restart := hc₂) (times := hb) (host := hb1) (accepted := hrej) =>
     obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
-      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
-        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none, nak_backoff_ms := 0#u64 }
+        _ 0#u64 (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
         (show (0#u64).val ≤ 10000 by decide) hc₂
     rw [DhcpEngineValues.host_address_spec] at hb1
     exact ⟨true, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun _ =>
       ⟨_, rfl, timesOk_of_ordered _ hb, ⟨DhcpEffect.ok_inj hb1, hrej⟩⟩⟩⟩⟩
-  | kept_init hc₂ hb hb1 href =>
+  | .kept_init (restart := hc₂) .. =>
     obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
-      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
-        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none, nak_backoff_ms := 0#u64 }
+        _ 0#u64 (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
         (show (0#u64).val ≤ 10000 by decide) hc₂
     exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
 

@@ -1253,6 +1253,8 @@ fn build_client_config(
         reboot_fallback: true,
         transaction_identifiers: XidPolicy::Random,
         retransmission_identifiers: XidPolicy::Reuse,
+        lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
+        nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
     }
 }
 

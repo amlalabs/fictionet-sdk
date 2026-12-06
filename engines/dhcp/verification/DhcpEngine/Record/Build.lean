@@ -43,11 +43,14 @@ def hostContext (ethernet : Bool := false) (tcp_keepalive : Bool := false)
     (minimum_offer_lease : Duration := Duration.Seconds 0#u32)
     (collect_milliseconds : U64 := 0#u64) (request_attempts : U64 := 4#u64)
     (reboot_fallback : Bool := false) (transaction_identifiers : XidPolicy := XidPolicy.Random)
-    (retransmission_identifiers : XidPolicy := XidPolicy.Reuse) : ClientConfig :=
+    (retransmission_identifiers : XidPolicy := XidPolicy.Reuse)
+    (lease_seconds_min : U32 := 0#u32) (nak_backoff_milliseconds_max : U64 := 0#u64) :
+    ClientConfig :=
   { htype, hlen, chaddr, client_id, prl, vendor_class, requested_ip, requested_lease,
     known_server, maximum_size, can_receive_unconfigured_unicast, host, acceptable_servers,
     required_offer_parameters, minimum_offer_lease, collect_milliseconds, request_attempts,
-    reboot_fallback, transaction_identifiers, retransmission_identifiers }
+    reboot_fallback, transaction_identifiers, retransmission_identifiers, lease_seconds_min,
+    nak_backoff_milliseconds_max }
 
 /-- An empty queue of `N` slots. -/
 def emptyQueue (T : Type) (N : Usize) : fictionet_core.queue.Queue T N :=
@@ -68,6 +71,7 @@ outputs, lease or timers, every counter zero. -/
     (request_at : U64 := 0#u64) (discover_secs : U16 := 0#u16)
     (discover_destination : U32 := BROADCAST) (known_tried : Bool := false)
     (discover_sent : Bool := false) (reboot_rejected : Bool := false)
+    (nak_backoff_ms : U64 := 0#u64)
     (inform_address : Option U32 := none) (previous_address : Option U32 := none)
     (offer_count : Usize := 0#usize) (lease : Option (Lease B) := none)
     (candidate : Option (Lease B) := none) (chosen : Option (Offer B) := none)
@@ -79,8 +83,8 @@ outputs, lease or timers, every counter zero. -/
     (fallback_mask : Option U32 := none) : Client B M V D W S OFFERS OUT :=
   { now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
     request_at, discover_secs, discover_destination, known_tried, discover_sent,
-    reboot_rejected, inform_address, previous_address, offer_count, lease, candidate, chosen,
-    remembered, releasing, release_ahead, offers, outputs, config, host_rows,
+    reboot_rejected, nak_backoff_ms, inform_address, previous_address, offer_count, lease,
+    candidate, chosen, remembered, releasing, release_ahead, offers, outputs, config, host_rows,
     fallback_broadcast, fallback_mask, index, arenas }
 
 /-- The configuration a lease gives: the address `address`, nothing else. -/

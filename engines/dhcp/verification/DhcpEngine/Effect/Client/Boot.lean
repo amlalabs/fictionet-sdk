@@ -29,13 +29,13 @@ inductive BootRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
     Option (Lease B) → Client B M V D W S OFFERS OUT → Prop
   /-- No saved lease: the restart. -/
   | fresh {c₁ : Client B M V D W S OFFERS OUT}
-      (restart : Client.restart asRef cl inst EInst { c with last_xid := none } entropy 0#u64 =
-        ok c₁) :
+      (restart : Client.restart asRef cl inst EInst
+        { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁) :
       BootRun c entropy none c₁
   /-- A saved lease to reboot with. -/
   | reboot {l : Lease B} {c₁ : Client B M V D W S OFFERS OUT}
-      (restart : Client.restart asRef cl inst EInst { c with last_xid := none } entropy 0#u64 =
-        ok c₁)
+      (restart : Client.restart asRef cl inst EInst
+        { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok true)
       (host : host_address l.server = ok true)
       (accepted : c₁.reboot_rejected = false) :
@@ -43,8 +43,8 @@ inductive BootRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
         { c₁ with next_at := some c₁.now, phase := Phase.InitReboot, remembered := some l }
   /-- A saved lease the client does not reboot with: the restart. -/
   | kept_init {l : Lease B} {c₁ : Client B M V D W S OFFERS OUT} {b b1 : Bool}
-      (restart : Client.restart asRef cl inst EInst { c with last_xid := none } entropy 0#u64 =
-        ok c₁)
+      (restart : Client.restart asRef cl inst EInst
+        { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok b)
       (host : host_address l.server = ok b1)
       (refused : (b && b1 && !c₁.reboot_rejected) = false) :
@@ -78,9 +78,9 @@ theorem boot_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
         cases b <;> cases b1 <;> cases hr : c₁.reboot_rejected <;> simp_all
   · intro run
     unfold Client.boot
-    cases run with
-    | fresh hc₁ => rw [hc₁, bind_ok]
-    | reboot hc₁ hb hb1 hrej =>
+    match run with
+    | .fresh (restart := hc₁) => rw [hc₁, bind_ok]
+    | .reboot (restart := hc₁) (times := hb) (host := hb1) (accepted := hrej) =>
       rw [hc₁, bind_ok]
       dsimp only
       rw [hb, bind_ok, hb1, bind_ok]
@@ -88,7 +88,7 @@ theorem boot_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
       · rfl
       · rename_i hc
         exact absurd (by simp [hrej]) hc
-    | kept_init hc₁ hb hb1 href =>
+    | .kept_init (restart := hc₁) (times := hb) (host := hb1) (refused := href) =>
       rw [hc₁, bind_ok]
       dsimp only
       rw [hb, bind_ok, hb1, bind_ok]

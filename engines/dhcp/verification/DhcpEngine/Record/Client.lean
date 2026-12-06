@@ -19,7 +19,7 @@ four fields). -/
 inductive Part where
   | now | nextAt | chooseAt | phase | xid | lastXid | entropyIndex | tries
   | startedAt | requestAt | discoverSecs | discoverDestination | knownTried
-  | discoverSent | rebootRejected | informAddress | previousAddress
+  | discoverSent | rebootRejected | nakBackoffMs | informAddress | previousAddress
   | offerCount | lease | candidate | chosen | remembered | releasing
   | releaseAhead | offers | outputs | config | hostRows | fallbackBroadcast
   | fallbackMask | index
@@ -48,6 +48,7 @@ def Part.Same : Part → Client B M V D W S OFFERS OUT →
   | .knownTried, c, c' => c'.known_tried = c.known_tried
   | .discoverSent, c, c' => c'.discover_sent = c.discover_sent
   | .rebootRejected, c, c' => c'.reboot_rejected = c.reboot_rejected
+  | .nakBackoffMs, c, c' => c'.nak_backoff_ms = c.nak_backoff_ms
   | .informAddress, c, c' => c'.inform_address = c.inform_address
   | .previousAddress, c, c' => c'.previous_address = c.previous_address
   | .offerCount, c, c' => c'.offer_count = c.offer_count

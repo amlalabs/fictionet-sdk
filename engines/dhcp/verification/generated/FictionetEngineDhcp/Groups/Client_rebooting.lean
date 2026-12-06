@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Entropy
+public import FictionetEngineDhcp.Groups.nak_backoff_next
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
@@ -92,7 +93,12 @@ def Client.nak
             previous_address := address,
             lease := o
         } (Notice.StopAddress a)
-  Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-    EntropyInst self1 entropy 0#u64
+  let self2 ←
+    Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self1 entropy self1.nak_backoff_ms
+  let i ←
+    nak_backoff_next self1.nak_backoff_ms
+      self2.config.nak_backoff_milliseconds_max
+  ok { self2 with nak_backoff_ms := i }
 
 end fictionet_engine_dhcp

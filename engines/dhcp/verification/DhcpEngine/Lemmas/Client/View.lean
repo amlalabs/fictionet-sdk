@@ -148,6 +148,7 @@ def stateOf (c : Client B M V D W S OFFERS OUT) (g : Ghost) : Dhcp.ClientState w
   hw := ofBytes (DhcpEngineSend.hwOf c.config)
   noReuse := g.noReuse
   checking := c.candidate.map leaseOf
+  minLease := c.config.lease_seconds_min.val
 
 /-- The sends a stage queued: the `Send` outputs after the ones the queue
 held before. -/

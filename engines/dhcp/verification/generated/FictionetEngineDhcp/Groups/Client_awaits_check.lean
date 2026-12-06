@@ -84,17 +84,20 @@ def Client.accept_ack
     match old with
     | none =>
       Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst { self with lease := o } entropy 0#u64
+        EntropyInst { self with nak_backoff_ms := 0#u64, lease := o } entropy
+        0#u64
     | some address =>
       Client.expire coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst { self with lease := o } entropy address
+        EntropyInst { self with nak_backoff_ms := 0#u64, lease := o } entropy
+        address
   else
     let fuzzed ←
       Client.fuzz coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst self entropy facts times
+        EntropyInst { self with nak_backoff_ms := 0#u64 } entropy facts times
     let (configuration, self1) ←
       Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst self message message.reading.header.yiaddr
+        MemoryInst { self with nak_backoff_ms := 0#u64 } message
+        message.reading.header.yiaddr
     let i ← self1.entropy_index + 1#u64
     let self2 ←
       Client.vendor_notices coreconvertAsRefBSliceU8Inst corecloneCloneInst

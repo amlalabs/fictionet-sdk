@@ -65,6 +65,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   let R : Client B M V D W S OFFERS OUT := { ({ c with lease := none, outputs := q' } :
       Client B M V D W S OFFERS OUT) with
     last_xid := none,
+    nak_backoff_ms := 0#u64,
     next_at := if rb then some c.now else some t,
     choose_at := none,
     phase := if rb then Phase.InitReboot else Phase.Init,
@@ -164,7 +165,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     exact h0
   have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
-        [.lease, .outputs, .lastXid, .nextAt, .chooseAt, .phase, .entropyIndex, .tries, .knownTried, .informAddress, .offerCount, .candidate, .chosen, .remembered, .offers]
+        [.lease, .outputs, .lastXid, .nakBackoffMs, .nextAt, .chooseAt, .phase, .entropyIndex, .tries, .knownTried, .informAddress, .offerCount, .candidate, .chosen, .remembered, .offers]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
         true (fun _ => hg') false (fun h => by cases h)
         (by

@@ -119,7 +119,8 @@ scoped notation "clState " asRef:max inst:max c:max g:max =>
      htype := clOct (c).config.htype
      hw := clOcts (clHw (c).config)
      noReuse := (g).2.2
-     checking := (c).candidate.map (fun l : Lease _ => clLease l) } : Dhcp.ClientState)
+     checking := (c).candidate.map (fun l : Lease _ => clLease l)
+     minLease := (c).config.lease_seconds_min.val } : Dhcp.ClientState)
 
 /-! ## The messages a stage queued (`itemsOf`, `sendsIn`, `sendToMessage`,
 `sendToDest`, `bytesOf`, `labelOf`, `outsOf`) -/

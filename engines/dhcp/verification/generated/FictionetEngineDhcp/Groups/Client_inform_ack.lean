@@ -42,7 +42,12 @@ def Client.inform_ack
   := do
   let self1 ←
     Client.vendor_notices coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst { self with next_at := none, phase := Phase.Informed } message
+      MemoryInst
+      {
+        self
+          with
+          next_at := none, phase := Phase.Informed, nak_backoff_ms := 0#u64
+      } message
   let (o, address) ←
     match self1.inform_address with
     | none => ok (none, 0#u32)

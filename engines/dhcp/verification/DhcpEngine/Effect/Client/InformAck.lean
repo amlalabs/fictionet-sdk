@@ -28,7 +28,7 @@ inductive InformAckRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
     Client B M V D W S OFFERS OUT → Prop
   | run {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {conf : Configuration B}
       (vendor : Client.vendor_notices asRef cl inst
-        { c with next_at := none, phase := .Informed } m = ok c₁)
+        { c with next_at := none, phase := .Informed, nak_backoff_ms := 0#u64 } m = ok c₁)
       (configure : Client.configure asRef cl inst c₁ m (c₁.inform_address.getD 0#u32) =
         ok (conf, c₂))
       (notice : Client.notice asRef cl inst c₂ (.Initialized conf) = ok c₃) :
@@ -58,8 +58,8 @@ theorem inform_ack_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B
     obtain ⟨rfl, rfl⟩ := e
     exact .run hv hcf h3
   · intro run
-    cases run with
-    | @run c₁ c₂ c₃ conf hv hcf hn =>
+    match run with
+    | .run (c₁ := c₁) (vendor := hv) (configure := hcf) (notice := hn) =>
       refine bind_eq_ok.mpr ⟨_, hv, ?_⟩
       refine bind_eq_ok.mpr ⟨(c₁.inform_address, c₁.inform_address.getD 0#u32), ?_, ?_⟩
       · cases c₁.inform_address <;> rfl

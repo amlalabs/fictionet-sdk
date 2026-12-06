@@ -103,15 +103,15 @@ theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fa
       none_same := fun h => by simp at h
     }
 
-/-- The fuzzed times of a lease that meets `Dhcp.LeaseFrom` still do. -/
+/-- The fuzzed times of a lease that meets `Dhcp.LeaseFromWithMin` still do. -/
 theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
-    {times fuzzed : Times} {yiaddr : U32} {sentAt : Nat} {ack : Dhcp.Message}
+    {times fuzzed : Times} {yiaddr : U32} {minLease sentAt : Nat} {ack : Dhcp.Message}
     (hfacts : DhcpEngineValues.FactsMatch facts ack)
-    (hfrom : Dhcp.LeaseFrom sentAt ack (DhcpEngineValues.leaseOf yiaddr times))
+    (hfrom : Dhcp.LeaseFromWithMin minLease sentAt ack (DhcpEngineValues.leaseOf yiaddr times))
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
       (times.expires.map UScalar.val))
     (hf : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed) :
-    Dhcp.LeaseFrom sentAt ack (DhcpEngineValues.leaseOf yiaddr fuzzed) := by
+    Dhcp.LeaseFromWithMin minLease sentAt ack (DhcpEngineValues.leaseOf yiaddr fuzzed) := by
   have hren58 := hfacts.renewal
   have hreb59 := hfacts.rebinding
   obtain ⟨haddr, hsid, hus, hrest⟩ := hfrom
@@ -130,8 +130,8 @@ theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fac
   · simpa [DhcpEngineValues.leaseOf, hfexp] using hexp
   · intro hin
     have hin' : Dhcp.LeaseTimesOk
-        (Dhcp.givenTimer sentAt ack 58 (Dhcp.defaultTimer sentAt 1 2 d))
-        (Dhcp.givenTimer sentAt ack 59 (Dhcp.defaultTimer sentAt 7 8 d))
+        (Dhcp.givenTimer sentAt ack 58 (Dhcp.defaultTimer sentAt 1 2 (Dhcp.floorDuration minLease d)))
+        (Dhcp.givenTimer sentAt ack 59 (Dhcp.defaultTimer sentAt 7 8 (Dhcp.floorDuration minLease d)))
         (DhcpEngineValues.leaseOf yiaddr times).expiry := by
       simpa [DhcpEngineValues.leaseOf, hfexp] using hin
     obtain ⟨h1, h2⟩ := hA hin'

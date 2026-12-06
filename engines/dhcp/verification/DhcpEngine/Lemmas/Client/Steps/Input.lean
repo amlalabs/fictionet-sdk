@@ -43,6 +43,7 @@ theorem input_nak_spec {OFFERS OUT : Usize}
     (hkind : message.reading.kind = dhcp.MessageType.Nak)
     (hxid : message.reading.header.xid = self.xid)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hnak : self.nak_backoff_ms.val ≤ 2 ^ 62)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : ClientRefines inst self s)
@@ -94,7 +95,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
     cases self.phase <;> rfl
   set isReb : Bool := match self.phase with | Phase.Rebooting => true | _ => false
   have hisReb : self.phase = Phase.Rebooting → isReb = true := fun h => by simp [isReb, h]
-  have h0 : (0#u64).val = 0 := rfl
+  have hfits : self.now.val + self.nak_backoff_ms.val + 10000 ≤ U64.max := by
+    rw [U64.max_eq]; omega
   cases hls : self.lease with
   | none =>
     let self1 : Client B M V D W S OFFERS OUT := {
@@ -103,14 +105,16 @@ theorem input_nak_spec {OFFERS OUT : Usize}
         reboot_rejected := self.reboot_rejected || isReb,
         previous_address := none, lease := none }
     obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
-      self1 entropy 0#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      self1 entropy self.nak_backoff_ms hfits
       (DhcpEngineSend.index_fits he) x hb
     dsimp only [self1] at hlo
     let self' : Client B M V D W S OFFERS OUT := {
       self1 with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei',
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
-        lease := none, candidate := none, chosen := none, remembered := none, offers := a }
+        lease := none, candidate := none, chosen := none, remembered := none, offers := a,
+        nak_backoff_ms := DhcpEffect.nakBackoffNext self.nak_backoff_ms
+          self.config.nak_backoff_milliseconds_max }
     exact ⟨{
       decoded := rd
       client' := self'
@@ -148,14 +152,16 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       self1 xs hq (.StopAddress l.configuration.address) hroom
     let self2 : Client B M V D W S OFFERS OUT := { self1 with outputs := q' }
     obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
-      self2 entropy 0#u64 (DhcpEngineSend.restart_fits hn (by decide))
+      self2 entropy self.nak_backoff_ms hfits
       (DhcpEngineSend.index_fits he) x hb
     dsimp only [self2, self1] at hlo
     let self' : Client B M V D W S OFFERS OUT := {
       self2 with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei',
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
-        lease := none, candidate := none, chosen := none, remembered := none, offers := a }
+        lease := none, candidate := none, chosen := none, remembered := none, offers := a,
+        nak_backoff_ms := DhcpEffect.nakBackoffNext self.nak_backoff_ms
+          self.config.nak_backoff_milliseconds_max }
     exact ⟨{
       decoded := rd
       client' := self'

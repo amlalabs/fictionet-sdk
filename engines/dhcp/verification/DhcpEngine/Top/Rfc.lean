@@ -406,9 +406,11 @@ theorem client_message_should_rfc (OFFERS OUT : Usize)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
-/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom` (the server's T1
-and T2 when in order, else the defaults, RFC 2131 §4.4.5) and `Dhcp.LeaseTimesShould 0`,
-or rejects exactly when no lease satisfies `Dhcp.LeaseFrom`. -/
+/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFromWithMin`
+for `self.config.lease_seconds_min` (recovering strict RFC 2131 §4.4.5
+`Dhcp.LeaseFrom` when `lease_seconds_min = 0`) and
+`Dhcp.LeaseTimesShouldWithMin 0`, or rejects exactly when no lease satisfies
+`Dhcp.LeaseFromWithMin`. -/
 theorem client_times_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
@@ -418,9 +420,14 @@ theorem client_times_rfc (OFFERS OUT : Usize)
     ∃ r, Client.times asRef cl inst self yiaddr facts = ok r ∧
       match r with
       | some t =>
-        Dhcp.LeaseFrom self.request_at.val ack (specTimesLease yiaddr t) ∧
-        Dhcp.LeaseTimesShould 0 self.request_at.val ack (specTimesLease yiaddr t)
-      | none => ¬ ∃ l, Dhcp.LeaseFrom self.request_at.val ack l := by
+        Dhcp.LeaseFromWithMin self.config.lease_seconds_min.val self.request_at.val ack
+          (specTimesLease yiaddr t) ∧
+        (self.config.lease_seconds_min = 0#u32 →
+          Dhcp.LeaseFrom self.request_at.val ack (specTimesLease yiaddr t)) ∧
+        Dhcp.LeaseTimesShouldWithMin self.config.lease_seconds_min.val 0 self.request_at.val ack
+          (specTimesLease yiaddr t)
+      | none =>
+        ¬ ∃ l, Dhcp.LeaseFromWithMin self.config.lease_seconds_min.val self.request_at.val ack l := by
   obtain ⟨r, hr, hpost⟩ :=
     DhcpEngineValues.times_spec asRef cl inst self yiaddr facts ack hreq hyi (factsMatch_of hfacts)
   refine ⟨r, hr, ?_⟩
@@ -432,7 +439,10 @@ theorem client_times_rfc (OFFERS OUT : Usize)
     refine ⟨fun h => ?_, ⟨l.server, hsid, hhost⟩, hus⟩
     rw [h] at hexp
     exact hexp
-  | some t => exact ⟨hpost.1, hpost.2.1⟩
+  | some t =>
+    refine ⟨hpost.1, fun h0 => ?_, hpost.2.1⟩
+    have h0v : self.config.lease_seconds_min.val = 0 := by rw [h0]; rfl
+    exact (Dhcp.leaseFromWithMin_zero_iff _ _ _).mp (h0v ▸ hpost.1)
 
 /-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk` of a lease whose
 timers are in order, and achieves `Dhcp.LeaseTimesShould` within the quarter-margin
@@ -702,6 +712,7 @@ theorem client_input_nak_rfc (OFFERS OUT : Usize)
     (hkind : message.reading.kind = dhcp.MessageType.Nak)
     (hxid : message.reading.header.xid = self.xid)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hnak : self.nak_backoff_ms.val ≤ 2 ^ 62)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : clientRefines inst self s)
@@ -718,7 +729,7 @@ theorem client_input_nak_rfc (OFFERS OUT : Usize)
       self.now.val + 1000 ≤ t.val ∧
       Dhcp.ClientStep s (.recv rd.msg false self.now.val) s' [] := by
   obtain ⟨r⟩ := DhcpEngineClient.input_nak_spec asRef cl inst EInst self entropy message sl xs
-    hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he x hb s (clientRefines_of href) hmatchIn
+    hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he hnak x hb s (clientRefines_of href) hmatchIn
   exact ⟨r.decoded, r.client', r.next_at,
     ⟨r.state', r.decode_ok, r.result,
       ⟨clientRefines_to r.refines, r.phase, r.lease,

@@ -33,7 +33,7 @@ theorem restart_shape (c X : Client B M V D W S OFFERS OUT) (t e : U64)
     Shape asRef (restarted X t e a) :=
   DhcpClientInvFrame.shape_frame asRef h
     [.nextAt, .chooseAt, .phase, .xid, .lastXid, .entropyIndex, .tries, .discoverSecs,
-     .discoverDestination, .knownTried, .discoverSent, .rebootRejected, .informAddress,
+     .discoverDestination, .knownTried, .discoverSent, .rebootRejected, .nakBackoffMs, .informAddress,
      .previousAddress, .offerCount, .lease, .candidate, .chosen, .remembered, .releasing,
      .releaseAhead, .offers, .outputs, .config, .hostRows, .fallbackBroadcast, .fallbackMask,
      .index, .arenasValues, .arenasDefaults, .arenasVendors, .arenasScratch]

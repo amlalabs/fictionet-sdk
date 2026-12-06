@@ -35,9 +35,9 @@ inductive SoundRun (config : ClientConfig) (out : Usize) : Bool → Prop
       (limit : LIMIT = ok i)
       (lease : lease_request_sound config.requested_lease = ok b3) :
       SoundRun config out
-        ((((((((b && known) && b1) && (config.maximum_size >= 576#u16)) &&
+        (((((((((b && known) && b1) && (config.maximum_size >= 576#u16)) &&
           (config.request_attempts != 0#u64)) && b2) && (config.collect_milliseconds <= i)) &&
-          b3) && (out >= 6#usize))
+          (config.nak_backoff_milliseconds_max <= i)) && b3) && (out >= 6#usize))
 
 /-- The effect lemma of `sound`. -/
 theorem sound_effect (config : ClientConfig) (out : Usize) (r : Bool) :
@@ -72,8 +72,10 @@ theorem sound_effect (config : ClientConfig) (out : Usize) (r : Bool) :
     rw [← ok_inj h]
     exact .run hn hs hb hb1 hb2 hi hb3
   · intro r
-    cases r with
-    | @run known b b1 b2 b3 i hn hs hb hb1 hb2 hi hb3 =>
+    match r with
+    | .run (known := known) (b := b) (b1 := b1) (b2 := b2) (b3 := b3) (i := i)
+        (known_none := hn) (known_some := hs) (identity := hb) (sends := hb1)
+        (fresh := hb2) (limit := hi) (lease := hb3) =>
       unfold sound
       apply bind_eq_ok.mpr
       refine ⟨(config.known_server, known), ?_, ?_⟩
@@ -95,6 +97,7 @@ structure SoundTrue (config : ClientConfig) (out : Usize) : Prop where
   attempts : config.request_attempts ≠ 0#u64
   fresh : fresh_identifiers config.transaction_identifiers = ok true
   collect : ∃ i, LIMIT = ok i ∧ config.collect_milliseconds.val ≤ i.val
+  nak_backoff : ∃ i, LIMIT = ok i ∧ config.nak_backoff_milliseconds_max.val ≤ i.val
   lease : lease_request_sound config.requested_lease = ok true
   out : 6 ≤ out.val
 
@@ -106,11 +109,14 @@ theorem sound_true_iff (config : ClientConfig) (out : Usize) :
   · suffices ∀ rb, SoundRun config out rb → rb = true → SoundTrue config out from
       fun r => this true r rfl
     intro rb r e
-    cases r with
-    | @run known b b1 b2 b3 i hn hs hb hb1 hb2 hi hb3 =>
+    match r with
+    | .run (known := known) (b := b) (b1 := b1) (b2 := b2) (b3 := b3) (i := i)
+        (known_none := hn) (known_some := hs) (identity := hb) (sends := hb1)
+        (fresh := hb2) (limit := hi) (lease := hb3) =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at e
       obtain ⟨e, eout⟩ := e
       obtain ⟨e, eb3⟩ := e
+      obtain ⟨e, enak⟩ := e
       obtain ⟨e, ecol⟩ := e
       obtain ⟨e, eb2⟩ := e
       obtain ⟨e, eatt⟩ := e
@@ -120,20 +126,26 @@ theorem sound_true_iff (config : ClientConfig) (out : Usize) :
       subst eb ek eb1 eb2 eb3
       exact { known := hs, identity := hb, sends := hb1,
               maximum_size := (UScalar.le_equiv _ _).1 emax, attempts := eatt, fresh := hb2,
-              collect := ⟨i, hi, (UScalar.le_equiv _ _).1 ecol⟩, lease := hb3,
-              out := (UScalar.le_equiv _ _).1 eout }
+              collect := ⟨i, hi, (UScalar.le_equiv _ _).1 ecol⟩,
+              nak_backoff := ⟨i, hi, (UScalar.le_equiv _ _).1 enak⟩,
+              lease := hb3, out := (UScalar.le_equiv _ _).1 eout }
   · intro t
     obtain ⟨i, hi, hcol⟩ := t.collect
+    obtain ⟨i', hi', hnak⟩ := t.nak_backoff
+    have hii : i' = i := ok_inj (hi'.symm.trans hi)
+    subst hii
     cases e : config.known_server with
     | none =>
       have := SoundRun.run (out := out) (known := true) (fun _ => rfl)
         (fun s h => by simp [e] at h) t.identity t.sends t.fresh hi t.lease
       convert this using 1
-      simp [t.maximum_size, t.attempts, bne_iff_ne, (UScalar.le_equiv _ _).2 hcol, t.out]
+      simp [t.maximum_size, t.attempts, bne_iff_ne, (UScalar.le_equiv _ _).2 hcol,
+        (UScalar.le_equiv _ _).2 hnak, t.out]
     | some s =>
       have := SoundRun.run (out := out) (known := true) (fun h => by simp [e] at h)
         t.known t.identity t.sends t.fresh hi t.lease
       convert this using 1
-      simp [t.maximum_size, t.attempts, bne_iff_ne, (UScalar.le_equiv _ _).2 hcol, t.out]
+      simp [t.maximum_size, t.attempts, bne_iff_ne, (UScalar.le_equiv _ _).2 hcol,
+        (UScalar.le_equiv _ _).2 hnak, t.out]
 
 end DhcpEffect
