@@ -137,6 +137,7 @@ impl Interface {
         let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
             .expect("default stack arenas fit");
         stack.set_loopback(caps.loopback);
+        stack.set_receive_limit(config.receive_limit);
         Self {
             inner: Context {
                 now,
@@ -243,6 +244,19 @@ impl Interface {
     #[must_use]
     pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
         self.inner.get_source_address_ipv6(dst_addr)
+    }
+
+    /// The longest frame the interface takes, link header included and the
+    /// Ethernet FCS left out.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.stack.receive_limit()
+    }
+
+    /// Sets the longest frame the interface takes, apart from the transmit
+    /// MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.stack.set_receive_limit(limit);
     }
 
     /// The packet reassembly timeout.

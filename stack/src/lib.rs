@@ -521,6 +521,18 @@ impl Stack {
         self.ip.host.config.loopback = loopback;
     }
 
+    /// The longest frame the stack takes, link header included and the
+    /// Ethernet FCS left out.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.link.receive_limit()
+    }
+
+    /// Sets the longest frame the stack takes, apart from the transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.link.set_receive_limit(limit);
+    }
+
     /// Sets the packet reassembly timeout in milliseconds.
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;
@@ -1171,7 +1183,7 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
-        if !frame.is_empty() {
+        if !frame.is_empty() && frame.len() <= self.link.receive_limit() {
             let ver = frame[0] >> 4;
             if ver == 4 {
                 let packet = fictionet_interface_packets::ToIp::Packet(
@@ -1203,6 +1215,7 @@ impl Stack {
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
             && (frame.len() <= 1996)
+            && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)

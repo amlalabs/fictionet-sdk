@@ -590,6 +590,13 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         "truncated 45-byte IPv4 frame must not be padded or delivered"
     );
 
+    w.a.set_receive_limit(eth46.len() - 1);
+    w.da.rx.borrow_mut().push_back(eth46.clone());
+    w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err());
+
+    // The link takes the frame padded to the 60-octet minimum.
+    w.a.set_receive_limit(fictionet_layer_link::MIN_FRAME);
     w.da.rx.borrow_mut().push_back(eth46);
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
     let (got, _) =
@@ -597,6 +604,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
             .recv()
             .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
     assert_eq!(got, payload);
+    w.a.set_receive_limit(usize::MAX);
 
     // 4. Blind-pad forgery check: configure 10.0.0.0/23 (valid host address in
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
@@ -743,6 +751,28 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
         "1997-byte unicast IPv4 frame past ethernet::decode's 1996-byte envelope must be rejected"
     );
+
+    // 8. A frame may exceed the transmit MTU up to the receive limit, and no
+    //    further.
+    let frame_limit = w.da.capabilities().max_transmission_unit + 64;
+    w.a.set_receive_limit(frame_limit);
+    let mut frame = Vec::with_capacity(frame_limit);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+    frame.extend_from_slice(&0x0800u16.to_be_bytes());
+    frame.extend_from_slice(&ipv4(17, 3, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
+    frame.extend_from_slice(&udp);
+    frame.resize(frame_limit + 1, 0);
+    w.da.rx.borrow_mut().push_back(frame.clone());
+    w.a.poll(t6, &mut w.da, &mut w.sa);
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        "a frame longer than the receive limit of {frame_limit} must be dropped"
+    );
+    frame.resize(frame_limit, 0);
+    w.da.rx.borrow_mut().push_back(frame);
+    w.a.poll(t6, &mut w.da, &mut w.sa);
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_ok());
 }
 
 #[test]

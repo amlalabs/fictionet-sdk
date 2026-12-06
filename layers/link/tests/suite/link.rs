@@ -242,6 +242,28 @@ fn an_ip_link_passes_packets_as_they_are() {
 }
 
 #[test]
+fn frames_longer_than_the_receive_limit_are_dropped() {
+    let mut l = link();
+    let ours = padded(OURS, PEER, 0x0800, &[0x45; 100]);
+    l.set_receive_limit(ours.len() - 1);
+    assert!(matches!(l.arrive(1, Wire { bytes: &ours }), Arrival::Done));
+    l.set_receive_limit(ours.len());
+    assert!(matches!(l.arrive(1, Wire { bytes: &ours }), Arrival::Up(_)));
+    let mut ip = made(Medium::Ip, [0; 6], 1);
+    let packet = [0x45, 0, 0, 20];
+    ip.set_receive_limit(packet.len() - 1);
+    assert!(matches!(
+        ip.arrive(1, Wire { bytes: &packet }),
+        Arrival::Done
+    ));
+    ip.set_receive_limit(packet.len());
+    assert!(matches!(
+        ip.arrive(1, Wire { bytes: &packet }),
+        Arrival::Up(_)
+    ));
+}
+
+#[test]
 fn group_and_broadcast_hops_need_no_resolution() {
     let mut l = link();
     let directed = 0x0a00_00ff;

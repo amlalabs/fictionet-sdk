@@ -252,6 +252,9 @@ const EMPTY_PACKET: [u8; 0] = [];
 pub struct Link<M: Memory> {
     /// What it carries.
     pub medium: Medium,
+    /// The longest frame it takes, link header included and the Ethernet
+    /// FCS left out; longer frames are dropped (IEEE 802.3 clause 4.2.4.2.1).
+    receive_limit: usize,
     /// This interface's Ethernet address.
     pub address: [u8; 6],
     /// The IPv4 addresses it answers ARP for, first `addresses_len`.
@@ -391,6 +394,7 @@ impl<M: Memory> Link<M> {
         } = arenas;
         let mut link = Self {
             medium,
+            receive_limit: usize::MAX,
             address,
             addresses,
             addresses_len: 0,
@@ -411,6 +415,19 @@ impl<M: Memory> Link<M> {
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
         Some(link)
+    }
+
+    /// The longest frame the link takes, link header included and the
+    /// Ethernet FCS left out.
+    #[must_use]
+    #[inline]
+    pub const fn receive_limit(&self) -> usize {
+        self.receive_limit
+    }
+
+    /// Sets the longest frame the link takes, apart from the transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.receive_limit = limit;
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
@@ -1549,10 +1566,19 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
     fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
         let now = call_time(now);
         let octets = below.bytes;
+        // A frame longer than the receive limit is dropped (IEEE 802.3
+        // clause 4.2.4.2.1 leaves the longest frame taken to the receiver).
+        let over = octets.len() > self.receive_limit;
         if matches!(self.medium, Medium::Ip) {
+            if over {
+                return Arrival::Done;
+            }
             return arrive_ip(octets);
         }
         self.advance(now);
+        if over {
+            return Arrival::Done;
+        }
         // Decode through `fictionet_proto_link::ethernet::decode` (IEEE 802.3
         // clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6).
         let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {

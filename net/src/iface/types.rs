@@ -38,6 +38,10 @@ pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 pub struct Config {
     /// The hardware address.
     pub hardware_addr: HardwareAddress,
+    /// The longest frame the interface takes, link header included and the
+    /// Ethernet FCS left out; longer frames are dropped. Defaults to no
+    /// limit beyond the protocol's own.
+    pub receive_limit: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
     /// The source of TCP's ephemeral ports (RFC 6056).
@@ -87,6 +91,7 @@ impl Config {
     ) -> Self {
         Self {
             hardware_addr,
+            receive_limit: usize::MAX,
             isn_key,
             ports,
             nd,
