@@ -164,8 +164,8 @@ def Fields (B : Bytes) (h : ipv4.Header) : Prop :=
   h.fragment_offset.val = v4FragmentOffset B ∧ h.ttl.val = v4Ttl B ∧ h.protocol.val = v4Protocol B ∧
   h.checksum.val = v4Checksum B ∧ h.source.val = v4Src B ∧ h.destination.val = v4Dst B
 
-theorem flag_bit (f : U16) (c : U16) (k : Nat) (hc : c.val = 2 ^ (8 + k)) (_hk : k < 8)
-    (b6 b7 : Nat) (_h6 : b6 < 256) (h7 : b7 < 256) (hf : f.val = b6 * 256 + b7) :
+theorem flag_bit (f : U16) (c : U16) (k : Nat) (hc : c.val = 2 ^ (8 + k))
+    (b6 b7 : Nat) (h7 : b7 < 256) (hf : f.val = b6 * 256 + b7) :
     ((f &&& c) != 0#u16) = decide (b6 / 2 ^ k % 2 = 1) := by
   rw [u16_bne, UScalar.val_and, hc]
   have : (0#u16 : U16).val = 0 := rfl
@@ -205,13 +205,13 @@ theorem fields_spec (p : Slice U8) (hl tl : Usize) (h20 : 20 ≤ p.length) :
     simp [getElem!_pos p.val 1 (by scalar_tac)]
   · rw [hident]; rfl
   · show (m15 != 0#u16) = _
-    rw [show m15 = flags &&& 32768#u16 from UScalar.eq_of_val_eq hm15, flag_bit flags 32768#u16 7 (by simp) (by omega) _ _ b6 b7 hf]
+    rw [show m15 = flags &&& 32768#u16 from UScalar.eq_of_val_eq hm15, flag_bit flags 32768#u16 7 (by simp) _ _ b7 hf]
     simp [v4ReservedFlag]
   · show (m14 != 0#u16) = _
-    rw [show m14 = flags &&& 16384#u16 from UScalar.eq_of_val_eq hm14, flag_bit flags 16384#u16 6 (by simp) (by omega) _ _ b6 b7 hf]
+    rw [show m14 = flags &&& 16384#u16 from UScalar.eq_of_val_eq hm14, flag_bit flags 16384#u16 6 (by simp) _ _ b7 hf]
     simp [v4DF]
   · show (m13 != 0#u16) = _
-    rw [show m13 = flags &&& 8192#u16 from UScalar.eq_of_val_eq hm13, flag_bit flags 8192#u16 5 (by simp) (by omega) _ _ b6 b7 hf]
+    rw [show m13 = flags &&& 8192#u16 from UScalar.eq_of_val_eq hm13, flag_bit flags 8192#u16 5 (by simp) _ _ b7 hf]
     simp [v4MF]
   · show off.val = _
     rw [hoff, UScalar.val_and]
@@ -671,13 +671,13 @@ theorem decode_spec (p : Slice U8) :
     simp only [Nat.reduceAdd]
     omega
   · -- reserved
-    rw [flag_bit _ 32768#u16 7 (by simp) (by omega) _ _ (b_lt 6) (b_lt 7) hflags]
+    rw [flag_bit _ 32768#u16 7 (by simp) _ _ (b_lt 7) hflags]
     simp [v4ReservedFlag]
   · -- dont_fragment
-    rw [flag_bit _ 16384#u16 6 (by simp) (by omega) _ _ (b_lt 6) (b_lt 7) hflags]
+    rw [flag_bit _ 16384#u16 6 (by simp) _ _ (b_lt 7) hflags]
     simp [v4DF]
   · -- more_fragments
-    rw [flag_bit _ 8192#u16 5 (by simp) (by omega) _ _ (b_lt 6) (b_lt 7) hflags]
+    rw [flag_bit _ 8192#u16 5 (by simp) _ _ (b_lt 7) hflags]
     simp [v4MF]
   · -- fragment_offset
     rw [UScalar.val_and, show (8191#u16 : U16).val = 2 ^ 13 - 1 by rfl,

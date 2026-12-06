@@ -130,11 +130,11 @@ theorem fragment_loop_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) 
             omega
           have h0lt : at'.val + 0 < e.val := by omega
           have b1 : byteAt (Ipv6Walk.seg (wire p.val) at'.val e.val) 1 = l1.val := by
-            rw [Ipv6Walk.byteAt_seg _ _ _ _ (by rw [hb]; exact he), hl1, hi1]
+            rw [Ipv6Walk.byteAt_seg _ _ _ _, hl1, hi1]
             simp [h1lt]
           have b0 : byteAt (Ipv6Walk.seg (wire p.val) at'.val e.val) 0 =
               byteAt (wire p.val) at'.val := by
-            rw [Ipv6Walk.byteAt_seg _ _ _ _ (by rw [hb]; exact he), ite_yes _ _ h0lt, Nat.add_zero]
+            rw [Ipv6Walk.byteAt_seg _ _ _ _, ite_yes _ _ h0lt, Nat.add_zero]
           split
           · rename_i hgt
             have hgt' : e.val - at'.val < sz.val := by scalar_tac

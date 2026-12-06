@@ -30,9 +30,9 @@ theorem wire_length (p : Slice U8) : (wire p.val).length = p.length := by
 
 /-! ## Octets and lists -/
 
-theorem be16_seg (b : Bytes) (a e : Nat) (he : e ≤ b.length) (h2 : a + 2 ≤ e) :
+theorem be16_seg (b : Bytes) (a e : Nat) (h2 : a + 2 ≤ e) :
     be16 (seg b a e) 0 = be16 b a := by
-  rw [be16_eq, be16_eq, byteAt_seg _ _ _ _ he, byteAt_seg _ _ _ _ he]
+  rw [be16_eq, be16_eq, byteAt_seg _ _ _ _, byteAt_seg _ _ _ _]
   simp [show a < e by omega, show a + 1 < e by omega]
 
 theorem be16_lt (b : Bytes) (i : Nat) : be16 b i < 65536 := by
@@ -65,14 +65,14 @@ theorem zeros_seg (b : Bytes) (a e : Nat) (he : e ≤ b.length) :
   constructor
   · intro h k h1 h2
     have h3 := h (k - a) (by rw [seg_length b a e he]; omega)
-    rw [byteAt_seg b a e (k - a) he] at h3
+    rw [byteAt_seg b a e (k - a)] at h3
     have hc : a + (k - a) < e := by omega
     simp only [hc, ↓reduceIte] at h3
     rw [show a + (k - a) = k by omega] at h3
     exact h3
   · intro h k hk
     rw [seg_length b a e he] at hk
-    rw [byteAt_seg b a e k he]
+    rw [byteAt_seg b a e k]
     simp only [show a + k < e by omega, ↓reduceIte]
     exact h (a + k) (by omega) (by omega)
 

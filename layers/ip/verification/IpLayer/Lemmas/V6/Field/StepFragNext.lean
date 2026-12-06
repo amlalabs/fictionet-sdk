@@ -36,7 +36,7 @@ private theorem step_frag_next_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) 
     have hseglen : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length = bd.end.val - a.val :=
       Ipv6Walk.seg_length _ _ _ hE'
     have hseg_b : ∀ k, a.val + k < bd.end.val → byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) k = byteAt (wire p.val) (a.val + k) :=
-      fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _ hE']; simp [hk]
+      fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _]; simp [hk]
     unfold ipv6.step at hg
     rw [Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
       Ipv6Walk.k_frag, Ipv6Walk.k_ah, Ipv6Walk.k_esp] at hg
@@ -260,7 +260,7 @@ private theorem step_frag_end_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (
   have hseglen : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length = bd.end.val - a.val :=
     Ipv6Walk.seg_length _ _ _ hE'
   have hseg_b : ∀ k, a.val + k < bd.end.val → byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) k = byteAt (wire p.val) (a.val + k) :=
-    fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _ hE']; simp [hk]
+    fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _]; simp [hk]
   unfold ipv6.step at hg
   rw [Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
     Ipv6Walk.k_frag, Ipv6Walk.k_ah, Ipv6Walk.k_esp] at hg

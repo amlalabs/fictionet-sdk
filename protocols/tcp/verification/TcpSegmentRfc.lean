@@ -2844,19 +2844,19 @@ theorem blkSum_le : ∀ bs : List segment.SackBlock, blkSum bs ≤ 8589934590 * 
     omega
 
 theorem sack_sum_loop_spec (s : segment.Summary) (count : Usize) (hc : count.val ≤ 4) :
-    ∀ k (_sum block : Usize) (acc : U64), block.val + k = count.val →
+    ∀ k (block : Usize) (acc : U64), block.val + k = count.val →
       acc.val + 8589934590 * k < 1099511627776 →
       segment.sack_sum_loop s count acc block ⦃ v =>
         v.val = acc.val + blkSum ((s.sack.val.drop block.val).take k) ⦄ := by
   intro k
   induction k with
   | zero =>
-    intro _ block acc hb ha
+    intro block acc hb ha
     rw [segment.sack_sum_loop]
     have : ¬ block < count := by scalar_tac
     simp [this, blkSum]
   | succ k ih =>
-    intro sum block acc hb ha
+    intro block acc hb ha
     rw [segment.sack_sum_loop]
     have : block < count := by scalar_tac
     simp only [this, ↓reduceIte]
@@ -2875,7 +2875,7 @@ theorem sack_sum_loop_spec (s : segment.Summary) (count : Usize) (hc : count.val
       have := blkSum_le ((s.sack.val.drop b1.val).take k)
       have : ((s.sack.val.drop b1.val).take k).length ≤ 4 := by simp
       nlinarith
-    step with ih sum b1 s1 (by omega) (by rw [hs1, hi2, hiv, hi1v]; omega) as ⟨v, hv⟩
+    step with ih b1 s1 (by omega) (by rw [hs1, hi2, hiv, hi1v]; omega) as ⟨v, hv⟩
     rw [hv, hs1, hi2, hiv, hi1v, hb1, List.drop_eq_getElem_cons hbl, List.take_succ_cons, blkSum, hsb]
     omega
 
@@ -2891,7 +2891,7 @@ theorem sack_sum_spec (s : segment.Summary) (count : Usize) (hc0 : 0 < count.val
   step as ⟨i4, hi4⟩
   have hi4v : i4.val = 1282 + 8 * count.val := by
     rw [hi4, hi1, hi3, hiv]
-  step with sack_sum_loop_spec s count hc count.val count 0#usize i4 (by simp) (by rw [hi4v]; omega) as ⟨v, hv⟩
+  step with sack_sum_loop_spec s count hc count.val 0#usize i4 (by simp) (by rw [hi4v]; omega) as ⟨v, hv⟩
   have hbound := blkSum_le ((s.sack.val.drop 0).take count.val)
   have hlen : ((s.sack.val.drop 0).take count.val).length ≤ 4 := by simp
   refine ⟨?_, by rw [hv]; nlinarith⟩

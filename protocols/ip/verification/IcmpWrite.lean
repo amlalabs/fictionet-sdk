@@ -485,7 +485,7 @@ private def mtuOpt : icmp.NextHopMtu → Option (BitVec 16)
   | .Mtu v => some (BitVec.ofNat 16 v.val)
 
 private theorem be16_of_be32_lt65536 (b4 b5 b6 b7 v : Nat)
-    (_h4 : b4 < 256) (_h5 : b5 < 256) (_h6 : b6 < 256) (_h7 : b7 < 256) (hv : v < 65536)
+    (hv : v < 65536)
     (h : ((b4 * 256 + b5) * 256 + b6) * 256 + b7 = v) : b6 * 256 + b7 = v := by
   have h1 : (b4 * 256 + b5) * 65536 + (b6 * 256 + b7) = v := by linarith
   have h0 : b4 * 256 + b5 = 0 := by
@@ -520,8 +520,7 @@ private theorem icmp4_encodes_unreach (b q : FictionetSpec.Ip.Bytes) (code : U8)
       simp only [mtuNat] at hw4
       have hb6 : be16 b 6 = v.val := by
         rw [be16_eq]
-        exact be16_of_be32_lt65536 _ _ _ _ _ (byteAt_lt b 4) (byteAt_lt b 5)
-          (byteAt_lt b 6) (byteAt_lt b 7) (u16_val_lt v) hw4
+        exact be16_of_be32_lt65536 _ _ _ _ _ (u16_val_lt v) hw4
       simp [mtuOpt, heq, hb6, h8]
   · intro k' hk'
     simp only [icmpType, icmpCode, hb0, hb1, icmp4UnusedOctets] at hk'

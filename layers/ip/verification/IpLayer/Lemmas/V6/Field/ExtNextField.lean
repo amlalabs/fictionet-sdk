@@ -327,9 +327,9 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
     have hsi : size.val ≤ i.val := by scalar_tac
     omega
   have hb1_seg : byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1 = b1.val := by
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 1 hE' (by omega), ← hi1v', hb1v]
+    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 1 (by omega), ← hi1v', hb1v]
   have hb0_seg : byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 0 = byteAt (wire p.val) a.val := by
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 hE' (by omega), Nat.add_zero]
+    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero]
   have hfit_wc : 8 + 8 * byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1 ≤
       (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length := by rw [hb1_seg, hseglen]; omega
   have hnl2 : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 2 := by rw [hseglen]; omega
@@ -366,7 +366,7 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
     rw [v6_if_f h59, v6_if_f h0f, v6_if_t hcext, v6_if_f hnl2, v6_dif_t hfit_wc, v6_if_t h43v]
     have hseg0 : ¬ byteAt (slice (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2
         (8 + 8 * byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1 - 2)) 1 ≠ 0 := by
-      rw [hb1_seg, hcontent, Ipv6Walk.byteAt_segk (wire p.val) (a.val + 2) (a.val + size.val) 1 (by omega) (by omega)]
+      rw [hb1_seg, hcontent, Ipv6Walk.byteAt_segk (wire p.val) (a.val + 2) (a.val + size.val) 1 (by omega)]
       rw [show a.val + 2 + 1 = i5.val by omega, ← hb3v, hb3_0]; omega
     rw [v6_if_f hseg0]
     dsimp only
@@ -465,10 +465,10 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
   set offset : Usize := UScalar.cast .Usize i2
   have hoff_v : offset.val = be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 := by
     rw [U16.cast_Usize_val_eq, hi2v, show (8#u16 : U16).val = 8 from rfl, hwordv, hi1v',
-      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 hE' (by omega)]
+      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 (by omega)]
   have hi3_v : i3.val = be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 % 2 := by
     rw [hi3v, show (2#u16 : U16).val = 2 from rfl, hwordv, hi1v',
-      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 hE' (by omega)]
+      Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 (by omega)]
   by_cases h00 : ((offset = 0#usize) && (next = ipv6.HOP_BY_HOP)) = true
   · rw [v6_if_t h00] at hg; simp at hg
   rw [v6_if_f h00] at hg
@@ -476,7 +476,7 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
       byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 0 = nhHopByHop) := by
     intro ⟨h1, h2⟩; apply h00
     simp only [Bool.and_eq_true, decide_eq_true_eq]
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 hE' (by omega), Nat.add_zero] at h2
+    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero] at h2
     refine ⟨UScalar.eq_of_val_eq (by rw [hoff_v, h1]; rfl),
       by rw [Ipv6Walk.k_hbh]; exact UScalar.eq_of_val_eq (by rw [hnxv, h2]; rfl)⟩
   by_cases hatom : ((offset = 0#usize) && decide (¬ i3 = 1#u16)) = true
@@ -498,7 +498,7 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
     have hnl8 : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 8 := by rw [hseglen]; omega
     rw [v6_if_f h44_1, v6_if_f h44_2, v6_if_f h44_3, v6_if_t rfl, v6_if_f hnpl, v6_dif_f hnl8, v6_if_f hn00, v6_if_t hatom']
     dsimp only
-    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 hE' (by omega), Nat.add_zero, ← hnxv,
+    rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero, ← hnxv,
       Ipv6Walk.seg_drop, ← hi4v']
   · exfalso
     rw [v6_if_f hatom] at hg

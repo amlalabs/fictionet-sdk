@@ -37,7 +37,7 @@ def seg (b : Bytes) (a e : Nat) : Bytes := (b.take e).drop a
 theorem seg_length (b : Bytes) (a e : Nat) (h : e ≤ b.length) : (seg b a e).length = e - a := by
   simp [seg]; omega
 
-theorem byteAt_seg (b : Bytes) (a e k : Nat) (_h : e ≤ b.length) :
+theorem byteAt_seg (b : Bytes) (a e k : Nat) :
     byteAt (seg b a e) k = if a + k < e then byteAt b (a + k) else 0 := by
   unfold seg byteAt
   split
@@ -319,10 +319,10 @@ theorem k_ra : ipv6.ROUTER_ALERT = 5#u8 := by unfold ipv6.ROUTER_ALERT; rfl
 theorem k_frag : ipv6.FRAGMENT = 44#u8 := by unfold ipv6.FRAGMENT; rfl
 theorem k_jumbo : ipv6.JUMBO = 194#u8 := by unfold ipv6.JUMBO; rfl
 
-theorem be32_seg (b : Bytes) (a e : Nat) (he : e ≤ b.length) (h4 : a + 4 ≤ e) :
+theorem be32_seg (b : Bytes) (a e : Nat) (h4 : a + 4 ≤ e) :
     be32 (seg b a e) 0 = be32 b a := by
-  rw [be32_eq, be32_eq, byteAt_seg _ _ _ _ he, byteAt_seg _ _ _ _ he, byteAt_seg _ _ _ _ he,
-    byteAt_seg _ _ _ _ he]
+  rw [be32_eq, be32_eq, byteAt_seg _ _ _ _, byteAt_seg _ _ _ _, byteAt_seg _ _ _ _,
+    byteAt_seg _ _ _ _]
   simp [show a < e by omega, show a + 1 < e by omega, show a + 2 < e by omega, show a + 3 < e by omega]
 
 include hrep in
@@ -398,7 +398,7 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
       step with be32_spec p i (by have := usize_max p; scalar_tac) as ⟨w, hw⟩
       step as ⟨wz, hwz⟩
       have bs : be32 (seg (wire p.val) (at'.val + 2) (at'.val + 2 + 4)) 0 = w.val := by
-        rw [be32_seg _ _ _ (by rw [hb]; omega) (by omega), hw, hi]
+        rw [be32_seg _ _ _ (by omega), hw, hi]
       rw [k_pmax]
       have wzv : wz.val = w.val := by rw [hwz, U32.cast_Usize_val_eq]
       split
@@ -593,7 +593,7 @@ theorem bounded_spec (p : Slice U8) (at' off e : Usize) (hae : at'.val ≤ e.val
     ipv6.bounded p at' off e ⦃ x => x.val = byteAt (seg (wire p.val) at'.val e.val) off.val ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.bounded
-  rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]
+  rw [byteAt_seg _ _ _ _]
   step as ⟨i, hi⟩
   split
   · rename_i h
@@ -891,11 +891,11 @@ theorem chain_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
         omega
       have b1 : byteAt (seg (wire p.val) at'.val e.val) 1 =
           byteAt (wire p.val) (at'.val + 1) := by
-        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]
+        rw [byteAt_seg _ _ _ _]
         simp [hat1]
       have b0 : byteAt (seg (wire p.val) at'.val e.val) 0 =
           byteAt (wire p.val) at'.val := by
-        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]
+        rw [byteAt_seg _ _ _ _]
         simp [show at'.val < e.val by omega]
       rw [b1, b0]
       step as ⟨i1, hi1⟩
@@ -1284,15 +1284,15 @@ theorem wo_ne (hbh : Bool) (hs base : Nat) : ∀ n (pos : Nat) (l : Bytes), l.le
             split_ifs at heq <;> simp at heq
         · exact ih _ _ (by simp at hl ⊢; omega)
 
-theorem slice_seg2 (b : Bytes) (a e size : Nat) (_he : e ≤ b.length) (h : a + size ≤ e) (h2 : 2 ≤ size) :
+theorem slice_seg2 (b : Bytes) (a e size : Nat) (h : a + size ≤ e) (h2 : 2 ≤ size) :
     slice (seg b a e) 2 (size - 2) = seg b (a + 2) (a + size) := by
   unfold slice
   rw [seg_drop, seg_take _ _ _ _ (by omega)]
   congr 1; omega
 
-theorem byteAt_segk (b : Bytes) (a e k : Nat) (he : e ≤ b.length) (h : a + k < e) :
+theorem byteAt_segk (b : Bytes) (a e k : Nat) (h : a + k < e) :
     byteAt (seg b a e) k = byteAt b (a + k) := by
-  rw [byteAt_seg _ _ _ _ he]; simp [h]
+  rw [byteAt_seg _ _ _ _]; simp [h]
 
 include hrep in
 /-- A Hop-by-Hop Options, Destination Options or Routing header. -/
@@ -1324,7 +1324,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   rename_i hlong
   have hl2 : ¬ (seg (wire p.val) at'.val bd.end.val).length < 2 := by rw [sl]; scalar_tac
   simp only [hl2, ↓reduceIte] at hcw
-  have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 hE' (by scalar_tac)
+  have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 (by scalar_tac)
   rw [b1] at hcw
   step as ⟨i1, hi1⟩
   step with idx_spec p i1 (by scalar_tac) as ⟨l1, hl1⟩
@@ -1344,9 +1344,9 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   have fit : 8 + 8 * byteAt (wire p.val) (at'.val + 1) ≤ (seg (wire p.val) at'.val bd.end.val).length := by
     rw [sl, ← sv]; scalar_tac
   simp only [fit, ↓reduceDIte] at hcw
-  have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 hE' (by scalar_tac)
+  have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by scalar_tac)
   simp only [Nat.add_zero] at b0
-  rw [b0, slice_seg2 _ _ _ _ hE' (by rw [← sv]; scalar_tac) (by omega), seg_drop] at hcw
+  rw [b0, slice_seg2 _ _ _ _ (by rw [← sv]; scalar_tac) (by omega), seg_drop] at hcw
   rw [← sv] at hcw
   have hfit' : at'.val + size.val ≤ bd.end.val := by scalar_tac
   have s8 : 8 ≤ size.val := by omega
@@ -1354,7 +1354,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   · rename_i hr
     have k43 : next.val = nhRouting := by rw [hr, k_routing]; rfl
     simp only [k43, ↓reduceIte] at hcw
-    have b3 := byteAt_segk (wire p.val) (at'.val + 2) (at'.val + size.val) 1 (by omega) (by omega)
+    have b3 := byteAt_segk (wire p.val) (at'.val + 2) (at'.val + size.val) 1 (by omega)
     rw [b3] at hcw
     step as ⟨i5, hi5⟩
     step with idx_spec p i5 (by scalar_tac) as ⟨l3, hl3⟩
@@ -1434,15 +1434,15 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
     · simp only [WC, hn0, hi6, seg_drop]
     · intro e he; simp only [List.mem_append]; right; simpa [WC, hn0, hi6, seg_drop] using he
 
-theorem be16_segk (b : Bytes) (a e k : Nat) (he : e ≤ b.length) (h : a + k + 1 < e) :
+theorem be16_segk (b : Bytes) (a e k : Nat) (h : a + k + 1 < e) :
     be16 (seg b a e) k = be16 b (a + k) := by
-  rw [be16_eq, be16_eq, byteAt_segk _ _ _ _ he (by omega), byteAt_segk _ _ _ _ he (by omega)]
+  rw [be16_eq, be16_eq, byteAt_segk _ _ _ _ (by omega), byteAt_segk _ _ _ _ (by omega)]
   rfl
 
-theorem be32_segk (b : Bytes) (a e k : Nat) (he : e ≤ b.length) (h : a + k + 3 < e) :
+theorem be32_segk (b : Bytes) (a e k : Nat) (h : a + k + 3 < e) :
     be32 (seg b a e) k = be32 b (a + k) := by
-  rw [be32_eq, be32_eq, byteAt_segk _ _ _ _ he (by omega), byteAt_segk _ _ _ _ he (by omega),
-    byteAt_segk _ _ _ _ he (by omega), byteAt_segk _ _ _ _ he (by omega)]
+  rw [be32_eq, be32_eq, byteAt_segk _ _ _ _ (by omega), byteAt_segk _ _ _ _ (by omega),
+    byteAt_segk _ _ _ _ (by omega), byteAt_segk _ _ _ _ (by omega)]
   simp only [Nat.add_assoc]
 
 include hrep in
@@ -1479,9 +1479,9 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
   rename_i h8
   have h8' : ¬ (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; scalar_tac
   simp only [h8', ↓reduceDIte] at hcw
-  have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 hE' (by scalar_tac)
+  have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by scalar_tac)
   simp only [Nat.add_zero] at b0
-  have w2 := be16_segk (wire p.val) at'.val bd.end.val 2 hE' (by scalar_tac)
+  have w2 := be16_segk (wire p.val) at'.val bd.end.val 2 (by scalar_tac)
   rw [b0, w2, seg_drop, sl] at hcw
   step with idx_spec p at' (by omega) as ⟨nx, hnx⟩
   step as ⟨i1, hi1⟩
@@ -1607,8 +1607,8 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
     exact refuses_one _ _ (by simp [spec6]) (by simp [ahMeaning, this, spec6])
   rename_i h12
   have l12 : (seg (wire p.val) at'.val bd.end.val).length ≥ 12 := by rw [← iv]; scalar_tac
-  have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 hE' (by omega)
-  have b4 := be32_segk (wire p.val) at'.val bd.end.val 4 hE' (by omega)
+  have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 (by omega)
+  have b4 := be32_segk (wire p.val) at'.val bd.end.val 4 (by omega)
   rw [k_ah]
   step as ⟨i1, hi1⟩
   step with idx_spec p i1 (by scalar_tac) as ⟨l1, hl1⟩
@@ -1681,7 +1681,7 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
     exact refuses_one _ _ (by simp [spec6]) (by simp [espMeaning, this, spec6])
   rename_i h8
   have l8 : (seg (wire p.val) at'.val bd.end.val).length ≥ 8 := by rw [← iv]; scalar_tac
-  have b0 := be32_segk (wire p.val) at'.val bd.end.val 0 hE' (by omega)
+  have b0 := be32_segk (wire p.val) at'.val bd.end.val 0 (by omega)
   simp only [Nat.add_zero] at b0
   step with be32_spec p at' (by scalar_tac) as ⟨spi, hspi⟩
   rw [← b0] at hspi

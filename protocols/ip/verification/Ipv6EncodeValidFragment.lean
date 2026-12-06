@@ -61,7 +61,7 @@ theorem byte_mid (p : Slice U8) (pre X rest : Bytes) (hlay : (wire p.val) = pre 
     rw [hlay]; simp only [List.length_append]; omega
   have h1 : seg (wire p.val) pre.length (pre.length + X.length) = X := by
     rw [hlay]; exact seg_mid pre X rest
-  have h2 := byteAt_segk (wire p.val) pre.length (pre.length + X.length) k hle (by omega)
+  have h2 := byteAt_segk (wire p.val) pre.length (pre.length + X.length) k (by omega)
   rw [h1] at h2
   exact h2.symm
 

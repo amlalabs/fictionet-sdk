@@ -265,7 +265,7 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
             obtain ⟨hop5, hsf5⟩ := hcr2 hst5
             have hbd : be16 (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) 0 =
                 be16 (wire p.val) (at'.val + 2) :=
-              be16_seg _ _ _ hE (by omega)
+              be16_seg _ _ _ (by omega)
             have hx : (BitVec.ofNat 16 (be16 (seg (wire p.val) (at'.val + 2)
                 (at'.val + 2 + data.val)) 0)).toNat = i4.val := by
               rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (be16_lt _ _), hbd, hi4v]
@@ -323,7 +323,7 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
         obtain ⟨hd4, hB, hC, hD, hE', hF⟩ := hbj.mp hbjt
         have hbe : be32 (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) 0 =
             be32 (wire p.val) (at'.val + 2) :=
-          Ipv6Walk.be32_seg _ _ _ hE (by omega)
+          Ipv6Walk.be32_seg _ _ _ (by omega)
         obtain ⟨hcj3, hcj4⟩ := hcj
         rw [hbe] at hcj3 hcj4
         have hst := hcj3.mpr ⟨by omega, hB, hC⟩
@@ -349,7 +349,7 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
         obtain ⟨hlen, hB'', hC''⟩ := hcj3.mp h.1
         have hbe : be32 (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) 0 =
             be32 (wire p.val) (at'.val + 2) :=
-          Ipv6Walk.be32_seg _ _ _ hE (by omega)
+          Ipv6Walk.be32_seg _ _ _ (by omega)
         rw [hbe] at hC'' hcj4
         obtain ⟨hopj, hsfj⟩ := hcj4 h.1
         have hO := h.2.2

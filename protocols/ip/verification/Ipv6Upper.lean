@@ -35,7 +35,7 @@ private theorem fragment_offset_spec (q : Slice U8) (at' : Usize) (hle : at'.val
   step as ⟨orv, horv⟩
   step as ⟨res, hres⟩
   have hb2' : b2.val = byteAt (wire q.val) (at'.val + 2) := by
-    rw [hb2, Ipv6Walk.byteAt_seg _ _ _ _ (by rw [hlen]; simp [Slice.len, Slice.length])]
+    rw [hb2, Ipv6Walk.byteAt_seg _ _ _ _]
     have hql : q.len.val = q.length := by simp [Slice.len, Slice.length]
     rw [hql]
     by_cases h : at'.val + 2 < q.length
@@ -45,7 +45,7 @@ private theorem fragment_offset_spec (q : Slice U8) (at' : Usize) (hle : at'.val
       rw [List.getElem?_eq_none (by rw [hlen]; omega)]
       rfl
   have hb3' : b3.val = byteAt (wire q.val) (at'.val + 3) := by
-    rw [hb3, Ipv6Walk.byteAt_seg _ _ _ _ (by rw [hlen]; simp [Slice.len, Slice.length])]
+    rw [hb3, Ipv6Walk.byteAt_seg _ _ _ _]
     have hql : q.len.val = q.length := by simp [Slice.len, Slice.length]
     rw [hql]
     by_cases h : at'.val + 3 < q.length

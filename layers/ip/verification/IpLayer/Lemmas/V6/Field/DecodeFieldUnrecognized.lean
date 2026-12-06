@@ -487,7 +487,7 @@ theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (l
     rw [firstHeaderEnd, chainComplete, chainHeaderSize.eq_def]
     have hsl : (Ipv6Walk.seg p pos limit).length = limit - pos := Ipv6Walk.seg_length p pos limit hfit
     have hsb : ∀ k, pos + k < limit → byteAt (Ipv6Walk.seg p pos limit) k = byteAt p (pos + k) :=
-      fun k hk => by rw [Ipv6Walk.byteAt_seg p pos limit k hfit]; simp [hk]
+      fun k hk => by rw [Ipv6Walk.byteAt_seg p pos limit k]; simp [hk]
     rw [v6_if_f (by omega : ¬ pos > limit)]
     by_cases h59 : nh = 59
     · have h59' : nh = nhNoNext := h59
@@ -717,7 +717,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
   have hseglen : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length = bd.end.val - a.val :=
     Ipv6Walk.seg_length _ _ _ hE'
   have hseg_b : ∀ k, a.val + k < bd.end.val → byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) k = byteAt (wire p.val) (a.val + k) :=
-    fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _ hE']; simp [hk]
+    fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _]; simp [hk]
   obtain ⟨hf'eq, _⟩ := frag_next_field p bd a f fst hE hle Ipv6Walk.C n' a' f' hg
   have hf'_u : f' = a := UScalar.eq_of_val_eq hf'eq
   subst f'

@@ -56,7 +56,7 @@ theorem walkOptions_ok_iff_options_ok (c : Config) (e4 : List Cidr4) (e6 : List 
             have : (Ipv6Walk.seg p (pos + 1) finish).length ≥ 1 := by rw [hrest]; simp
             omega
           have hlen_eq : len.toNat = byteAt p (pos + 1) := by
-            have hb1 := Ipv6Walk.byteAt_seg p (pos + 1) finish 0 hfin
+            have hb1 := Ipv6Walk.byteAt_seg p (pos + 1) finish 0
             rw [hrest] at hb1
             simpa [byteAt, hpos1] using hb1
           have hdata_len : data.length = finish - (pos + 2) := by
@@ -108,7 +108,7 @@ theorem walkOptions_ok_iff_options_ok (c : Config) (e4 : List Cidr4) (e6 : List 
                           have htk : data.take len.toNat = Ipv6Walk.seg p (pos + 2) (pos + 2 + len.toNat) := by
                             rw [hseg_d, Ipv6Walk.seg_take p (pos + 2) finish len.toNat (by omega)]
                           rw [htk]
-                          simp only [Ipv6Walk.be32_eq, Ipv6Walk.byteAt_seg p (pos + 2) (pos + 2 + len.toNat) _ (by omega)]
+                          simp only [Ipv6Walk.be32_eq, Ipv6Walk.byteAt_seg p (pos + 2) (pos + 2 + len.toNat) _]
                           have h0' : pos + 2 + 0 < pos + 2 + len.toNat := by omega
                           have h1' : pos + 2 + 1 < pos + 2 + len.toNat := by omega
                           have h2' : pos + 2 + 2 < pos + 2 + len.toNat := by omega
@@ -170,7 +170,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
     have hseglen : (Ipv6Walk.seg p pos (limit6 p)).length = limit6 p - pos :=
       Ipv6Walk.seg_length p pos (limit6 p) hfit
     have hseg_b : ∀ k, pos + k < limit6 p → byteAt (Ipv6Walk.seg p pos (limit6 p)) k = byteAt p (pos + k) :=
-      fun k hk => by rw [Ipv6Walk.byteAt_seg p pos (limit6 p) k hfit]; simp [hk]
+      fun k hk => by rw [Ipv6Walk.byteAt_seg p pos (limit6 p) k]; simp [hk]
     rw [walkChain.eq_def, walk]
     by_cases h59 : nh = 59
     · have hc : nh = nhNoNext := h59
@@ -306,7 +306,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     rw [List.take_drop, List.drop_drop, List.take_take,
                       show min (pos + (2 + (8 + 8 * byteAt p (pos + 1) - 2))) (limit6 p) =
                         pos + (8 + 8 * byteAt p (pos + 1)) by omega]
-                    have := Ipv6Walk.byteAt_seg p (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))) 1 (by omega)
+                    have := Ipv6Walk.byteAt_seg p (pos + 2) (pos + (8 + 8 * byteAt p (pos + 1))) 1
                     unfold Ipv6Walk.seg at this
                     rw [this]; simp [show pos + 2 + 1 < pos + (8 + 8 * byteAt p (pos + 1)) by omega]
                   rw [hsegL]
@@ -801,7 +801,7 @@ private theorem packet_payload_len_loop_spec (p : Slice U8) (end_ : Usize)
                   have hb_at : ∀ (k : Nat) (hk : k < 4), byteAt (Ipv6Walk.seg (wire p.val) (at_.val + 2) end_.val) k =
                       (p.val[at_.val + 2 + k]'(by show at_.val + 2 + k < p.length; omega)).val := by
                     intro k hk
-                    rw [Ipv6Walk.byteAt_seg (wire p.val) (at_.val + 2) end_.val k hfitw]
+                    rw [Ipv6Walk.byteAt_seg (wire p.val) (at_.val + 2) end_.val k]
                     simp only [show at_.val + 2 + k < end_.val by omega, ↓reduceIte]
                     unfold byteAt wire
                     rw [List.getElem?_map, List.getElem?_eq_getElem (by show at_.val + 2 + k < p.length; omega)]
