@@ -472,7 +472,8 @@ private theorem bind_ephemeral_sim
     exact sim_ups hs (fun j => by rw [handlePort_append])
   · obtain ⟨-, hFn, hfree⟩ := hflm
     obtain ⟨s0, hs0, hs0p⟩ := hfree
-    obtain ⟨rand, hrand⟩ := ephemeral_draw_total s.ephemeral_key s.ephemeral_binds
+    obtain ⟨rand, hrand⟩ : ∃ r, ephemeral_draw s.ephemeral_key s.ephemeral_binds = ok r :=
+      ⟨_, ephemeral_draw_eq _ _⟩
     have hrand_c : ephemeral_draw c.ephemeralKey s.ephemeral_binds = ok rand := by
       rw [← hs.ephemeral.1]; exact hrand
     have hd_eq : d = { rand := rand.val } :=

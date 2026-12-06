@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Effect.Unsendable
+import UdpLayer.Effect.First
 
 /-! # Pull keeps `Sim`
 
@@ -124,7 +125,7 @@ theorem pull_sim
       | cons m rest =>
         have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
         have hfirst : Udp.first mem s1 at' = ok (some m) := by
-          unfold Udp.first; simp [hsock, hfr]
+          exact (first_effect mem _ _ _).mpr (.socket hsock hfr)
         have hB := hsim1.boot.mode
         have hBp := hsim1.boot.ports
         have hrow1 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok o := fun i => by

@@ -218,7 +218,7 @@ def answerUp : An → Udp.Host.Up Msg → Prop
 
 /-- The configuration: the interface's addresses and sizes (`source4`,
 `source6`, `MMS_S` of each family), the octets each receive/send queue holds
-at least, the RFC 6056 ephemeral-port seed, the populated socket slot count,
+at least, the RFC 6056 ephemeral-port key, the populated socket slot count,
 and the host's other addresses (`Udp.addresses`). -/
 structure Cfg where
   s4 : U32
@@ -676,7 +676,7 @@ structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) (
 sizes; each bound socket is one receive port, no two overlapping, and no
 other receive port exists; every held datagram is for a receive port; the
 pending IP SEND error (if any) matches `q.errors` and is bounded by
-`q.host.sent`; the ephemeral-port seed and counter match `q.ephemeralBinds`;
+`q.host.sent`; the ephemeral-port key and counter match `q.ephemeralBinds`;
 the populated socket slot count matches `c.slotCount`; each row stands for
 its part (`Row`), the sends of all rows together being the sends taken; a
 handle past the rows, or of a place with no row, names none; the memory's

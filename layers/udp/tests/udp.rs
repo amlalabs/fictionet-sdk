@@ -2308,12 +2308,12 @@ fn ephemeral_ports_come_from_their_own_keystream() {
     // RFC 6056 section 3.3.1: the start is a draw of the layer's own
     // source, a ChaCha20 keystream under a key no other consumer reads.
     use fictionet_core::Generator;
-    for seed in [[1u8; 32], [2; 32], [0xa5; 32]] {
-        let block = fictionet_core::ChaCha20.block(&seed, 0);
+    for key in [[1u8; 32], [2; 32], [0xa5; 32]] {
+        let block = fictionet_core::ChaCha20.block(&key, 0);
         let draw = u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
         let want = EPHEMERAL_MIN + (draw % (u32::from(EPHEMERAL_MAX - EPHEMERAL_MIN) + 1)) as u16;
         assert_eq!(
-            first_ephemeral(fictionet_core::UdpPortSource::new(seed)),
+            first_ephemeral(fictionet_core::UdpPortSource::new(key)),
             want
         );
     }

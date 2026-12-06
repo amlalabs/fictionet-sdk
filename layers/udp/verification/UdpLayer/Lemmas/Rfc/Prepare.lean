@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.Header
+import UdpLayer.Effect.First
 
 /-! # `prepare`
 
@@ -179,8 +180,7 @@ theorem prepare_spec
     have hfront := front_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
     have hfirst : Udp.first { mem with BOOTSTRAP := ok b } self at' =
         ok (some (met.val[s.tx.start.val]'hst')) := by
-      unfold Udp.first
-      simp [hs, hfront]
+      exact (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
     set m := met.val[s.tx.start.val]'hst' with hmdef
     have hmm : met.val[s.tx.start.val]? = some m := by
       rw [hmdef]; simp [List.getElem?_eq_getElem hst']

@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Build.Header
 import UdpLayer.Effect.Unsendable
+import UdpLayer.Effect.First
 
 /-! # Prepare keeps `Sim`
 
@@ -119,7 +120,7 @@ theorem prepare_sim
         | cons hsendOf hrestfa =>
           have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
           have hfirst : Udp.first mem s0 at' = ok (some m) := by
-            unfold Udp.first; simp [hsock, hfr]
+            exact (first_effect mem _ _ _).mpr (.socket hsock hfr)
           have hB := hsim0.boot.mode
           have hrow0 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s0.rows i = ok o := fun i => by
             obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s0.rows i; exact ⟨o, hrowAt.row⟩

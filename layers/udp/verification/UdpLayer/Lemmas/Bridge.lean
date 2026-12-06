@@ -311,9 +311,9 @@ theorem ephemeralFacts_permitted : ephemeralFacts.Permitted := by
   · cases h
   · exact absurd (h 1024 ⟨by omega, by omega⟩) (by simp [ephemeralFacts])
 
-theorem ephemeralDrawOf_valid (seed : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
+theorem ephemeralDrawOf_valid (key : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
     (req : Udp.Host.BindRequest) :
-    (ephemeralDrawOf seed k ports req).Valid ephemeralFacts := by
+    (ephemeralDrawOf key k ports req).Valid ephemeralFacts := by
   classical
   unfold ephemeralDrawOf Udp.Ephemeral.Draw.Valid ephemeralFacts
   dsimp only

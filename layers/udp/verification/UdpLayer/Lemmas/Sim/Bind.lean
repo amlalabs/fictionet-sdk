@@ -417,16 +417,16 @@ theorem no_free_row_slotCount_le
   have hle := hnodup_map.length_le_of_subset hsub
   simpa [idxList] using hle
 
-theorem ephemeralDrawOf_eq (seed : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
+theorem ephemeralDrawOf_eq (key : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
     (req : Udp.Host.BindRequest) (step : U64) (r : U32)
-    (hstep : step.val = k % 2 ^ 64) (hr : ephemeral_draw seed step = ok r) :
-    ephemeralDrawOf seed k ports req = { rand := r.val } := by
+    (hstep : step.val = k % 2 ^ 64) (hr : ephemeral_draw key step = ok r) :
+    ephemeralDrawOf key k ports req = { rand := r.val } := by
   unfold ephemeralDrawOf
   have hst : UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide)) = step :=
     UScalar.eq_of_val_eq (by rw [UScalar.ofNatCore_val_eq, hstep])
-  have hr' : ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r := by
+  have hr' : ephemeral_draw key (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r := by
     rw [hst]; exact hr
-  have hex : ∃ r', ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r' :=
+  have hex : ∃ r', ephemeral_draw key (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r' :=
     ⟨r, hr'⟩
   have hch : Classical.choose hex = r := by
     have := (Classical.choose_spec hex).symm.trans hr'

@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Effect.First
 
 /-! # Emit keeps `Sim`
 
@@ -145,7 +146,7 @@ theorem emit_sim
     { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }
   have hfirst : Udp.first mem
       ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' = ok (some m) := by
-    unfold Udp.first; simp [hsock, hfr]
+    exact (first_effect mem _ _ _).mpr (.socket hsock hfr)
   obtain ⟨bt, hfb, hloc⟩ : ∃ bt, Udp.first_boots mem ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' = ok bt ∧
       (if bt then ok m.local else resolved m.local s1.source4 s1.source6) = ok addrR := by
     rcases hcase with ⟨-, h2, h3⟩ | ⟨-, h2, h3, h4, h5⟩
