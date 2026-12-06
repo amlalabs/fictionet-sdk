@@ -137,7 +137,7 @@ theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
 window with RFC 9293 section 3.10.7.4's zero-window allowance ("If the RCV.WND is zero, no
 segments will be acceptable, but special allowance should be made to accept valid ACKs, URGs,
 and RSTs"), as `ActionOk` forces it on `.outsideWindow`. Outside the window the run ignores
-the CE mark (RFC 3168 section 6.1.5; `aogw_ce_untaken`), so the run is taken with `ce = false`. -/
+the CE mark (RFC 3168 section 6.1.5; `TcpEffect.arrive_open_general_with_ce_unaccepted`), so the run is taken with `ce = false`. -/
 abbrev AcceptOrZeroWindow (c : conn.Conn B E) (seg : Segment) (ce : Bool) : Prop :=
   rxVerd c seg = .accept ∨
     (rxVerd c seg = .outsideWindow ∧ ce = false ∧ rxRcvWnd c = 0 ∧

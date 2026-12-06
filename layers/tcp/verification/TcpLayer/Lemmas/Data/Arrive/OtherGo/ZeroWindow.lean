@@ -79,7 +79,7 @@ RFC 9293 section 3.10.7.4, first check: "If the RCV.WND is zero, no segments wil
 but special allowance should be made to accept valid ACKs, URGs, and RSTs." On an ESTABLISHED row
 the receive verdict `.outsideWindow` is that allowance (`ActionOk` forces RCV.WND = 0 and SEG.SEQ
 at RCV.NXT or RCV.NXT + 1, `outsideWindow_zeroWindow_of_actionOk`). The run ignores the CE mark
-outside the window (RFC 3168 section 6.1.5; `aogw_ce_untaken`), so it is the run with
+outside the window (RFC 3168 section 6.1.5; `TcpEffect.arrive_open_general_with_ce_unaccepted`), so it is the run with
 `ce = false`, skips `note_timestamp`, takes no text and leaves an ACK owed
 (`TcpLayerTopDataGeneralGo.go_slice_recv_tail`). A zero window holds no retained FIN. The
 accepted producers take both verdicts (`AcceptOrZeroWindow`); `otherGoEstZeroWindowStep_holds`

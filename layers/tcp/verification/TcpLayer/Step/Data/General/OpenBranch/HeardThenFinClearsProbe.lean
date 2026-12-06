@@ -31,45 +31,6 @@ namespace TcpLayerTopDataGeneralOpenBranch
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg)
 
-set_option hygiene false in
-local macro "aogw_prefix" : tactic => `(tactic| (
-  unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
-  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
-  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
-  rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
-      core.option.Option.is_none sg.stamps) = false from hm)] at h
-  obtain ⟨L, hL, h⟩ := bind_ok_inv h
-  obtain ⟨P, hP, h⟩ := bind_ok_inv h
-  have hPv : P = pawsRejects c sg := by
-    rw [paws_rejects_eq] at hP; exact (ok_inj hP).symm
-  obtain ⟨W, hW, h⟩ := bind_ok_inv h
-  obtain ⟨isAcc, hacc, h⟩ := bind_ok_inv h
-  obtain ⟨ls, hls, h⟩ := bind_ok_inv h
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-  obtain ⟨b5, hb5, h⟩ := bind_ok_inv h
-  obtain ⟨sat, hsat, h⟩ := bind_ok_inv h
-  rw [has_syn] at hb3
-  rw [has_ack] at hb4
-  rw [has_urg] at hb5
-  obtain rfl := ok_inj hb3
-  obtain rfl := ok_inj hb4
-  obtain rfl := ok_inj hb5
-  have hsat' : sat = core.num.U64.saturating_add c.recv.next 1#u64 := by
-    simp only [lift] at hsat; exact (ok_inj hsat).symm
-  subst hsat' hPv
-  have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW))
-
-set_option hygiene false in
-local macro "aogw_to_ack" : tactic => `(tactic| (
-  aogw_prefix
-  have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  obtain ⟨hsyn, rfl⟩ := hpost
-  rw [ite_f hcond, ite_f hsyn] at h))
-
 /-- A synchronized receive clears a pending keepalive. When idle timers are
 off, the row already has no pending keepalive. -/
 theorem heard_keep_alive_owed_no {B E : Type}

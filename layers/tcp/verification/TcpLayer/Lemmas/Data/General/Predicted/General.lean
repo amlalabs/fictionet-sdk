@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 /-! # The general path on a header-predicted segment, by the functions it calls
 
@@ -29,8 +30,9 @@ TS.Recent (`tsAfter`), the text, and then either the row the text step closed
 * `general_go_open_on`, `general_go_open_off`: the row stays ESTABLISHED with
   no FIN queued or sent.
 
-(`_on`: Timestamps agreed; `_off`: not.) Each unfolds only
-`arrive_open_general_with`; `arrive_open_general_eq` only `arrive_open_general`.
+(`_on`: Timestamps agreed; `_off`: not.) Each builds the run through
+`TcpEffect.arrive_open_general_with_effect`; `arrive_open_general_eq` unfolds
+only `arrive_open_general`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -91,6 +93,72 @@ theorem none_of_some (s : Option (U32 × U32)) (h : s.isSome = true) :
   | none => cases h
   | some _ => rfl
 
+/-- The checks of a header-predicted segment pass: it carries only ACK, PAWS
+keeps it and it is acceptable. -/
+private theorem predicted_checks {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg) (L w p : U64)
+    (hns : c.state ≠ .SynReceived)
+    (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+        arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
+    (kept : ¬ (c.incarnation.agreed.stamps = .On ∧ seg.stamps = none))
+    (hlen : arrive.segment_length seg = ok L)
+    (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
+    (hw : conn.Conn.receive_window iR iM eR eM c = ok w)
+    (hacc : arrive.acceptable c.recv.next w seg.seq L = ok true)
+    (hpos : seq.lift_seq c.recv.next seg.seq = ok p) :
+    ∃ r : TcpEffect.OpenReads, TcpEffect.OpenChecks iR iM eR eM c seg r ∧
+      r.rejected c.incarnation.recv.next = false ∧ r.syn = false ∧ r.ack = true ∧
+      r.unsent = false ∧ r.acceptable = true := by
+  obtain ⟨hsyn, hrst, -, hurg, -, -, hackb⟩ := pred_has seg.flags hflg
+  refine ⟨⟨false, L, false, w, true, p, false, true, false⟩,
+    ⟨hrst, TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns),
+      fun ⟨on, missing, _⟩ => kept ⟨on, missing⟩, hlen,
+      (TcpLayerArrive.paws_rejects_eq iR iM eR eM c seg).trans
+        ((TcpLayerArrive.paws_rejects_fields_eq iR iM eR eM c seg.flags seg.stamps).symm.trans hpaws),
+      hw, hacc, hpos, hsyn, hackb, hurg⟩, ?_, rfl, rfl, rfl, rfl⟩
+  rfl
+
+/-- The `Go` tail's text runs on the row the ECN step left, which is the
+row itself on a segment without CWR and without a CE mark. -/
+private theorem unmarked_text {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {x x6 : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (htext : arrive.Conn.arrive_text iR iM eR eM x seg bytes = ok x6) :
+    arrive.Conn.arrive_text iR iM eR eM
+      { x with incarnation.ecn := TcpEffect.ecnCleared x false } seg bytes = ok x6 := by
+  rw [TcpEffect.ecnCleared_no_cwr]
+  exact htext
+
+/-- On a row that stays ESTABLISHED with no FIN queued or sent, the last step
+of the `Go` tail is `Owing`. -/
+private theorem owing_of_live {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {x6 : conn.Conn B E} {u : U64}
+    (hst6 : x6.state = .Established) (hfin6 : x6.send.fin = .None)
+    (hu : conn.Conn.unsent iR iM eR eM x6 = ok u) :
+    TcpEffect.GoOwes iR iM eR eM x6 (Owing x6 u) := by
+  have live : x6.incarnation.state ≠ .Closed := by
+    intro closed
+    have both : conn.State.Established = conn.State.Closed := hst6.symm.trans closed
+    cases both
+  have same : TcpEffect.moreOwed x6 u =
+      (x6.incarnation.ack_owed || decide (u > 0#u64) || resendPending x6.incarnation.resend ||
+        keepAliveDue x6.incarnation.keep_alive_owed ||
+        decide (x6.incarnation.send.next = x6.incarnation.send.iss)) := by
+    have noFin : TcpEffect.finPending x6 = false := by
+      unfold TcpEffect.finPending
+      rw [show x6.incarnation.send.fin = .None from hfin6]
+    unfold TcpEffect.moreOwed TcpEffect.resendOwed TcpEffect.keepAliveOwed
+    rw [noFin, Bool.or_false]
+    cases x6.incarnation.resend <;> cases x6.incarnation.keep_alive_owed <;> rfl
+  have run := TcpEffect.GoOwes.live (iR := iR) (iM := iM) (eR := eR) (eM := eM) live hu
+  rw [same] at run
+  exact run
+
 /-- The general path with Timestamps agreed, when the text step closed the row. -/
 theorem general_go_closed_on {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -112,24 +180,18 @@ theorem general_go_closed_on {B E : Type}
     (htext : arrive.Conn.arrive_text iR iM eR eM (tsAfter x2 seg.stamps) seg bytes = ok x6)
     (hcl : x6.state = .Closed) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false = ok (.None, x6) := by
-  obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
-  have hnone := none_of_some seg.stamps hsome
-  have hta : (tsAfter x2 seg.stamps).agreed = x2.agreed := by rw [tsAfter_frame x2 seg.stamps]
-  have hs2 : x2.agreed.stamps = .On := by rw [hag2, hon]
-  have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
-  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
-  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
-  simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
-  subst hon
-  unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
-    Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
-    hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
-    eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
-  cases ‹conn.Ecn› <;>
-    simp only [he4, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_false, agreed_ecn_eta (tsAfter x2 seg.stamps) _ he4, htext, hcl, state_eta x6 _ hcl]
+  obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
+  obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
+    predicted_checks iR iM eR eM c seg L w p hns hflg
+      (fun held => by rw [held.2] at hsome; exact Bool.false_ne_true hsome) hlen hpaws hw hacc hpos
+  have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
+    rw [accepts]
+    exact .closed hcl
+  exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None x6).mpr
+    (.go checks accepted noSyn ack sent hack
+      (.run (heard_off iR iM eR eM x2 _ hidle hk2) (.noted accepts hs2 hnote) hcwr
+        (.unmarked (Or.inl rfl)) (unmarked_text iR iM eR eM htext) owes))
 
 /-- The general path with Timestamps not agreed, when the text step closed the row. -/
 theorem general_go_closed_off {B E : Type}
@@ -151,23 +213,20 @@ theorem general_go_closed_off {B E : Type}
     (htext : arrive.Conn.arrive_text iR iM eR eM x2 seg bytes = ok x6)
     (hcl : x6.state = .Closed) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false = ok (.None, x6) := by
-  obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
-  have hs2 : x2.agreed.stamps = .Off := by rw [hag2, hoff]
-  have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
-  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
-  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
-  simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
-  subst hoff
-  unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
-    Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
-    hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
-    eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
-  cases ‹conn.Ecn› <;>
-    simp only [he2, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_false, agreed_ecn_eta x2 _ he2, agreed_stamps_ecn_eta x2 _ _ hs2 he2, htext, hcl,
-      state_eta x6 _ hcl]
+  obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
+  obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
+    predicted_checks iR iM eR eM c seg L w p hns hflg
+      (fun held => by
+        have both : conn.Stamps.Off = conn.Stamps.On := hoff.symm.trans held.1
+        cases both) hlen hpaws hw hacc hpos
+  have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
+    rw [accepts]
+    exact .closed hcl
+  exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None x6).mpr
+    (.go checks accepted noSyn ack sent hack
+      (.run (heard_off iR iM eR eM x2 _ hidle hk2) (.kept (Or.inr hs2)) hcwr
+        (.unmarked (Or.inl rfl)) (unmarked_text iR iM eR eM htext) owes))
 
 /-- The general path with Timestamps agreed, when the row stays ESTABLISHED
 with no FIN queued or sent. -/
@@ -193,33 +252,19 @@ theorem general_go_open_on {B E : Type}
     (hu : conn.Conn.unsent iR iM eR eM x6 = ok u) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false =
       ok (.None, Owing x6 u) := by
-  obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
-  have hnone := none_of_some seg.stamps hsome
-  have hta : (tsAfter x2 seg.stamps).agreed = x2.agreed := by rw [tsAfter_frame x2 seg.stamps]
-  have hs2 : x2.agreed.stamps = .On := by rw [hag2, hon]
-  have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
-  have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
-    rw [state_eta x6 _ hst6]; exact hu
-  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
-  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
-  simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
-  subst hon
-  unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
-    Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
-    hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
-    eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
-  cases ‹conn.Ecn› <;>
-    simp only [he4, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_false, agreed_ecn_eta (tsAfter x2 seg.stamps) _ he4, htext, hst6, hu', hfin6] <;>
-    unfold Owing <;>
-    cases hrs : x6.resend <;> cases hka : x6.keep_alive_owed <;>
-    simp only [hrs, hka, bind_ok, uncurry_apply_pair, resendPending, keepAliveDue, Bool.not_true,
-      Bool.not_false, Bool.or_false, Bool.or_true, Bool.false_or, ↓reduceIte, Bool.false_eq_true,
-      not_true_eq_false, not_false_eq_true, decide_false, decide_true, eq_self_iff_true,
-      tail_eta x6 _ _ _ _ hst6 hrs hka hfin6, tail_eta_owes x6 _ _ _ _ hst6 hrs hka hfin6] <;>
-    split_ifs <;> rfl
+  obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
+  obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
+    predicted_checks iR iM eR eM c seg L w p hns hflg
+      (fun held => by rw [held.2] at hsome; exact Bool.false_ne_true hsome) hlen hpaws hw hacc hpos
+  have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
+    rw [accepts]
+    exact owing_of_live iR iM eR eM hst6 hfin6 hu
+  exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None
+    (Owing x6 u)).mpr
+    (.go checks accepted noSyn ack sent hack
+      (.run (heard_off iR iM eR eM x2 _ hidle hk2) (.noted accepts hs2 hnote) hcwr
+        (.unmarked (Or.inl rfl)) (unmarked_text iR iM eR eM htext) owes))
 
 /-- The general path with Timestamps not agreed, when the row stays ESTABLISHED
 with no FIN queued or sent. -/
@@ -244,31 +289,20 @@ theorem general_go_open_off {B E : Type}
     (hu : conn.Conn.unsent iR iM eR eM x6 = ok u) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false =
       ok (.None, Owing x6 u) := by
-  obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
-  have hs2 : x2.agreed.stamps = .Off := by rw [hag2, hoff]
-  have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
-  have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
-    rw [state_eta x6 _ hst6]; exact hu
-  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
-  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
-  simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
-  subst hoff
-  unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
-    Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
-    hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
-    eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
-  cases ‹conn.Ecn› <;>
-    simp only [he2, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_false, agreed_ecn_eta x2 _ he2, agreed_stamps_ecn_eta x2 _ _ hs2 he2, htext, hst6, hu',
-      hfin6] <;>
-    unfold Owing <;>
-    cases hrs : x6.resend <;> cases hka : x6.keep_alive_owed <;>
-    simp only [hrs, hka, bind_ok, uncurry_apply_pair, resendPending, keepAliveDue, Bool.not_true,
-      Bool.not_false, Bool.or_false, Bool.or_true, Bool.false_or, ↓reduceIte, Bool.false_eq_true,
-      not_true_eq_false, not_false_eq_true, decide_false, decide_true, eq_self_iff_true,
-      tail_eta x6 _ _ _ _ hst6 hrs hka hfin6, tail_eta_owes x6 _ _ _ _ hst6 hrs hka hfin6] <;>
-    split_ifs <;> rfl
+  obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
+  obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
+    predicted_checks iR iM eR eM c seg L w p hns hflg
+      (fun held => by
+        have both : conn.Stamps.Off = conn.Stamps.On := hoff.symm.trans held.1
+        cases both) hlen hpaws hw hacc hpos
+  have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
+    rw [accepts]
+    exact owing_of_live iR iM eR eM hst6 hfin6 hu
+  exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None
+    (Owing x6 u)).mpr
+    (.go checks accepted noSyn ack sent hack
+      (.run (heard_off iR iM eR eM x2 _ hidle hk2) (.kept (Or.inr hs2)) hcwr
+        (.unmarked (Or.inl rfl)) (unmarked_text iR iM eR eM htext) owes))
 
 end TcpLayerTopDataGeneralPredictedGeneral

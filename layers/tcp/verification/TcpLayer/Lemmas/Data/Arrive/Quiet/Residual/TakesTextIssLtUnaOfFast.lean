@@ -65,6 +65,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -731,7 +732,7 @@ variable {M Bf Rn Rw Ow : Type}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The run of an arrival outside the receive window is the run with `ce = false`
-(`aogw_ce_untaken`): the receive test does not accept it. -/
+(`TcpEffect.arrive_open_general_with_ce_unaccepted`): the receive test does not accept it. -/
 theorem run_ce_false {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -758,8 +759,7 @@ theorem run_ce_false {B E : Type}
       reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
   have hA : isAcc = false := (hAcc L W isAcc hL hW hacc).trans hout
   subst hA
-  rw [← TcpLayerTopDataGeneralGo.aogw_ce_untaken iR iM eR eM c sg bytes sack sack_len ce hL
-    hW hacc]
+  rw [← TcpEffect.arrive_open_general_with_ce_unaccepted iR iM eR eM hL hW hacc]
   exact hrun
 
 #print axioms run_ce_false

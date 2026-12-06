@@ -74,6 +74,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 /-! # RFC acceptance: the TCP layer
 
@@ -386,37 +387,37 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hst : c.incarnation.state = .Established) :
     ∃ r c', arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (r, c') := by
   have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (r, c') := by
-    unfold arrive.Conn.arrive_open_general arrive.Conn.arrive_open_general_with
+    unfold arrive.Conn.arrive_open_general
     obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.incarnation.recv.next sg.seq hB2)
     obtain ⟨hne0, hne1⟩ := hp_ne p hp
-    rw [TcpLayerArrive.has_rst, bind_ok, hrst]
     have huns : user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
       unfold user.Conn.syn_ack_unsent; rw [hst]; simp
-    rw [huns, bind_ok, hstam]
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have hst_id : { c with incarnation := { c.incarnation with agreed := { c.incarnation.agreed with stamps := .Off } } } = c := by
-      rw [← hstam]
-    rw [hst_id, hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok,
-      hp, bind_ok, TcpLayerArrive.has_syn, bind_ok, TcpLayerArrive.has_ack, bind_ok,
-      TcpLayerArrive.has_urg, bind_ok, hurg]
-    simp only [hstam, hrst, lift, bind_ok, hne0, hne1, decide_false, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, Bool.false_or, ↓reduceIte]
-    let challenge : conn.Conn B E :=
-      { c with incarnation := { c.incarnation with agreed := { c.incarnation.agreed with stamps := .Off }, ack_owed := true }, owes := true }
+    have hpaws : arrive.Conn.paws_rejects iR iM eR eM c sg = ok false := by
+      rw [TcpLayerArrive.paws_rejects_eq, hrst, hstam]
+      rfl
+    have checks : TcpEffect.OpenChecks iR iM eR eM c sg
+        ⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
+          (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩ :=
+      ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns, (fun ⟨on, _⟩ => by rw [hstam] at on; cases on),
+        hL, hpaws, hW, hacc, hp, TcpLayerArrive.has_syn _, TcpLayerArrive.has_ack _,
+        (by rw [TcpLayerArrive.has_urg, hurg])⟩
+    have rejected : (⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
+        (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩ : TcpEffect.OpenReads).rejected
+          c.incarnation.recv.next = true := by
+      simp [TcpEffect.OpenReads.rejected, TcpEffect.OpenReads.pawsHit,
+        TcpEffect.OpenReads.zeroWindow, hne0, hne1]
+    let challenge : conn.Conn B E := TcpEffect.ackOwed c
     have same : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg = ok challenge := by
       unfold arrive.Conn.crossing_syn_ack_arrived
       have hchst : challenge.incarnation.state = .Established := hst
       rw [hchst]
-      simp [challenge, hst]
-    refine ⟨.None, challenge, ?_⟩
-    change (do
-      let crossed ← if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-        arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
-        else ok challenge
-      let out ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
-      ok (arrive.Reply.None, out)) = ok (.None, challenge)
-    rw [same, ite_self, bind_ok,
-      time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hst, bind_ok]
+      simp [challenge, TcpEffect.ackOwed, hst]
+    have tw := time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hst
+    refine ⟨.None, challenge, (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _
+      false _ _).mpr ?_⟩
+    by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
+    · exact .unacceptable checks rejected rfl (.crossing rfl mask same tw)
+    · exact .unacceptable checks rejected rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -2344,23 +2345,18 @@ theorem witness_arrive_open_with :
     have hgw : ∃ c'', arrive.Conn.arrive_open_general_with asRef asMut asRefRuns asMutRuns ecnAgreedRow
         noAckSegR (sl []) dummyDecoded.options.sack dummyDecoded.options.sack_len true = ok (.None, c'') ∧
         c''.incarnation.agreed.ecn = .On := by
-      unfold arrive.Conn.arrive_open_general_with
-      rw [TcpLayerArrive.has_rst, bind_ok, hrst]
       have huns : user.Conn.syn_ack_unsent asRef asMut asRefRuns asMutRuns ecnAgreedRow = ok false := by
         unfold user.Conn.syn_ack_unsent; simp [ecnAgreedRow, row]
-      rw [huns, bind_ok]
-      simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨li, hli, -⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec ecnAgreedRow.incarnation.recv.next noAckSegR.seq (by decide))
       have hurg : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).urg = false := by decide
-      have hrow2_rw : ({ ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with agreed := { ecnAgreedRow.incarnation.agreed with stamps := .Off } } } :
-          conn.Conn (Slice U8) (Slice assemble.Run)) = ecnAgreedRow := rfl
-      rw [hrow2_rw, hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hli, bind_ok,
-        TcpLayerArrive.has_syn, bind_ok, hsyn, TcpLayerArrive.has_ack, bind_ok, hack,
-        TcpLayerArrive.has_urg, bind_ok, hurg]
-      simp only [lift, bind_ok, Bool.false_or,
-        Bool.false_eq_true, ↓reduceIte, hecn]
-      exact ⟨_, rfl, rfl⟩
+      have checks : TcpEffect.OpenChecks asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR
+          ⟨false, 0#u64, false, 100#u64, true, li, false, false, false⟩ :=
+        ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns, (fun ⟨on, _⟩ => by rw [hst] at on; cases on),
+          hL, hpaws, hW, hacc, hli, (by rw [TcpLayerArrive.has_syn, hsyn]),
+          (by rw [TcpLayerArrive.has_ack, hack]), (by rw [TcpLayerArrive.has_urg, hurg])⟩
+      exact ⟨_, (TcpEffect.arrive_open_general_with_effect asRef asMut asRefRuns asMutRuns _ _ _ _ _ _
+        _ _).mpr (.noAck checks rfl rfl rfl), rfl⟩
     obtain ⟨c'', hgw_eq, hc_ecn'⟩ := hgw
     have hrow_id : ({ ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with agreed := { ecnAgreedRow.incarnation.agreed with sack := .Off, ecn := .On } } } :
         conn.Conn (Slice U8) (Slice assemble.Run)) = ecnAgreedRow := rfl

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -505,113 +506,55 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce = ok (reply, c1)) :
     c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
-  unfold arrive.Conn.arrive_open_general_with at h
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  have hbf : b = false := by
-    rw [TcpLayerArrive.has_rst] at hb
-    rw [← ok_inj hb]; exact hrst
-  subst hbf
-  rcases ite_ok_cases h with ⟨hbt, -⟩ | ⟨-, h⟩
-  · exact absurd hbt Bool.false_ne_true
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
-  rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-  · rw [← (Prod.mk.inj (ok_inj h)).2]
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-  have hb4f : b4 = false := by
-    rw [TcpLayerArrive.has_syn] at hb4
-    rw [← ok_inj hb4]; exact hsyn
-  subst hb4f
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  try simp only [lift, bind_ok] at h
-  rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-  · rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-    · try simp only [lift, bind_ok] at h
-      obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-      have e1 : self1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
-        rcases ite_ok_cases h1 with ⟨hmask, h1⟩ | ⟨-, h1⟩
-        · exact absurd (syn_on_crossing_mask _ hmask) (by rw [hsyn]; exact Bool.false_ne_true)
-        · rw [← ok_inj h1]
-      obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ h2).trans e1
-  · rcases ite_ok_cases h with ⟨hb4t, -⟩ | ⟨-, h⟩
-    · exact absurd hb4t Bool.false_ne_true
-    rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-    · rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-      · exact (ack_before_syn_ack_cr iR iM eR eM _ _ _ _ h :)
-      · obtain ⟨⟨reply1, self1⟩, h1, h⟩ := bind_ok_inv h
-        try simp only [uncurry_apply_pair] at h
-        obtain ⟨k1, kgo⟩ := arrive_ack_with_keeps iR iM eR eM _ _ _ _ _ _ h1
-        obtain ⟨b7, hb7, h⟩ := bind_ok_inv h
-        rcases ite_ok_cases h with ⟨hb7t, h⟩ | ⟨-, h⟩
-        · have hgo : reply1 = .Go := by
-            cases reply1
-            · rfl
-            · rw [← ok_inj hb7] at hb7t; cases hb7t
-            · rw [← ok_inj hb7] at hb7t; cases hb7t
-          have hne := kgo hgo
-          obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-          have e2 := heard_kc iR iM eR eM _ _ _ h2
-          obtain ⟨self3, h3, h⟩ := bind_ok_inv h
-          have e3 : Kc self3 = Kc self2 := by
-            rcases ite_ok_cases h3 with ⟨-, h3⟩ | ⟨-, h3⟩
-            · obtain ⟨⟨_, _⟩, -, h3⟩ := bind_ok_inv h3
-              try simp only [uncurry_apply_pair] at h3
-              rcases ite_ok_cases h3 with ⟨-, h3⟩ | ⟨-, h3⟩
-              · exact (note_timestamp_kc iR iM eR eM _ _ _ h3 :)
-              · rw [← ok_inj h3]
-            · rw [← ok_inj h3]
-          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-          try simp only [uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨self4, h4, h⟩ := bind_ok_inv h
-          have e4 : Kc self4 = Kc self3 := by
-            rcases ite_ok_cases h4 with ⟨-, h4⟩ | ⟨-, h4⟩
-            · exact (refresh_cold_mask_kc iR iM eR eM _ _ h4 :)
-            · rw [← ok_inj h4]
-          have e41 : Kc self4 = Kc self1 := e4.trans (e3.trans e2)
-          have hne4 : self4.incarnation.state ≠ .SynReceived :=
-            fun he => hne ((congrArg Prod.snd e41).symm.trans he)
-          have ec4 : self4.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
-            (congrArg Prod.fst e41).trans k1
-          obtain ⟨self5, h5, h⟩ := bind_ok_inv h
-          have e5 := arrive_text_cr iR iM eR eM _ _ _ _ hne4 h5
-          obtain ⟨self6, h6, h⟩ := bind_ok_inv h
-          have e6 : self6.incarnation.send_cold.crossing = self5.incarnation.send_cold.crossing := by
-            rcases ite_ok_cases h6 with ⟨-, h6⟩ | ⟨-, h6⟩
-            · rw [← ok_inj h6]
-            · obtain ⟨⟨_, _⟩, -, h6⟩ := bind_ok_inv h6
-              try simp only [uncurry_apply_pair] at h6
-              obtain ⟨_, -, h6⟩ := bind_ok_inv h6
-              rw [← ok_inj h6]
-          have ec6 := e6.trans (e5.trans ec4)
-          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-          try simp only [uncurry_apply_pair] at h
-          rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩
-          · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ec6
-          · obtain ⟨_, -, h⟩ := bind_ok_inv h
-            obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-            try simp only [uncurry_apply_pair] at h
-            obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-            try simp only [uncurry_apply_pair] at h
-            obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-            try simp only [uncurry_apply_pair] at h
-            rcases ite_ok_cases h with ⟨-, h⟩ | ⟨-, h⟩ <;>
-              (rw [← (Prod.mk.inj (ok_inj h)).2]; exact ec6)
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h <;> (rw [← (Prod.mk.inj (ok_inj h)).2]; exact k1)
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
+  match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sackLen ce reply c1).mp h with
+  | .reset (readRst := readRst) .. =>
+    rw [TcpLayerArrive.has_rst, hrst] at readRst
+    cases ok_inj readRst
+  | .stampMissing .. => rfl
+  | .unacceptable (answer := answer) (after := after) .. =>
+    subst answer
+    match after with
+    | .paws .. => rfl
+    | .crossing (synAck := synAck) .. =>
+      exact absurd (syn_on_crossing_mask _ synAck) (by rw [hsyn]; exact Bool.false_ne_true)
+    | .outside (timeWait := timeWait) .. => exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ timeWait :)
+  | .syn (checks := checks) (syn := syn) .. =>
+    rw [ok_inj (checks.readSyn.symm.trans (TcpLayerArrive.has_syn sg.flags)), hsyn] at syn
+    cases syn
+  | .noAck .. => rfl
+  | .beforeSynAck (answer := answer) .. => exact (ack_before_syn_ack_cr iR iM eR eM _ _ _ _ answer :)
+  | .stopped (ackWith := ackWith) .. => exact (arrive_ack_with_keeps iR iM eR eM _ _ _ _ _ _ ackWith).1
+  | .go (r := r) (row1 := row1) (ackWith := ackWith) (tail := tail) .. =>
+    obtain ⟨k1, kgo⟩ := arrive_ack_with_keeps iR iM eR eM _ _ _ _ _ _ ackWith
+    have hne := kgo rfl
+    match tail with
+    | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
+        (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
+    have e2 := heard_kc iR iM eR eM _ _ _ heard
+    have e3 : Kc row3 = Kc row2 := by
+      match stamp with
+      | .noted (note := note) .. => exact (note_timestamp_kc iR iM eR eM _ _ _ note :)
+      | .kept .. => rfl
+    have e4 : Kc row4 = Kc row3 := by
+      match mark with
+      | .marked (refresh := refresh) .. => exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh :)
+      | .unmarked .. => rfl
+    have e41 : Kc row4 = Kc row1 := e4.trans (e3.trans e2)
+    have hne4 : row4.incarnation.state ≠ .SynReceived :=
+      fun he => hne ((congrArg Prod.snd e41).symm.trans he)
+    have ec4 : row4.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
+      (congrArg Prod.fst e41).trans k1
+    have e5 := arrive_text_cr iR iM eR eM _ _ _ _ hne4 text
+    have e6 : (TcpEffect.answerOutside r.acceptable row5).incarnation.send_cold.crossing =
+        row5.incarnation.send_cold.crossing := by
+      unfold TcpEffect.answerOutside
+      split
+      · rfl
+      · cases row5.incarnation.state <;> rfl
+    have keep := e6.trans (e5.trans ec4)
+    cases owes with
+    | closed => exact keep
+    | live => split <;> exact keep
 
 end general
 

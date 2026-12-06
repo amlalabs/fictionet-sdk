@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 /-! # TcpLayerTopDataGeneralGoHost: the silent drop of a RST segment: the row and the step -/
 
@@ -99,9 +100,8 @@ theorem take_general_silent_drop_row
           c sg.seq (by change c.state ≠ .SynReceived; rw [hest]; intro h; cases h) htx hrx hnhi
       have same := (TcpLayerArrive.arrive_reset_eq _ _ _ _ c c' sg.seq hnlo hnhi hwnd hr).2.2 hseq hout
       subst c'
-      unfold arrive.Conn.arrive_open_general_with
-      rw [TcpLayerArrive.has_rst, bind_ok, hrst]
-      simp only [↓reduceIte, hr, bind_ok]
+      exact (TcpEffect.arrive_open_general_with_effect _ _ _ _ c sg bytes sack sack_len ce' _ _).mpr
+        (.reset (by rw [TcpLayerArrive.has_rst, hrst]) hr)
     · have inactive : c.state ≠ .SynReceived := by
         rw [hest]
         exact conn.State.noConfusion
@@ -109,15 +109,9 @@ theorem take_general_silent_drop_row
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         c (.inl inactive)
-      unfold arrive.Conn.arrive_open_general_with
-      rw [TcpLayerArrive.has_rst, bind_ok, hrst]
-      simp only [Bool.false_eq_true, ↓reduceIte, hunsent, bind_ok, not_false_eq_true,
-        decide_true, Bool.and_true]
-      cases hs : c.agreed.stamps <;>
-        simp only [TcpLayerTopDataGeneralOpenBranch.missingStamp, hs, Bool.false_and,
-          Bool.true_and, Bool.false_eq_true] at hmissing
-      simp only [bind_ok, uncurry_apply_pair, hmissing, Bool.true_and, ↓reduceIte]
-      rw [← hs]
+      obtain ⟨on, noStamp⟩ := TcpLayerTopDataGeneralOpenBranch.missing_iff.mp hmissing
+      exact (TcpEffect.arrive_open_general_with_effect _ _ _ _ c sg bytes sack sack_len ce' _ _).mpr
+        (.stampMissing (by rw [TcpLayerArrive.has_rst, hrst]) hunsent on noStamp)
   obtain ⟨rows', takeRun, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_go_row mem laws s netR bytes sy ce now
       hdec hsg hign hfind hslot hest hnow hquiet hfar hroute run

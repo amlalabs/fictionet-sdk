@@ -552,7 +552,7 @@ abbrev EstSackEntrySlice {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- ESTABLISHED arrivals outside the receive window that RFC 9293 section 3.10.7.4's zero-window
 allowance lets through (`.outsideWindow`; `ActionOk` forces RCV.WND = 0), with the run taken with
-`ce = false` (`TcpLayerTopDataGeneralGo.aogw_ce_untaken`), on every ACK except an advancing ACK
+`ce = false` (`TcpEffect.arrive_open_general_with_ce_unaccepted`), on every ACK except an advancing ACK
 that enters fast recovery (RFC 6675 section 5 SACK entry). -/
 abbrev EstZeroWindowSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (_sg : arrive.Seg)

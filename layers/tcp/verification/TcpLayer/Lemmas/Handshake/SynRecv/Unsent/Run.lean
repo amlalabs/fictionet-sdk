@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
 /-! # `arrive_open_general_with` before this end's SYN,ACK has gone (`TcpLayerTopHandshakeSynRecvUnsentRun`)
 
@@ -50,41 +51,12 @@ set_option linter.unusedVariables false
 namespace TcpLayerTopHandshakeSynRecvUnsentRun
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg)
-open TcpLayerTopDataGeneralOpenBranch (zeroWindowAllow)
+open TcpLayerTopDataGeneralOpenBranch (zeroWindowAllow checks_rst checks_syn checks_ack checks_go
+  checks_outside)
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-private theorem ite_t {α : Type} {p : Bool} {a b : α} (h : p = true) :
-    (if p = true then a else b) = a := by rw [h]; rfl
-
-private theorem ite_f {α : Type} {p : Bool} {a b : α} (h : p = false) :
-    (if p = true then a else b) = b := by rw [h]; rfl
-
-private theorem stamps_match_eq (c : conn.Conn B E) (s : conn.Stamps) (b : Bool)
-    (h : (match c.agreed.stamps with
-          | conn.Stamps.Off => (ok (conn.Stamps.Off, false) : Result (conn.Stamps × Bool))
-          | conn.Stamps.On => ok (conn.Stamps.On, true)) = ok (s, b)) :
-    s = c.agreed.stamps ∧ b = (match c.agreed.stamps with | .On => true | .Off => false) := by
-  cases hst : c.agreed.stamps <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by simp [e.2]⟩)
-
-private theorem cond_true_of (acc syn ack urg w0 e1 e2 : Bool) (hna : acc = false)
-    (hnz : ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = false) :
-    (decide (¬ acc = true) && decide (¬
-      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true)) = true := by
-  subst hna
-  revert hnz
-  cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;> decide
-
-private theorem cond_false_of (acc syn ack urg w0 e1 e2 : Bool)
-    (hgo : acc = true ∨ ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = true) :
-    (decide (¬ acc = true) && decide (¬
-      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true)) = false := by
-  revert hgo
-  cases acc <;> cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;>
-    decide
 
 /-- The SYN,ACK has not gone: `syn_ack_unsent` holds. -/
 theorem syn_ack_unsent_true (c : conn.Conn B E) (hsr : c.incarnation.state = .SynReceived)
@@ -167,93 +139,77 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
     UnsentRun iR iM eR eM c c' sg reply := by
-  by_cases hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = true
-  · obtain ⟨hrep, hreset⟩ :=
-      TcpLayerTopDataGeneralOpenBranch.aogw_rst iR iM eR eM c sg bytes sack sack_len ce reply c' h hr
-    exact .rst hr hrep hreset
-  have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
   have hunsent := syn_ack_unsent_true iR iM eR eM c hsr hmax huna
-  unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr', hunsent] at h
-  simp only [bind_ok] at h
-  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair, eq_self_iff_true, Bool.not_true, decide_true, not_true_eq_false,
-    decide_false, Bool.and_false, Bool.false_or, Bool.false_eq_true, ite_true, ↓reduceIte] at h
-  obtain ⟨L, hL, h⟩ := bind_ok_inv h
-  obtain ⟨P, hP, h⟩ := bind_ok_inv h
-  obtain ⟨W, hW, h⟩ := bind_ok_inv h
-  obtain ⟨isAcc, hacc, h⟩ := bind_ok_inv h
-  obtain ⟨ls, hls, h⟩ := bind_ok_inv h
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-  obtain ⟨b5, hb5, h⟩ := bind_ok_inv h
-  obtain ⟨sat, hsat, h⟩ := bind_ok_inv h
-  rw [has_syn] at hb3
-  rw [has_ack] at hb4
-  rw [has_urg] at hb5
-  obtain rfl := ok_inj hb3
-  obtain rfl := ok_inj hb4
-  obtain rfl := ok_inj hb5
-  have hsat' : sat = core.num.U64.saturating_add c.recv.next 1#u64 := by
-    simp only [lift] at hsat; exact (ok_inj hsat).symm
-  subst hsat'
-  have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW
-  by_cases hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true
-  · have hcond := cond_false_of _ _ _ _ _ _ _ hgo
-    rw [ite_f hcond] at h
-    by_cases hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true
-    · rw [ite_t hsyn] at h
-      obtain ⟨row, hrow, h⟩ := bind_ok_inv h
-      obtain ⟨response, final⟩ := Prod.mk.inj (ok_inj h)
-      exact .syn L W isAcc ls hr' hL hW' hacc hls hgo hsyn response.symm (final ▸ hrow)
-    have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
-    rw [ite_f hsyn'] at h
-    by_cases hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true
-    · rw [ite_t hack] at h
-      exact .ack L W isAcc ls hr' hL hW' hacc hls hgo hsyn' hack h
-    have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
-    rw [ite_f hack'] at h
-    obtain ⟨response, row⟩ := Prod.mk.inj (ok_inj h)
-    exact .noAck L W isAcc ls hr' hL hW' hacc hls hgo hsyn' hack' response.symm row.symm
-  · have hna : isAcc = false := by
-      cases hh : isAcc
-      · rfl
-      · exact absurd (Or.inl hh) hgo
-    have hnz : zeroWindowAllow c sg W ls = false := by
-      cases hh : zeroWindowAllow c sg W ls
-      · rfl
-      · exact absurd (Or.inr hh) hgo
-    have hcond := cond_true_of _ _ _ _ _ _ _ hna hnz
-    rw [ite_t hcond] at h
-    simp only [lift, bind_ok] at h
-    obtain ⟨crossed, hcrossed, h⟩ := bind_ok_inv h
-    obtain ⟨d, hd, h⟩ := bind_ok_inv h
-    obtain ⟨response, final⟩ := Prod.mk.inj (ok_inj h)
+  have sentNot {r : TcpEffect.OpenReads} (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
+      (sent : r.unsent = false) : False := by
+    rw [ok_inj (checks.synAckUnsent.symm.trans hunsent)] at sent; cases sent
+  match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
+    reply c').mp h with
+  | .reset (readRst := readRst) (reset := reset) .. =>
+    exact .rst (ok_inj ((has_rst sg.flags).symm.trans readRst)) rfl reset
+  | .stampMissing (synAckUnsent := synAckUnsent) .. =>
+    rw [hunsent] at synAckUnsent; cases ok_inj synAckUnsent
+  | .unacceptable (r := r) (checks := checks) (rejected := rejected) (answer := answer)
+      (after := after) .. =>
+    subst answer
+    have unsent : r.unsent = true := ok_inj (checks.synAckUnsent.symm.trans hunsent)
+    have miss : r.pawsHit = false := by
+      simp only [TcpEffect.OpenReads.pawsHit, unsent, Bool.not_true, Bool.and_false]
+    obtain ⟨hna, hnz⟩ := checks_outside checks rejected miss
+    have hr := checks_rst checks
     let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
-    -- No crossing mark: it needs ISS < SEG.ACK <= SND.MAX, and SND.MAX = ISS.
-    have unmarked : crossed = challenge := by
-      by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)
-      · simp only [mask, ↓reduceIte] at hcrossed
-        obtain ⟨out, run, guard⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM challenge sg hiss
-        have outEq : out = crossed := ok_inj (run.symm.trans hcrossed)
-        subst outEq
+    -- A segment PAWS did not judge goes to `time_wait_again`, which keeps a row outside
+    -- TIME-WAIT.
+    have quiet {out : conn.Conn B E} (crossed : conn.Conn B E)
+        (state : crossed.incarnation.state = .SynReceived)
+        (bounded : crossed.incarnation.recv.next.val < 2 ^ 62)
+        (timeWait : arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text =
+          ok out) : out = crossed := by
+      obtain ⟨-, kept⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM crossed out sg.flags
+        sg.seq sg.text bounded timeWait
+      exact kept (fun hh => by
+        have hs : crossed.incarnation.state = .TimeWait := hh.1
+        rw [state] at hs
+        cases hs)
+    match after with
+    | .paws (hit := hit) .. => rw [miss] at hit; cases hit
+    | .crossing (crossed := crossed) (timeWait := timeWait) .. =>
+      -- No crossing mark: it needs ISS < SEG.ACK <= SND.MAX, and SND.MAX = ISS.
+      obtain ⟨out, run, guard⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM challenge sg hiss
+      obtain rfl := ok_inj (run.symm.trans crossed)
+      have unmarked : out = challenge := by
         rcases guard with same | ⟨_, _, _, ack, _, low, high, _⟩
         · exact same
         · have hl : c.incarnation.send.iss.val < ack.val := low
           have hh : ack.val ≤ c.incarnation.send.max.val := high
           rw [hmax] at hh
           omega
-      · simp only [mask, ↓reduceIte] at hcrossed
-        exact (ok_inj hcrossed).symm
-    rw [unmarked] at hd
-    obtain ⟨-, quiet⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM challenge d sg.flags sg.seq
-      sg.text hnext hd
-    have hdc : d = challenge := quiet (fun hh => by
-      have hs : c.incarnation.state = .TimeWait := hh.1
-      rw [hsr] at hs
-      cases hs)
-    exact .outside L W isAcc ls hr' hL hW' hacc hls hna hnz response.symm (by rw [← final, hdc])
+      subst unmarked
+      exact .outside _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
+        checks.liftSeq hna hnz rfl (quiet challenge hsr hnext timeWait)
+    | .outside (timeWait := timeWait) .. =>
+      exact .outside _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
+        checks.liftSeq hna hnz rfl (quiet challenge hsr hnext timeWait)
+  | .syn (checks := checks) (accepted := accepted) (syn := syn) (openSyn := openSyn) .. =>
+    have hr := checks_rst checks
+    have hsyn := checks_syn checks
+    exact .syn _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
+      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans syn) rfl openSyn
+  | .noAck (checks := checks) (accepted := accepted) (noSyn := noSyn) (noAck := noAck) .. =>
+    have hr := checks_rst checks
+    have hsyn := checks_syn checks
+    have hack := checks_ack checks
+    exact .noAck _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
+      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans noSyn) (hack.symm.trans noAck) rfl rfl
+  | .beforeSynAck (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
+      (answer := answer) .. =>
+    have hr := checks_rst checks
+    have hsyn := checks_syn checks
+    have hack := checks_ack checks
+    exact .ack _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
+      checks.liftSeq (checks_go checks accepted) (hsyn.symm.trans noSyn) (hack.symm.trans ack) answer
+  | .stopped (checks := checks) (sent := sent) .. => exact (sentNot checks sent).elim
+  | .go (checks := checks) (sent := sent) .. => exact (sentNot checks sent).elim
 
 #print axioms syn_ack_unsent_true
 #print axioms ack_before_syn_ack_eq
