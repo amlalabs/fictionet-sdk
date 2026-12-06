@@ -12,7 +12,7 @@ them; every other field is carried from the old state. -/
 open Aeneas.Std
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-open IpRecord IpInvFrame
+open IpRecord IpInvFrame PartFrame
 
 set_option autoImplicit false
 
@@ -133,10 +133,10 @@ theorem IpInv0.frame
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
-    (rest : ∀ f : Fld, f.Touched changed specChanged = true → f.holds mem c e4 e6 g4 g6 s' q') :
+    (rest : ∀ f : Fld, touched f.reads f.specReads changed specChanged = true → f.holds mem c e4 e6 g4 g6 s' q') :
     IpInv0 mem c e4 e6 g4 g6 s' q' := by
   refine (inv0_iff mem c e4 e6 g4 g6 s' q').2 fun f => ?_
-  cases ht : f.Touched changed specChanged with
+  cases ht : touched f.reads f.specReads changed specChanged with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched_parts ht p hp))
@@ -152,11 +152,11 @@ theorem IpInv.frame
     (h : IpInv mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
-    (rest : ∀ f : InvFld, f.Touched changed specChanged = true →
+    (rest : ∀ f : InvFld, touched f.reads f.specReads changed specChanged = true →
       f.holds mem c e4 e6 g4 g6 s' q') :
     IpInv mem c e4 e6 g4 g6 s' q' := by
   refine (inv_iff mem c e4 e6 g4 g6 s' q').2 fun f => ?_
-  cases ht : f.Touched changed specChanged with
+  cases ht : touched f.reads f.specReads changed specChanged with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched_parts ht p hp))

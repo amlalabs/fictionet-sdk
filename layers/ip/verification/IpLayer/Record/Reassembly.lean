@@ -7,8 +7,7 @@ import FictionetLayerIp
 says `r'` keeps part `p` of `r`; `SlotPart.Same` says the same of a slot.
 
 The reassembly invariants' frames name only the parts a step changes; every
-other part is carried from the old state. `touched` says whether a field that
-reads `reads` reads a changed part. -/
+other part is carried from the old state. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip
@@ -75,18 +74,5 @@ theorem SlotPart.Same.trans {p : SlotPart} {s s₁ s₂ : reasm.Slot}
   cases p <;> exact Eq.trans h2 h1
 
 end Same
-
-/-- Whether a field reading `reads` reads a part in `changed`. -/
-def touched {α : Type} [DecidableEq α] (reads changed : List α) : Bool :=
-  reads.any (fun p => decide (p ∈ changed))
-
-theorem untouched {α : Type} [DecidableEq α] {reads changed : List α}
-    (h : touched reads changed = false) : ∀ p ∈ reads, p ∉ changed := by
-  intro p hp hc
-  simp only [touched, List.any_eq_false, decide_eq_true_eq] at h
-  exact h p hp hc
-
-theorem touched_nil {α : Type} [DecidableEq α] (reads : List α) : touched reads [] = false := by
-  simp [touched]
 
 end ReasmRecord

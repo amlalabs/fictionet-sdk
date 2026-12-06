@@ -159,13 +159,13 @@ input_file codecAcceptancePins where
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
-    `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+    `LayerNoHangs, `StackForm, `StreamOver, `Feed, `PartFrame]
   globs := #[.submodules `CoreProofs] ++ (#[`Table, `AddressOctets, `Endpoints, `QueueFacts,
     `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
     `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
     `ReceiveBufferFacts, `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines,
     `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime, `LayerNoHangs,
-    `StackForm, `StreamOver, `Feed] : Array Lean.Name).map Glob.one
+    `StackForm, `StreamOver, `Feed, `PartFrame] : Array Lean.Name).map Glob.one
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file coreAcceptancePins where

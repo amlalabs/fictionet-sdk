@@ -1,3 +1,4 @@
+import PartFrame
 import IpLayer.Inv.Reasm.Wf
 
 /-! # Frame lemma for `ReasmInv` and `ReasmHeldInv`
@@ -17,6 +18,7 @@ open ReasmRecord
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
+open PartFrame
 
 namespace IpLayerReassemble
 
@@ -85,8 +87,6 @@ def Fld.reads : Fld → List InvRead
   | .pairwise => [.table]
   | .matchSlices => matchReads
 
-/-- Whether `f` reads something in `changed`. -/
-def Fld.Touched (f : Fld) (changed : List InvRead) : Bool := touched f.reads changed
 
 /-- One field of `ReasmHeldInv`. -/
 inductive HeldFld where
@@ -122,8 +122,6 @@ def HeldFld.reads : HeldFld → List InvRead
   | .pairwise => [.table]
   | .matchSlices => matchReads
 
-/-- Whether `f` reads something in `changed`. -/
-def HeldFld.Touched (f : HeldFld) (changed : List InvRead) : Bool := touched f.reads changed
 
 theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qr : Table) :
@@ -240,10 +238,10 @@ theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : Ho
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qr qr' : Table}
     (h : ReasmInv mem cfg r qr) (changed : List InvRead)
     (same : ∀ p, p ∉ changed → p.Same r qr r' qr')
-    (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem cfg r' qr') :
+    (rest : ∀ f : Fld, touches f.reads changed = true → f.holds mem cfg r' qr') :
     ReasmInv mem cfg r' qr' := by
   refine (inv_iff mem cfg r' qr').2 fun f => ?_
-  cases ht : f.Touched changed with
+  cases ht : touches f.reads changed with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((inv_iff mem cfg r qr).1 h f)
@@ -255,10 +253,10 @@ theorem ReasmHeldInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg 
     {heldAt : Usize} {heldKey : FictionetSpec.Ip.Host.Key}
     (h : ReasmHeldInv mem cfg r qr heldAt heldKey) (changed : List InvRead)
     (same : ∀ p, p ∉ changed → p.Same r qr r' qr')
-    (rest : ∀ f : HeldFld, f.Touched changed = true → f.holds mem cfg heldAt heldKey r' qr') :
+    (rest : ∀ f : HeldFld, touches f.reads changed = true → f.holds mem cfg heldAt heldKey r' qr') :
     ReasmHeldInv mem cfg r' qr' heldAt heldKey := by
   refine (held_iff mem cfg r' qr' heldAt heldKey).2 fun f => ?_
-  cases ht : f.Touched changed with
+  cases ht : touches f.reads changed with
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp))

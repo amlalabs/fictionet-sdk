@@ -1,5 +1,7 @@
 import IpLayer.Inv.IpInv
-import IpLayer.Record.Touched
+import PartFrame
+import IpLayer.Record.Ip
+import IpLayer.Record.Spec
 
 /-! # The fields of `IpInv0` and `IpInv`, one by one
 
@@ -15,6 +17,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpRecord
 
 set_option autoImplicit false
+open PartFrame
 
 namespace IpInvFrame
 
@@ -115,9 +118,6 @@ def Fld.specReads : Fld → List SpecPart
   | .pmtu4Floor => []
   | .acquiring4 => [.acquiring4]
 
-/-- Whether `f` reads a part in `changed` or `specChanged`. -/
-def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
-  touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `IpInv0`. -/
 def Fld.holds (f : Fld)
@@ -481,9 +481,6 @@ def InvFld.specReads : InvFld → List SpecPart
   | .base f => f.specReads
   | .holdNone => []
 
-/-- Whether `f` reads a part in `changed` or `specChanged`. -/
-def InvFld.Touched (f : InvFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
-  touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `IpInv`. -/
 def InvFld.holds (f : InvFld)

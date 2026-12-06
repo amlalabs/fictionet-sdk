@@ -20,6 +20,7 @@ group by group. -/
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
+open PartFrame
 
 namespace LinkStateFrame
 

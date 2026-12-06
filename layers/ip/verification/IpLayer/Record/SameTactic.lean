@@ -1,3 +1,4 @@
+import PartFrame
 import IpLayer.Record.Ip
 import IpLayer.Record.Spec
 
@@ -18,30 +19,14 @@ step's equations: a kept part not closed by `rfl` is closed by one of them,
 or rewritten with each that applies, in order, and then closed. -/
 syntax (name := ipFrameSame) "ip_frame_same" (" [" term,* "]")? : tactic
 
-open Lean in
-/-- `exact e₁ | exact e₁.symm | …` as one `first`. -/
-def exactEach (eqs : Array Term) : MacroM (TSyntax `tactic) := do
-  let mut tac ← `(tactic| fail "no equation closes this part")
-  for e in eqs.reverse do
-    tac ← `(tactic| first | exact $e | exact Eq.symm $e | $tac:tactic)
-  return tac
-
-open Lean in
-/-- `(try rw [e₁]); …; (try rw [eₙ])`. -/
-def rewriteEach (eqs : Array Term) : MacroM (TSyntax `tactic) := do
-  let mut tac ← `(tactic| skip)
-  for e in eqs do
-    tac ← `(tactic| ($tac; try rw [$e:term]))
-  return tac
-
 macro_rules
   | `(tactic| ip_frame_same) =>
     `(tactic| (intro p hp; cases p <;> first
         | (exfalso; revert hp; decide)
         | rfl))
   | `(tactic| ip_frame_same [$eqs,*]) => do
-    let exacts ← exactEach eqs.getElems
-    let rws ← rewriteEach eqs.getElems
+    let exacts ← PartFrame.exactEach eqs.getElems
+    let rws ← PartFrame.rewriteEach eqs.getElems
     `(tactic| (intro p hp; cases p <;> first
         | (exfalso; revert hp; decide)
         | rfl

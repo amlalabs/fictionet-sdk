@@ -1,5 +1,7 @@
 import LinkLayer.Inv.State.Invariant
-import LinkLayer.Record.Touched
+import PartFrame
+import LinkLayer.Record.Link
+import LinkLayer.Record.Spec
 
 /-! # Frame for `StateInv`: owed-frame and owed-up rings
 
@@ -13,6 +15,7 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
+open PartFrame
 
 namespace LinkStateFrame
 

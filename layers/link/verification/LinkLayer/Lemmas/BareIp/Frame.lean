@@ -1,5 +1,7 @@
 import LinkLayer.Lemmas.BareIp.Def
-import LinkLayer.Record.Touched
+import PartFrame
+import LinkLayer.Record.Link
+import LinkLayer.Record.Spec
 
 /-! # Frame lemma for `BareIpInv`
 
@@ -17,6 +19,7 @@ open LinkLayerState
 open LinkLayerBareIp LinkRecord
 
 set_option autoImplicit false
+open PartFrame
 
 namespace LinkBareIpFrame
 

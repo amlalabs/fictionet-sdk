@@ -1,3 +1,4 @@
+import PartFrame
 import LinkLayer.Record.Keeps
 import LinkLayer.Record.Spec
 
@@ -19,21 +20,13 @@ step's equations: a kept part not closed by `rfl` is rewritten with each
 equation that applies, in order, and then closed. -/
 syntax (name := frameSame) "frame_same" (" using " term)? (" [" term,* "]")? : tactic
 
-open Lean in
-/-- `(try rw [e₁]); …; (try rw [eₙ])`. -/
-def rewriteEach (eqs : Array Term) : MacroM (TSyntax `tactic) := do
-  let mut tac ← `(tactic| skip)
-  for e in eqs do
-    tac ← `(tactic| ($tac; try rw [$e:term]))
-  return tac
-
 macro_rules
   | `(tactic| frame_same) =>
     `(tactic| (intro p hp; cases p <;> first
         | (exfalso; revert hp; decide)
         | rfl))
   | `(tactic| frame_same [$eqs,*]) => do
-    let rws ← rewriteEach eqs.getElems
+    let rws ← PartFrame.rewriteEach eqs.getElems
     `(tactic| (intro p hp; cases p <;> first
         | (exfalso; revert hp; decide)
         | rfl
@@ -44,7 +37,7 @@ macro_rules
         | exact hk (by decide)
         | rfl))
   | `(tactic| frame_same using $k [$eqs,*]) => do
-    let rws ← rewriteEach eqs.getElems
+    let rws ← PartFrame.rewriteEach eqs.getElems
     `(tactic| (intro p hp; have hk := $k p; cases p <;> first
         | (exfalso; revert hp; decide)
         | exact hk (by decide)

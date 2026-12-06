@@ -1,3 +1,4 @@
+import PartFrame
 import IpLayer.Inv.Reasm.SlotWf
 import IpLayer.Inv.Reasm.Inv
 
@@ -24,25 +25,6 @@ rewritten with each that applies, in order (forwards, else backwards), and
 then closed. -/
 syntax (name := reasmSame) "reasm_same" (" [" term,* "]")? : tactic
 
-open Lean in
-/-- `exact e₁ | exact e₁.symm | …` as one `first`. -/
-def reasmExactEach (eqs : Array Term) : MacroM (TSyntax `tactic) := do
-  let mut tac ← `(tactic| fail "no equation closes this part")
-  for e in eqs.reverse do
-    tac ← `(tactic| first | exact $e | exact Eq.symm $e | $tac:tactic)
-  return tac
-
-open Lean in
-/-- `(try rw [e₁]); …; (try rw [eₙ])`, or with each equation reversed. -/
-def reasmRewriteEach (eqs : Array Term) (rev : Bool) : MacroM (TSyntax `tactic) := do
-  let mut tac ← `(tactic| skip)
-  for e in eqs do
-    if rev then
-      tac ← `(tactic| ($tac; try rw [← $e:term]))
-    else
-      tac ← `(tactic| ($tac; try rw [$e:term]))
-  return tac
-
 /-- Split a read into its parts: `cases p`, then the `Part` or `SlotPart` inside. -/
 macro "reasm_cases_read" p:ident : tactic =>
   `(tactic| (cases $p:ident <;> (try cases ‹ReasmRecord.Part›) <;>
@@ -55,9 +37,9 @@ macro_rules
         | rfl
         | (intro _ _; rfl)))
   | `(tactic| reasm_same [$eqs,*]) => do
-    let exacts ← reasmExactEach eqs.getElems
-    let rws ← reasmRewriteEach eqs.getElems false
-    let rwsRev ← reasmRewriteEach eqs.getElems true
+    let exacts ← PartFrame.exactEach eqs.getElems
+    let rws ← PartFrame.rewriteEach eqs.getElems false
+    let rwsRev ← PartFrame.rewriteEach eqs.getElems true
     `(tactic| (intro p hp; reasm_cases_read p <;> first
         | (exfalso; revert hp; decide)
         | rfl
