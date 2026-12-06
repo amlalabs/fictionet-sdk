@@ -10,10 +10,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicPacketFacts
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -453,7 +449,7 @@ theorem read_long_spec (r0 r1 : quic.wire.Reader) (first : U8) (cidLen : Nat) (h
           | Ok tok =>
             obtain ⟨tl, d, ho⟩ := hres3
             have h3 := took_ok h2 ho.took
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+            simp only [bind_ok]
             apply numbered_tail r0 r3 first cidLen h3
             intro nb r4 c1 c2 pl hnt
             obtain ⟨ht, pnOff, hi⟩ := numbered_image r0 r2 first lf _ hd v hvw .initial hbits hfix
@@ -581,7 +577,7 @@ theorem read_short_spec (r0 r1 : quic.wire.Reader) (first : U8) (len : Usize) (h
         | Ok pn =>
           obtain ⟨c2, hpn⟩ := hres3
           have h3' := took_ok h2 hpn.took
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with rest_took r3 h3' as ⟨payload, r4, hrest⟩
           simp only [fictionet_codec.parse.Span.is_empty, bind_ok]
           split
@@ -672,7 +668,7 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         | Err e => perr
         | Ok p =>
           obtain ⟨c, hpr⟩ := hres2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, reader_at_eq]
+          simp only [bind_ok, reader_at_eq]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]
@@ -688,7 +684,7 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         | Err e => perr
         | Ok p =>
           obtain ⟨c, hpr⟩ := hres2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, reader_at_eq]
+          simp only [bind_ok, reader_at_eq]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]

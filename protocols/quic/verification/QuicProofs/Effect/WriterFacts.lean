@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicWriterFacts
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -160,7 +158,7 @@ theorem valid_spec (v : quic.varint.VarInt) :
     · intro h; exact ⟨0, by decide, by simp only [UScalar.lt_equiv] at h; simpa [this] using h⟩
     · rintro ⟨k, hk, hv⟩
       fin_cases k <;> (first | exact absurd hk (by decide) |
-        (simp only [decide_eq_true_eq, UScalar.lt_equiv, this]; simpa using hv))
+        (simp only [UScalar.lt_equiv, this]; simpa using hv))
   · rename_i hw
     step as ⟨i, hi, _⟩
     simp only [decide_eq_true_eq]
@@ -170,7 +168,7 @@ theorem valid_spec (v : quic.varint.VarInt) :
     · intro h; exact ⟨1, by decide, by simp only [UScalar.lt_equiv] at h; simpa [this] using h⟩
     · rintro ⟨k, hk, hv⟩
       fin_cases k <;> (first | exact absurd hk (by decide) |
-        (simp only [decide_eq_true_eq, UScalar.lt_equiv, this]; simpa using hv))
+        (simp only [UScalar.lt_equiv, this]; simpa using hv))
   · rename_i hw
     step as ⟨i, hi, _⟩
     simp only [decide_eq_true_eq]
@@ -180,7 +178,7 @@ theorem valid_spec (v : quic.varint.VarInt) :
     · intro h; exact ⟨2, by decide, by simp only [UScalar.lt_equiv] at h; simpa [this] using h⟩
     · rintro ⟨k, hk, hv⟩
       fin_cases k <;> (first | exact absurd hk (by decide) |
-        (simp only [decide_eq_true_eq, UScalar.lt_equiv, this]; simpa using hv))
+        (simp only [UScalar.lt_equiv, this]; simpa using hv))
   · rename_i hw
     step as ⟨i, hi, _⟩
     simp only [decide_eq_true_eq]
@@ -190,7 +188,7 @@ theorem valid_spec (v : quic.varint.VarInt) :
     · intro h; exact ⟨3, by decide, by simp only [UScalar.lt_equiv] at h; simpa [this] using h⟩
     · rintro ⟨k, hk, hv⟩
       fin_cases k <;> (first | exact absurd hk (by decide) |
-        (simp only [decide_eq_true_eq, UScalar.lt_equiv, this]; simpa using hv))
+        (simp only [UScalar.lt_equiv, this]; simpa using hv))
   · rename_i h1 h2 h4 h8
     simp only [spec_ok, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro k hk

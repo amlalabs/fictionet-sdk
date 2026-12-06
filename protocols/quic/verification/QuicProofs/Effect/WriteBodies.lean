@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicWriteBodies
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -157,7 +155,7 @@ theorem resetStream_wrote (x : quic.ResetStream) (bytes : Slice U8) (w : quic.wi
     | Err e => err_case
     | Ok u =>
       obtain ⟨d2, t2, e2, -⟩ := h2
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with varint_wrote w2 x.final_size (wrote_ok t2) as ⟨res, w3, b3, h3⟩
       cases res with
       | Err e => trivial
@@ -184,7 +182,7 @@ theorem ecn_wrote (x : quic.EcnCounts) (bytes : Slice U8) (w : quic.wire.Writer)
     | Err e => err_case
     | Ok u =>
       obtain ⟨d2, t2, e2, -⟩ := h2
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with varint_wrote w2 x.ce (wrote_ok t2) as ⟨res, w3, b3, h3⟩
       cases res with
       | Err e => trivial
@@ -211,19 +209,19 @@ theorem ackHead_wrote (x : quic.AckHead) (bytes : Slice U8) (w : quic.wire.Write
     | Err e => err_case
     | Ok u =>
       obtain ⟨d1, t1, e1, -⟩ := h1
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with varint_wrote w1 x.delay (wrote_ok t1) as ⟨res, w2, b2, h2⟩
       cases res with
       | Err e => err_case
       | Ok u =>
         obtain ⟨d2, t2, e2, -⟩ := h2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with varint_wrote w2 x.count (wrote_ok t2) as ⟨res, w3, b3, h3⟩
         cases res with
         | Err e => err_case
         | Ok u =>
           obtain ⟨d3, t3, e3, -⟩ := h3
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with varint_wrote w3 x.first_range (wrote_ok t3) as ⟨res, w4, b4, h4⟩
           cases res with
           | Err e => trivial
@@ -257,13 +255,13 @@ theorem ack_wrote (x : quic.Ack) (bytes : Slice U8) (w : quic.wire.Writer) (hw :
       | Err e => err_case
       | Ok low =>
         obtain ⟨hfl, hlow⟩ := h2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with read_ranges_spec _ x.head.count.value low h1 as ⟨res3, r2, h3⟩
         cases res3 with
         | Err e => err_case
         | Ok u =>
           obtain ⟨c, rs, hrt⟩ := h3
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val]
+          simp only [bind_ok, left_val]
           split
           · simp
           · rename_i hz
@@ -286,7 +284,7 @@ theorem ack_wrote (x : quic.Ack) (bytes : Slice U8) (w : quic.wire.Writer) (hw :
             | Err e => err_case
             | Ok u =>
               obtain ⟨d0, t0, e0⟩ := h4
-              simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+              simp only [bind_ok]
               step with span_wrote w1 bytes x.ranges.span (wrote_ok t0) as ⟨res5, w2, b2, h5⟩
               cases res5 with
               | Err e => trivial
@@ -351,7 +349,7 @@ theorem crypto_wrote (x : quic.Crypto) (bytes : Slice U8) (w : quic.wire.Writer)
     | Err e => err_case
     | Ok u =>
       obtain ⟨d1, t1, e1, -⟩ := h1
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with octets_wrote w1 bytes x.data (wrote_ok t1) as ⟨res, w2, b2, h2⟩
       cases res with
       | Err e => trivial
@@ -424,7 +422,7 @@ theorem streamOffset_wrote (x : quic.StreamOffset) (bytes : Slice U8) (w : quic.
       | Err e => err_case
       | Ok u =>
         obtain ⟨d2, t2, e2, -⟩ := h2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with span_wrote w2 bytes x.data (wrote_ok t2) as ⟨res, w3, b3, h3⟩
         cases res with
         | Err e => trivial
@@ -481,7 +479,7 @@ theorem streamOffsetLength_wrote (x : quic.StreamOffsetLength) (bytes : Slice U8
       | Err e => err_case
       | Ok u =>
         obtain ⟨d2, t2, e2, -⟩ := h2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with octets_wrote w2 bytes x.data (wrote_ok t2) as ⟨res, w3, b3, h3⟩
         cases res with
         | Err e => trivial
@@ -512,7 +510,7 @@ theorem connectionClose_wrote (x : quic.ConnectionClose) (bytes : Slice U8) (w :
     | Err e => err_case
     | Ok u =>
       obtain ⟨d2, t2, e2, -⟩ := h2
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with octets_wrote w2 bytes x.reason (wrote_ok t2) as ⟨res, w3, b3, h3⟩
       cases res with
       | Err e => trivial
@@ -562,25 +560,25 @@ theorem ncid_wrote (x : quic.NewConnectionId) (bytes : Slice U8) (w : quic.wire.
     | Err e => err_case
     | Ok u =>
       obtain ⟨d1, t1, e1, -⟩ := h1
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with varint_wrote w1 x.retire_prior_to (wrote_ok t1) as ⟨res, w2, b2, h2⟩
       cases res with
       | Err e => err_case
       | Ok u =>
         obtain ⟨d2, t2, e2, -⟩ := h2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+        simp only [bind_ok,
           fictionet_codec.parse.Span.len, lift]
         step with byte_wrote w2 _ (wrote_ok t2) as ⟨res, w3, b3, h3⟩
         cases res with
         | Err e => err_case
         | Ok u =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with span_wrote w3 bytes x.id (wrote_ok h3) as ⟨res, w4, b4, h4⟩
           cases res with
           | Err e => err_case
           | Ok u =>
             obtain ⟨t4, hse, hel⟩ := h4
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
+            simp only [bind_ok]
             step with bytes_wrote w4 _ (wrote_ok t4) as ⟨res, w5, b5, h5⟩
             cases res with
             | Err e => trivial

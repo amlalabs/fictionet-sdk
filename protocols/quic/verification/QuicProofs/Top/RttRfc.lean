@@ -42,8 +42,6 @@ open QuicSpec.Recovery
 
 namespace QuicRttRfc
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "spaceOf " s:max => (match s with
@@ -225,11 +223,11 @@ theorem rtt_min_rfc (before : rtt.Quic) (policies : rtt.Choice) (numberSpace : r
   simp only [QuicRttProofs.state] at hmin hlatest hsampled
   unfold RttSpec.Quic.update at hmin hlatest hsampled
   cases hb : before.sampled
-  · simp only [hb, QuicRttProofs.state, Bool.not_false, ↓reduceIte] at hmin hlatest hsampled
+  · simp only [hb, Bool.not_false, ↓reduceIte] at hmin hlatest hsampled
     refine ⟨?_, hlatest, hsampled⟩
     simp only [MinRttAfterSample, Bool.false_eq_true, ↓reduceIte]
     exact_mod_cast hmin
-  · simp only [hb, QuicRttProofs.state, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hmin hlatest hsampled
+  · simp only [hb, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hmin hlatest hsampled
     split at hmin <;> split at hlatest <;> split at hsampled <;>
       simp only at hmin hlatest hsampled <;>
       refine ⟨?_, hlatest, hsampled⟩ <;>
@@ -412,7 +410,7 @@ theorem pto_backoff_rfc :
     cases hrole : ack.role <;> cases hpeer : ack.peer_validation <;>
       simp only [QuicRttAck.observation, hrole, hpeer, QuicRttAck.clientView,
         QuicRttAck.peerValidationView, Bool.not_false, Bool.not_true, Bool.true_and, Bool.or_false,
-        Bool.or_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hcount ⊢
+        Bool.or_true, Bool.false_eq_true, ↓reduceIte] at hcount ⊢
     · rw [hcount]; exact ⟨PtoCountStep.ackKeep rfl rfl, le_refl _⟩
     · rw [hcount]; exact ⟨PtoCountStep.ackReset (Or.inr rfl), Nat.zero_le _⟩
     · rw [hcount]; exact ⟨PtoCountStep.ackReset (Or.inl rfl), Nat.zero_le _⟩
@@ -446,12 +444,12 @@ private theorem pick_cases (cfg : RttSpec.Quic.Config) (st : RttSpec.Quic.State)
   by_cases eligible : RttSpec.Quic.eligibleTimer confirmed candidate = true
   · simp only [eligible, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     cases selected with
-    | none => exact Or.inr ⟨by simp [eligible], rfl⟩
+    | none => exact Or.inr ⟨by simp, rfl⟩
     | some kept =>
       obtain ⟨_, earlier⟩ := kept
       dsimp only
       split
-      · exact Or.inr ⟨by simp [eligible], rfl⟩
+      · exact Or.inr ⟨by simp, rfl⟩
       · exact Or.inl rfl
   · simp only [Bool.not_eq_true] at eligible
     simp [eligible]

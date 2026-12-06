@@ -7,8 +7,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicFrameWriteEffect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -152,7 +150,7 @@ theorem control_spec (f : quic.Frame) (bytes : Slice U8) (w w1 : quic.wire.Write
       have htk : (octs x.reset_token.val).length = 16 := by simp
       refine bodyEnc_ncid htag (by simpa using hn.len_ge) (by simpa using hn.len_le) htk hn.enc ?_
       simp only [List.map_append, List.map_cons, oct_ofNat, hn.byte_eq, List.length_map,
-        List.append_assoc, List.cons_append, List.singleton_append, spanBytes, List.nil_append]
+        List.append_assoc, List.cons_append, spanBytes, List.nil_append]
   case PathChallenge x =>
     step with pathData_wrote x bytes w1 as ⟨res, w2, b2, h2⟩
     cases res with

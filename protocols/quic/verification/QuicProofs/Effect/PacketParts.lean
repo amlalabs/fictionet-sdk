@@ -11,10 +11,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicPacketFacts
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
-set_option linter.unusedTactic false
-set_option linter.unnecessarySeqFocus false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -205,7 +201,7 @@ theorem numbered_took (first : U8) (r : quic.wire.Reader) (h : Ok' r) :
         | Ok pn =>
           obtain ⟨c2, hpn⟩ := hres2
           have h2 := took_ok h1 hpn.took
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           have hcu : (UScalar.cast .Usize len.value).val = len.value.val := by
             rw [UScalar.cast_val_eq]
             apply Nat.mod_eq_of_lt
@@ -221,7 +217,7 @@ theorem numbered_took (first : U8) (r : quic.wire.Reader) (h : Ok' r) :
           | Err e => err_case
           | Ok sp =>
             obtain ⟨hle3, hadv3, hs3, hend3⟩ := hres3
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+            simp only [bind_ok, spec_ok]
             have t3 := took_of_adv h2 hadv3
             have hdl : ((window r2).take i8.val).length = i8.val := by
               rw [List.length_take, window_length r2 h2]; omega
@@ -339,7 +335,7 @@ theorem read_id_took (version : U32) (r : quic.wire.Reader) (h : Ok' r) :
     | Ok sp =>
       obtain ⟨hle, hadv, hs, hend⟩ := hres2
       have t2 := took_of_adv h1 hadv
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with id_fits_spec version sp as ⟨b, hfit⟩
       have hlb : (core.convert.num.FromUsizeU8.from lb).val = lb.val :=
         core.convert.num.FromUsizeU8.from_val_eq _
@@ -385,13 +381,13 @@ theorem longFields_took (r : quic.wire.Reader) (h : Ok' r) :
       obtain ⟨l1, d1, hr1⟩ := hres2
       have h2 := took_ok h1 hr1.took
       have hb2 := took_bytes_eq hr1.took
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with read_id_took (core.num.U32.from_be_bytes ver.value) r2 h2 as ⟨res3, r3, hres3⟩
       cases res3 with
       | Err e => err_case
       | Ok sc =>
         obtain ⟨l2, d2, hr2⟩ := hres3
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         refine ⟨HeadParts.mk ver.value.val l1 d1 l2 d2, LongFieldsTook.mk ?_ ?_ hr1.lb_eq
           (by rw [hr1.data_eq, hb1]) hr2.lb_eq (by rw [hr2.data_eq, hb2, hb1])
           (fun hk => ⟨hr1.known_le hk, hr2.known_le hk⟩)⟩
@@ -498,13 +494,15 @@ theorem kind_facts (ver bits : Nat) (hb : bits < 4) : KindFacts ver bits := by
       refine KindFacts.mk (by simp [kindOf]; split_ifs <;> simp_all)
         (by simp [kindOf]; split_ifs <;> simp_all) ?_ ?_ ?_ ?_ <;> intro h <;>
         refine ⟨.v1, rfl, ?_⟩ <;> simp only [kindOf] at h <;>
-        split_ifs at h <;> simp_all [QuicSpec.LongType.bits] <;> omega
+        split_ifs at h <;> simp_all [QuicSpec.LongType.bits]
+      all_goals omega
     · by_cases h2 : ver = 0x6b3343cf
       · subst h2
         refine KindFacts.mk (by simp [kindOf]; split_ifs <;> simp_all)
           (by simp [kindOf]; split_ifs <;> simp_all) ?_ ?_ ?_ ?_ <;> intro h <;>
           refine ⟨.v2, rfl, ?_⟩ <;> simp only [kindOf] at h <;>
-          split_ifs at h <;> simp_all [QuicSpec.LongType.bits] <;> omega
+          split_ifs at h <;> simp_all [QuicSpec.LongType.bits]
+        all_goals omega
       · refine KindFacts.mk (by simp [kindOf, h0, h1, h2])
           (fun _ => ⟨h0, fun hk => by rcases hk with hk | hk <;> contradiction⟩)
           (by simp [kindOf, h0, h1, h2]) (by simp [kindOf, h0, h1, h2])

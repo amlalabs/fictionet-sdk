@@ -6,8 +6,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicIntegerEffect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 /-- The reader's `byte`. -/
 abbrev B := quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte

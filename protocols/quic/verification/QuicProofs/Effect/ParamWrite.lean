@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicParamWriteEffect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -80,13 +78,13 @@ theorem preferred_wrote (a : quic.PreferredAddress) (bytes : Slice U8) (w : quic
       cases res1 with
       | Err e => err_case
       | Ok u =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with span_wrote w1 bytes a.connection_id (wrote_ok t1) as ⟨res2, w2, b2, h2⟩
         cases res2 with
         | Err e => err_case
         | Ok u =>
           obtain ⟨t2, hse, hel⟩ := h2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with bytes_wrote w2 _ (wrote_ok t2) as ⟨res3, w3, b3, t3⟩
           cases res3 with
           | Err e => trivial
@@ -116,7 +114,7 @@ theorem preferred_wrote (a : quic.PreferredAddress) (bytes : Slice U8) (w : quic
                 a.ipv4_port.hBounds (by simp [QuicParamFacts.addressOf])
                 a.ipv6_port.hBounds hcl (by simp [QuicParamFacts.addressOf]) ?_
               simp only [QuicParamFacts.addressOf, quic.PreferredHead.bytes, QuicSpec.beBytes,
-                u16_to_be_bytes, List.map_append, List.map_cons, List.map_nil, oct_ofNat, hcast,
+                u16_to_be_bytes, List.map_append, List.map_cons, oct_ofNat, hcast,
                 List.append_assoc, List.cons_append, List.nil_append, Array.to_slice,
                 Slice.from_val, List.length_map]
             · simp [hsl]
@@ -146,7 +144,7 @@ theorem param_write_spec (p : quic.TransportParameter) (bytes : Slice U8) (w : q
         | Err e => err_case
         | Ok u =>
           obtain ⟨d2, t2, e2, -⟩ := h2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with varint_wrote w2 n (wrote_ok t2) as ⟨res3, w3, b3, h3⟩
           cases res3 with
           | Err e => trivial
@@ -169,7 +167,7 @@ theorem param_write_spec (p : quic.TransportParameter) (bytes : Slice U8) (w : q
         | Err e => err_case
         | Ok u =>
           obtain ⟨d2, t2, e2, -⟩ := h2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with preferred_wrote a bytes w2 as ⟨res3, w3, b3, h3⟩
           cases res3 with
           | Err e => trivial
@@ -182,7 +180,7 @@ theorem param_write_spec (p : quic.TransportParameter) (bytes : Slice U8) (w : q
               (wrote_facts (wrote_trans t1 t2)).len_eq
             have hc : c.length ≤ w.out.val.length := by have := t3.1; omega
             have hmax : w.out.val.length ≤ Usize.max := by
-              have := w.out.property; simpa [Slice.length] using this
+              simp
             have hv : (UScalar.cast .U64 (core.num.Usize.saturating_add i
                 (core.num.Usize.saturating_sub a.connection_id.end a.connection_id.start))).val =
                 (octs c).length := by
@@ -200,7 +198,7 @@ theorem param_write_spec (p : quic.TransportParameter) (bytes : Slice U8) (w : q
         | Err e => err_case
         | Ok u =>
           obtain ⟨d2, t2, e2, -⟩ := h2
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with span_wrote w2 bytes sp (wrote_ok t2) as ⟨res3, w3, b3, h3⟩
           cases res3 with
           | Err e => trivial

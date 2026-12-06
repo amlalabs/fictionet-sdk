@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicParamFacts
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -160,7 +158,7 @@ theorem preferred_took (r : quic.wire.Reader) (h : Ok' r) :
     cases res2 with
     | Err e => err_case
     | Ok u =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
+      simp only [bind_ok, lift]
       step with span_spec r1 (core.convert.num.FromUsizeU8.from hd.cid_len) h1 as ⟨res3, r2, hres3⟩
       cases res3 with
       | Err e => err_case
@@ -168,13 +166,13 @@ theorem preferred_took (r : quic.wire.Reader) (h : Ok' r) :
         obtain ⟨hle, hadv, hs, hend⟩ := hres3
         have t2 := took_of_adv h1 hadv
         have h2' := took_ok h1 t2
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with array_took r2 h2' 16#usize as ⟨res4, r3, hres4⟩
         cases res4 with
         | Err e => err_case
         | Ok tk =>
           have t3 := hres4
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+          simp only [bind_ok,
             fictionet_pz.byteorder.U16.get, spec_ok]
           have hcid : (core.convert.num.FromUsizeU8.from hd.cid_len).val = hd.cid_len.val :=
             core.convert.num.FromUsizeU8.from_val_eq _
@@ -202,7 +200,7 @@ theorem preferred_took (r : quic.wire.Reader) (h : Ok' r) :
               (by have := (core.num.U16.from_be_bytes hd.ipv6_port).hBounds; simpa using this)
               (by rw [hcidl]; have := hd.cid_len.hBounds; simpa using this) (by simp) ?_
             simp only [quic.PreferredHead.bytes, QuicSpec.beBytes, be16_bytes, List.map_append,
-              List.map_cons, List.map_nil, oct_ofNat, hcidl, List.append_assoc, List.cons_append,
+              List.map_cons, oct_ofNat, List.append_assoc, List.cons_append,
               List.nil_append]
             rw [List.length_map, hdl]
 
@@ -344,7 +342,7 @@ theorem param_took (r : quic.wire.Reader) (h : Ok' r) :
       have h2 := took_ok h1 t2
       have hs := sat_sub_val r2.end r2.at
       have hc := cast_u64_val (core.num.Usize.saturating_sub r2.end r2.at)
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, left_val, lift]
+      simp only [bind_ok, left_val, lift]
       split
       · simp
       · rename_i hgt
@@ -357,7 +355,7 @@ theorem param_took (r : quic.wire.Reader) (h : Ok' r) :
         | Err e => err_case
         | Ok body =>
           obtain ⟨t3, hbody, hbb, hbl⟩ := hres3
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          simp only [bind_ok]
           step with read_value_spec vid.value body hbody as ⟨res4, b4, hres4⟩
           cases res4 with
           | Err e =>

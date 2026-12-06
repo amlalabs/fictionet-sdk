@@ -6,8 +6,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicFrameFacts
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -94,7 +92,7 @@ theorem streamOffset_took (r : quic.wire.Reader) (h : Ok' r) :
     | Err e => err_case
     | Ok v2 =>
       obtain ⟨c2, t2, e2, -⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with rest_took r2 (took_ok (took_ok h t1) t2) as ⟨sp, r3, hrest⟩
       simp only [fictionet_codec.parse.Span.len, bind_ok]
       step with end_fits_ok as ⟨b⟩
@@ -125,7 +123,7 @@ theorem streamLength_took (r : quic.wire.Reader) (h : Ok' r) :
     | Err e => err_case
     | Ok o =>
       obtain ⟨hd, d, ho⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      simp only [bind_ok,
         fictionet_codec.parse.Span.len]
       step with end_fits_ok as ⟨b⟩
       split
@@ -154,13 +152,13 @@ theorem streamOffsetLength_took (r : quic.wire.Reader) (h : Ok' r) :
     | Err e => err_case
     | Ok v2 =>
       obtain ⟨c2, t2, e2, -⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       step with octets_took r2 (took_ok (took_ok h t1) t2) as ⟨res, r3, hres⟩
       cases res with
       | Err e => err_case
       | Ok o =>
         obtain ⟨hd, d, ho⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+        simp only [bind_ok,
           fictionet_codec.parse.Span.len]
         step with end_fits_ok as ⟨b⟩
         split
@@ -304,7 +302,7 @@ theorem ncid_took (r : quic.wire.Reader) (h : Ok' r) :
     | Err e => err_case
     | Ok v2 =>
       obtain ⟨c2, t2, e2, -⟩ := hres
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [bind_ok]
       have h2 := took_ok h1 t2
       split
       · simp
@@ -314,7 +312,7 @@ theorem ncid_took (r : quic.wire.Reader) (h : Ok' r) :
         | Ok lb =>
           have t3 := hres
           have h3 := took_ok h2 t3
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
+          simp only [bind_ok, lift]
           step with span_spec r3 (core.convert.num.FromUsizeU8.from lb) h3 as ⟨res, r4, hres⟩
           cases res with
           | Err e => err_case
@@ -322,19 +320,19 @@ theorem ncid_took (r : quic.wire.Reader) (h : Ok' r) :
             obtain ⟨hle, hadv, hs, hend⟩ := hres
             have t4 := took_of_adv h3 hadv
             have h4 := took_ok h3 t4
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+            simp only [bind_ok]
             step with array_took r4 h4 16#usize as ⟨res, r5, hres⟩
             cases res with
             | Err e => err_case
             | Ok tk =>
               have t5 := hres
-              simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+              simp only [bind_ok]
               step with ncid_check_spec as ⟨res6, h6⟩
               cases res6 with
               | Err e => err_case
               | Ok u =>
                 obtain ⟨hrpt, hne, h20⟩ := h6
-                simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+                simp only [bind_ok, spec_ok]
                 have hlb : (core.convert.num.FromUsizeU8.from lb).val = lb.val :=
                   core.convert.num.FromUsizeU8.from_val_eq lb
                 have hd : (window r3).take (core.convert.num.FromUsizeU8.from lb).val =
@@ -745,7 +743,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨c0, c, rs, ha⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         refine framePost_ok _ (.ack x.head.largest.value.val x.head.delay.value.val
             x.head.first_range.value.val rs none) (took_cons t0 ha.took)
             (frameWire_of _ _ (by decide) ⟨by decide, ?_⟩) ?_
@@ -761,7 +759,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨s, rs, ha⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         refine framePost_ok _ (.ack x.ack.head.largest.value.val x.ack.head.delay.value.val
             x.ack.head.first_range.value.val rs
             (some ⟨x.counts.ect0.value.val, x.counts.ect1.value.val, x.counts.ce.value.val⟩))
@@ -778,7 +776,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨c, t2, enc⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         exact framePost_ok _ (.resetStream x.stream.value.val x.error_code.value.val
           x.final_size.value.val) (took_cons t0 t2)
           (frameWire_of _ _ (by decide) ⟨by decide, enc⟩) rfl
@@ -787,7 +785,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨c, t2, enc⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         exact framePost_ok _ (.stopSending x.stream.value.val x.error_code.value.val)
           (took_cons t0 t2) (frameWire_of _ _ (by decide) ⟨by decide, enc⟩) rfl
     · step with crypto_took r1 h1 as ⟨res, r2, hres⟩
@@ -795,7 +793,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨a, d, hbb⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         refine framePost_ok _ (.crypto x.offset.value.val (octs (spanBytes r.bytes x.data.data)))
           (took_cons t0 hbb.took) (frameWire_of _ _ (by decide) ⟨by decide, octs a, ?_, ?_⟩) rfl
         · simpa [hbb.data_eq, hb1] using hbb.enc
@@ -805,7 +803,7 @@ theorem frame_took (r : quic.wire.Reader) (h : Ok' r) :
       | Err e => ferr
       | Ok x =>
         obtain ⟨a, d, hbb⟩ := hres
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, spec_ok]
+        simp only [bind_ok, spec_ok]
         refine framePost_ok _ (.newToken (octs (spanBytes r.bytes x.token.data)))
           (took_cons t0 hbb.took) (frameWire_of _ _ (by decide) ⟨by decide, octs a, ?_, ?_⟩) rfl
         · simpa [hbb.data_eq, hb1] using hbb.enc

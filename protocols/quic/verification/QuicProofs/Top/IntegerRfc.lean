@@ -17,8 +17,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic QuicReaderFacts
 
 namespace QuicIntegerRfc
 
-set_option linter.unusedSimpArgs false
-set_option linter.unnecessarySimpa false
 
 /-- The masked value of a complete integer. -/
 theorem mask_eq (a P r : Nat) (hr : r < P) : (a * P + r) % (64 * P) = (a % 64) * P + r := by
@@ -38,7 +36,7 @@ theorem resume_cons (first : U8) (stored : List U8) (b : U8) (l : List U8)
     (h : stored.length + 2 < Wire.Varint.width first) :
     Wire.Varint.resume first stored (b :: l) = Wire.Varint.resume first (stored ++ [b]) l := by
   unfold Wire.Varint.resume
-  simp only [List.length_cons, List.length_append, List.length_singleton, List.length_nil]
+  simp only [List.length_cons, List.length_append, List.length_nil]
   have hn : Wire.Varint.width first - (stored.length + 1) =
       (Wire.Varint.width first - (stored.length + 1 + 1)) + 1 := by omega
   split_ifs with h1 h2 h2
@@ -144,7 +142,7 @@ theorem integer_feed_rfc (l : List U8) :
         unfold Wire.Varint.resume
         rw [width_u8, h1]
         simp only [List.length_nil, Nat.sub_self, Nat.not_lt_zero, ↓reduceIte, List.take_zero,
-          List.drop_zero, List.append_nil, value_u8, Wire.beNat_cons, List.length_nil, pow_zero,
+          List.drop_zero, List.append_nil, value_u8, List.length_nil,
           Nat.mul_one, Wire.beNat]
         simp
       rw [hr]
