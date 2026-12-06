@@ -439,7 +439,6 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
 /-- `timers` preserves `HasActiveOrTentative`. -/
 theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (_ : s.due.val ≤ s.now.val)
     (htim : discovery.Link.timers Mem s s.now = ok s')
     (hhat : HasActiveOrTentative s) :
     HasActiveOrTentative s' := by

@@ -90,7 +90,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             have hs1_now := timers_post.now_eq
             have inv1 := timers_post.inv
             rw [ite_eq_left hdue, htim, Std.bind_ok] at hres
-            have hhat1 := timers_preserves_hasActiveOrTentative inv hdue htim hhat
+            have hhat1 := timers_preserves_hasActiveOrTentative inv htim hhat
             exact resolve6_now_preserves_hasActiveOrTentative inv1 addr (hs1_now ▸ hres) hhat1
           · rw [ite_eq_right hdue, Std.bind_ok] at hres
             exact resolve6_now_preserves_hasActiveOrTentative inv addr hres hhat
@@ -323,7 +323,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   · left; exact hwn
               -- `nb_st` (live `.Stale`/`.Reachable` for `addr`) is STILL at slot `k_st` in `s1`!
               obtain ⟨nb_st1, timers_preserves_inactive_post⟩ :=
-                timers_preserves_inactive inv htim hk_st8 hnb_st_get (hnb_st_a ▸ h0) hnb_st_live hnb_st_r
+                timers_preserves_inactive inv htim hk_st8 hnb_st_get hnb_st_live hnb_st_r
               have hs1_st := timers_preserves_inactive_post.slot
               have hnb_st1_a0 := timers_preserves_inactive_post.address_eq
               have hnb_st1_live := timers_preserves_inactive_post.failed_eq

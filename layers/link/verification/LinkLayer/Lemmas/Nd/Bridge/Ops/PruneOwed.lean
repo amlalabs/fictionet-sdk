@@ -96,7 +96,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
       have hs1_now := timers_post.now_eq
       have inv1 := timers_post.inv
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,
-        timers_preserves_hasActiveOrTentative inv hdue htim hhat⟩
+        timers_preserves_hasActiveOrTentative inv htim hhat⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hhat⟩
   obtain ⟨s1, q1, hs1_exec, hs1_now, inv1, hhat1⟩ := hphase1
   obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
@@ -178,7 +178,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
       have hs2_now := timers_post.now_eq
       have inv2 := timers_post.inv
       exact ⟨s2, q2, .due hdue htim, hs2_now, inv2,
-        timers_preserves_hasActiveOrTentative inv hdue htim hhat⟩
+        timers_preserves_hasActiveOrTentative inv htim hhat⟩
     · exact ⟨s, q, .early hdue, rfl, inv, hhat⟩
   obtain ⟨s2, q2, hs2_exec, hs2_now, inv2, hhat2⟩ := hphase1
   -- Phase 2: `prune_owed`
@@ -338,7 +338,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     {s s1 : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (htim : discovery.Link.timers Mem s s.now = ok s1)
     {k : Nat} (hk8 : k < 8) {nb : nd.Neighbour6}
-    (hnb : s.nd.cache.val[k]? = some nb) (_ : nb.address ≠ 0#u128)
+    (hnb : s.nd.cache.val[k]? = some nb)
     (hn_live : nb.failed = false)
     (hstale : nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) :
     ∃ nb1, TimersPreservesInactivePost s1 k nb nb1 := by
