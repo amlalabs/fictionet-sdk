@@ -4599,9 +4599,7 @@ fn reg_zero_window_urg_allowance() {
     let mut a = make_host(1, RESETS, 201);
     let mut b = make_host(1, RESETS, 202);
     establish_pair(&mut a, &mut b, 0, 19031, 80, 100);
-    let n = a.rows[0].send_buffer.write(b"hello");
-    assert_eq!(n, 5);
-    a.rows[0].send_written(0).expect("send hello");
+    assert_eq!(a.rows[0].send(b"hello"), Ok(5));
     let mut buf = [0u8; 256];
     let _ = a.pull(&mut buf, 110).expect("send hello");
     assert_eq!(

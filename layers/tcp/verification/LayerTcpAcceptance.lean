@@ -1,6 +1,7 @@
 import RfcAcceptance
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.User.SendWrittenUrgent
 import Endpoints
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -2779,25 +2780,41 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     ∃ c_wr, user.Conn.send_written_urgent asRef asMut asRefRuns asMutRuns
       { row with reports := rep, incarnation := { row.incarnation with send_cold := sc } } 0#usize true =
       ok (.Ok (), c_wr) := by
-  unfold user.Conn.send_written_urgent user.Conn.send_refusal ring.Ring.room
-    ring.Ring.commit
-  rw [send_past_limit_small _ (by simp [row, sl]) (by simp [row])]
-  simp only [row, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
+  let c : conn.Conn (Slice U8) (Slice assemble.Run) :=
+    { row with reports := rep, incarnation := { row.incarnation with send_cold := sc } }
+  have hrefusal : user.Conn.send_refusal c = ok none := by
+    unfold user.Conn.send_refusal
+    simp [c, row]
+  have hpast : user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false :=
+    send_past_limit_small _ (by simp [c, row, sl]) (by simp [c, row])
   have hlen : ∀ h, Slice.len (sl ([] : List U8) h) = 0#usize := fun _ =>
     UScalar.eq_of_val_eq (by simp [sl])
   obtain ⟨s0, hs0, hs0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.sub_spec (x := 0#usize) (y := 0#usize) (by decide))
   have hs0_0 : s0 = 0#usize := UScalar.eq_of_val_eq (by simpa using hs0v)
   obtain ⟨a0, ha0, ha0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := 0#usize) (by scalar_tac))
   have ha0_0 : a0 = 0#usize := UScalar.eq_of_val_eq (by simpa using ha0v)
-  simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok,
-    show ¬ (0#usize > 0#usize) from by decide, ↓reduceIte]
-  simp only [TcpEffect.max64_eq, TcpEffect.greater]
-  rw [sat_add_u64_eq 4294967296#u64 1#u64 4294967297#u64 (by decide)]
-  simp only [show (4294967296#u64 < 4294967297#u64) from by decide, ↓reduceIte, bind_ok]
-  obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns _
-  rw [hm, bind_ok]
-  exact ⟨_, rfl⟩
+  have hroom : ring.Ring.room asRef asMut c.send_buffer = ok 0#usize := by
+    unfold ring.Ring.room
+    simp only [c, row]
+    rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
+    simp only [hlen, hs0, hs0_0]
+  have hcommit : ring.Ring.commit asRef asMut c.send_buffer 0#usize =
+      ok { c.send_buffer with len := 0#usize } := by
+    unfold ring.Ring.commit
+    simp only [c, row]
+    rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
+    simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok,
+      show ¬ (0#usize < 0#usize) from by decide, ↓reduceIte]
+  have hmax : seq.max64 c.incarnation.send.una
+      (core.num.U64.saturating_add c.incarnation.send.iss 1#u64) = ok 4294967297#u64 := by
+    simp only [c, row]
+    simp only [TcpEffect.max64_eq, TcpEffect.greater]
+    rw [sat_add_u64_eq 4294967296#u64 1#u64 4294967297#u64 (by decide)]
+    simp only [show (4294967296#u64 < 4294967297#u64) from by decide, ↓reduceIte]
+  obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns
+    (TcpEffect.urgentRow c 0#usize 4294967297#u64 { c.send_buffer with len := 0#usize })
+  exact ⟨_, (TcpEffect.send_written_urgent_effect asRef asMut asRefRuns asMutRuns c 0#usize true _).mpr
+    (.takenUrgent hrefusal hpast hroom (by decide) hcommit hmax hm)⟩
 
 theorem note_urgent_row_wit (rep : conn.Reports) :
     ∃ c_urg rem,

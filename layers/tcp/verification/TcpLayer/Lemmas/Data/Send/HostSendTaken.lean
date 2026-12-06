@@ -106,7 +106,8 @@ theorem host_send_live_taken
   subst hres
   have hans_eq : ans = .Taken := hres_ok rfl
   subst hans_eq
-  obtain ⟨href_ok, hroom_ok0, hlim_ok, hrow'_eq, hsb', hlen'0, hurg_f, hurg_t⟩ := hok_spec rfl
+  obtain ⟨href_ok, hroom_ok0, hlim_ok, hrow'_eq, hsb', hlen'0, hurg_f, hurg_t, howes_kept,
+    hcount_owes⟩ := hok_spec rfl
   have hdlen : (Slice.len data).val = data.val.length := Slice.len_val data
   have hlen' : row0'.send_buffer.len.val = row.send_buffer.len.val + data.val.length := by
     rw [hlen'0, hdlen]
@@ -155,7 +156,7 @@ theorem host_send_live_taken
   have hr_reset : row0'.reset = row.reset := by rw [hrow'_eq]
   have hr_reports : row0'.reports = row.reports := by rw [hrow'_eq]
   have hr_now : row0'.now = now' := by rw [hrow'_eq]
-  have hr_owes : row0'.owes = true := by rw [hrow'_eq]
+  have hr_owes : row.owes = true → row0'.owes = true := howes_kept
   have hr_ack : row0'.ack_owed = row.ack_owed := by rw [hrow'_eq]
   have hr_iss : row0'.send.iss = row.send.iss := by rw [hrow'_eq]
   have hr_una : row0'.send.una = row.send.una := by rw [hrow'_eq]
@@ -436,7 +437,7 @@ theorem host_send_live_taken
       hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
-      (fun _ => hr_owes) (fun x => by rw [hr_ack]; exact x)
+      hr_owes (fun x => by rw [hr_ack]; exact x)
       (fun hel => by
         unfold IdleEligibleOrUserTimeoutActive at hel ⊢
         rw [show row0'.idle = row.idle from by rw [hrow'_eq],
@@ -481,7 +482,14 @@ theorem host_send_live_taken
               show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto]; exact eu)
       (by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; omega)
-      (fun _ => Or.inr hr_owes) hcold'
+      (fun hpos => by
+        by_cases hc : 0 < (Slice.len data).val
+        · exact Or.inr (hcount_owes hc)
+        · left
+          rw [hlen'] at hpos
+          rw [hdlen] at hc
+          show 0 < row.send_buffer.len.val
+          omega) hcold'
       (by rw [hr_rbuf]; exact hrows.rx_shift_eq nm.row row hslot)
       (by rw [hr_rbuf])
       (by

@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Max64
@@ -111,32 +112,16 @@ theorem send_written_urgent_zero_inactive_frame
       rw [hlen0, hadd, bind_ok]
   obtain ⟨ts, hts, _⟩ := TcpEffect.max64_exists row.incarnation.send.una
     (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)
-  let cand : conn.Conn B E :=
-    { row with
-      incarnation :=
-        { row.incarnation with
-          send_cold :=
-            { row.incarnation.send_cold with
-              urgent := core.num.U64.saturating_add ts (UScalar.cast .U64 0#usize),
-              urgent_active := (0#usize > 0#usize) } },
-      owes := true,
-      send_buffer := { row.send_buffer with len := 0#usize } }
-  obtain ⟨row', hmask, hrow'eq, _⟩ :=
-    TcpLayerTopDataUser.refresh_cold_mask_spec bR bM eR eM cand
-  refine ⟨row', ?_, by rw [hrow'eq], by rw [hrow'eq]; exact hSynSent, by rw [hrow'eq],
-    ?_, by rw [hrow'eq], by rw [hrow'eq]⟩
-  · unfold user.Conn.send_written_urgent
-    rw [href0, bind_ok]
-    dsimp only
-    obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec eR eM lwB row
-    rw [hplv.mpr hLim] at hpl
-    rw [hpl, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [hrm, bind_ok]
-    simp only [hnotgt, ↓reduceIte, hcom, bind_ok, lift, hts]
-    rw [hmask, bind_ok]
-  · rw [hrow'eq]
-    exact decide_eq_false (Nat.lt_irrefl _)
+  obtain ⟨row', hmask, hrow'eq, _⟩ := TcpLayerTopDataUser.refresh_cold_mask_spec bR bM eR eM
+    (TcpEffect.urgentRow row 0#usize ts { row.send_buffer with len := 0#usize })
+  obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec eR eM lwB row
+  rw [hplv.mpr hLim] at hpl
+  refine ⟨row', (TcpEffect.send_written_urgent_effect bR bM eR eM row 0#usize true _).mpr
+      (.takenUrgent href0 hpl hrm hnotgt hcom hts hmask),
+    by rw [hrow'eq], by rw [hrow'eq]; exact hSynSent, by rw [hrow'eq], ?_, by rw [hrow'eq],
+    by rw [hrow'eq]⟩
+  rw [hrow'eq]
+  exact decide_eq_false (Nat.lt_irrefl _)
 
 /-- A zero-byte urgent send leaves the SYN-SENT urgent flag clear. -/
 theorem send_written_urgent_zero_inactive

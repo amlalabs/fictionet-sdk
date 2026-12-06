@@ -19,6 +19,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.User.SendWrittenUrgent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1253,58 +1254,36 @@ theorem send_urgent_rfc {B E : Type}
         min (UScalar.max .U64)
           (max c.incarnation.send.una.val (min (UScalar.max .U64) (c.incarnation.send.iss.val + 1)) +
             c_wr.send_buffer.len.val) := by
-    unfold user.Conn.send_written_urgent at h_wr
-    obtain ⟨o, _, h_wr⟩ := bind_ok_inv h_wr
-    cases o with
-    | some e =>
-      have ep := (Prod.mk.inj (ok_inj h_wr)).1
-      cases ep
-    | none =>
-      obtain ⟨pl, _, h_wr⟩ := bind_ok_inv h_wr
-      rcases Bool.eq_false_or_eq_true pl with rfl | rfl
-      · simp only [↓reduceIte] at h_wr
-        have ep := (Prod.mk.inj (ok_inj h_wr)).1
-        cases ep
-      simp only [Bool.false_eq_true, ↓reduceIte] at h_wr
-      obtain ⟨rm, _, h_wr⟩ := bind_ok_inv h_wr
-      by_cases hgt : count > rm
-      · rw [ite_eq_left hgt] at h_wr
-        have ep := (Prod.mk.inj (ok_inj h_wr)).1
-        cases ep
-      · rw [ite_eq_right hgt] at h_wr
-        obtain ⟨r, _, h_wr⟩ := bind_ok_inv h_wr
-        simp only [lift, bind_ok] at h_wr
-        obtain ⟨ts, hts, h_wr⟩ := bind_ok_inv h_wr
-        have hts_val : ts.val = max c.incarnation.send.una.val (min (UScalar.max .U64) (c.incarnation.send.iss.val + 1)) := by
-          have h1 : (1#u64 : U64).val = 1 := rfl
-          simp only [TcpEffect.max64_eq, TcpEffect.greater] at hts
-          split at hts <;> rename_i hcmp
-          · rw [← ok_inj hts, core.num.U64.saturating_add_val_eq]
-            have : c.incarnation.send.una.val < (core.num.U64.saturating_add c.incarnation.send.iss 1#u64).val := hcmp
-            rw [core.num.U64.saturating_add_val_eq, h1] at this
-            rw [h1]
-            omega
-          · rw [← ok_inj hts]
-            have : ¬ (c.incarnation.send.una.val < (core.num.U64.saturating_add c.incarnation.send.iss 1#u64).val) := hcmp
-            rw [core.num.U64.saturating_add_val_eq, h1] at this
-            omega
-        obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-        rw [hmask, bind_ok] at h_wr
-        have hc := (Prod.mk.inj (ok_inj h_wr)).2
-        subst hc
-        refine ⟨?_, ?_⟩
-        · show decide (r.len > 0#usize) = decide (0 < r.len.val)
-          simp only [GT.gt, LT.lt]
-          rfl
-        · rw [core.num.U64.saturating_add_val_eq, hts_val]
-          have hcast : (UScalar.cast UScalarTy.U64 r.len).val = r.len.val := by
-            rw [UScalar.cast_val_eq]
-            simp only [UScalarTy.numBits]
-            have hlt : r.len.val < 2 ^ System.Platform.numBits := r.len.hBounds
-            have hle : 2 ^ System.Platform.numBits ≤ 2 ^ 64 := by
-              rcases System.Platform.numBits_eq with e | e <;> simp [e]
-            exact Nat.mod_eq_of_lt (lt_of_lt_of_le hlt hle)
-          rw [hcast]
+    cases (TcpEffect.send_written_urgent_effect iR iM eR eM c count true _).mp h_wr with
+    | @takenUrgent _ r ts _ _ _ _ _ _ hts refreshColdMask =>
+      obtain ⟨mask, rfl⟩ := refresh_cold_mask_result iR iM eR eM _ _ refreshColdMask
+      have hts_val : ts.val = max c.incarnation.send.una.val (min (UScalar.max .U64) (c.incarnation.send.iss.val + 1)) := by
+        have h1 : (1#u64 : U64).val = 1 := rfl
+        simp only [TcpEffect.max64_eq, TcpEffect.greater] at hts
+        split at hts <;> rename_i hcmp
+        · rw [← ok_inj hts, core.num.U64.saturating_add_val_eq]
+          have : c.incarnation.send.una.val < (core.num.U64.saturating_add c.incarnation.send.iss 1#u64).val := hcmp
+          rw [core.num.U64.saturating_add_val_eq, h1] at this
+          rw [h1]
+          omega
+        · rw [← ok_inj hts]
+          have : ¬ (c.incarnation.send.una.val < (core.num.U64.saturating_add c.incarnation.send.iss 1#u64).val) := hcmp
+          rw [core.num.U64.saturating_add_val_eq, h1] at this
+          omega
+      refine ⟨?_, ?_⟩
+      · show decide (r.len > 0#usize) = decide (0 < r.len.val)
+        simp only [GT.gt, LT.lt]
+        rfl
+      · show (core.num.U64.saturating_add ts (UScalar.cast .U64 r.len)).val = _
+        rw [core.num.U64.saturating_add_val_eq, hts_val]
+        have hcast : (UScalar.cast UScalarTy.U64 r.len).val = r.len.val := by
+          rw [UScalar.cast_val_eq]
+          simp only [UScalarTy.numBits]
+          have hlt : r.len.val < 2 ^ System.Platform.numBits := r.len.hBounds
+          have hle : 2 ^ System.Platform.numBits ≤ 2 ^ 64 := by
+            rcases System.Platform.numBits_eq with e | e <;> simp [e]
+          exact Nat.mod_eq_of_lt (lt_of_lt_of_le hlt hle)
+        rw [hcast]
   unfold output.Conn.outgoing at h_out
   simp only [lift, bind_ok] at h_out
   obtain ⟨⟨self1, ack⟩, hself1_eq, h_out⟩ := bind_ok_inv h_out

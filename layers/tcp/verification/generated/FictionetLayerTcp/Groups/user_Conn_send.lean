@@ -45,11 +45,12 @@ def user.Conn.send
     if b
     then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
-      let (i, r) ←
+      let (taken, r) ←
         ring.Ring.write coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self.send_buffer data
-      ok (core.result.Result.Ok i,
-        { self with owes := true, send_buffer := r })
+      ok (core.result.Result.Ok taken,
+        { self with owes := (self.owes || (taken > 0#usize)), send_buffer := r
+        })
   | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp

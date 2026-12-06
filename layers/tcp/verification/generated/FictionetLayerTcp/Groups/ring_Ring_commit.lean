@@ -107,13 +107,32 @@ def user.Conn.send_written_urgent
                               urgent_active := (r.len > 0#usize)
                           }
                     },
-                  owes := true,
+                  owes :=
+                    ((self.owes
+                      ||
+                      (count
+                      >
+                      0#usize))
+                      ||
+                      ((«end»
+                      !=
+                      self.incarnation.send_cold.urgent)
+                      ||
+                      ((r.len
+                      >
+                      0#usize)
+                      !=
+                      self.incarnation.send_cold.urgent_active))),
                   send_buffer := r
               }
           ok (core.result.Result.Ok (), self1)
         else
           ok (core.result.Result.Ok (),
-            { self with owes := true, send_buffer := r })
+            {
+              self
+                with
+                owes := (self.owes || (count > 0#usize)), send_buffer := r
+            })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_send]:

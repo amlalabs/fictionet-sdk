@@ -487,44 +487,18 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
 theorem send_written_iw_kept {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize) (urgent : Bool)
-    (res : core.result.Result Unit user.CallError) (hwf : RingWf lw c.send_buffer)
+    (_lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize) (urgent : Bool)
+    (res : core.result.Result Unit user.CallError) (_hwf : RingWf _lw c.send_buffer)
     (h : user.Conn.send_written_urgent bR bM eR eM c count urgent = ok (res, c')) :
     (c'.cold_mask.val &&& conn.COLD_IW.val) = (c.cold_mask.val &&& conn.COLD_IW.val) := by
-  unfold user.Conn.send_written_urgent at h
-  obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
-  rw [ho, bind_ok] at h
-  cases o with
-  | some e => simp only at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
-  | none =>
-    simp only at h
-    obtain ⟨pl, hpl, -⟩ := user_send_past_limit_spec eR eM lw c
-    rw [hpl, bind_ok] at h
-    rcases Bool.eq_false_or_eq_true pl with rfl | rfl
-    · simp only [↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨rm, hrm, -⟩ := ring_room_spec lw c.send_buffer hwf
-    rw [hrm, bind_ok] at h
-    by_cases hgt : count > rm
-    · simp only [hgt, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
-    simp only [hgt, ↓reduceIte] at h
-    obtain ⟨r', hcm, h⟩ := TcpLayerArrive.bind_ok_inv h
-    cases urgent with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
-    | true =>
-      simp only [↓reduceIte, lift, bind_ok] at h
-      set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
-      obtain ⟨text_start, hts, -⟩ := TcpEffect.max64_exists c.incarnation.send.una i2
-      set endU := core.num.U64.saturating_add text_start (UScalar.cast .U64 r'.len)
-      obtain ⟨m, hc1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
-        { c with
-          owes := true
-          send_buffer := r'
-          incarnation.send_cold := { c.incarnation.send_cold with urgent := endU, urgent_active := (r'.len > 0#usize) } }
-      have hiw := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ m hc1
-      rw [hts, bind_ok, hc1, bind_ok] at h
-      rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj h)).2]
-      exact hiw
+  cases (TcpEffect.send_written_urgent_effect bR bM eR eM c count urgent _).mp h with
+  | refused => rfl
+  | pastLimit => rfl
+  | noRoom => rfl
+  | taken => rfl
+  | takenUrgent _ _ _ _ _ _ refreshColdMask =>
+    obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refreshColdMask
+    have hiw := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ m refreshColdMask
+    exact hiw
 
 end TcpLayerTopDataSend

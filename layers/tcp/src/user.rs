@@ -483,7 +483,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// SEND (section 3.10.2): as much of `data` as the send buffer has
     /// room for; in SYN-SENT and SYN-RECEIVED it is queued for after the
-    /// handshake. Answers the octets taken.
+    /// handshake. Answers the octets taken. A SEND that takes none (an
+    /// empty `data`, or a full buffer) leaves the connection as it was: it
+    /// owes no segment it did not owe before.
     ///
     /// # Errors
     ///
@@ -498,8 +500,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.send_past_limit() {
             return Err(CallError::InsufficientResources);
         }
-        self.owes = true;
-        Ok(self.send_buffer.write(data))
+        let taken = self.send_buffer.write(data);
+        self.owes |= taken > 0;
+        Ok(taken)
     }
 
     /// What a RECEIVE finds now (section 3.10.3, section 3.6).
@@ -699,11 +702,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Counts `count` octets the user wrote in place into the send
-    /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
+    /// buffer's free room (`Ring::free_mut`) as held (SEND in place). A
+    /// commit that holds no new octets owes nothing new.
     #[cfg_attr(feature = "trace", traced(conn::commit))]
     pub fn commit(&mut self, count: usize) {
-        self.owes = true;
+        let before = self.send_buffer.len;
         self.send_buffer.commit(count);
+        self.owes |= self.send_buffer.len != before;
     }
 
     /// SEND of `count` octets the user wrote in place, in the send buffer's
@@ -721,7 +726,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// SEND of `count` octets written in place, with the URGENT flag
-    /// (RFC 9293 section 3.8.5 MUST-30/31, section 3.10.2).
+    /// (RFC 9293 section 3.8.5 MUST-30/31, section 3.10.2). The connection
+    /// owes a segment when the SEND held new octets or moved the urgent
+    /// mark; a SEND of no octets that leaves the mark where it was owes
+    /// nothing new.
     ///
     /// # Errors
     ///
@@ -737,7 +745,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if count > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
         }
-        self.owes = true;
+        self.owes |= count > 0;
         self.send_buffer.commit(count);
         if urgent {
             let text_start = crate::seq::max64(
@@ -745,8 +753,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.send.iss.saturating_add(1),
             );
             let end = text_start.saturating_add(self.send_buffer.len as u64);
+            let active = self.send_buffer.len > 0;
+            self.owes |= (end != self.incarnation.send_cold.urgent)
+                | (active != self.incarnation.send_cold.urgent_active);
             self.incarnation.send_cold.urgent = end;
-            self.incarnation.send_cold.urgent_active = self.send_buffer.len > 0;
+            self.incarnation.send_cold.urgent_active = active;
             self.refresh_cold_mask();
         }
         Ok(())
