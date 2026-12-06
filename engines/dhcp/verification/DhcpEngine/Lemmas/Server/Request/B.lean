@@ -3,6 +3,11 @@ import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
 import DhcpEngine.Effect.Server.Acknowledge.KeepsExpiry
 import DhcpEngine.Effect.Server.Acknowledge.ForgetOffer
 import DhcpEngine.Effect.Server.Acknowledge.Slot
+import DhcpEngine.Effect.Server.Acknowledge.NewLease
+import DhcpEngine.Effect.Server.Acknowledge.AckLease
+import DhcpEngine.Effect.Server.Acknowledge.Commit
+import DhcpEngine.Effect.Server.Acknowledge.MayAcknowledge
+import DhcpEngine.Effect.Server.Acknowledge.ShouldNak
 
 /-! # The DHCPREQUEST path: the lease, the row, the commit
 
@@ -188,34 +193,24 @@ theorem new_lease_spec (s : server.Server M B O D J) (hI : Inv inst s.config s)
     LeaseCore s lease exp ∧ (offer = none → auth = true) := by
   have hsf := sound_of inst s hI
   obtain ⟨t, ht, htv⟩ := now_s_spec inst s
-  unfold server.acknowledge.Server.new_lease at h
-  cases offer with
-  | some o =>
+  cases (DhcpServerAck.new_lease_effect inst s r offer auth _).1 h with
+  | @offered o _ t1 e1 ht1 he1 =>
+    rw [ht] at ht1
+    cases DhcpServerEffect.ok_inj ht1
     have hok := hoff o rfl
-    simp only at h
-    rw [ht, bind_ok] at h
     obtain ⟨e, he, hev⟩ := deadline_s_spec t o.lease (by rw [htv]; exact now_bound inst s hI)
-    rw [he, bind_ok] at h
-    simp only [ok.injEq, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨h1, h2⟩ := h
-    subst h1 h2
+    rw [he] at he1
+    cases DhcpServerEffect.ok_inj he1
     exact ⟨fresh_core s _ t htv _ hev (leaseOk_of _ hok.leaseZero hok.leaseMax),
       fun h => by cases h⟩
-  | none =>
-    cases auth with
-    | false =>
-      simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨d, hd, h⟩ := bind_eq_ok.1 h
-      rw [ht, bind_ok] at h
-      obtain ⟨e, he, hev⟩ := deadline_s_spec t d (by rw [htv]; exact now_bound inst s hI)
-      rw [he, bind_ok] at h
-      simp only [ok.injEq, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨h1, h2⟩ := h
-      subst h1 h2
-      exact ⟨fresh_core s _ t htv _ hev (policy_duration_spec s.config r.lease hsf.default
-        hsf.maximum (req_lease_lt r m hr) _ hd), fun _ => rfl⟩
+  | @policy lease t1 e1 hd ht1 he1 =>
+    rw [ht] at ht1
+    cases DhcpServerEffect.ok_inj ht1
+    obtain ⟨e, he, hev⟩ := deadline_s_spec t lease (by rw [htv]; exact now_bound inst s hI)
+    rw [he] at he1
+    cases DhcpServerEffect.ok_inj he1
+    exact ⟨fresh_core s _ t htv _ hev (policy_duration_spec s.config r.lease hsf.default
+      hsf.maximum (req_lease_lt r m hr) _ hd), fun _ => rfl⟩
 
 /-- `ack_lease`: the lease of the acknowledgement of `a` (RFC 2131 sections
 3.3, 4.3.1 and 4.3.2), and what it keeps of the client's row. -/
@@ -228,10 +223,7 @@ theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
     LeaseFacts inst s row a offer lease exp := by
   obtain ⟨t, ht, htv⟩ := now_s_spec inst s
   obtain ⟨ab, hab, habiff⟩ := authority_spec s.config a
-  obtain ⟨kb, hkb⟩ := keeps_expiry_total r
   obtain ⟨kv, hkv, hkv1, hkv2⟩ := live_binding_spec inst laws s hI row hrow a
-  unfold server.acknowledge.Server.ack_lease at h
-  rw [hab, bind_ok, hkb, bind_ok] at h
   -- the lease of a fresh start: no live lease of `a` was kept
   have hfresh : (ab = true ∨ kv = none) →
       server.acknowledge.Server.new_lease inst s r offer ab = ok (some (lease, exp)) →
@@ -248,46 +240,29 @@ theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
       | none =>
         exact absurd (habiff.1 (hoffer rfl)) hna
       | some o => exact Or.inr ⟨o, rfl⟩
-  -- the client's live lease of `a`, kept to the second
-  have hkept : ∀ b1, kv = some b1 →
-      (do
-        let i ← server.receive.Server.now_s inst s
-        let d ← server.receive.remaining i b1.expires_s
-        ok (some (d, b1.expires_s)) : Result (Option (Duration × Option U64))) =
-        ok (some (lease, exp)) → LeaseFacts inst s row a offer lease exp := by
-    intro b1 hk1 hk
+  cases (DhcpServerAck.ack_lease_effect inst s r row offer a _).1 h with
+  | @kept _ _ b1 t1 d _ _ _ hlive ht1 hd =>
+    -- the client's live lease of `a`, kept to the second
+    rw [ht] at ht1
+    cases DhcpServerEffect.ok_inj ht1
+    rw [hkv] at hlive
+    have hk1 := DhcpServerEffect.ok_inj hlive
     obtain ⟨j1, hj1, hb1, ⟨hl1, ha1⟩⟩ := hkv1 b1 hk1
-    rw [ht, bind_ok] at hk
-    obtain ⟨d, hd, hk⟩ := bind_eq_ok.1 hk
-    simp only [ok.injEq, Option.some.injEq, Prod.mk.injEq] at hk
-    obtain ⟨hk1, hk2⟩ := hk
-    subst hk1 hk2
-    refine ⟨kept_core inst s hI j1 (hrow j1 hj1) b1 hb1 hl1 t htv _ hd, fun _ j' b hj' hb hl ha => ?_,
-      fun _ => Or.inl ⟨j1, b1, hj1, ⟨hb1, hl1, ha1⟩⟩⟩
+    refine ⟨kept_core inst s hI j1 (hrow j1 hj1) b1 hb1 hl1 t htv _ hd,
+      fun _ j' b hj' hb hl ha => ?_, fun _ => Or.inl ⟨j1, b1, hj1, ⟨hb1, hl1, ha1⟩⟩⟩
     have := hkv2 j' b hj' hb hl ha
     rw [hk1] at this
     cases this
     rfl
-  have hthen : (do
-        let kept ← server.acknowledge.Server.live_binding inst s row a
-        match kept with
-        | none => server.acknowledge.Server.new_lease inst s r offer ab
-        | some b1 => do
-          let i ← server.receive.Server.now_s inst s
-          let d ← server.receive.remaining i b1.expires_s
-          ok (some (d, b1.expires_s)) : Result (Option (Duration × Option U64))) =
-        ok (some (lease, exp)) → LeaseFacts inst s row a offer lease exp := by
-    intro h
-    rw [hkv, bind_ok] at h
-    cases kv with
-    | none => exact hfresh (Or.inr rfl) h
-    | some b1 => exact hkept b1 rfl h
-  cases ab <;> cases kb <;> simp only [Bool.not_true, Bool.not_false, Bool.false_or, Bool.true_or,
-    Bool.or_false, ↓reduceIte, decide_true, decide_false, Bool.false_eq_true] at h
-  · exact hthen h
-  · exact hthen h
-  · exact hfresh (Or.inl rfl) h
-  · exact hthen h
+  | @unkept _ _ _ ha _ _ hlive hn =>
+    rw [hab] at ha
+    cases DhcpServerEffect.ok_inj ha
+    rw [hkv] at hlive
+    exact hfresh (Or.inr (DhcpServerEffect.ok_inj hlive)) hn
+  | @fresh _ keep _ ha _ hc hn =>
+    rw [hab] at ha
+    cases DhcpServerEffect.ok_inj ha
+    exact hfresh (Or.inl (by revert hc; cases keep <;> cases ab <;> simp)) hn
 
 /-! ## The row a binding takes -/
 
@@ -370,56 +345,53 @@ theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize
     CommitSpec inst s sl nb s1 := by
   obtain ⟨sb, back, href, ⟨hmut, hback⟩⟩ := laws.bindings s.arenas.bindings
   have hv := view_of _ _ _ href
-  unfold server.acknowledge.Server.commit at h
-  rw [hmut, bind_ok] at h
-  simp only at h
-  obtain ⟨x, hx, h⟩ := bind_eq_ok.1 h
-  unfold Slice.index_mut_usize at hx
-  obtain ⟨y, hy, hx⟩ := bind_eq_ok.1 hx
-  simp only [ok.injEq] at hx
-  subst hx
-  have h' : (if sl = s.bindings_len then
-      (s.bindings_len + 1#usize) >>= (fun i => ok { s with
-        arenas := { s.arenas with bindings := back (Slice.set sb sl nb) }, bindings_len := i })
-      else ok { s with arenas := { s.arenas with bindings := back (Slice.set sb sl nb) } } :
-      Result (server.Server M B O D J)) = ok s1 := h
-  clear h
-  have h := h'
-  clear h'
-  have hsl : sl.val < sb.val.length := by
-    unfold Slice.index_usize at hy
-    cases hg : sb[sl]? with
-    | none =>
-      rw [hg] at hy
-      simp at hy
-    | some _ =>
-      rw [Slice.getElem?_Usize_eq] at hg
-      exact (List.getElem?_eq_some_iff.1 hg).1
-  have hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      (back (Slice.set sb sl nb)) = sb.val.set sl.val nb := by
-    rw [view_of _ _ _ (hback _ (Slice.set_length sb sl nb)), Slice.set_val_eq]
-  by_cases he : sl = s.bindings_len
-  · rw [ite_eq_left he] at h
-    obtain ⟨i, hi, hiv⟩ := succ_of s.bindings_len (Slice.len sb)
+  -- the row written, from the answers of `as_mut` and `index_mut_usize`
+  have hrow : ∀ (sb' : Slice server.Binding) (back' : Slice server.Binding → B)
+      (x : server.Binding) (put : server.Binding → Slice server.Binding),
+      inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s.arenas.bindings =
+        ok (sb', back') →
+      Slice.index_mut_usize sb' sl = ok (x, put) →
+      sl.val < sb.val.length ∧
+        viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back' (put nb)) =
+          sb.val.set sl.val nb := by
+    intro sb' back' x put hv' hi
+    rw [hmut] at hv'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hv')
+    unfold Slice.index_mut_usize at hi
+    obtain ⟨y, hy, hi⟩ := bind_eq_ok.1 hi
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hi)
+    have hsl : sl.val < sb.val.length := by
+      unfold Slice.index_usize at hy
+      cases hg : sb[sl]? with
+      | none =>
+        rw [hg] at hy
+        simp at hy
+      | some _ =>
+        rw [Slice.getElem?_Usize_eq] at hg
+        exact (List.getElem?_eq_some_iff.1 hg).1
+    exact ⟨hsl, by rw [view_of _ _ _ (hback _ (Slice.set_length sb sl nb)), Slice.set_val_eq]⟩
+  cases (DhcpServerAck.commit_effect inst s sl nb s1).1 h with
+  | @grow sb' back' x put n hv' hi he hn =>
+    obtain ⟨hsl, hview⟩ := hrow sb' back' x put hv' hi
+    obtain ⟨i, hi', hiv⟩ := succ_of s.bindings_len (Slice.len sb)
       ((UScalar.lt_equiv _ _).1 (by
         rw [← he]
         exact (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hsl)))
-    simp only [hi, bind_tc_ok, ok.injEq] at h
-    subst h
+    rw [hi'] at hn
+    cases DhcpServerEffect.ok_inj hn
     refine {
       now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
       offers := rfl, declined := rfl, joined := rfl, outside_max := rfl,
       slot_lt := by simp only [viewB, hv]; exact hsl,
       view_eq := ?_, bindings_len := ?_
     }
-    · show viewOf _ (back (Slice.set sb sl nb)) = _
+    · show viewOf _ (back' (put nb)) = _
       rw [hview]
       simp only [viewB, hv]
     · simp only [he, ↓reduceIte]
       exact hiv
-  · rw [ite_eq_right he] at h
-    simp only [ok.injEq] at h
-    subst h
+  | @overwrite sb' back' x put hv' hi he =>
+    obtain ⟨hsl, hview⟩ := hrow sb' back' x put hv' hi
     have hne : sl.val ≠ s.bindings_len.val := fun h' => he ((UScalar.eq_equiv _ _).2 h')
     refine {
       now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
@@ -427,7 +399,7 @@ theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize
       slot_lt := by simp only [viewB, hv]; exact hsl,
       view_eq := ?_, bindings_len := ?_
     }
-    · show viewOf _ (back (Slice.set sb sl nb)) = _
+    · show viewOf _ (back' (put nb)) = _
       rw [hview]
       simp only [viewB, hv]
     · simp [hne]
@@ -507,36 +479,37 @@ theorem request_kind_spec (r : server.request.Request) (k : server.receive.Reque
 /-! ## INIT-REBOOT -/
 
 theorem may_ack_reboot (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
-    (a : U32) (hp : pool.val < s.config.pools.val.length)
+    (a : U32) (_hp : pool.val < s.config.pools.val.length)
     (xid : U32)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) xid = ok true) :
     ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) := by
-  unfold server.acknowledge.Server.may_acknowledge at h
-  rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h
-  simp only at h
-  rw [on_pool_spec, bind_ok] at h
-  split at h
-  · obtain ⟨o, ho, h⟩ := bind_eq_ok.1 h
-    cases o with
-    | none => simp at h
-    | some j => exact ⟨j, ho⟩
-  · simp at h
+  suffices ∀ res, DhcpServerAck.MayAckRun inst s pool key xid (.Rebooting a) res → res = true →
+      ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) from
+    this _ ((DhcpServerAck.may_acknowledge_effect inst s pool key _ xid _).1 h) rfl
+  intro res hr hres
+  cases hr with
+  | reboot_off => cases hres
+  | reboot_no_row => cases hres
+  | reboot_row _ _ hrow _ _ => exact ⟨_, hrow⟩
 
 theorem should_nak_reboot (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
     (a : U32) (hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.should_nak inst s pool key (.Rebooting a) = ok true) :
     ¬ ((a &&& s.config.pools.val[pool.val].mask) = s.config.pools.val[pool.val].network) ∨
       ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) := by
-  unfold server.acknowledge.Server.should_nak at h
-  rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h
-  simp only at h
-  rw [on_pool_spec, bind_ok] at h
-  by_cases hon : (a &&& s.config.pools.val[pool.val].mask) = s.config.pools.val[pool.val].network
-  · rw [ite_eq_left (by simp [hon])] at h
-    obtain ⟨o, ho, h⟩ := bind_eq_ok.1 h
-    cases o with
-    | none => simp at h
-    | some j => exact Or.inr ⟨j, ho⟩
-  · exact Or.inl hon
+  suffices ∀ res, DhcpServerAck.ShouldNakRun inst s pool key (.Rebooting a) res → res = true →
+      ¬ ((a &&& s.config.pools.val[pool.val].mask) = s.config.pools.val[pool.val].network) ∨
+        ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) from
+    this _ ((DhcpServerAck.should_nak_effect inst s pool key _ _).1 h) rfl
+  intro res hr hres
+  cases hr with
+  | reboot_off hpool hon =>
+    left
+    rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp)] at hpool
+    cases DhcpServerEffect.ok_inj hpool
+    rw [on_pool_spec] at hon
+    simpa using DhcpServerEffect.ok_inj hon
+  | reboot_no_row => cases hres
+  | reboot_row _ _ hrow _ => exact Or.inr ⟨_, hrow⟩
 
 end DhcpServerRequestB

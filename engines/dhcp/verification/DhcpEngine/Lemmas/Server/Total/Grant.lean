@@ -7,6 +7,7 @@ import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Top.ParamsMax
 import DhcpEngine.Effect.Server.Top.ParamBytesMax
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
+import DhcpEngine.Effect.Server.Acknowledge.Nak
 
 /-! # Building a reply never panics
 
@@ -298,32 +299,24 @@ theorem nak_total (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     {p k r j m out} (h : Prem s.config p k r j m out)
     (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
     ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by
-  unfold server.acknowledge.Server.nak
-  rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
+  have eff := DhcpServerAck.nak_effect inst s r p out
+  have hpool := DhcpEncode.slice_idx _ _ h.pool
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
-  rw [hd0, bind_ok]
   obtain ⟨b, d1, hc, ⟨hd1, -⟩⟩ := controls_spec d0 .Nak _ hok0
-  rw [bind_pair _ b d1 _ hc]
   cases b
-  · exact ⟨_, rfl⟩
-  simp only [↓reduceIte]
-  rw [hj, bind_ok]
+  · exact ⟨_, (eff _).2 (.uncontrolled hpool hd0 hc)⟩
   obtain ⟨b2, d2, hcl, ⟨hd2, -⟩⟩ := closing_spec d1 r j .Nak hd1 h.req.clientIdIn
-  rw [bind_pair _ b2 d2 _ hcl]
   cases b2
-  · exact ⟨_, rfl⟩
-  simp only [↓reduceIte]
+  · exact ⟨_, (eff _).2 (.unclosed hpool hd0 hc hj hcl)⟩
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec s.config r .Nak 0#u32
-  rw [hfx, bind_ok]
   obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total s.config r j .Nak fx d2 out hd2 h.room
     h.req.prlIn hfxs.overload
-  simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
-  | none => exact ⟨_, rfl⟩
+  | none => exact ⟨_, (eff _).2 (.unencoded hpool hd0 hc hj hcl hfx henc)⟩
   | some n =>
-    obtain ⟨dst, hdst⟩ := destination_total s.config r .Nak 0#u32 (s.config.pools.val[p.val]'h.pool).server_address h.req.hlenLe
-    simp only [hdst, bind_ok]
-    exact ⟨_, rfl⟩
+    obtain ⟨dst, hdst⟩ := destination_total s.config r .Nak 0#u32
+      (s.config.pools.val[p.val]'h.pool).server_address h.req.hlenLe
+    exact ⟨_, (eff _).2 (.sent hpool hd0 hc hj hcl hfx henc hdst)⟩
 
 theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
     ∃ x, server.receive.parameters_only c r j p k server.Params.EMPTY out = ok x := by

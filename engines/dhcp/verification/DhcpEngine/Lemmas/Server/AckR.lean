@@ -5,6 +5,7 @@ import DhcpEngine.Lemmas.Server.OutLen
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Request.RequestAddress
 import DhcpEngine.Effect.Server.Acknowledge.Acked
+import DhcpEngine.Effect.Server.Acknowledge.Acknowledge
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -181,58 +182,57 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
   have hklen := hRP.keyLen
   have hkey : (specCfg s.config).key m rx = scopedOf s.config.pools.val pool key :=
     key_of_pool s.config pool p hpp m rx hnet key hRP.key
-  unfold server.acknowledge.Server.acknowledge at h
-  obtain ⟨oa, hoa, h⟩ := bind_eq_ok.1 h
-  cases oa with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
-  | some a =>
-    have hra := request_address_spec r m hr _ hoa a rfl
-    simp only at h
-    obtain ⟨row, hrow, hfound⟩ := binding_of_spec inst laws s hI pool key hp hklen
-    rw [hrow, bind_ok] at h
-    have hrowlen : ∀ j, row = some j → j.val < s.bindings_len.val :=
-      fun j hj => (hfound.hit j hj).2.1
-    have hrowv : ∀ j, row = some j → j.val < (viewB inst s).length :=
-      fun j hj => lt_of_lt_of_le (hrowlen j hj) hI.blen
-    obtain ⟨g, hgr, h⟩ := bind_eq_ok.1 h
-    cases g with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-      exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
-    | true =>
-      obtain ⟨hon, hheld, hgive⟩ := grantable_spec inst laws s hI pool key row a p hpp hklen
-        hrowv hgr
-      simp only [↓reduceIte] at h
-      obtain ⟨offer, hoffer, hofferv⟩ := DhcpServerAnswered.answered_spec inst s.config laws s hI
-        pool key hklen kind r.header.xid
-      rw [hoffer, bind_ok] at h
-      have hks := request_kind_spec r kind hkind
-      have hoffok : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32 := by
-        intro o ho
-        obtain ⟨hmem, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
-        subst hq
-        exact ⟨hI.offers o hmem, hks.2.2⟩
-      obtain ⟨al, hal, h⟩ := bind_eq_ok.1 h
-      cases al with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at h
-        exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
-      | some l =>
-        obtain ⟨lease, exp⟩ := l
-        have hlf := ack_lease_spec inst laws s hI r m hr row hrowlen offer (fun o ho => (hoffok o ho).1) a
-          lease exp hal
-        simp only at h
-        obtain ⟨so, hso, h⟩ := bind_eq_ok.1 h
-        cases so with
-        | none =>
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
-        | some sl =>
-          have hslot := slot_spec inst laws s hI row sl hso
-          simp only at h
-          obtain ⟨prm, hprm, hprm0, hprm1⟩ := params_of_spec inst laws s row hrowv
+  generalize hres : (o, s', out') = res at h
+  cases (DhcpServerAck.acknowledge_effect inst s r pool key kind out _).1 h with
+  | no_address _ =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  | refused _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  | no_lease _ _ _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  | no_slot _ _ _ _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  | @granted a row offer lease exp sl prm j' out1 o3 _ g hacked ht =>
+          have hoa := g.address
+          have hra := request_address_spec r m hr _ hoa a rfl
+          have hrow := g.binding
+          obtain ⟨row', hrow', hfound⟩ := binding_of_spec inst laws s hI pool key hp hklen
+          rw [hrow] at hrow'
+          cases DhcpServerEffect.ok_inj hrow'
+          have hrowlen : ∀ j, row = some j → j.val < s.bindings_len.val :=
+            fun j hj => (hfound.hit j hj).2.1
+          have hrowv : ∀ j, row = some j → j.val < (viewB inst s).length :=
+            fun j hj => lt_of_lt_of_le (hrowlen j hj) hI.blen
+          obtain ⟨hon, hheld, hgive⟩ := grantable_spec inst laws s hI pool key row a p hpp hklen
+            hrowv g.granted
+          have hoffer := g.answered
+          obtain ⟨offer', hoffer', hofferv⟩ := DhcpServerAnswered.answered_spec inst s.config laws
+            s hI pool key hklen kind r.header.xid
+          rw [hoffer] at hoffer'
+          cases DhcpServerEffect.ok_inj hoffer'
+          have hks := request_kind_spec r kind hkind
+          have hoffok : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32 := by
+            intro o ho
+            obtain ⟨hmem, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
+            subst hq
+            exact ⟨hI.offers o hmem, hks.2.2⟩
+          have hlf := ack_lease_spec inst laws s hI r m hr row hrowlen offer
+            (fun o ho => (hoffok o ho).1) a lease exp g.leased
+          have hslot := slot_spec inst laws s hI row sl g.slotted
+          obtain ⟨prm', hprm, hprm0, hprm1⟩ := params_of_spec inst laws s row hrowv
+          rw [g.params] at hprm
+          cases DhcpServerEffect.ok_inj hprm
+          have hj' := g.joined
+          rw [hj] at hj'
+          cases DhcpServerEffect.ok_inj hj'
           have hrowok : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
               RowOk s.config (nowOf s) b := by
             intro j hj
@@ -276,12 +276,11 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               cases hb'
               rw [hprmb]
               exact ⟨hbok.count, hbok.entries, hbok.codes⟩
-          rw [hprm, bind_ok, hj, bind_ok] at h
-          obtain ⟨⟨o3, out1⟩, hacked, h⟩ := bind_eq_ok.1 h
           cases o3 with
           | none =>
-            have h' : (ok (none, s, out1) : Result _) = ok (o, s', out') := h
-            simp only [ok.injEq, Prod.mk.injEq] at h'
+            cases ht
+            have h' := hres.symm
+            simp only [Prod.mk.injEq] at h'
             rw [DhcpServerAck.acked_eq] at hacked
             have hl := DhcpServerOutLen.grant_len
               ({ sound := hRP.sound, pool := hRP.pool, req := hRP.req, key := hRP.key,
@@ -524,18 +523,11 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   (by rw [hnbk]; exact hnew)
               · rw [hoffers2] at hx
                 exact List.mem_of_mem_filter hx
-            cases offer with
-            | none =>
+            cases ht with
+            | @fresh len dest recorded s1 s2 hcommit hforget =>
               -- not a SELECTING request: the client's held offers go
-              have h' : (do
-                  let self1 ← server.acknowledge.Server.commit inst s sl _
-                  let self2 ← server.acknowledge.Server.forget_offer inst self1 key
-                  ok (some (server.Outcome.Commit sl len dest), self2, out1)) =
-                  ok (o, s', out') := h
-              clear h
-              obtain ⟨s1, hcommit, h⟩ := bind_eq_ok.1 h'
-              obtain ⟨s2, hforget, h⟩ := bind_eq_ok.1 h
-              simp only [ok.injEq, Prod.mk.injEq] at h
+              have h := hres.symm
+              simp only [Prod.mk.injEq] at h
               obtain ⟨ho, hs2, hout⟩ := h
               subst ho hs2 hout
               right; left
@@ -559,65 +551,51 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               obtain ⟨o', ho'⟩ := hans q a' hq
               rw [hoffer] at ho'
               simp at ho'
-            | some ofr =>
+            | @conflict ofr len dest recorded o5 out2 _ hnak =>
+              -- a configuration parameter in conflict with the offer: a DHCPNAK
+              have h2 := hres.symm
+              simp only [Prod.mk.injEq] at h2
+              obtain ⟨ho, hs2, hout⟩ := h2
+              subst ho hs2 hout
+              right; right
+              have hRP1 : ReplyPremises s.config pool key r j m rx out1 :=
+                { hRP with room := by rw [hglen]; exact hRP.room }
+              obtain ⟨-, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv ofr rfl
+              have hsv := hr.serverId
+              subst hq
+              rw [hks.1] at hsv
+              unfold AddrRel at hsv
+              have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsv.1]
+              exact ⟨o5, rfl, rfl, ⟨h54,
+                hn s pool key r j m rx (dbOf inst s) out1 o5 out2 hj hRP1 htype hnak⟩⟩
+            | @answers ofr len dest recorded s1 hcf' hcommit =>
               obtain ⟨hmem, hopool, hokey, ⟨hoxid, -⟩⟩ := hofferv ofr rfl
               have hok := hI.offers ofr hmem
               obtain ⟨cf, hcf, hcfv⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
                 hok.count hok.entries hrc hre
-              have h' : (do
-                  let b1 ← server.table.conflicts ofr.params recorded
-                  if b1 then
-                    let (o5, out2) ← server.acknowledge.Server.nak inst s r pool out1
-                    ok (some o5, s, out2)
-                  else
-                    let self1 ← server.acknowledge.Server.commit inst s sl _
-                    ok (some (server.Outcome.Commit sl len dest), self1, out1)) =
-                  ok (o, s', out') := h
-              clear h
-              rw [hcf, bind_ok] at h'
-              cases cf with
-              | true =>
-                -- a configuration parameter in conflict with the offer: a DHCPNAK
-                simp only [↓reduceIte] at h'
-                obtain ⟨⟨o5, out2⟩, hnak, h⟩ := bind_eq_ok.1 h'
-                have h2 : (ok (some o5, s, out2) : Result _) = ok (o, s', out') := h
-                simp only [ok.injEq, Prod.mk.injEq] at h2
-                obtain ⟨ho, hs2, hout⟩ := h2
-                subst ho hs2 hout
-                right; right
-                have hRP1 : ReplyPremises s.config pool key r j m rx out1 :=
-                  { hRP with room := by rw [hglen]; exact hRP.room }
-                obtain ⟨-, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv ofr rfl
-                have hsv := hr.serverId
-                subst hq
-                rw [hks.1] at hsv
-                unfold AddrRel at hsv
-                have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsv.1]
-                exact ⟨o5, rfl, rfl, ⟨h54,
-                  hn s pool key r j m rx (dbOf inst s) out1 o5 out2 hj hRP1 htype hnak⟩⟩
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at h'
-                obtain ⟨s1, hcommit, h⟩ := bind_eq_ok.1 h'
-                simp only [ok.injEq, Prod.mk.injEq] at h
-                obtain ⟨ho, hs2, hout⟩ := h
-                subst ho hs2 hout
-                right; left
-                refine ⟨_, rfl, ?_⟩
-                have hc1 := commit_spec inst laws s sl _ s1 hcommit
-                refine finish (fun _ => true) s1 s1 _ hcommit (by exact {
-                    pool := rfl
-                    key := rfl
-                    address := rfl
-                    expires_s := rfl
-                    state := rfl
-                    params := rfl })
-                  rfl rfl rfl rfl rfl rfl rfl rfl
-                  (by simp only [viewO, hc1.offers, hc1.offers_len]; exact hI.olen) (by rw [List.filter_true])
-                  (fun _ => ⟨ofr, hmem, ?_, ⟨?_, ?_⟩⟩)
-                · rw [hkey]
-                  simp [scopedOf, hopool, hokey]
-                · rw [hoxid, hr.xid]
-                · intro c v w hc hv hw
-                  exact (hcfv rfl c w v hw (hparams c v hc hv)).symm
+              rw [hcf'] at hcf
+              cases DhcpServerEffect.ok_inj hcf
+              have h := hres.symm
+              simp only [Prod.mk.injEq] at h
+              obtain ⟨ho, hs2, hout⟩ := h
+              subst ho hs2 hout
+              right; left
+              refine ⟨_, rfl, ?_⟩
+              have hc1 := commit_spec inst laws s sl _ s1 hcommit
+              refine finish (fun _ => true) s1 s1 _ hcommit (by exact {
+                  pool := rfl
+                  key := rfl
+                  address := rfl
+                  expires_s := rfl
+                  state := rfl
+                  params := rfl })
+                rfl rfl rfl rfl rfl rfl rfl rfl
+                (by simp only [viewO, hc1.offers, hc1.offers_len]; exact hI.olen) (by rw [List.filter_true])
+                (fun _ => ⟨ofr, hmem, ?_, ⟨?_, ?_⟩⟩)
+              · rw [hkey]
+                simp [scopedOf, hopool, hokey]
+              · rw [hoxid, hr.xid]
+              · intro c v w hc hv hw
+                exact (hcfv rfl c w v hw (hparams c v hc hv)).symm
 
 end DhcpServerAckR

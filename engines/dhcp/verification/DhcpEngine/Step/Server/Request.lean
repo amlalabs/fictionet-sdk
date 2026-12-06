@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.AckR
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Sound
+import DhcpEngine.Effect.Server.Acknowledge.Request
 
 /-! # DHCPREQUEST: `RequestContract`
 
@@ -26,46 +27,6 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 namespace DhcpServerRequest
 
 variable {M B O D J : Type} (inst : server.Memory M B O D J)
-
-/-- The part of `Server::request` after the server identifier test: the
-client's pool, the form of the request, and the answer. -/
-def tailOf (s : server.Server M B O D J) (request : server.request.Request) (interface : U32)
-    (out : Slice U8) (key : server.Key) :
-    Result (server.Outcome × server.Server M B O D J × Slice U8) := do
-  let i ← server.receive.net_of request interface
-  let o ← server.config.pool_of s.config.pools i
-  match o with
-  | none => ok (server.Outcome.Silent, s, out)
-  | some p =>
-    let o1 ← server.receive.request_kind request
-    match o1 with
-    | none => ok (server.Outcome.Silent, s, out)
-    | some k =>
-      let b0 ← server.request.Request.identified request
-      if b0
-      then
-        let b ← server.acknowledge.Server.may_acknowledge inst s p key k request.header.xid
-        if b
-        then
-          let (o2, self1, out1) ←
-            server.acknowledge.Server.acknowledge inst s request p key k out
-          match o2 with
-          | none =>
-            let b2 ← server.acknowledge.Server.should_nak inst self1 p key k
-            if b2
-            then
-              let (outcome, out2) ← server.acknowledge.Server.nak inst self1 request p out1
-              ok (outcome, self1, out2)
-            else ok (server.Outcome.Silent, self1, out1)
-          | some outcome => ok (outcome, self1, out1)
-        else
-          let b1 ← server.acknowledge.Server.should_nak inst s p key k
-          if b1
-          then
-            let (outcome, out1) ← server.acknowledge.Server.nak inst s request p out
-            ok (outcome, s, out1)
-          else ok (server.Outcome.Silent, s, out)
-      else ok (server.Outcome.Silent, s, out)
 
 /-- What the answer to a DHCPREQUEST on the client's pool is: silence that
 changes nothing (for a request that names no client too), a DHCPNAK that
@@ -110,40 +71,21 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List
 /-- `may_acknowledge` passes a SELECTING request only when `answered` finds
 the offer it answers. -/
 theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
-    (q a xid : U32) (hp : pool.val < s.config.pools.val.length)
+    (q a xid : U32) (_hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Selecting q a) xid = ok true) :
     ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o) := by
-  unfold server.acknowledge.Server.may_acknowledge at h
-  rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h
-  simp only at h
-  obtain ⟨b, -, h⟩ := bind_eq_ok.1 h
-  cases b with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨row, -, h⟩ := bind_eq_ok.1 h
-  obtain ⟨kv, -, h⟩ := bind_eq_ok.1 h
-  have hans : ∀ c : Bool, (if c then (do
-        let o2 ← server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid
-        match o2 with
-        | none => ok false
-        | some _ => ok true) else ok false) = ok true →
+  suffices ∀ res, DhcpServerAck.MayAckRun inst s pool key xid (.Selecting q a) res → res = true →
       ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid =
-        ok (some o) := by
-    intro c hc
-    split at hc
-    · obtain ⟨o, ho, hc⟩ := bind_eq_ok.1 hc
-      cases o with
-      | none => simp at hc
-      | some o => exact ⟨o, ho⟩
-    · simp at hc
-  cases kv with
-  | none =>
-    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
-    exact hans _ h
-  | some _ =>
-    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
-    exact hans _ h
+        ok (some o) from
+    this _ ((DhcpServerAck.may_acknowledge_effect inst s pool key _ xid _).1 h) rfl
+  intro res hr hres
+  cases hr with
+  | sel_unavailable => cases hres
+  | sel_outside => cases hres
+  | @sel _ _ _ _ _ _ o _ _ _ _ _ _ ho =>
+    cases o with
+    | none => simp at hres
+    | some o => exact ⟨o, ho⟩
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
     (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)
@@ -156,21 +98,31 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
     (hroom : 548 ≤ out.val.length) (hkeyOf : keyOf key = m.key) (hklen : key.length.val ≤ 255)
     (hreqs : ∀ c, server.request.Request.requests r jsl c = ok (m.requests (oct c)))
     (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
-    (h : tailOf inst s r iface out key = ok (o, s', out')) :
+    (h : DhcpServerAck.TailRun inst s r iface key out (o, s', out')) :
     TailOk inst s m (ip iface) o s' out' := by
   have htype : m.msgType = some .request := by rw [hr.type, hkind]; rfl
   have hsf := sound_of inst s hI
-  unfold tailOf at h
   obtain ⟨n, hn', hnv⟩ := net_of_spec r m iface hr hkind
-  rw [hn', bind_ok] at h
-  obtain ⟨po, hpo, hpat, hplt⟩ := pool_of_spec s.config.pools n
-  rw [hpo, bind_ok] at h
-  cases po with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
-  | some pool =>
-    simp only at h
+  generalize hres : (o, s', out') = res at h
+  cases h with
+  | no_pool _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    exact Or.inl ⟨hres.1, hres.2.1⟩
+  | no_kind _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    exact Or.inl ⟨hres.1, hres.2.1⟩
+  | unidentified _ _ _ _ =>
+    simp only [Prod.mk.injEq] at hres
+    exact Or.inl ⟨hres.1, hres.2.1⟩
+  | @asked pool k _ ask hrest =>
+    obtain ⟨⟨n', hn'', hpo⟩, hko, -⟩ := ask
+    rw [hn'] at hn''
+    have hn'' := DhcpServerEffect.ok_inj hn''
+    subst n'
+    obtain ⟨po, hpo', hpat, hplt⟩ := pool_of_spec s.config.pools n
+    rw [hpo] at hpo'
+    have hpo' := DhcpServerEffect.ok_inj hpo'
+    subst po
     have hp := hplt pool rfl
     obtain ⟨p, hpp⟩ : ∃ p, s.config.pools.val[pool.val]? = some p :=
       ⟨_, List.getElem?_eq_getElem hp⟩
@@ -182,143 +134,134 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
         idLe := hidle, key := hkeyOf, keyLen := hklen, requests := hreqs, room := hroom }
     have hkey : (specCfg s.config).key m (ip iface) = scopedOf s.config.pools.val pool key :=
       key_of_pool s.config pool p hpp m (ip iface) hnet key hkeyOf
-    obtain ⟨ko, hko, h⟩ := bind_eq_ok.1 h
-    cases ko with
-    | none =>
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
-    | some k =>
-      have hks := request_kind_spec r k hko
-      simp only at h
-      -- an INIT-REBOOT request is of the form `Rebooting`
-      have hreboot : m.isInitRebootRequest = true → ∃ a, k = .Rebooting a ∧
-          m.requestedIp = some (ip a) := by
+    have hks := request_kind_spec r k hko
+    -- an INIT-REBOOT request is of the form `Rebooting`
+    have hreboot : m.isInitRebootRequest = true → ∃ a, k = .Rebooting a ∧
+        m.requestedIp = some (ip a) := by
+      intro hir
+      obtain ⟨hsid, _, hc⟩ := init_reboot_of r m hr hir
+      cases k with
+      | Selecting c a =>
+        rw [hks.1] at hsid
+        cases hsid
+      | Extending a => exact (hks.2.2.1 hc).elim
+      | Rebooting a =>
+        refine ⟨a, rfl, ?_⟩
+        have hq := hr.requested
+        rw [hks.2.1] at hq
+        unfold AddrRel at hq
+        exact hq.2
+    -- the binding the server holds for the client
+    obtain ⟨row, hrow, hfound⟩ := binding_of_spec inst laws s hI pool key hp hklen
+    obtain ⟨hfnone, hfsome⟩ := db_binding_found inst s hI _ row hfound
+    have hbound : ∀ j, server.receive.Server.binding_of inst s pool key = ok (some j) →
+        ∃ b, (dbOf inst s).binding ((specCfg s.config).key m (ip iface)) = some b := by
+      intro j hj
+      rw [hrow] at hj
+      simp only [ok.injEq] at hj
+      subst hj
+      obtain ⟨_, b, _, ⟨_, hdb⟩⟩ := hfsome j rfl
+      exact ⟨_, by rw [hkey]; exact hdb⟩
+    -- no DHCPACK to give, and the client's notion is wrong: a DHCPNAK
+    have nakcase : ∀ (outx : Slice U8) (o3 : server.Outcome) (out1 : Slice U8),
+        548 ≤ outx.val.length →
+        server.acknowledge.Server.should_nak inst s pool key k = ok true →
+        server.acknowledge.Server.nak inst s r pool outx = ok (o3, out1) →
+        TailOk inst s m (ip iface) o3 s out1 := by
+      intro outx o3 out1 hroomx hb1 hnak
+      have hRPx : ReplyPremises s.config pool key r jsl m (ip iface) outx :=
+        { hRP with room := hroomx }
+      rcases hn s pool key r jsl m (ip iface) (dbOf inst s) outx o3 out1 hjsl hRPx htype hnak with
+        hsil | ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩
+      · exact Or.inl ⟨hsil, rfl⟩
+      · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩, ?_⟩)
+        intro hir hnone hon
+        obtain ⟨a, hka, hreq⟩ := hreboot hir
+        subst hka
+        rcases should_nak_reboot inst s pool key a hp hb1 with hoff | ⟨j, hj⟩
+        · rw [List.getElem?_eq_getElem hp] at hpp
+          cases hpp
+          exact off_subnet s.config hsf pool _ (List.getElem?_eq_getElem hp) _ hnet a hoff
+            (hon _ hreq)
+        · obtain ⟨b, hb⟩ := hbound j hj
+          rw [hnone] at hb
+          cases hb
+    have hk54 : m.has 54 = true → ∃ q a, k = .Selecting q a := by
+      intro h54
+      have hsv := hr.serverId
+      cases k with
+      | Selecting q a => exact ⟨q, a, rfl⟩
+      | Rebooting a =>
+        rw [hks.1] at hsv
+        unfold AddrRel at hsv
+        simp [Dhcp.Message.has, hsv.1] at h54
+      | Extending a =>
+        rw [hks.1] at hsv
+        unfold AddrRel at hsv
+        simp [Dhcp.Message.has, hsv.1] at h54
+    have hans : server.acknowledge.Server.may_acknowledge inst s pool key k r.header.xid =
+        ok true → ∀ q a, k = .Selecting q a →
+        ∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
+      intro hb q a hq
+      subst hq
+      exact may_ack_selecting inst s pool key q a r.header.xid hp hb
+    cases hrest with
+    | @acked oc s1 out1 hb hack =>
+      have h' := hres.symm
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨h1, h2, h3⟩ := h'
+      subst h1 h2 h3
+      rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
+        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨ho2, -, -⟩ | ⟨oc', hoc, hdone⟩ |
+          ⟨oc', hoc, hs1, ⟨h54, hnak⟩⟩
+      · cases ho2
+      · cases hoc
+        refine Or.inr (Or.inr ⟨hdone, ?_⟩)
         intro hir
-        obtain ⟨hsid, _, hc⟩ := init_reboot_of r m hr hir
-        cases k with
-        | Selecting c a =>
-          rw [hks.1] at hsid
-          cases hsid
-        | Extending a => exact (hks.2.2.1 hc).elim
-        | Rebooting a =>
-          refine ⟨a, rfl, ?_⟩
-          have hq := hr.requested
-          rw [hks.2.1] at hq
-          unfold AddrRel at hq
-          exact hq.2
-      -- the binding the server holds for the client
-      obtain ⟨row, hrow, hfound⟩ := binding_of_spec inst laws s hI pool key hp hklen
-      obtain ⟨hfnone, hfsome⟩ := db_binding_found inst s hI _ row hfound
-      have hbound : ∀ j, server.receive.Server.binding_of inst s pool key = ok (some j) →
-          ∃ b, (dbOf inst s).binding ((specCfg s.config).key m (ip iface)) = some b := by
-        intro j hj
-        rw [hrow] at hj
-        simp only [ok.injEq] at hj
-        subst hj
-        obtain ⟨_, b, _, ⟨_, hdb⟩⟩ := hfsome j rfl
-        exact ⟨_, by rw [hkey]; exact hdb⟩
-      -- no DHCPACK to give: a DHCPNAK when the notion of the client is wrong, else silence
-      have nakcase : ∀ (outx : Slice U8), 548 ≤ outx.val.length →
-          (do
-            let b1 ← server.acknowledge.Server.should_nak inst s pool key k
-            if b1
-            then
-              let (outcome, out1) ← server.acknowledge.Server.nak inst s r pool outx
-              ok (outcome, s, out1)
-            else ok (server.Outcome.Silent, s, outx) : Result _) = ok (o, s', out') →
-          TailOk inst s m (ip iface) o s' out' := by
-        intro outx hroomx h
-        have hRPx : ReplyPremises s.config pool key r jsl m (ip iface) outx :=
-          { hRP with room := hroomx }
-        obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
-        cases b1 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-          exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨⟨o3, out1⟩, hnak, h⟩ := bind_eq_ok.1 h
-          have h' : (ok (o3, s, out1) : Result _) = ok (o, s', out') := h
-          simp only [ok.injEq, Prod.mk.injEq] at h'
-          obtain ⟨h1, h2, h3⟩ := h'
-          subst h1 h2 h3
-          rcases hn s pool key r jsl m (ip iface) (dbOf inst s) outx o3 out1 hjsl hRPx htype hnak with
-            hsil | ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩
-          · exact Or.inl ⟨hsil, rfl⟩
-          · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩, ?_⟩)
-            intro hir hnone hon
-            obtain ⟨a, hka, hreq⟩ := hreboot hir
-            subst hka
-            rcases should_nak_reboot inst s pool key a hp hb1 with hoff | ⟨j, hj⟩
-            · rw [List.getElem?_eq_getElem hp] at hpp
-              cases hpp
-              exact off_subnet s.config hsf pool _ (List.getElem?_eq_getElem hp) _ hnet a hoff
-                (hon _ hreq)
-            · obtain ⟨b, hb⟩ := hbound j hj
-              rw [hnone] at hb
-              cases hb
-      obtain ⟨bi, hbi, h⟩ := bind_eq_ok.1 h
-      cases bi with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-        exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
-      | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at h
-        obtain ⟨⟨o2, s1, out1⟩, hack, h⟩ := bind_eq_ok.1 h
-        have hk54 : m.has 54 = true → ∃ q a, k = .Selecting q a := by
-          intro h54
-          have hsv := hr.serverId
-          cases k with
-          | Selecting q a => exact ⟨q, a, rfl⟩
-          | Rebooting a =>
-            rw [hks.1] at hsv
-            unfold AddrRel at hsv
-            simp [Dhcp.Message.has, hsv.1] at h54
-          | Extending a =>
-            rw [hks.1] at hsv
-            unfold AddrRel at hsv
-            simp [Dhcp.Message.has, hsv.1] at h54
-        have hans : ∀ q a, k = .Selecting q a →
-            ∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
-          intro q a hq
-          subst hq
-          exact may_ack_selecting inst s pool key q a r.header.xid hp hb
-        rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
-          hRP htype k hko hk54 hans o2 s1 out1 hack with ⟨ho2, hs1, hlen1⟩ | ⟨oc, hoc, hdone⟩ |
-            ⟨oc, hoc, hs1, ⟨h54, hnak⟩⟩
-        · -- the DHCPACK could not be built: the request falls through to the DHCPNAK test
-          subst ho2
-          rw [hs1] at h
-          exact nakcase out1 (by rw [hlen1]; exact hroom) h
-        · subst hoc
-          have h' : (ok (oc, s1, out1) : Result _) = ok (o, s', out') := h
-          simp only [ok.injEq, Prod.mk.injEq] at h'
-          obtain ⟨h1, h2, h3⟩ := h'
-          subst h1 h2 h3
-          refine Or.inr (Or.inr ⟨hdone, ?_⟩)
+        obtain ⟨a, hka, _⟩ := hreboot hir
+        subst hka
+        obtain ⟨j, hj⟩ := may_ack_reboot inst s pool key a hp r.header.xid hb
+        exact hbound j hj
+      · cases hoc
+        subst hs1
+        rcases hnak with hsil | ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩
+        · exact Or.inl ⟨hsil, rfl⟩
+        · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩, ?_⟩)
           intro hir
-          obtain ⟨a, hka, _⟩ := hreboot hir
-          subst hka
-          obtain ⟨j, hj⟩ := may_ack_reboot inst s pool key a hp r.header.xid hb
-          exact hbound j hj
-        · subst hoc
-          rw [hs1] at h
-          have h' : (ok (oc, s, out1) : Result _) = ok (o, s', out') := h
-          simp only [ok.injEq, Prod.mk.injEq] at h'
-          obtain ⟨h1, h2, h3⟩ := h'
-          subst h1 h2 h3
-          rcases hnak with hsil | ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩
-          · exact Or.inl ⟨hsil, rfl⟩
-          · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, ⟨hfacts, h56⟩⟩, ?_⟩)
-            intro hir
-            simp [Dhcp.Message.isInitRebootRequest, h54] at hir
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        exact nakcase out hroom h
+          simp [Dhcp.Message.isInitRebootRequest, h54] at hir
+    | @unacked_nak oc s1 out1 out2 hb hack hw hnak =>
+      -- the DHCPACK could not be built: the request falls through to the DHCPNAK test
+      have h' := hres.symm
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨h1, h2, h3⟩ := h'
+      subst h1 h2 h3
+      rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
+        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨-, hs1, hlen1⟩ | ⟨oc', hoc, -⟩ |
+          ⟨oc', hoc, -⟩
+      · subst hs1
+        exact nakcase out1 _ _ (by rw [hlen1]; exact hroom) hw hnak
+      · cases hoc
+      · cases hoc
+    | @unacked_silent s1 out1 hb hack _ =>
+      have h' := hres.symm
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨h1, h2, h3⟩ := h'
+      subst h1 h2 h3
+      rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
+        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨-, hs1, -⟩ | ⟨oc', hoc, -⟩ |
+          ⟨oc', hoc, -⟩
+      · exact Or.inl ⟨rfl, hs1⟩
+      · cases hoc
+      · cases hoc
+    | @nak oc out1 _ hw hnak =>
+      have h' := hres.symm
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨h1, h2, h3⟩ := h'
+      subst h1 h2 h3
+      exact nakcase out _ _ hroom hw hnak
+    | silent _ _ =>
+      simp only [Prod.mk.injEq] at hres
+      exact Or.inl ⟨hres.1, hres.2.1⟩
 
 /-! ## The spec's step -/
 
@@ -512,12 +455,30 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
     rw [hkind] at hd
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
   have hsid := hr0.serverId
-  unfold server.acknowledge.Server.request at h
-  -- a client identifier longer than the server keeps: silent, nothing changed (RFC 2131
-  -- section 4.2: servers "are not required to respond to every DHCPDISCOVER and DHCPREQUEST")
-  by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
-  · simp only [hlong, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
+  obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
+  have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+  have hreqs := hrf jsl hjv
+  have hr : ReqOf r m jsl.val := hjv ▸ hr0
+  -- a client identifier the server keeps: the client's key
+  have short : ¬ r.client_id.length > s.config.client_id_bytes_max →
+      ∃ key, server.request.Request.key r jsl = ok key ∧ keyOf key = m.key ∧
+        key.length.val ≤ 255 ∧ r.client_id.length.val ≤ s.config.client_id_bytes_max.val ∧
+        r.client_id.length.val ≤ 255 := by
+    intro hlong
+    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+      omega
+    have hidle : r.client_id.length.val ≤ 255 :=
+      le_trans hid (DhcpServerSound.sound_settings _ hI.sound).clientIdMax
+    obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
+    exact ⟨key, hkey, hkeyOf, hklen, hid, hidle⟩
+  generalize hres : (o, s', out') = res at h
+  cases (DhcpServerAck.request_effect inst s r iface out _).1 h with
+  | long _ =>
+    -- a client identifier longer than the server keeps: silent, nothing changed (RFC 2131
+    -- section 4.2: servers "are not required to respond to every DHCPDISCOVER and DHCPREQUEST")
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
     refine ⟨⟨hI, rfl, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩,
       DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
     cases h54 : m.has 54 with
@@ -530,67 +491,75 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
       | some sid =>
         exact step_54 _ _ _ _ _ _ m _ hop htype h54 sid hsv
           (fun _ => Or.inl ⟨rfl, same_refl _⟩) (fun _ => ⟨rfl, same_refl _⟩)
-  simp only [hlong, ↓reduceIte] at h
-  have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
-    have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
-    omega
-  have hidle : r.client_id.length.val ≤ 255 :=
-    le_trans hid (DhcpServerSound.sound_settings _ hI.sound).clientIdMax
-  obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
-  have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
-  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
-  have hreqs := hrf jsl hjv
-  have hr : ReqOf r m jsl.val := hjv ▸ hr0
-  rw [hjsl, bind_ok, hkey, bind_ok] at h
-  cases hs : r.server_id with
-  | Absent =>
-    rw [hs] at h hsid
-    simp only at h
-    unfold AddrRel at hsid
-    have h54 : m.has 54 = false := by simp [Dhcp.Message.has, hsid.1]
-    have ht : tailOf inst s r iface out key = ok (o, s', out') := h
-    have htail := tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle
-      hroom hkeyOf hklen hreqs o s' out' ht
-    exact ⟨answers_no54 inst s hI m iface o s' out' hop htype h54 htail,
-      holds_of_tail inst s m iface o s' out' htype htail⟩
-  | Invalid =>
-    rw [hs] at h hsid
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨h1, h2, _⟩ := h
-    subst h1 h2
+  | invalid _ _ _ hs =>
+    simp only [Prod.mk.injEq] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := hres
+    rw [hs] at hsid
     unfold AddrRel at hsid
     have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsid.1]
     refine ⟨⟨hI, rfl, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩,
       DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
     exact step_54_none _ _ _ _ _ _ m _ hop htype h54 hsid.2 ⟨rfl, same_refl _⟩
-  | Valid chosen =>
-    rw [hs] at h hsid
-    simp only at h
+  | @declined j0 key0 chosen s1 hlong hj0 hk0 hs hob hforget =>
+    obtain ⟨key, hkey, -, -, -, -⟩ := short hlong
+    rw [hjsl] at hj0
+    have hj0 := DhcpServerEffect.ok_inj hj0
+    subst j0
+    rw [hkey] at hk0
+    have hk0 := DhcpServerEffect.ok_inj hk0
+    subst key0
+    have h' := hres.symm
+    simp only [Prod.mk.injEq] at h'
+    obtain ⟨h1, h2, _⟩ := h'
+    subst h1 h2
+    rw [hs] at hsid
     unfold AddrRel at hsid
     have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsid.1]
-    obtain ⟨ob, hob, hobiff⟩ := own_address_spec s.config.pools chosen
-    rw [hob, bind_ok] at h
-    cases ob with
-    | true =>
-      simp only [↓reduceIte] at h
-      have ht : tailOf inst s r iface out key = ok (o, s', out') := h
-      have htail := tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle
-        hroom hkeyOf hklen hreqs o s' out' ht
-      exact ⟨answers_54 inst s hI m iface o s' out' hop htype h54 _ hsid.2 (hobiff.1 rfl) htail,
-        holds_of_tail inst s m iface o s' out' htype htail⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨s1, hforget, h⟩ := bind_eq_ok.1 h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨h1, h2, _⟩ := h
-      subst h1 h2
-      obtain ⟨hinv, hnow, hsame⟩ := forget_inv inst laws s s1 hI key hforget
-      have hoffers := (forget_offer_spec inst laws s hI.olen key s1 hforget).offers_eq
-      refine ⟨⟨hinv, hnow, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩,
-        DhcpServerShouldR.holds_none inst _ s m iface _ _ _ rfl (fun x hx => by
-          rw [hoffers] at hx
-          exact List.mem_of_mem_filter hx)⟩
-      exact step_54 _ _ _ _ _ _ m _ hop htype h54 _ hsid.2
-        (fun hself => absurd (hobiff.2 hself) (by simp)) (fun _ => ⟨rfl, hsame⟩)
+    obtain ⟨ob, hob', hobiff⟩ := own_address_spec s.config.pools chosen
+    rw [hob] at hob'
+    cases DhcpServerEffect.ok_inj hob'
+    obtain ⟨hinv, hnow, hsame⟩ := forget_inv inst laws s s1 hI key hforget
+    have hoffers := (forget_offer_spec inst laws s hI.olen key s1 hforget).offers_eq
+    refine ⟨⟨hinv, hnow, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩,
+      DhcpServerShouldR.holds_none inst _ s m iface _ _ _ rfl (fun x hx => by
+        rw [hoffers] at hx
+        exact List.mem_of_mem_filter hx)⟩
+    exact step_54 _ _ _ _ _ _ m _ hop htype h54 _ hsid.2
+      (fun hself => absurd (hobiff.2 hself) (by simp)) (fun _ => ⟨rfl, hsame⟩)
+  | @absent j0 key0 _ hlong hj0 hk0 hs ht =>
+    obtain ⟨key, hkey, hkeyOf, hklen, hid, hidle⟩ := short hlong
+    rw [hjsl] at hj0
+    have hj0 := DhcpServerEffect.ok_inj hj0
+    subst j0
+    rw [hkey] at hk0
+    have hk0 := DhcpServerEffect.ok_inj hk0
+    subst key0
+    subst hres
+    rw [hs] at hsid
+    unfold AddrRel at hsid
+    have h54 : m.has 54 = false := by simp [Dhcp.Message.has, hsid.1]
+    have htail := tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle
+      hroom hkeyOf hklen hreqs o s' out' ht
+    exact ⟨answers_no54 inst s hI m iface o s' out' hop htype h54 htail,
+      holds_of_tail inst s m iface o s' out' htype htail⟩
+  | @chosen j0 key0 chosen _ hlong hj0 hk0 hs hob ht =>
+    obtain ⟨key, hkey, hkeyOf, hklen, hid, hidle⟩ := short hlong
+    rw [hjsl] at hj0
+    have hj0 := DhcpServerEffect.ok_inj hj0
+    subst j0
+    rw [hkey] at hk0
+    have hk0 := DhcpServerEffect.ok_inj hk0
+    subst key0
+    subst hres
+    rw [hs] at hsid
+    unfold AddrRel at hsid
+    have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsid.1]
+    obtain ⟨ob, hob', hobiff⟩ := own_address_spec s.config.pools chosen
+    rw [hob] at hob'
+    cases DhcpServerEffect.ok_inj hob'
+    have htail := tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle
+      hroom hkeyOf hklen hreqs o s' out' ht
+    exact ⟨answers_54 inst s hI m iface o s' out' hop htype h54 _ hsid.2 (hobiff.1 rfl) htail,
+      holds_of_tail inst s m iface o s' out' htype htail⟩
 
 end DhcpServerRequest

@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.Reply.Octets
 import DhcpEngine.Effect.Server.Reply.Destination
 import DhcpEngine.Effect.Server.Reply.BROADCAST
+import DhcpEngine.Effect.Server.Acknowledge.Nak
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)
 
@@ -42,50 +43,44 @@ theorem nak_contract (inst : server.Memory M B O D J) :
   intro s p k r j m rx db out o out' hj hp htype h
   have hpool := hp.pool
   have hreq := hp.req
-  unfold server.acknowledge.Server.nak at h
-  rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
   obtain ⟨d0, hd0, hok0, hi0⟩ := new_spec
-  rw [hd0, bind_ok] at h
-  obtain ⟨b1, d1, hc1, ⟨hok1, hi1, -⟩⟩ :=
+  generalize hres : (o, out') = res at h
+  cases (DhcpServerAck.nak_effect inst s r p out _).1 h with
+  | uncontrolled => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
+  | unclosed => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
+  | unencoded => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
+  | @sent _ d d1 d2 d3 _ fx out1 len dest hpl hd hc1 hj' hc2 hfx henc hdest =>
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hres.symm
+  right
+  rw [DhcpEncode.slice_idx _ _ hpool] at hpl
+  cases DhcpServerEffect.ok_inj hpl
+  rw [hd0] at hd
+  cases DhcpServerEffect.ok_inj hd
+  rw [hj] at hj'
+  cases DhcpServerEffect.ok_inj hj'
+  obtain ⟨b1, d1', hc1', ⟨hok1, hi1, -⟩⟩ :=
     controls_spec d0 .Nak (s.config.pools.val[p.val]'hpool).server_address hok0
-  rw [hc1, bind_ok₂] at h
-  cases b1
-  · left; simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    exact h.1.symm
-  simp only [↓reduceIte] at h
+  rw [hc1] at hc1'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hc1')
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
-  rw [hj, bind_ok] at h
-  obtain ⟨b2, d2, hc2, ⟨hok2, hi2, -⟩⟩ := closing_spec d1 r j .Nak hok1 hreq.clientIdIn
-  rw [hc2, bind_ok₂] at h
-  cases b2
-  · left; simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    exact h.1.symm
-  simp only [↓reduceIte] at h
+  obtain ⟨b2, d2', hc2', ⟨hok2, hi2, -⟩⟩ := closing_spec d1 r j .Nak hok1 hreq.clientIdIn
+  rw [hc2] at hc2'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hc2')
   have hi2 := hi2 rfl
   have hitems : itemsOf d2 = nakItems r j.val w := by
     rw [hi2, hi1, hi0]; rfl
-  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec s.config r .Nak 0#u32
-  rw [hfx, bind_ok] at h
-  obtain ⟨⟨eo, d3, out1⟩, henc, h⟩ := DhcpEncode.bind_eq_ok h
-  cases eo with
-  | none =>
-    left
-    change ok (server.Outcome.Silent, out1) = ok (o, out') at h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact h.1.symm
-  | some len =>
-  right
+  obtain ⟨fx', hfx', hfxs⟩ := fixed_spec s.config r .Nak 0#u32
+  rw [hfx] at hfx'
+  cases DhcpServerEffect.ok_inj hfx'
   set pl := s.config.pools.val[p.val]'hpool with hpl
   have hmem : pl ∈ s.config.pools.val := List.getElem_mem hpool
   have hpoolOf : poolAt s.config.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
   -- the destination
   obtain ⟨dst, hdst, hdi⟩ := DhcpServerRoute.nak_is s.config r pl.server_address
-  change Std.bind (server.reply.destination s.config r .Nak 0#u32 pl.server_address)
-    (fun dest => ok (server.Outcome.Reply len dest, out1)) = ok (o, out') at h
-  rw [hdst, bind_ok, Result.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  refine ⟨len, dst, rfl, ?_⟩
+  rw [hdest] at hdst
+  cases DhcpServerEffect.ok_inj hdst
+  refine ⟨len, dest, rfl, ?_⟩
   -- the encoding
   have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r j.val w
   have henc_spec :=
@@ -139,7 +134,7 @@ theorem nak_contract (inst : server.Memory M B O D J) :
   have hsi := hhf.siaddr
   have hbr := hhf.broadcast
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
-    common_facts s.config pl hmem m rx hpoolOf hreq.maxSize dst
+    common_facts s.config pl hmem m rx hpoolOf hreq.maxSize dest
       hdi.source b (by omega) mm hsid
   change mm.ciaddr = _ at hci
   change mm.yiaddr = _ at hyi
