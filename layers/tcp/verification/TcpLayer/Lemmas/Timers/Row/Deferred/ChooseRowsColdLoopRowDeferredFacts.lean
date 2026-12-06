@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -344,7 +345,7 @@ private theorem offerTail_row_deferred_facts
           rcases result with empty | ⟨_, clock, live, seated⟩ | retry
           · exact False.elim ((by decide : (1#u8 : U8) ≠ 0#u8) empty)
           · exact ⟨clock, live, seated⟩
-          · exact False.elim ((by unfold PLAN_AGAIN; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
+          · exact False.elim ((by rewrite [PLAN_AGAIN_eq]; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
         have hsel : (effNow s now).val ≤ selected.now.val ∧ selected.state ≠ .Closed ∧
             SynSeated selected := by
           change offerReplanLocal mem s (effNow s now) c b3 res = ok (b4, selected, flags) at replanned

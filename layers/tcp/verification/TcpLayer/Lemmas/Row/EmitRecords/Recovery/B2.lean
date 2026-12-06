@@ -58,6 +58,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransSyncBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopRowEmitRecordsRecoveryB2: more `RowRecovery` clauses of the changed row across a row emit
 
@@ -108,7 +110,7 @@ theorem emit_una_since_far (C : EmitRecCtx mem laws config key s' s'' cs l at_ r
   have w_ft0 := (C.hRowsP.1.slot_wf at_ row C.hslot).connected
   obtain ⟨_, _, una_next, next_max, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, f_rto_lo, _⟩ := w_ft0 C.hfour
-  have farMax : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersWake.far_val
+  have farMax : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have occupied (idle : row.send.una = row.send.max) (none : row.retrans.first_handoff = .None) :
       0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
     have hfh' : row'.retrans.first_handoff = .None := by
@@ -340,8 +342,8 @@ theorem syn_and_eq_mask (f : U8) :
     ((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = (f &&& arrive.SYN) := by
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, UScalar.val_or]
-  have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-  have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+  have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+  have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
   rw [hs, hf, Nat.land_assoc, show ((2 : Nat) ||| 1) &&& 2 = 2 from rfl]
 
 theorem syn_and_ne_iff (f : U8) : (f &&& arrive.SYN) ≠ 0#u8 ↔ f.val.testBit 1 = true := by

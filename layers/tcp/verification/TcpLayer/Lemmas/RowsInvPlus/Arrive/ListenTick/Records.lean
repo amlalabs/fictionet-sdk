@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # A listener left by the arrival's tick takes the segment, at a named witness
 
@@ -450,7 +451,7 @@ theorem listen_tick_records
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
               conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
             unfold conn.Conn.tx_tos
-            cases stamped.agreed.ecn <;> simp [arrive.RST, arrive.SYN, lift]
+            cases stamped.agreed.ecn <;> simp [arrive.RST_eq, arrive.SYN_eq, lift]
           have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos
               stamped.hop_limit := by
             have st : stamped.incarnation.state = .SynReceived := acceptedState

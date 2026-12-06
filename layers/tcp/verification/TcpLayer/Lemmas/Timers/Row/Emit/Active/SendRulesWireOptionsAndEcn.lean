@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +194,7 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
     have hsyn_f : b.plan.flags.val.testBit 1 = false := by
       have hv := congrArg UScalar.val hno_sr
       rw [UScalar.val_and, UScalar.val_or] at hv
-      have hsr : (arrive.SYN : U8).val ||| (arrive.RST : U8).val = 6 := by simp [arrive.SYN, arrive.RST]
+      have hsr : (arrive.SYN : U8).val ||| (arrive.RST : U8).val = 6 := by simp [arrive.SYN_eq, arrive.RST_eq]
       have h0v : (0#u8 : U8).val = 0 := rfl
       rw [hsr, h0v] at hv
       have htb := congrArg (fun n => Nat.testBit n 1) hv

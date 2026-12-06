@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: stage detail, non-advancing Karn and SACK stage specs of arrive_ack_with -/
 
@@ -284,7 +285,7 @@ theorem arrive_ack_with_stage_detail_spec
            tm.time_wait.val = min (r.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
            tm.wake = tm.time_wait)) := by
 
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by
@@ -576,7 +577,7 @@ theorem arrive_ack_with_sack_stage_spec
     unfold AckStall
     rw [window, time, count, r1]
     exact stall
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by

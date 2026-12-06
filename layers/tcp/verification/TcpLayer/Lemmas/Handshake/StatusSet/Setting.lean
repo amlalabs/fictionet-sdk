@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps -/
 
@@ -174,7 +175,7 @@ theorem settle_idle_wf {B E : Type}
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_allOnes]
         change seq.FAR.val = 2 ^ 64 - 1
-        simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+        simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       change (seq.FAR.bv : BitVec 64).getLsbD k = true
       rw [h1, BitVec.getLsbD_allOnes]
       exact decide_eq_true hk

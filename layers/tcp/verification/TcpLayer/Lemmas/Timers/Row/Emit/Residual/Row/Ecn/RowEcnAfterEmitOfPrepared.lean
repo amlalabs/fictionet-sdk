@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Ecn.EcnHoldClockAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -130,7 +131,7 @@ theorem row_ecn_after_emit_of_prepared
   have finPosition := ((rows.slot_wf at_ row slot).connected four).fin_sent
   have events := trace.events_ok
   have maxFar : row.send.max.val < seq.FAR.val :=
-    Nat.lt_trans ready.max_lt (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_trans ready.max_lt (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have newCount : newOctets inc.agreed inc.proto tx.seg =
       s'.built.plan.seq.val + s'.built.plan.text.val - max row.send.max.val s'.built.plan.seq.val := by
     apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst seqEq textEq

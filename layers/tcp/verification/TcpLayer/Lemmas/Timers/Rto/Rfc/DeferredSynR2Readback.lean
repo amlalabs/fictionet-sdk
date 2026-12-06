@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -340,7 +341,7 @@ theorem syn_r2_count_at_selected_expiry {B E : Type} (row : conn.Conn B E)
     4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired t]) (UInt32.ofNat row.incarnation.send.una.val) := by
   have exactCount := deferred_syn_due_trace_count row a tr t syn unacknowledged finite
     position clock count
-  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have reached : 3 < (rtoExpiryCount row).val := threshold ▸ selected
   rw [exactCount] at reached
   exact Nat.le_trans (Nat.succ_le_of_lt reached) (Nat.min_le_left _ _)

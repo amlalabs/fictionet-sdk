@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Data.Runs.Mem.RunsAddAtMemSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: an in-order take_text with a kept FIN in an open frame -/
 
@@ -141,7 +142,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
     rw [len] at writeRun
     have wide : (UScalar.cast .U64 count).val = count.val := cast_u64_usize count
     obtain ⟨next, nextRun, nextVal⟩ := add_ok c.recv.next (UScalar.cast .U64 count) (by
-      have limit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       rw [u64_max_eq, wide]
       omega)
     let changed : conn.Conn B E := { c with
@@ -192,7 +193,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
       writtenLen, _, oldBytes, uncoveredBytes⟩ :=
       TcpLayerTopDataRunsMem.arrive_write_uncovered_bytes_spec lwB lwE c c.recv.next text
         c.recv.next.val high ringWf runs (Nat.le_refl _) (by omega) (by
-          have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have limitVal : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have maxValue : U64.max = 2 ^ 64 - 1 := by
             rw [U64.max_def]
             simp only [U64.numBits, UScalarTy.numBits]
@@ -205,7 +206,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
       ring_extend_total_spec iR iM lwB written capped writtenWf (by rw [writtenCapacity, writtenLen]; omega)
     have wide : (UScalar.cast .U64 capped).val = capped.val := cast_u64_usize capped
     obtain ⟨newNext, newNextRun, newNextValue⟩ := add_ok c.recv.next (UScalar.cast .U64 capped) (by
-      have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have limitVal : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       rw [u64_max_eq, wide]
       omega)
     let writtenRow : conn.Conn B E := { c with incarnation.recv.next := newNext, recv_buffer := extended }

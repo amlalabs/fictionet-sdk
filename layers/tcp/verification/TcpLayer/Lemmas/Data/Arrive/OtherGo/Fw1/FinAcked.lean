@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # FIN-WAIT-1: an ACK covering our FIN with a SACK entry or an ECN-Echo cut (`TcpLayerTopDataArriveOtherGoFw1FinAcked`)
 
@@ -142,7 +143,7 @@ theorem otherGoFw1FinAckedMarkStep_holds : OtherGoFw1FinAckedMarkStep := by
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
         hnsr hntw hiu env.next_lim env.send_shift hgo hlift hadv hack_le env.cold
         (fun hF => by
-          have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have := env.max_lim; have := hsaved hF
           have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
           omega) hent

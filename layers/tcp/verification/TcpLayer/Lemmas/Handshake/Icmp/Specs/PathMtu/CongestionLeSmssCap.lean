@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Icmp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -187,7 +188,7 @@ def pathMtuReject
 
 theorem plateau_below_at_least_floor {x : U64} {reported : U32}
     (run : icmp.plateau_below x = ok reported) : 68 ≤ reported.val := by
-  unfold icmp.plateau_below icmp.MTU_MIN_V4 at run
+  (unfold icmp.plateau_below at run; rewrite [icmp.MTU_MIN_V4_eq] at run)
   split_ifs at run <;> simp only [ok.injEq] at run <;> subst run <;> scalar_tac
 
 /-- A report below the family floor preserves the whole native row. -/

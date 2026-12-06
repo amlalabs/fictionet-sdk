@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,7 +94,7 @@ theorem quiet_of_mask_clear {x : conn.Conn B E}
     (h18 : x.cold_mask.val &&& 18 = 0) :
     x.send_cold.prev_loss_end = 0#u64 ∧ x.congestion.recovery ≠ .Fast ∧
       x.settings.algorithm = .Reno := by
-  have hrx2 : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
+  have hrx2 : conn.COLD_RX.val = 2 := conn.COLD_RX_val
   have h2 : x.cold_mask.val &&& conn.COLD_RX.val = 0 := by
     have e : x.cold_mask.val &&& 2 = (x.cold_mask.val &&& 18) &&& 2 :=
       (congrArg (fun k => x.cold_mask.val &&& k) (by decide : (2 : Nat) = 18 &&& 2)).trans

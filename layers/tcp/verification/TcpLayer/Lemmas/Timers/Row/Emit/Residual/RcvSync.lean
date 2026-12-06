@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: rcv_sync and no owed RST after the emit -/
 
@@ -124,7 +125,7 @@ theorem rcv_sync_after_emit {Bf Rn : Type}
     · simp [hrf]
     rcases hearly_fin hrf with hfar | hlt
     · have hlim_lt : seq.LIMIT.val - 1 < seq.FAR.val := by
-        unfold seq.LIMIT seq.FAR; decide
+        rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
       have h1 : ¬ row.incarnation.recv_cold.early_fin.val < row'.incarnation.recv.edge.val := by
         rw [hfar]; omega
       have h2 : ¬ row.incarnation.recv_cold.early_fin.val < row.incarnation.recv.edge.val := by

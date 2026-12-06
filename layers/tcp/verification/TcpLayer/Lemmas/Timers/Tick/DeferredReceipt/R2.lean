@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the R2 conditions, the close and the return to LISTEN of a deferred handoff -/
 
@@ -107,9 +109,9 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
       probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
-  have hr1Val : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have hr1Val : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have h180Lt : (180000#u64).val < seq.FAR.val := by
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat]; decide
+    rw [seq.FAR_val]; decide
   by_cases hsyn : row.send.una = row.send.iss
   · have hnoAck : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hsynIff.mpr hsyn
     have hoEq : o = ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, true, none⟩ := by
@@ -628,7 +630,7 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
       · exact (hr2.2.2.2.2 ⟨hsyn, hw0, hpy⟩).elim
   have hge3 : 3 ≤ row.retrans.retransmissions.val := by
     have hgt : 3 < (rtoExpiryCount row).val := by
-      have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+      have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       rw [← hr1]; exact hr2.2.1
     have hact := rtoExpiryCount_of_eligible row hr2.1 hr2.2.2.2.2
     have hsat := core.num.U8.saturating_add_val_eq row.retrans.retransmissions 1#u8

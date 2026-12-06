@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -116,8 +117,8 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have notTimeWait : c.state ≠ .TimeWait := by
     rcases env.state with state | state | state | state | state | state <;>
       rw [state] <;> intro same <;> cases same
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega
   have hU2 : c.send.una.val < 2 ^ 62 := by
@@ -320,14 +321,14 @@ theorem go_ack_sender_log
   have max := inRangeFacts.max_kept
   have lastSend := inRangeFacts.last_send_kept
   have unaBound : c.send.una.val < 2 ^ 62 := by
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at unaLimit
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at unaLimit
     exact unaLimit
   obtain ⟨target, computed, position⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack unaBound)
   have eqAck := TcpLayerArrive.ok_inj (computed.symm.trans lifted)
   subst target
   have cycle : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans env.iss_lo env.iss_le_una
   have wireBound : sg.ack.val < 4294967296 := sg.ack.hBounds
   have four : HasFourTuple c.state := by

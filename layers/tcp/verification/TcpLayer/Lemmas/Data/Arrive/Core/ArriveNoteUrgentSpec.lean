@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -384,7 +385,7 @@ theorem seq_arm_spec (base delay : U64) :
   unfold seq.arm
   simp only [lift, bind_ok]
   set s := core.num.U64.saturating_add base delay
-  have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+  have hfar : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
   have h1v : (1#u64).val = 1 := rfl
   have hsv : s.val = min (base.val + delay.val) (2 ^ 64 - 1) := by
     have h := core.num.U64.saturating_add_val_eq base delay
@@ -434,7 +435,7 @@ theorem arrive_text_taken_spec {B E : Type}
       fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
   · simp only [himm, Bool.false_eq_true, ↓reduceIte]
     unfold arrive.Conn.text_taken_delayed
-    have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+    have hfar : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
     have h1v : (1#u64).val = 1 := rfl
     obtain ⟨fm1, hfm1, -, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) (by omega))
     rw [hfm1, bind_ok]

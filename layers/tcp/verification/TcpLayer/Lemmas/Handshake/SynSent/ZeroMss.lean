@@ -56,6 +56,8 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # SYN-SENT arrivals that leave no send room (RFC 9293 §3.10.7.3, §3.7.1)
 
@@ -185,7 +187,7 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
   · rw [hn.1, hseq]; rfl
   · rw [hn.2.1, hak]
   · rw [hn.2.2, hfl, show (arrive.RST ||| arrive.ACK) = 20#u8 by
-      unfold arrive.RST arrive.ACK; decide]
+      rewrite [arrive.RST_eq, arrive.ACK_eq]; decide]
     rfl
   · exact hf.2.2.1
   · exact hf.2.2.2.1
@@ -472,9 +474,9 @@ theorem arrive_synSent_zeroMss_bare
   have nextMax := bound.next_le_max
   have maxLimit := bound.max_lt_limit
   have flight := bound.send_room
-  have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have cycleValue : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   rw [cycleValue] at cycle
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1

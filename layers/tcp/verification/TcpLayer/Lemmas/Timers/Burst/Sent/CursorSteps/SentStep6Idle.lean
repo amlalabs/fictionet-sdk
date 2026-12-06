@@ -24,12 +24,14 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -68,10 +70,10 @@ private theorem sent_idle_deadline_step {B E : Type}
       min (kaDeadline c_pre6) (utDeadline c_pre6) ≤ now.val) :
     c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) := by
   have hnow_lt : now.val < seq.FAR.val ∨ now.val = seq.FAR.val := by
-    have : now.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+    have : now.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
     omega
   have hrto_min : 1000 ≤ min c.incarnation.rtt.rto.val seq.FAR.val := by
-    have : 1000 ≤ seq.FAR.val := by rw [far_val]; decide
+    have : 1000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
     omega
   have hka_elig_imp : (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false →
       (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false := by
@@ -334,7 +336,7 @@ theorem sent_final_progress {B E : Type}
   · have keptRank : resendRank self6 = resendRank c := by
       unfold resendRank
       rw [kept, cursor]
-    have cleared : self6.incarnation.ack_owed = false := (hack_t (by rw [ack]; unfold arrive.ACK; decide)).1
+    have cleared : self6.incarnation.ack_owed = false := (hack_t (by rw [ack]; rewrite [arrive.ACK_eq]; decide)).1
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_eq keptRank)
       hkao6_le hao6_le (Or.inr (Or.inr (by rw [cleared, owed]; decide)))
   rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩
@@ -649,8 +651,8 @@ theorem sent_end_facts {B E : Type}
     obtain ⟨e1, he1, hs3⟩ := bind_ok_inv hs3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs3)
     have he1v := add_ok_val64 built.plan.seq built.plan.text e1 he1
-    have hsyn0 : (((0#u8 : U8) &&& arrive.SYN) != 0#u8) = false := by unfold arrive.SYN; decide
-    have hfin0 : (((0#u8 : U8) &&& arrive.FIN) != 0#u8) = false := by unfold arrive.FIN; decide
+    have hsyn0 : (((0#u8 : U8) &&& arrive.SYN) != 0#u8) = false := by rewrite [arrive.SYN_eq]; decide
+    have hfin0 : (((0#u8 : U8) &&& arrive.FIN) != 0#u8) = false := by rewrite [arrive.FIN_eq]; decide
     refine ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]),
       Or.inl (by rw [hs2_eq, hs1_eq]), by rw [hsf0, hsyn0, hfin0]; simp [he1v], ?_, ?_,
       fun hf _ => by rw [hsf0, hfin0] at hf; cases hf⟩

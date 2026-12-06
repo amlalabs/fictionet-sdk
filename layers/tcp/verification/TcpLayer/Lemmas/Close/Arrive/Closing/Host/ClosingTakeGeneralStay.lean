@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +104,7 @@ theorem closing_arrive_row_timeWait
             ok (.None, final) ∧
         TwEntered final row.now := by
   intro useWith sack sack_len ce' reply final run
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hB2 : row.recv.next.val < 2 ^ 62 := by have := env.next_lim; omega
   -- The verdict `.accept`: no missing TSopt, no PAWS rejection, in the window.
   have hrst_s : seg.header.flags.rst = false := by rw [hsr.flags]; exact hrst
@@ -341,7 +342,7 @@ theorem closing_arrive_row_stay
             ok (.None, final) ∧
         final.state = .Closing := by
   intro useWith sack sack_len ce' reply final run
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hB2 : row.recv.next.val < 2 ^ 62 := by have := env.next_lim; omega
   -- The verdict `.accept`: no missing TSopt, no PAWS rejection, in the window.
   have hrst_s : seg.header.flags.rst = false := by rw [hsr.flags]; exact hrst

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The run at `early_last` after text held ahead of RCV.NXT (`TcpLayerTopArriveEarlyLast`)
 
@@ -411,7 +412,7 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     c'.recv_cold.early_last.val < c'.early.len.val ∧
       ∃ run, (lwE.view c'.early.rows).val[c'.recv_cold.early_last.val]? = some run ∧
         run.start.val ≤ q ∧ q < run.«end».val := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   unfold arrive.Conn.arrive_text at h
   replace h := bind_ok_inv h
   obtain ⟨⟨s, tt⟩, hst, h⟩ := h

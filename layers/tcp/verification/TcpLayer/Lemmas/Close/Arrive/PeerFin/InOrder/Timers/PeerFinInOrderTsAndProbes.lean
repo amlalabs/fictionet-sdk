@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.OpenGo.Tail
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -268,7 +269,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
         change ¬ (d5.recv.next.val ≤ d5.recv_cold.early_fin.val ∧
           d5.recv_cold.early_fin.val < d5.recv.edge.val)
         rw [h5recv, h5fin']; exact hk
-      have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
         apply Nat.pow_le_pow_right (by decide)
         rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]

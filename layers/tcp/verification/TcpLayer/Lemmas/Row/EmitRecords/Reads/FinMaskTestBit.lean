@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,8 +42,8 @@ theorem finMask_testBit (f : U8) :
   have h1 : ((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN).val =
       if f.val.testBit 0 then 1 else 0 := by
     rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
-    have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-    have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+    have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+    have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
     rw [hs, hf]
     have : f.val &&& 3 &&& 1 = f.val &&& 1 := by
       apply Nat.eq_of_testBit_eq; intro k

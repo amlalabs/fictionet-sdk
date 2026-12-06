@@ -18,12 +18,13 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpLayerTopInv
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offer_reset_facts)
@@ -143,7 +144,7 @@ theorem L2_lt (s : Tcp M Bf Rn Rw Ow) : L2 mem s < B2 := by
 
 theorem burst_lt_of_clock_gt {s s' : Tcp M Bf Rn Rw Ow}
     (hlt : s.clock.val < s'.clock.val) : burst mem s' < burst mem s := by
-  have hfar : s'.clock.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+  have hfar : s'.clock.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
   unfold burst
   exact lex6_lt_6 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') (L5_lt s')
     (by unfold L6; omega)

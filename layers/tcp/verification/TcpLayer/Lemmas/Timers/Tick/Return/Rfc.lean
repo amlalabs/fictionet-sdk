@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRfc`): the RFC side of an R2 return
 
@@ -129,7 +130,7 @@ theorem hut_false_of_idleNoClose (now : U64)
     (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_
   intro hfar hms hlt heq
   apply hno.2
-  have hF := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hF := seq.FAR_val
   have hms_lt : row.user_timeout_ms.val < seq.FAR.val := by
     rcases hut_ms with h | ⟨_, h⟩
     · exact absurd h hms
@@ -202,7 +203,7 @@ theorem r2ToListen_cond (now : U64)
   have finite : (180000#u64) ≠ seq.FAR := by
     intro eq
     have values := congrArg UScalar.val eq
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat, hlimit] at values
+    rw [seq.FAR_val, hlimit] at values
     omega
   have threshold : (thresholds tcpEndpointConfig inc.agreed tr y).2 =
       some (.timeoutsAndElapsed 4 180000) := by

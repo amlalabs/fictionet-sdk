@@ -39,6 +39,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedRows after the emit -/
 
@@ -160,7 +162,7 @@ theorem changedRows_after_emit
       intro h0; exact (bne_iff_ne.mp hfin_b) ((syn_fin_fin_eq _).mpr h0)
     have hv : (s'.built.plan.flags &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
     rw [UScalar.val_and] at hv
-    have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+    have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
     rw [hf1, Nat.and_two_pow] at hv
     cases hb : s'.built.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
   have hbit1_of_syn : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
@@ -170,7 +172,7 @@ theorem changedRows_after_emit
       intro h0; exact (bne_iff_ne.mp hsyn_b) ((syn_fin_syn_eq _).mpr h0)
     have hv : (s'.built.plan.flags &&& arrive.SYN).val ≠ 0 := fun h0 => hne1 (UScalar.eq_of_val_eq h0)
     rw [UScalar.val_and] at hv
-    have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    have hs2 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
     rw [hs2, Nat.and_two_pow] at hv
     cases hb : s'.built.plan.flags.val.testBit 1 <;> simp [hb] at hv; rfl
   have htxt65 : s'.built.plan.text.val ≤ 65535 := by
@@ -184,7 +186,7 @@ theorem changedRows_after_emit
       have htv : (UScalar.cast .Usize s'.built.plan.text).val = s'.built.plan.text.val := by
         rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
       omega
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hlt64_st : s'.built.plan.seq.val + s'.built.plan.text.val < 2 ^ 64 := by
     have hsq := ready.plan_facts.seq_le_max
     have hml := ready.max_lt
@@ -344,7 +346,7 @@ theorem changedRows_after_emit
         have hsyn_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
           have hs0 : (s'.built.plan.flags &&& arrive.SYN) = 0#u8 := by
             apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-            have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+            have hs2 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
             rw [hs2, Nat.and_two_pow, hbit1]; rfl
           rw [(syn_fin_syn_eq _).mpr hs0]; decide
         have hfs_eq : row'.incarnation.send.fin = conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (s'.built.plan.seq.val + s'.built.plan.text.val))) := by
@@ -542,7 +544,7 @@ theorem changedRows_after_emit
           have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
             have hf0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
               apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-              have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+              have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
               rw [hf1, Nat.and_two_pow, hfin0]; rfl
             rw [(syn_fin_fin_eq _).mpr hf0]; decide
           rw [hsyn_b, hfin_f, hseq_i, htxt0]; simp

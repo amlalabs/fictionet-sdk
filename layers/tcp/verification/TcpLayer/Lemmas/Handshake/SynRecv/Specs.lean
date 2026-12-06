@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -30,9 +31,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvSpecs
 
 /-! ## Local helpers -/
-
-private theorem far_val : seq.FAR.val = U64.max := by
-  simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
 
 private theorem sat_add_u64_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) U64.max := by
@@ -165,7 +163,7 @@ theorem seq_arm_spec (base delay : U64) :
       r.val = min (base.val + delay.val) (seq.FAR.val - 1) := by
   unfold seq.arm
   simp only [lift, bind_ok]
-  have hfar := far_val
+  have hfar := seq.FAR_val_max
   have hsat := sat_add_u64_val base delay
   by_cases heq : core.num.U64.saturating_add base delay = seq.FAR
   · simp only [heq, ↓reduceIte]
@@ -212,7 +210,7 @@ theorem text_taken_delayed_spec {B E : Type}
       (ackT ≠ c.incarnation.timers.ack → c.incarnation.timers.ack = seq.FAR ∧ ackT ≠ seq.FAR ∧
         ackT.val = min (c.now.val + c.settings.ack_delay_ms.val) (seq.FAR.val - 1)) := by
   unfold arrive.Conn.text_taken_delayed
-  have hfar := far_val
+  have hfar := seq.FAR_val_max
   have hge : (1#u64).val ≤ seq.FAR.val := by rw [hfar]; scalar_tac
   obtain ⟨f1, hf1, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) hge)
   rw [hf1, bind_ok]

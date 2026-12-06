@@ -47,6 +47,8 @@ import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -273,7 +275,7 @@ private theorem tw_branch_ack_go
   have hack_tn : segSpec.header.ack.toNat = seg.ack.val := by
     rw [env.hack_s, UInt32.toNat_ofNat_of_lt' (by simpa using seg.ack.hBounds)]
   have hU_lo : 4294967296 ≤ row.send.una.val := by
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have := env.hiss_lo; have := env.hiss_una; omega
   have hM_lt : row.send.max_window.val < 1073741824 := by have := env.hmaxw_le; omega
   have hack_lift_row : seq.lift_seq row.send.una seg.ack = ok ack := by
@@ -996,7 +998,7 @@ theorem tw_branch_classify
   have hos_le := (hwf0.connected h4t).outstanding_since
   have hlh_le := (hwf0.connected h4t).last_heard
   have hB : 4294967296 ≤ row.recv.next.val := by
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
   have hrx_lim : row.recv.next.val < seq.LIMIT.val := by omega
   have huna_lim : row.send.una.val < seq.LIMIT.val := by omega
@@ -1181,7 +1183,7 @@ theorem tw_branch_classify
   -- Relate Rust's `paws`, `acc` and zero-window allowance on `row2` to the RFC's
   obtain ⟨hfl_fin, hfl_syn, hfl_rst, hfl_ack, hfl_cwr⟩ := seg_flags_eq hfl_s
   have hfl_urg : segSpec.header.flags.urg = ((seg.flags &&& arrive.URG) != 0#u8) := by
-    rw [hfl_s]; exact (flags_bit_of_val seg.flags arrive.URG 5 (by unfold arrive.URG; decide)).symm
+    rw [hfl_s]; exact (flags_bit_of_val seg.flags arrive.URG 5 (by rewrite [arrive.URG_eq]; decide)).symm
   have hsegLen_eq : segSpec.segLen =
       seg.text.val + (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0) := by
@@ -1206,7 +1208,7 @@ theorem tw_branch_classify
   have hlift_row : seq.lift_seq row.recv.next seg.seq = ok lifted := by
     rw [← hc1_pres.recv] at *; exact hlifted
   have hlim62 : row.recv.next.val < 2 ^ 62 := by
-    have hl : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+    have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     omega
   have hat_next : lifted = row.recv.next ↔ segSpec.header.seq = twRcvNxt row := by
     dsimp only [twRcvNxt]; rw [hseq_s]

@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -651,12 +652,12 @@ theorem peer_fin_acks_new {B E : Type}
     acksNew a p x = decide (c.send.una.val < ack.val) := by
   have unaBound := env.una_le_max
   have maxBound := env.max_lim
-  have limit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have liftValue : ack.val = TcpLayerAcceptable.lifted c.send.una.val sg.ack.val := by
     have spec := TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack (by omega)
     rw [lift] at spec
     simpa using spec
-  have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have lower := env.iss_lo
   have le := env.iss_le_una
   have flight := env.flight_le

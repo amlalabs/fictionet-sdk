@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -285,7 +286,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           (urgentEndOffset_le_written (entries inc.log) off hopt).trans_eq hwritten
         have hu64max : U64.max = 18446744073709551615 := by
           rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         have hoff_le : seq.LIMIT.val + off ≤ U64.max := by omega
         simp only [conn.Conn.send_cold, hact, ↓reduceIte]
         refine ⟨fun _ => ?_, by simpa [hact] using hu.2⟩
@@ -294,7 +295,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
           exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.hBounds)
         have hfar : seq.FAR.val = U64.max := by
-          have h1 : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR core.num.U64.MAX; rfl
+          have h1 : seq.FAR.val = 18446744073709551615 := seq.FAR_val
           omega
         have hsub : (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
             (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)).val = off := by

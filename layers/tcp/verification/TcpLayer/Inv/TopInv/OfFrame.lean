@@ -13,6 +13,8 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -241,10 +243,10 @@ theorem clear_deferred_iw_bits (cm : U8) :
     ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) =
       (cm.val &&& conn.COLD_RX.val) := by
   have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
-  have hd : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
-  have ht : conn.COLD_TX.val = 1 := by unfold conn.COLD_TX; decide
-  have hr : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
+  have hd : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
+  have ht : conn.COLD_TX.val = 1 := conn.COLD_TX_val
+  have hr : conn.COLD_RX.val = 2 := conn.COLD_RX_val
   rw [UScalar.val_and, hn, hd, ht, hr, Nat.and_assoc, Nat.and_assoc, Nat.and_assoc]
   refine ⟨?_, ?_, ?_⟩
   · rw [show (243 : Nat) &&& 4 = 0 by decide, Nat.and_zero]
@@ -256,8 +258,8 @@ theorem clear_deferred_iw_limited (cm : U8) :
     ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_LIMITED.val) =
       (cm.val &&& conn.COLD_LIMITED.val) := by
   have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
-  have hl : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
+  have hl : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
   rw [UScalar.val_and, hn, hl, Nat.and_assoc, show (243 : Nat) &&& 16 = 16 by decide]
 
 /-- Clearing `COLD_DEFERRED` and `COLD_IW` twice is clearing them once. -/
@@ -378,7 +380,7 @@ theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
 theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
     (saturated : seq.FAR.val ≤ clock + max 1000 rto) : seq.FAR.val / 2 ≤ clock := by
   have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   rw [far] at saturated ⊢
   omega
 
@@ -662,8 +664,8 @@ theorem ourSyns_snoc_sent_keep (p : List TcpProtoSpec.Event) (tx : TcpProtoSpec.
 theorem or_cold_rx_deferred (m : U8) :
     ((m ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) := by
   have hor : (m ||| conn.COLD_RX).val = m.val ||| conn.COLD_RX.val := rfl
-  have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
-  have hdef : conn.COLD_DEFERRED.val = 4 := by simp [conn.COLD_DEFERRED]
+  have hrx : conn.COLD_RX.val = 2 := conn.COLD_RX_val
+  have hdef : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
   rw [hor, hrx, hdef, Nat.and_or_distrib_right]
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]

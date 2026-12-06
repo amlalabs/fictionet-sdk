@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,19 +89,19 @@ theorem next_text_span (c : conn.Conn B E) (available text : U64) (flags : U8)
   change 0 < text.val at positive
   exact ⟨next, by dsimp only; omega, no_syn⟩
 
-theorem bit0_ack : (arrive.ACK : U8).val.testBit 0 = false := by simp [arrive.ACK]
+theorem bit0_ack : (arrive.ACK : U8).val.testBit 0 = false := by simp [arrive.ACK_eq]
 theorem bit0_ack_psh : (arrive.ACK ||| arrive.PSH : U8).val.testBit 0 = false := by
-  simp [arrive.ACK, arrive.PSH]
+  simp [arrive.ACK_eq, arrive.PSH_eq]
 theorem bit1_ack : (arrive.ACK : U8).val.testBit 1 = false := by
-  simp [arrive.ACK]; decide
+  simp [arrive.ACK_eq]; decide
 theorem bit1_ack_psh : (arrive.ACK ||| arrive.PSH : U8).val.testBit 1 = false := by
-  simp [arrive.ACK, arrive.PSH]; decide
+  simp [arrive.ACK_eq, arrive.PSH_eq]; decide
 theorem bit0_syn_ack (f : U8) (hf : f = arrive.SYN ||| arrive.ACK) : f.val.testBit 0 = false := by
-  subst hf; simp [arrive.ACK, arrive.SYN]
-theorem bit0_syn : (arrive.SYN : U8).val.testBit 0 = false := by simp [arrive.SYN]
+  subst hf; simp [arrive.ACK_eq, arrive.SYN_eq]
+theorem bit0_syn : (arrive.SYN : U8).val.testBit 0 = false := by simp [arrive.SYN_eq]
 theorem bits_fin (f : U8) (hf : f = arrive.ACK ∨ f = arrive.ACK ||| arrive.PSH) :
     (f ||| arrive.FIN).val.testBit 0 = true ∧ (f ||| arrive.FIN).val.testBit 1 = false := by
-  rcases hf with rfl | rfl <;> simp [arrive.ACK, arrive.PSH, arrive.FIN] <;> decide
+  rcases hf with rfl | rfl <;> simp [arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq] <;> decide
 
 /-- A plan without the FIN bit meets `FinOk`. -/
 theorem finOk_of_bit0 (c : conn.Conn B E) (pl : output.Plan) (h : pl.flags.val.testBit 0 = false) :

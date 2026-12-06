@@ -20,6 +20,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Conn.Constants
 
 /-! # The text a plan carries fits the effective send MSS (`plan_text_fits`)
 
@@ -115,9 +116,9 @@ theorem cold_tx_clear_of_mask (m : U8)
     (m &&& conn.COLD_TX) = 0#u8 := by
   have hv := congrArg UScalar.val h
   rw [UScalar.val_and, UScalar.val_or, UScalar.val_or] at hv
-  have htx : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
-  have hiw : conn.COLD_IW.val = 8 := by simp [conn.COLD_IW]
-  have hli : conn.COLD_LIMITED.val = 16 := by simp [conn.COLD_LIMITED]
+  have htx : conn.COLD_TX.val = 1 := conn.COLD_TX_val
+  have hiw : conn.COLD_IW.val = 8 := conn.COLD_IW_val
+  have hli : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
   rw [htx, hiw, hli] at hv
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, htx]

@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,18 +142,18 @@ theorem closeIwMask_bits (c : conn.Conn B E) (k : U8)
     ((closeIwMask c).val &&& k.val) = (c.cold_mask.val &&& k.val) := by
   unfold closeIwMask
   split
-  · have h8 : conn.COLD_IW = 8#u8 := by unfold conn.COLD_IW; rfl
+  · have h8 : conn.COLD_IW = 8#u8 := by rewrite [conn.COLD_IW_eq]; rfl
     have hn : (~~~(8#u8) : U8) = 247#u8 := by decide
     rw [h8, hn, UScalar.val_and, Nat.and_assoc]
     have h247 : (247#u8 : U8).val = 247 := rfl
     rw [h247]
     rcases hk with rfl | rfl | rfl
-    · have : (247 &&& conn.COLD_TX.val) = conn.COLD_TX.val := by unfold conn.COLD_TX; decide
+    · have : (247 &&& conn.COLD_TX.val) = conn.COLD_TX.val := by rewrite [conn.COLD_TX_eq]; decide
       rw [this]
-    · have : (247 &&& conn.COLD_RX.val) = conn.COLD_RX.val := by unfold conn.COLD_RX; decide
+    · have : (247 &&& conn.COLD_RX.val) = conn.COLD_RX.val := by rewrite [conn.COLD_RX_eq]; decide
       rw [this]
     · have : (247 &&& conn.COLD_DEFERRED.val) = conn.COLD_DEFERRED.val := by
-        unfold conn.COLD_DEFERRED; decide
+        rewrite [conn.COLD_DEFERRED_eq]; decide
       rw [this]
   · rfl
 

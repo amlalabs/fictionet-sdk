@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,15 +48,9 @@ called by `output.Conn.tick` and `output.Conn.plan_row`:
 
 /-! ## 1. Low-level arithmetic & `seq` helpers -/
 
-theorem seq_FAR_nat : seq.FAR.val = 18446744073709551615 := by
-  simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-
-theorem seq_FAR_val : seq.FAR.val = U64.max := by
-  rw [seq_FAR_nat]; simp [U64.max, UScalar.max, U64.numBits]
-
 theorem u64_val_le_far (x : U64) : x.val ≤ seq.FAR.val := by
   have hb := x.hBounds
-  simp only [seq_FAR_nat, UScalar.max, UScalarTy.numBits] at hb ⊢
+  simp only [seq.FAR_val, UScalar.max, UScalarTy.numBits] at hb ⊢
   omega
 
 theorem uscalar_gt_iff {ty : UScalarTy} (a b : UScalar ty) : (a > b) ↔ b.val < a.val :=
@@ -99,7 +95,7 @@ theorem seq_sub0_spec (a b : U64) :
 
 theorem u64_sat_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := by
-  rw [core.num.U64.saturating_add_val_eq, Nat.min_comm, seq_FAR_val]
+  rw [core.num.U64.saturating_add_val_eq, Nat.min_comm, seq.FAR_val_max]
   simp [U64.max]
 
 theorem conn_rto_ms_spec {B E : Type}
@@ -112,7 +108,7 @@ theorem conn_rto_ms_spec {B E : Type}
   have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]
     have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [seq_FAR_nat]; decide
+      rw [seq.FAR_val]; decide
     exact Nat.mod_eq_of_lt hlt
   by_cases hgt : row.incarnation.rtt.rto > UScalar.cast .U128 seq.FAR
   · have hgtv : seq.FAR.val < row.incarnation.rtt.rto.val := by
@@ -127,7 +123,7 @@ theorem conn_rto_ms_spec {B E : Type}
     refine ⟨UScalar.cast .U64 row.incarnation.rtt.rto, by simp [hgt], ?_⟩
     rw [UScalar.cast_val_eq]
     have hlt264 : row.incarnation.rtt.rto.val < 2 ^ UScalarTy.U64.numBits := by
-      have : seq.FAR.val < 2 ^ UScalarTy.U64.numBits := by rw [seq_FAR_nat]; decide
+      have : seq.FAR.val < 2 ^ UScalarTy.U64.numBits := by rw [seq.FAR_val]; decide
       omega
     rw [Nat.mod_eq_of_lt hlt264]
     omega
@@ -161,7 +157,7 @@ theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
       (UScalar.size .U8) (by decide) (by decide) rfl)
   set i0 := UScalar.cast_fromBool .U8 btx
   set i5 : U8 := (i0 ||| i2) ||| (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))
-  have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have hdef : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
   have hi2_le : i2.val = (UScalar.cast_fromBool .U8 brx).val * 2 := by
     have hsz : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
     have hto : (1#i32).toNat = 1 := by decide
@@ -177,8 +173,8 @@ theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
   have lowBits : ∀ n < 4, n &&& 4 = 0 ∧ n &&& 28 = 0 := by decide
   obtain ⟨deferred, kept⟩ := lowBits _ hi3_lt
   rw [UScalar.val_or] at deferred kept
-  have hiw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
-  have hlim : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  have hiw : conn.COLD_IW.val = 8 := conn.COLD_IW_val
+  have hlim : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
   have hkept : ((4 ||| 8 ||| 16) &&& 4 : Nat) = 4 := by decide
   refine ⟨i2, hi2, ?_, UScalar.eq_of_val_eq ?_⟩
   · change i5.val &&& conn.COLD_DEFERRED.val = m.val &&& conn.COLD_DEFERRED.val

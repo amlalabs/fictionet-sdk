@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Recv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SynSent.ArriveSynSentRfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: which RFC 9293 §3.10.7.3 branch the row takes
 
@@ -102,8 +103,8 @@ theorem classify_synSent {Bf Rn : Type}
     rw [hm.phase_eq]
     simp only [rowPhase, conn.Conn.state, conn.Conn.send, hst, hsent, ↓reduceIte]
   obtain ⟨hiss_w, -, hnxt_w, -⟩ := hm.snd_sync hft hsent
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   exact TcpLayerSynSent.arrive_syn_sent_rfc bR bM eR eM row c' d sg bytes shift rep
     (tcpLocalConfigOf rb key) inc.agreed inc.proto x hphase
     (TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp rb key _ _ _) hst hearly hfin0

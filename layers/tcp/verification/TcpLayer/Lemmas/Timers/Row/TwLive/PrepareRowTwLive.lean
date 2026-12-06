@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Row.TwLive.RowTwOfRel
 import TcpLayer.Lemmas.Timers.Tick.TwLive
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -135,7 +136,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               0#usize = ok (some p, s3) := by
             have hlt := TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
             have hmax : U64.max = 18446744073709551615 := U64.max_eq
-            have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+            have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
             rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold
           exact choose_rows_cold_loop_tw mem hRows (effNow s now) count.val s2 s3 (effNow s now) count at0
             0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0) hcold' p.1 p.2 rfl

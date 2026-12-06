@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
 import TcpLayer.Lemmas.Timers.Row.Unsent.TextBound
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -67,7 +68,7 @@ private theorem plan_row_plan_source {B E : Type}
       source.incarnation.resend = row3.incarnation.resend ∧
       output.Conn.plan bR bM eR eM source = ok (.Segment b5.plan) := by
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
-  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN]
+  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
   unfold plan_row at hplan
   obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, _, hplan⟩ := bind_ok_inv hplan

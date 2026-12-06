@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -424,7 +425,7 @@ theorem reached_of_row {Bf Rn : Type}
   have hpr := hrs.2.2.1
   have hnow_le : now.val ≤ seq.FAR.val := by
     have hb := now.hBounds
-    rw [seq_FAR_nat]
+    rw [seq.FAR_val]
     dsimp only [UScalar.max, UScalarTy.numBits] at hb
     omega
   have haux : ∀ s : U64, s.val ≤ now.val → (s.val < seq.FAR.val ∨ 0 < ms) →

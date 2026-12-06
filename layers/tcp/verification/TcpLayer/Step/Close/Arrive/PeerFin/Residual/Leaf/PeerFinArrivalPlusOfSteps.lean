@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -398,7 +399,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
         -- SACK entry (`peerFin_fw1_iss_ack`): the reaction list is empty.
         obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
           (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
-            have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+            have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
             omega))
         obtain ⟨-, -, -, hnf2, -, -⟩ :=
           peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo hack_le hadv

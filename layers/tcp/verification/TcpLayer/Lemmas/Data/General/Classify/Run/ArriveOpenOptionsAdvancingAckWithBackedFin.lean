@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,8 +72,6 @@ private theorem ite_ne_process (b : Bool) :
     (if b = true then RxAction.replyAck else RxAction.dropSilent) ≠ .process := by
   cases b <;> decide
 
-private theorem limit_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-
 /-- The checked non-SYN ACK branch uses the decoded window and the
 retransmission outcome of the actual ACK call. -/
 private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
@@ -101,13 +100,13 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
   have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
     aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hm' hpass hpost hack
-  have hcycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by
     rw [← hcycle]
     exact Nat.le_trans env.iss_lo env.iss_le_una
   have hUnaLim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hU2 : c.send.una.val < 2 ^ 62 := by
-    rw [← limit_eq]
+    rw [seq.LIMIT_val] at hUnaLim
     exact hUnaLim
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -192,7 +191,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
     (notMissing : missingStamp c sg = false) :
     Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
@@ -348,7 +347,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
     Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)

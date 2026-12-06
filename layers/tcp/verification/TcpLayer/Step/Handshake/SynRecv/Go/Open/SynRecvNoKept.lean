@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,7 +38,7 @@ theorem synRecv_noKept {B E : Type} {c : conn.Conn B E} {inc : Inc Msg}
     ¬ TcpLayerArrive.KeptFin c := by
   rintro ⟨-, hi⟩
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp only [seq.FAR, core.num.U64.MAX, UScalar.val]; decide
+    simp only [seq.FAR_eq, core.num.U64.MAX, UScalar.val]; decide
   have hb : c.incarnation.recv.edge.val < 18446744073709551616 := c.incarnation.recv.edge.hBounds
   have he : c.incarnation.recv_cold.early_fin = seq.FAR := (reads.syn_recv_fresh hst).early_far
   rw [he, hfar] at hi

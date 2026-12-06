@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: probes, RTO stall and count for a waiting deferred handoff -/
 
@@ -280,7 +281,7 @@ theorem u64_lt_far_iff (u : U64) : u.val < seq.FAR.val ↔ u ≠ seq.FAR := by
   · intro hne
     have hbd := u.hBounds
     have hne' : u.val ≠ seq.FAR.val := fun h => hne (UScalar.eq_of_val_eq h)
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne' ⊢
+    rw [seq.FAR_val] at hne' ⊢
     dsimp only [UScalar.max, UScalarTy.numBits] at hbd
     omega
 

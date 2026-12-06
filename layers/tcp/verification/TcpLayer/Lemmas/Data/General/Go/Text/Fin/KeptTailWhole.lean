@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -617,7 +618,7 @@ theorem kept_hold_fin_step (lwE : PoolProofs.Lawful eR eM) (c R c3 : conn.Conn B
         pos.val + sg.text.val < c.recv_cold.early_fin.val)) ∧
     (c.recv.next.val < pos.val + sg.text.val → pos.val + sg.text.val < c.recv_cold.early_fin.val →
       ∀ q, inBoard (boardOf (lwE.view c3.early.rows) c3.early.len) q → q < pos.val + sg.text.val) := by
-  have hfar : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hfar : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
   obtain ⟨fin, hfinv, hst⟩ := TcpLayerTopCloseArriveFinTake.finStep_held iR iM eR eM R sg pos hfin hfit
   rw [hst] at hstep
   obtain ⟨final, hhold, hcases⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE R fin hRlen

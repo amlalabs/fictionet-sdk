@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The receive tail after the ACK check, whatever SEG.ACK (`TcpLayerTopDataGeneralGoAdvTail`)
 
@@ -158,7 +159,7 @@ theorem go_tail_keep {B E : Type}
   let sender := fun row : conn.Conn B E =>
     (ackView row, row.karn, row.has_rx_ack_window, row.last_rx_ack_window)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.PrepareNoneOnTime
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -32,7 +33,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn NearWork earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
@@ -207,7 +208,7 @@ theorem prepare_none_finished_of_rel
           twAnchor_le_of_all_le inc.agreed inc.proto s'.clock.val (fun e he =>
             Uniq.proto_event_time_le hR' hRel'.clock_inv.host_time_le hnm hinc he)
         have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
-        have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at htw_ex ⊢; omega
+        have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [seq.FAR_val] at htw_ex ⊢; omega
         have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inl hst⟩
         exact hno_near hhalf hnw
       | _ =>
@@ -271,7 +272,7 @@ theorem prepare_none_finished_of_rel
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
           · have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
-            have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
+            have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [seq.FAR_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
             exact hno_near hhalf hnw

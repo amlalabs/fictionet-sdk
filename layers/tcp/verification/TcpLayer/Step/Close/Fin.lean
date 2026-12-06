@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
@@ -420,7 +421,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
   · refine (TcpLayerPlan.plan_effect iR iM eR eM c _).mpr (.opened ?_ hopen)
     unfold TcpLayerPlan.Opened
     cases hs : c.incarnation.state <;> simp_all
-  · simp [arrive.ACK, arrive.FIN]
+  · simp [arrive.ACK_eq, arrive.FIN_eq]
 
 end close
 

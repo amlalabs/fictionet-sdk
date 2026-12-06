@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Output.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedNotBefore after the emit -/
 
@@ -122,7 +124,7 @@ theorem changedNotBefore_after_emit
   have w_ft0 := hwf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f_rto_lo, f_rto_hi,
     f_kaf, _, f_os, f_lh, _, _, _, _, _, _, _, _, _⟩ := w_ft0 hft
-  have hfar_val : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hfar_val : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hu64_max : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
   have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
     rcases hcore.state_step with e | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩
@@ -201,7 +203,7 @@ theorem changedNotBefore_after_emit
         have hpd_ge : 1 ≤ TcpLayerTopTimersEmitRow.persistDelay row' := by
           unfold TcpLayerTopTimersEmitRow.persistDelay
           rw [hcore.rtt_eq]
-          have hsws : output.SWS_OVERRIDE_MS.val = 1000 := by unfold output.SWS_OVERRIDE_MS; decide
+          have hsws : output.SWS_OVERRIDE_MS.val = 1000 := output.SWS_OVERRIDE_MS_val
           have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
           split <;> omega
         rw [harm]

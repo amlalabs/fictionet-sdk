@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,7 +156,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (c.idle = .On → c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c.now ∧
       c'.last_heard = c.now ∧ IdleClauses c') ∧ c'.agreed = c.agreed := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -187,10 +188,10 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   subst hs1 hs2
   -- SEG.ACK lifts to SND.UNA or below it, and in range, since the ACK check went on.
   have hU : 4294967296 ≤ c.send.una.val := by
-    have := env.iss_lo; have := env.iss_le_una; unfold seq.CYCLE at *; simp at *; omega
+    have := env.iss_lo; have := env.iss_le_una; rewrite [seq.CYCLE_eq] at *; simp at *; omega
   have hU2 : c.send.una.val < 2 ^ 62 := by
     have := env.una_le_max; have := env.max_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; omega
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; omega
   have hackle : ack.val ≤ c.send.una.val := lift_le_una_of_not_lt32 hseg.ack hnoadv hU hU2 hlift
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hr

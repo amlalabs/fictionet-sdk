@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidualCongGateSpec: the budget gate (`hgate`) from the plan
 
@@ -57,8 +58,8 @@ private theorem segLen_zero_of_quiet {pl : output.Plan} {seg : Segment}
   obtain ⟨ht, hf⟩ := hq
   have hv : (pl.flags &&& (arrive.SYN ||| arrive.FIN)).val = 0 := by rw [hf]; rfl
   rw [UScalar.val_and, UScalar.val_or] at hv
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hfn : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hfn : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hfn] at hv
   have h3 : (2 ||| 1 : Nat) = 3 := by decide
   rw [h3, show (3 : Nat) = 2 ^ 2 - 1 by rfl, Nat.and_two_pow_sub_one_eq_mod] at hv
@@ -102,8 +103,8 @@ private theorem plan_again_fin {B E : Type}
   · obtain rfl := ok_inj h
     exfalso
     rcases hfl with rfl | rfl
-    · revert hfin; dsimp only; unfold arrive.ACK arrive.PSH; decide
-    · revert hfin; dsimp only; unfold arrive.ACK; decide
+    · revert hfin; dsimp only; rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+    · revert hfin; dsimp only; rewrite [arrive.ACK_eq]; decide
 
 /-- A segment `plan_first` gives with no text carries a sent FIN at its start. -/
 private theorem plan_first_fin_at {B E : Type}
@@ -146,7 +147,7 @@ private theorem plan_first_fin_at {B E : Type}
           have h0' : p.flags &&& arrive.FIN = 0#u8 := UScalar.eq_of_val_eq (by rw [h0]; rfl)
           simp [ht0, hi7', h0']
         rw [UScalar.val_and] at hne'
-        have hfn : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+        have hfn : arrive.FIN.val = 1 := arrive.FIN_val
         rw [hfn, Nat.and_one_is_mod] at hne'
         rw [Nat.testBit_zero]; simp only [decide_eq_true_eq]; omega
       obtain ⟨at0, hat, hseq, htext, hsum⟩ := plan_again_fin iR iM eR eM _ _ _ p hp hfinb

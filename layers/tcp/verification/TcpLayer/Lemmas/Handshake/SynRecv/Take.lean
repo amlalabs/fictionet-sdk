@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -59,7 +60,7 @@ theorem tx_tos_rst_spec {B E : Type}
   | Off => simp [bind_ok]
   | On =>
     have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      unfold arrive.SYN arrive.RST; decide
+      rewrite [arrive.SYN_eq, arrive.RST_eq]; decide
     simp [bind_ok, lift, hbit]
 
 end TcpLayerTopHandshakeSynRecvArmRstItem

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,7 +83,7 @@ theorem seatReads_of_zero {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.ecn.r
     (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
     (log : lastReductionOffset inc.agreed (entries inc.log) = none)
     (cw : row.congestion.mss.val < row.congestion.cwnd.val) : SeatReads row inc := by
-  have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   refine seatReads_of_lt ?_ handoff hold log cw
   rw [h, hc]
   simp

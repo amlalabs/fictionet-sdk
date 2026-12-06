@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.RowUnsent.Sent.SentStep6ColdTotal
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -901,7 +902,7 @@ private theorem sent_step1_total
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
-  have hlim_lt : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim_lt : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64max : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
   cases hres : row.incarnation.resend
   · have hbr_t : br_b = true := by rw [hbr_b_eq, hres]
@@ -1065,7 +1066,7 @@ theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
   have hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hready.iss_una
   have huna_max : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := hready.una_max
   have hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val := hready.max_lt
-  have hlim_lt : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim_lt : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64max : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
   have hp_seq_le : b.plan.seq.val ≤ row.incarnation.send.max.val := hready.plan_facts.seq_le_max
   have hp_add_le : b.plan.seq.val + b.plan.text.val + 2 ≤ U64.max := by omega

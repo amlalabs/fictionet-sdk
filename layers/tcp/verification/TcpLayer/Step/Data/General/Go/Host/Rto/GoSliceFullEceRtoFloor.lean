@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +122,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
   have range := go_slice_rto_range lwB lwE env hm hwf hruns hroom hle hedge
     hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes synAcked config floor cap
   have far : 60000 ≤ seq.FAR.val := by
-    unfold seq.FAR
+    rewrite [seq.FAR_eq]
     decide
   have clamp : min c'.rtt.rto.val seq.FAR.val = c'.rtt.rto.val := Nat.min_eq_left (by omega)
   rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, TcpLayerTopDataGeneralGo.connRtoU64_val_far, clamp] at bound

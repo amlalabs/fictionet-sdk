@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     intro atFar configured pending sumAtFar
     apply noIdleClose.2
     have farPositive : 0 < seq.FAR.val := by
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      rw [seq.FAR_val]
       decide
     have limit : r.user_timeout_ms.val < seq.FAR.val := by
       rcases timeoutRange with disabled | ⟨_, bounded⟩

@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveUnaSpec: SACK scoreboard total specs (prune_below, lost_edge, pipe, first_hole, begin_data) -/
 
@@ -131,7 +132,7 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       have hrun_lo : lo ≤ run.start.val := by simpa [hrun_eq] using hb.1
       have hrun_lt : run.start.val < run.«end».val := by simpa [hrun_eq] using hb.2.1
       have hrun_hi : run.«end».val ≤ hi := by simpa [hrun_eq] using hb.2.2
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       -- the octets counted so far lie above this run (the runs are apart)
       have habEnd : above_bytes.val + run.«end».val ≤ hi := by
         by_cases hil : i.val < len.val
@@ -224,7 +225,7 @@ private theorem hole_pipe_total (fr to_ edge rxt : U64)
   obtain ⟨live, hlive, hlivev⟩ := seq_sub0_spec to_ m1
   obtain ⟨m2, hm2, hm2v⟩ := seq_min64_total to_ rxt
   obtain ⟨again, hagain, hagainv⟩ := seq_sub0_spec m2 fr
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec
     (UScalar.add_spec (x := live) (y := again) (by rw [u64_max_eq]; omega))
   exact ⟨sum, by simp only [hm1, bind_ok, hlive, hm2, hagain, hsum], by omega⟩
@@ -257,7 +258,7 @@ private theorem pipe_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi
       have hrun_lt : run.start.val < run.«end».val := by simpa [hrun_eq] using hb.2.1
       have hrun_hi : run.«end».val ≤ hi := by simpa [hrun_eq] using hb.2.2
       have hfr_le : fr.val ≤ run.start.val := by simpa [hrun_eq] using hfr_next hltv
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨hp, hhp, hhpv⟩ := hole_pipe_total fr run.start edge rxt hfr_le (by omega)
       obtain ⟨pipe1, hpipe1, hpipe1v⟩ := ok_of_spec
         (UScalar.add_spec (x := pipe) (y := hp) (by rw [u64_max_eq]; omega))
@@ -296,7 +297,7 @@ theorem runs_pipe_total {E : Type}
     pipe_loop_total (lwE.view r.rows) r.len una.val max.val hok hle hmax edge rxt
       r.len.val 0#u64 una 0#usize (by omega) (Nat.zero_le _) (Nat.le_refl _) hle
       (fun h => (hok.bounds 0 h).1) (by omega)
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨hp, hhp, hhpv⟩ := hole_pipe_total fr' max edge rxt hfr_hi (by omega)
   obtain ⟨tot, htot, htotv⟩ := ok_of_spec
     (UScalar.add_spec (x := p) (y := hp) (by rw [u64_max_eq]; omega))

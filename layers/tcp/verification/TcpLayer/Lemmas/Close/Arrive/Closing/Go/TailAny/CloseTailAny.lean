@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,7 +161,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
      (c2.send.next.val - c2.send.una.val < c2.send_buffer.len.val → c'.owes = true) ∧
      (rxInWin c s = false → c'.owes = true)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

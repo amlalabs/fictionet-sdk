@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -326,13 +328,13 @@ theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v :
       (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) := by
   have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
   have hown : 12 < TcpLayerTier1.ownMss c.incarnation.ends.network := by
-    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   cases mss with
   | none =>
     exfalso
     have hdef : 12 < TcpLayerTier1.peerSendMss c.incarnation.ends.network none := by
       cases c.incarnation.ends.network <;>
-        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     split at hv <;> omega
   | some m =>
     refine ⟨m, rfl, ?_⟩
@@ -372,7 +374,7 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
   have ha_mss : a.send_mss = s2.agreed.send_mss := by
     split at ha <;> obtain rfl := ok_inj ha <;> rfl
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp only [seq.FAR, core.num.U64.MAX, UScalar.val]; decide
+    simp only [seq.FAR_eq, core.num.U64.MAX, UScalar.val]; decide
   have hmss := (TcpLayerTier1.agree_parts iR iM eR eM _ _ _ _ _ _ s2 hs2).1
   have hoff := start_sending_offer iR iM eR eM _ _ hs1
   obtain ⟨hpath, hsnap⟩ := start_sending_path_and_offer iR iM eR eM _ _ hs1

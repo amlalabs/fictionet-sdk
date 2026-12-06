@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -306,7 +308,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
               (by decide) (by simp [UScalarTy.numBits]) rfl)
           rw [hsh, bind_ok]
           have hsh_le : sh.val ≤ seq.LIMIT.val := by
-            have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+            have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
             have : sh.val = 2147483648 := by
               rw [hshv]; simp only [UScalar.size, UScalarTy.numBits]; decide
             omega
@@ -321,14 +323,14 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
               (UScalar.ShiftLeft_spec 65535#u64 row.incarnation.agreed.receive_shift (UScalar.size .U64) hs64 rfl)
             obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists rm mw
             have h1le : (1#u64).val ≤ seq.LIMIT.val := by
-              have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+              have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
               change 1 ≤ _; omega
             obtain ⟨l1, hl1, _⟩ := ok_of_spec (U64.sub_spec (x := seq.LIMIT) (y := 1#u64) h1le)
             rw [hmw, bind_ok, hmn, bind_ok, lift, bind_ok, hl1, bind_ok]
             split
             · exact ⟨_, rfl⟩
             · have h2le : (2#u64).val ≤ seq.LIMIT.val := by
-                have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+                have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
                 change 2 ≤ _; omega
               obtain ⟨l2, hl2, hl2v⟩ := ok_of_spec (U64.sub_spec (x := seq.LIMIT) (y := 2#u64) h2le)
               rw [hl2, bind_ok]
@@ -428,12 +430,12 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
         split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inl ‹_›)⟩)
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK, arrive.FIN, arrive.SYN]; decide))⟩
+        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide))⟩
         · exact tail_cold_una_le_or_quiet bR bM eR eM r u m ts_room false plan hle
             (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
-      · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK, arrive.FIN, arrive.SYN]; decide))⟩
+      · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide))⟩
       · exact tail_cold_una_le_or_quiet bR bM eR eM r u m ts_room false plan hle
           (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   · obtain ⟨m, _, h⟩ := bind_ok_inv h
@@ -567,7 +569,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     UnaLeHot row plan ∨ QuietAt row plan := by
   cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM row _).mp h with
   | syn _ ho h =>
-    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho)
+    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho)
   | fresh _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
   | owed _ _ h =>
     unfold output.Conn.plan_owed at h

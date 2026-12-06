@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs -/
 
@@ -68,7 +69,7 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
   obtain ⟨held, hheld, hheldv⟩ := add_ok (UScalar.cast .U64 c.recv_buffer.len) (UScalar.cast_fromBool .U64 c.recv.fin)
     (by rw [u64_max_eq, hlen_u64, hfin_u64]; split <;> omega)
   obtain ⟨i2, hi2, hi2v⟩ := seq_sub0_spec c.recv.next held
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨up, hup, _⟩ := ok_of_spec
     (lift_seq_spec base (core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)) (by omega))
   set i5 : U64 := if up > c.recv.urgent then up else c.recv.urgent
@@ -182,7 +183,7 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
   · change ∃ ao tm, (if (c.ack_delay_ms = 0#u64) || (u1 >= 2#u8) then _ else _) = _ ∧ _
     simp only [hnow, Bool.false_eq_true, ↓reduceIte]
     unfold arrive.Conn.text_taken_delayed
-    have hfar_pos : 1 ≤ seq.FAR.val := by unfold seq.FAR; decide
+    have hfar_pos : 1 ≤ seq.FAR.val := by rewrite [seq.FAR_eq]; decide
     obtain ⟨fm1, hfm1, _⟩ := sub_ok seq.FAR 1#u64 hfar_pos
     rw [hfm1, bind_ok]
     by_cases hge : c.now >= fm1

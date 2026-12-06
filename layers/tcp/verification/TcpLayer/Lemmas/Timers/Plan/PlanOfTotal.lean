@@ -26,13 +26,14 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersWake (planOf far_val)
+open TcpLayerTopTimersWake (planOf)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
@@ -345,8 +346,8 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ p, planOf mem row = ok p := by
   have hwf := hRows.slot_wf i row hslot
   unfold planOf
-  have hlim := limit_val
-  have hcyc := cycle_val
+  have hlim := seq.LIMIT_val
+  have hcyc := seq.CYCLE_val
   have hu64 := u64_max_val
   have husz := usize_max_le_u64_max
   have hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max := by

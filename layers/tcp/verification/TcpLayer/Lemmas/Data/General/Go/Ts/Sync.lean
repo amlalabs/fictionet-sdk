@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopDataGeneralGo: ts_sync on the slice -/
 
@@ -84,7 +85,7 @@ theorem lift_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {sg_se
     (hseq : seg.header.seq.toNat = sg_seq.val)
     (hlift : seq.lift_seq next sg_seq = ok pos) :
     decide (pos.val ≤ las.val) = le32 seg.header.seq (UInt32.ofNat las.val) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨l', hl', hlv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec next sg_seq (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
@@ -431,7 +432,7 @@ theorem accept_checks (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hrst : s.header.flags.rst = false) (hverd : rxVerd c s = .accept) :
     missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hmiss : rxMissing c s = false := by
     cases h0 : rxMissing c s
@@ -495,7 +496,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     Fld.holds lwB lwE l' nm' c'
       (procInc inc [.received (openRx c c.now.val bts arv .process ceHon q samp) m]) .ts_sync := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Entry.SameAckEntryFacts
 import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: advancing ACK stage facts: sequence ranges, ACK stage, entry epoch -/
 
@@ -252,7 +253,7 @@ theorem peerFin_adv_entry_epoch {cs : Nat → List (Inc Msg)} {l : List (CallsEv
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
     hnsr hntw hiu env.next_lim env.send_shift hgo hlift hadv hrange.2 env.cold
     (fun hF => by
-      have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have := env.max_lim; have := hsaved hF; have := hrange.2
       have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
       omega)

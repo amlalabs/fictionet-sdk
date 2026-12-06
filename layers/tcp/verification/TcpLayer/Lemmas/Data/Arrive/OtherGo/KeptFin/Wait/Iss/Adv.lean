@@ -113,6 +113,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SndShift
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
+import TcpLayer.Effect.Seq.Constants
 
 /-! # FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, text reaching a retained FIN (`TcpLayerTopDataArriveOtherGoKeptFinWaitIssAdv`)
 
@@ -418,7 +419,7 @@ theorem fw1_iss_kept_adv_procRowOk
   obtain ⟨hcong0I, -⟩ := hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui
   have hmax2I := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
   have hlt62 : c.recv.next.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
@@ -703,7 +704,7 @@ theorem fw1_iss_kept_adv_procRowOk
     · rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
         at deadline
       have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         simp [U64.max, U64.numBits]
       rw [hmax, hfar] at deadline

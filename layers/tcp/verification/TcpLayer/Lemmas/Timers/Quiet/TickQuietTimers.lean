@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +86,7 @@ theorem tick_quiet_timers {B E : Type}
     unfold seq.reached at hr
     have hf := ok_inj hr
     simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
-    have hle : t.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+    have hle : t.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
     refine ⟨fun hne => ?_, fun hlt => ?_⟩
     · rcases hf with h1 | h2
       · omega
@@ -115,7 +116,7 @@ theorem tick_quiet_timers {B E : Type}
     have hweq := hwf_now.wake_eq
     have hack_far : row.incarnation.timers.ack = seq.FAR := by
       rw [hwake_far] at hweq
-      have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+      have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
       exact UScalar.eq_of_val_eq (by omega)
     refine ⟨fun hne => absurd hack_far hne, fun hlt => ?_,
       fun hft' => absurd hft' hft, fun hft' _ _ => absurd hft' hft, hwf_now.live_no_reset, hweq⟩
@@ -835,7 +836,7 @@ theorem tick_quiet_timers {B E : Type}
         fun hft' hns' _ => hwf_now.send_mss_le hft' hns', hwf_now.live_no_reset, hweq⟩
       · by_cases hwf_far : row.incarnation.timers.wake = seq.FAR
         · rw [hwf_far] at hweq
-          have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+          have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           have heq : row.incarnation.timers.ack.val = seq.FAR.val := by omega
           exact absurd (UScalar.eq_of_val_eq heq) hne
         · have h1 := hw_gt.1 hwf_far

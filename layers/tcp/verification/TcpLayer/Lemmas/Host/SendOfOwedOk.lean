@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -257,7 +258,7 @@ theorem transport_destination_admitted
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn := by
   unfold arrive.has
   simp only [lift, bind_ok]
-  have hm : arrive.SYN.val = 2 ^ 1 := by simp [arrive.SYN]
+  have hm : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
   by_cases h : f &&& arrive.SYN = 0#u8
   · have e : (f &&& arrive.SYN).val = 0 := by rw [h]; rfl
     rw [UScalar.val_and, hm, Nat.and_two_pow] at e

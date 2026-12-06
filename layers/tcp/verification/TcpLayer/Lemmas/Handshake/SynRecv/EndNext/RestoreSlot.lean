@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the step's facts
 
@@ -97,7 +98,7 @@ private theorem and_eq_far_iff (a b : U64) :
   · intro h
     have hbv : (a.bv &&& b.bv) = seq.FAR.bv := congrArg UScalar.bv h
     have hfar : seq.FAR.bv = BitVec.allOnes 64 := by
-      simp [seq.FAR, core.num.U64.MAX]; decide
+      simp [seq.FAR_eq, core.num.U64.MAX]; decide
     rw [hfar] at hbv
     have ha : a.bv = BitVec.allOnes 64 := by
       ext i

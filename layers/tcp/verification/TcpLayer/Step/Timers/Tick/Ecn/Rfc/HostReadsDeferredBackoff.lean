@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,10 +161,10 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
     have nonFar : row.settings.r2_ms.val < seq.FAR.val := by
       have bound := row.settings.r2_ms.hBounds
       have neq : row.settings.r2_ms.val ≠ seq.FAR.val := fun eq => far (UScalar.eq_of_val_eq eq)
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at neq ⊢
+      rw [seq.FAR_val] at neq ⊢
       dsimp only [UScalar.max, UScalarTy.numBits] at bound
       omega
-    have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+    have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
     apply (beforeR2 ?_).elim
     unfold TcpLayerTopTimersTickRtoShape.RtoR2Hit
     simp only [notSyn, decide_false, Bool.not_false, Bool.true_and,
@@ -206,7 +208,7 @@ theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : co
     intro far
     rw [far] at limit
     exact (Nat.lt_irrefl _ limit)
-  have nativeR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have nativeR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   rw [nativeR1] at threshold
   have dueR2 := TcpLayerTopTimersRtoRfc.deferred_data_r2_readback row inc.agreed (entries inc.log) now
     row.settings.r2_ms.val window openWindow origin position finite count

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -524,7 +525,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
             min 18446744073709551615 (c.outstanding_since.val + c.user_timeout_ms.val) := by
           rw [core.num.U64.saturating_add_val_eq, hmax]
         have hfar : seq.FAR.val = 18446744073709551615 := by
-          simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+          simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
         have hlt_max : (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms).val < 18446744073709551615 := by
           have hne_val : (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms).val ≠ seq.FAR.val :=
             fun heq => hne2 (UScalar.eq_of_val_eq heq)
@@ -543,7 +544,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
               min 18446744073709551615 (c.last_heard.val + c.user_timeout_ms.val) := by
             rw [core.num.U64.saturating_add_val_eq, hmax]
           have hfar : seq.FAR.val = 18446744073709551615 := by
-            simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+            simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
           have hge_left : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val ≤
               (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val := by
@@ -603,7 +604,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     (hiss_le : c.send.iss.val ≤ c.send.una.val) :
     (TcpLayerTopCloseSpec.finWait1UserTimeout c).val = userTimeoutDeadline r' := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by

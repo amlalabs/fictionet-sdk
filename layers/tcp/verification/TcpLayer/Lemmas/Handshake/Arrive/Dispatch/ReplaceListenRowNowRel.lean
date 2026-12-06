@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,7 +375,7 @@ theorem rstFormOk_of_listen_ack (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     (hfl : r.header.flags = TcpProtoSpec.Flags.ofNat item.flags.val) :
     TcpProtoSpec.RstFormOk s_in r := by
   have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 4 := by
-    rw [hfl, hitem_fl]; simp [arrive.RST]
+    rw [hfl, hitem_fl]; simp [arrive.RST_eq]
   unfold TcpProtoSpec.RstFormOk
   refine ⟨hsp, hdp, by rw [hfl']; rfl, by rw [hfl']; rfl,
     by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩

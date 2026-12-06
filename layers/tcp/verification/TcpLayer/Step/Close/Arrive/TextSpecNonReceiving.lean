@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text on a non-receiving row -/
 
@@ -93,7 +94,7 @@ theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
     rcases state with same | same | same | same <;> rw [same]
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
     (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
   have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by

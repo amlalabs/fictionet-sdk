@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,15 +41,15 @@ theorem synAckAgreed_stamps (a : conn.Agreed) (e : conn.Ecn) (f : U8) :
 
 theorem or_iw_deferred (x : U8) :
     ((x ||| conn.COLD_IW).val &&& conn.COLD_DEFERRED.val) = (x.val &&& conn.COLD_DEFERRED.val) := by
-  have h8 : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
-  have h4 : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have h8 : conn.COLD_IW.val = 8 := conn.COLD_IW_val
+  have h4 : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
   simp only [UScalar.val_or, h8, h4]
   rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 4 = 0 by decide, Nat.or_zero]
 
 theorem or_iw_limited (x : U8) :
     ((x ||| conn.COLD_IW).val &&& conn.COLD_LIMITED.val) = (x.val &&& conn.COLD_LIMITED.val) := by
-  have h8 : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
-  have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  have h8 : conn.COLD_IW.val = 8 := conn.COLD_IW_val
+  have h16 : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
   simp only [UScalar.val_or, h8, h16]
   rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 16 = 0 by decide, Nat.or_zero]
 

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Native.ArriveFinCloseWait
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,9 +105,9 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = false →
       c'.reports = c.reports) := by
   intro up
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   have hlen0v : c.recv_buffer.len.val = 0 := by rw [hbuf0]; rfl
   unfold arrive.Conn.arrive_text at h
@@ -440,9 +441,9 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     c'.timers.retransmit = c.timers.retransmit ∧
     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   have hmin : min sg.text.val (c.recv.edge.val - c.recv.next.val) = sg.text.val := by omega
   unfold arrive.Conn.arrive_text at h

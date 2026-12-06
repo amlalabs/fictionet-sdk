@@ -10,6 +10,7 @@ import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,7 +88,7 @@ theorem opening_syn_would_owe_reset_spec
             rw [BitVec.toNat_setWidth]
             exact Nat.mod_eq_of_lt (by scalar_tac)
           have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
+            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN_eq]
           have allowance : m.val + 20 ≤
               TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
               m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
@@ -117,7 +118,7 @@ theorem opening_syn_would_owe_reset_spec
             rw [BitVec.toNat_setWidth]
             exact Nat.mod_eq_of_lt (by scalar_tac)
           have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
+            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN_eq]
           have allowance : m.val + 20 ≤
               TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
               m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by

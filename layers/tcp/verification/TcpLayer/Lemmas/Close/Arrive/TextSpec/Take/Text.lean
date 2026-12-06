@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Ops
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.WriteUncovered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text total spec -/
 
@@ -124,7 +125,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := fr, «end» := to_ } bytes
           (by change fr.val ≤ to_.val; omega) (by change to_.val ≤ bytes.length; omega))
       dsimp only at hsl_len
-      have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+      have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hcnt_u64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_u64_usize cnt
       obtain ⟨nxt1, hnxt1, hnxt1v⟩ := add_ok c.recv.next (UScalar.cast .U64 cnt) (by rw [u64_max_eq]; omega)
       have hmid : ∃ (ao1 : Bool) (cm1 : U8) (nxt' : U64) (buf' : ring.Ring B) (early' : assemble.Runs E),

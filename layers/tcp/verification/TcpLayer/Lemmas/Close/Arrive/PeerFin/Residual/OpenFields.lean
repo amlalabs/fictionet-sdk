@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the PeerFinOpenFields bundle, sent_before and the send buffer -/
 
@@ -127,7 +128,7 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
     Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hi1 := congrArg UScalar.val hiss'
   have hm1 := congrArg UScalar.val hmax'
   have hfl := env.flight_le
@@ -253,7 +254,7 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
         simp only [TcpLayerTopDataGeneralGoAckBuf.finAt, textStart, hf] at hl ⊢ <;> omega
     · simp only [hadv, ↓reduceIte, Nat.add_zero]; rw [hnoadv hadv]
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hmatch0 hft hes hiss_max env.iss_le_una

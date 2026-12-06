@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Row.Path.Native.CapAfterWrite
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Icmp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,7 +79,7 @@ strictly below the input when above 68, and forces an input above 2002 when at l
 theorem plateau_below_facts {x : U64} {rep : U32}
     (h : icmp.plateau_below x = ok rep) :
     68 ≤ rep.val ∧ (68 < rep.val → rep.val < x.val) ∧ (1500 ≤ rep.val → 2002 < x.val) := by
-  unfold icmp.plateau_below icmp.MTU_MIN_V4 at h
+  (unfold icmp.plateau_below at h; rewrite [icmp.MTU_MIN_V4_eq] at h)
   split_ifs at h <;> simp only [ok.injEq] at h <;> subst h <;> scalar_tac
 
 /-- A nonzero IPv4 quote supplies the actual plateau selected by the native writer. -/

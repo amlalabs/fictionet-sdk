@@ -15,6 +15,8 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstSent`): `sent_burst_lt`, `offer_burst_le`, `choose_len_burst_le`
@@ -51,7 +53,7 @@ open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
@@ -78,7 +80,7 @@ theorem timerReached_far (clk : U64) : timerReached seq.FAR clk = 0 := by
 theorem timerReached_sat_add_pos (now d : U64) (hd : 0 < d.val) :
     timerReached (core.num.U64.saturating_add now d) now = 0 := by
   apply timerReached_of_not
-  rw [sat_add_val, far_val]
+  rw [sat_add_val, seq.FAR_val]
   have hmax : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
   intro ⟨h1, h2⟩
   omega
@@ -108,7 +110,7 @@ theorem rto_ms_val' {B E : Type}
   have hfar128 : (UScalar.cast UScalarTy.U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]
     have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [far_val]; decide
+      rw [seq.FAR_val]; decide
     exact Nat.mod_eq_of_lt hlt
   split at h
   · rename_i hgt; obtain rfl := ok_inj h
@@ -120,7 +122,7 @@ theorem rto_ms_val' {B E : Type}
       rw [hfar128] at this; omega
     rw [UScalar.cast_val_eq]
     have hlt64 : r.val < 2 ^ UScalarTy.U64.numBits := by
-      have hf : seq.FAR.val = 18446744073709551615 := far_val
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       have h2 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
       omega
     rw [Nat.mod_eq_of_lt hlt64, hrv]; omega
@@ -136,23 +138,23 @@ theorem from_u64_bool_val (b : Bool) :
   cases b <;> rfl
 
 private theorem syn_fin_bits_syn : ((arrive.SYN : U8) &&& (arrive.SYN ||| arrive.FIN)) = arrive.SYN := by
-  unfold arrive.SYN arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide
 
 private theorem syn_ack_bits_syn : (((arrive.SYN ||| arrive.ACK) : U8) &&& (arrive.SYN ||| arrive.FIN)) = arrive.SYN := by
-  unfold arrive.SYN arrive.ACK arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
 
 private theorem fin_ack_bits_fin : (((arrive.FIN ||| arrive.ACK) : U8) &&& (arrive.SYN ||| arrive.FIN)) = arrive.FIN := by
-  unfold arrive.SYN arrive.ACK arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
 
 theorem ack_bits_syn_fin : ((arrive.ACK : U8) &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-  unfold arrive.SYN arrive.ACK arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
 
 private theorem ack_psh_bits_syn_fin : (((arrive.ACK ||| arrive.PSH) : U8) &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-  unfold arrive.SYN arrive.ACK arrive.PSH arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq]; decide
 
 private theorem ack_psh_fin_bits_fin :
     ((((arrive.ACK ||| arrive.PSH) ||| arrive.FIN) : U8) &&& (arrive.SYN ||| arrive.FIN)) = arrive.FIN := by
-  unfold arrive.SYN arrive.ACK arrive.PSH arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq]; decide
 
 theorem syn_fin_nonzero_has_bit (flags : U8)
     (hne : (flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
@@ -169,9 +171,9 @@ theorem syn_fin_nonzero_has_bit (flags : U8)
     have hs1 := congrArg (fun x : BitVec 8 => x[k]) (congrArg UScalar.bv h1)
     have hf1 := congrArg (fun x : BitVec 8 => x[k]) (congrArg UScalar.bv h2)
     have hs_k : ∀ m : Fin 8, arrive.SYN.bv[m.val]'(m.isLt) = decide (m.val = 1) := by
-      unfold arrive.SYN; decide
+      rewrite [arrive.SYN_eq]; decide
     have hf_k : ∀ m : Fin 8, arrive.FIN.bv[m.val]'(m.isLt) = decide (m.val = 0) := by
-      unfold arrive.FIN; decide
+      rewrite [arrive.FIN_eq]; decide
     simp only [UScalar.bv_and, UScalar.bv_or, BitVec.getElem_and, BitVec.getElem_or] at hs1 hf1 ⊢
     rw [hs_k ⟨k, hk⟩, hf_k ⟨k, hk⟩] at hs1 hf1 ⊢
     have h0k : (0#u8).bv[k] = false := by
@@ -188,6 +190,6 @@ theorem syn_fin_nonzero_has_bit (flags : U8)
 
 private theorem ack_fin_bits_fin :
     (((arrive.ACK ||| arrive.FIN) : U8) &&& (arrive.SYN ||| arrive.FIN)) = arrive.FIN := by
-  unfold arrive.SYN arrive.ACK arrive.FIN; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
 
 end TcpLayerTopTimersBurstSent

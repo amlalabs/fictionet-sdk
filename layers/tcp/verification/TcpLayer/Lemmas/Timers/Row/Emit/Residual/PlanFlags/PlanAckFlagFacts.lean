@@ -22,6 +22,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -485,8 +486,8 @@ theorem syn_fin_zero_of_bits (flags : U8) (b0 : flags.val.testBit 0 = false)
     (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_or]
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf]
   show flags.val &&& (2 ||| 1) = 0
   apply Nat.eq_of_testBit_eq
@@ -584,7 +585,7 @@ theorem pshOk_zero {pl : output.Plan} (t : pl.text = 0#u64) : PshOk pl := by
   exact absurd hpos (by decide)
 
 theorem ackPsh_bit3 : (arrive.ACK ||| arrive.PSH).val.testBit 3 = true := by
-  unfold arrive.ACK arrive.PSH; decide
+  rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
 
 theorem psh_sel {text : U64} {fl : U8}
     (hfl : (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = (ok fl : Result U8)) :
@@ -690,7 +691,7 @@ theorem psh_resend {B E : Type}
       exact psh_again bR bM eR eM _ _ _ p0 hp0
 
 theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
-  unfold arrive.SYN arrive.ACK; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
 
 /-- Every plan outside `SYN-SENT` carries `ACK` (bit 4): a non-SYN plan by `ack_unless_syn`, and a
 SYN plan is `<SYN,ACK>` by `syn_flags`. -/

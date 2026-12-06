@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,7 +62,7 @@ private theorem u64_lt_far_iff (u : U64) : u.val < seq.FAR.val ↔ u ≠ seq.FAR
   · intro hne
     have hbd := u.hBounds
     have hne' : u.val ≠ seq.FAR.val := fun h => hne (UScalar.eq_of_val_eq h)
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne' ⊢
+    rw [seq.FAR_val] at hne' ⊢
     dsimp only [UScalar.max, UScalarTy.numBits] at hbd
     omega
 

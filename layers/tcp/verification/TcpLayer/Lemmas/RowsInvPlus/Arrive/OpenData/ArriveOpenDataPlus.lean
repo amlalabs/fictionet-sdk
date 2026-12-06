@@ -124,6 +124,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -356,7 +358,7 @@ theorem openData_classified_step_records
       have e : segSpec.header.seq = rxRcvNxt row0 := hseq
       rw [hsr.seq, rxRcvNxt, TcpLayerArrive.ofNat32_eq, Nat.mod_eq_of_lt hsq] at e; exact e
     have hpos_v : pos.val = row0.recv.next.val := by
-      have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨p0, hp0, hpv⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec row0.recv.next sg.seq (by have := env.next_lim; omega))
       rw [hpos] at hp0; obtain rfl := ok_inj hp0
@@ -1431,7 +1433,7 @@ theorem finish_open_due_listener_accept_plus
     false false (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
     unfold conn.Conn.tx_tos
-    cases stamped.agreed.ecn <;> simp [arrive.RST, arrive.SYN, lift]
+    cases stamped.agreed.ecn <;> simp [arrive.RST_eq, arrive.SYN_eq, lift]
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos stamped.hop_limit := by
     have state : stamped.incarnation.state = .SynReceived := acceptedState
     refine ⟨fun closed => ?_, fun _ => ⟨tosRun, rfl⟩⟩

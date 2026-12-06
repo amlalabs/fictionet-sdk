@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -758,8 +760,8 @@ private theorem retransmit_timeout_backoff {B E : Type}
       · simp only [Bool.false_eq_true, ↓reduceIte]
         have hor : ((clearLimitedTransmit row).incarnation.cold_mask ||| conn.COLD_RX).val =
             (clearLimitedTransmit row).incarnation.cold_mask.val ||| conn.COLD_RX.val := rfl
-        have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
-        have hiw : conn.COLD_IW.val = 8 := by simp [conn.COLD_IW]
+        have hrx : conn.COLD_RX.val = 2 := conn.COLD_RX_val
+        have hiw : conn.COLD_IW.val = 8 := conn.COLD_IW_val
         rw [hor, hrx, hiw, Nat.and_or_distrib_right]
         have h28 : (2 &&& 8 : Nat) = 0 := by decide
         rw [h28, Nat.or_zero]
@@ -1084,11 +1086,11 @@ theorem retransmit_timeout_active_syn_close {B E : Type}
       after.reports.close = .Aborted ∧ after.reports.pending = true ∧
       after.reports.r1 = (row.reports.r1 || (!row.incarnation.retrans.r1_advised &&
         (match row.settings.reports with | .On => true | .Off => false))) := by
-  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have elapsed : row.incarnation.retrans.r2_syn_ms.val ≤
       now.val - row.incarnation.retrans.retry_since.val := by rw [r2]; omega
   have limitFinite : row.incarnation.retrans.r2_syn_ms.val < seq.FAR.val := by
-    rw [r2, seq_FAR_nat]
+    rw [r2, seq.FAR_val]
     decide
   have ordinary : row.send.una = row.send.iss := syn
   obtain ⟨row', actual, _, _, closed⟩ := retransmit_timeout_r2 bR bM eR eM row now

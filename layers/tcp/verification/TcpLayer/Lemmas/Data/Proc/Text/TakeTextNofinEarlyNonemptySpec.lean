@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,7 +165,7 @@ theorem noKeptFin_of_marker_frame {B E : Type} {c c' : conn.Conn B E}
   · rw [same] at ahead inside
     exact old ⟨next.trans ahead, inside⟩
   · rw [far] at inside
-    have horizon : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+    have horizon : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
     exact Nat.not_lt_of_ge (bounded.le.trans horizon) inside
 
 /-- Non-empty `early` sub-branch of `take_text_nofin_bytes_spec`, factored for
@@ -206,7 +207,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
         ok (decide (taken = off), self2)) = ok (decide (cnt = off), c3) ∧
       TakeTextBytesPost lwB lwE c c3 seg bytes pos_u.val ∧ ¬ TcpLayerArrive.KeptFin c3 ∧
         MarkerKept c c3 := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have h64_eq : U64.max = 2 ^ 64 - 1 := by
     rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]
   set hi_acc := min (pos_u.val + seg.text.val) c.recv.edge.val
@@ -569,7 +570,7 @@ theorem arrive_text_empty_open_spec {B E : Type}
     ∃ c1, (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
         arrive.Conn.note_urgent bR bM eR eM c seg c.recv.next else ok c) = ok c1 ∧
       arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok c1 := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨pos_u, hpos_u, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext_lt)
   have hadd0 : pos_u + 0#u64 = ok pos_u := by
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := pos_u) (y := 0#u64) (by
@@ -652,7 +653,7 @@ theorem arrive_text_nofin_after_fin_spec {B E : Type}
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hnext_lt : c.recv.next.val < seq.LIMIT.val) :
     arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok c := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨pos_u, hpos_u, hpos_uv⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
   have hpos_bd : pos_u.val ≤ c.recv.next.val + 2 ^ 31 := by
     unfold lifted TcpLayerAcceptable.dist at hpos_uv; split at hpos_uv <;> omega

@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -407,7 +408,7 @@ theorem advancing_ack_send_fields {B E : Type}
   have four : HasFourTuple c.state := established.hasFourTuple
   have syn : c.send.iss.val < c.send.max.val := by have := env.iss_le_una; omega
   have maxFar : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have una' : row.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
     simp only [advancing, ↓reduceIte]
     exact una
@@ -464,7 +465,7 @@ theorem advancing_ack_sent_before {B E : Type}
     intro rowFour
     exact TcpLayerTopDataGeneralGoAckBuf.sent_before_advancing_go matched four stream
       env.snd_una observed env.iss_le_una synText advancing inFlight env.flight_le
-      (Nat.le_trans (Nat.le_of_lt env.max_lim) (by unfold seq.LIMIT seq.FAR; decide))
+      (Nat.le_trans (Nat.le_of_lt env.max_lim) (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide))
       finPosition iss una maxSeq length rowFour
 
 #print axioms advancing_ack_sent_before

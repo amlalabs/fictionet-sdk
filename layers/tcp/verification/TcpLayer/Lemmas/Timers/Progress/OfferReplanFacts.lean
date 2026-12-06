@@ -28,6 +28,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,7 +36,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
-open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
@@ -266,7 +267,7 @@ theorem offer_replan_facts (s : Tcp M Bf Rn Rw Ow) (eff : U64)
     rcases result with empty | ⟨_, clock⟩ | retry
     · exact False.elim ((by decide : (1#u8 : U8) ≠ 0#u8) empty)
     · exact clock
-    · exact False.elim ((by unfold PLAN_AGAIN; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
+    · exact False.elim ((by rewrite [PLAN_AGAIN_eq]; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
   unfold offerReplan at replanned
   split at replanned
   · obtain ⟨⟨code, selected, packet⟩, second, result⟩ := bind_ok_inv replanned

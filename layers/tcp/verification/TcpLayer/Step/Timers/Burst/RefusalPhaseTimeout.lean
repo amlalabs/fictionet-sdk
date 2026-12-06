@@ -19,7 +19,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpLayerTopInv
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offer_reset_facts)

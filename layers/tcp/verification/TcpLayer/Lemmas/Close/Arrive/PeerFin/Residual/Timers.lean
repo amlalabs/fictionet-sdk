@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the timer and clock clauses (NotBeforeInv, ColdMaskSound, slot_wf timers) after the ACK stage -/
 
@@ -94,7 +95,7 @@ private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64
     min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
   rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at h
   have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     simp [U64.max, U64.numBits]
   rw [uintMax, far] at h

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -291,7 +292,7 @@ theorem seat_syn_iss_spec {B E : Type}
   rw [hiss1_eq, bind_ok]
   obtain ⟨start, hstartv, hcy, hlim, row1, hseat, hrow1_eq⟩ := seat_iss_spec bR bM eR eM row iss1
   rw [hseat, bind_ok]
-  have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcy_v : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hu32_start : UInt32.ofNat start.val = UInt32.ofNat iss1.val := by
     apply UInt32.ext
     simp only [UInt32.toNat_ofNat', UInt32.size, hstartv, hcy_v]

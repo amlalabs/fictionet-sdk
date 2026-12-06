@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -376,7 +377,7 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
   · rw [hf.2.1, hsp, hinfo.remote_port]
   · rw [hf.2.2.1, hseq]
   · rw [hf.2.2.2.1, hak]; rfl
-  · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by unfold arrive.RST; rfl]; rfl
+  · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by rewrite [arrive.RST_eq]; rfl]; rfl
   · exact hf.2.2.2.2.2.1
   · exact hf.2.2.2.2.2.2.1
   · exact hf.2.2.2.2.2.2.2.2

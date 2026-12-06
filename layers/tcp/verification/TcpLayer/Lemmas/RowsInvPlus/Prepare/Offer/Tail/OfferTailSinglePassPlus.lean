@@ -66,6 +66,8 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -213,7 +215,7 @@ theorem offer_tail_single_pass_plus
         hStartLo hStartHi hSeats.1
         (by
           have hi : iss1.val < 4294967296 := by have := iss1.hBounds; simpa using this
-          have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+          have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
           omega)
         (by rw [nextClock]) hRed
         (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1)
@@ -252,7 +254,7 @@ theorem offer_tail_single_pass_plus
         simp [synPlan, synFlags, hs', TcpLayerSegmentOrNothing.planned]
     have hSynBit : (synPlan.flags &&& arrive.SYN) ≠ 0#u8 := by
       dsimp only [synPlan, synFlags]
-      cases row.incarnation.state <;> simp only [arrive.SYN, arrive.ACK] <;> decide
+      cases row.incarnation.state <;> simp only [arrive.SYN_eq, arrive.ACK_eq] <;> decide
     have hNoText : ¬ (synPlan.text > 0#u64) := by dsimp only [synPlan]; decide
     obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

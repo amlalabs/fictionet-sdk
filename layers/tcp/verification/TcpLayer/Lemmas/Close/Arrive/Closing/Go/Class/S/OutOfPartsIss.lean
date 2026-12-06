@@ -92,6 +92,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -322,7 +323,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
   have hrng : c.send.una.val - c.send.max_window.val ≤ a0.val ∧ a0.val ≤ c.send.max.val := by
     by_contra hn; cases (ho0 (by omega)).1
   have hlt62 : c.recv.next.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact H.env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
@@ -414,7 +415,7 @@ theorem karn_iss (H : CTX) (hui : c.send.una = c.send.iss) :
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
     rcases H.st with h0 | h0 | h0 <;> simp [h0]
   have hlt62 : c.recv.next.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact H.env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)

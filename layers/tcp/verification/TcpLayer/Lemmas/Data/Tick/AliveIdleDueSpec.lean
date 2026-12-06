@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -387,7 +388,7 @@ theorem clear_limited_transmit_spec {B E : Type}
   · refine ⟨_, _, rfl, ?_⟩
     rw [UScalar.val_and, Nat.and_assoc]
     congr 1
-    unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+    rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
     decide
   · exact ⟨c.incarnation.cold_mask, c.incarnation.send_cold, rfl, rfl⟩
 

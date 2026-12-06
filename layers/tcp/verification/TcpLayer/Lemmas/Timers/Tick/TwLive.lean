@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A tick leaves no expired TIME-WAIT row (`TcpLayerTopTimersTickTwLive`)
 
@@ -76,7 +77,7 @@ theorem twLive_of_not_due (row : conn.Conn B E) (now : U64)
         row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) : TwLive now row := by
   intro _
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have htw : row.incarnation.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
   have hnow : now.val ≤ 18446744073709551615 := by scalar_tac
   by_cases hlt : row.incarnation.timers.time_wait.val < seq.FAR.val

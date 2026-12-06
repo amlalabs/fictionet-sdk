@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -411,7 +412,7 @@ theorem deferRow_cold_mask_sound {Bf Rn : Type} (r : conn.Conn Bf Rn)
       (r.cold_mask.val &&& conn.COLD_TX.val) := by
     rw [← UScalar.val_and, ← UScalar.val_and]
     have hd : (conn.COLD_DEFERRED &&& conn.COLD_TX).bv = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_TX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide
     have hbv : ((r.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
         (r.cold_mask &&& conn.COLD_TX).bv := by
       rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right, ← UScalar.bv_and,
@@ -421,7 +422,7 @@ theorem deferRow_cold_mask_sound {Bf Rn : Type} (r : conn.Conn Bf Rn)
       (r.cold_mask.val &&& conn.COLD_RX.val) := by
     rw [← UScalar.val_and, ← UScalar.val_and]
     have hd : (conn.COLD_DEFERRED &&& conn.COLD_RX).bv = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide
     have hbv : ((r.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_RX).bv =
         (r.cold_mask &&& conn.COLD_RX).bv := by
       rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right, ← UScalar.bv_and,

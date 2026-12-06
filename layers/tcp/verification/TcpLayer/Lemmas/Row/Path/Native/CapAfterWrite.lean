@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Icmp.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -227,7 +229,7 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
     omega
   have learnedFit : row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR
-    · rw [far, far_val]
+    · rw [far, seq.FAR_val]
       apply initialFit.trans
       rw [cfgPath_nil]
       cases rowIpVersion row <;> decide
@@ -455,7 +457,7 @@ theorem explicit_pmtu_floor_of_native_change {Bf Rn : Type}
       have small : mtu < icmp.MTU_MIN_V4 := by
         have arithmetic : ¬ 68 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
         change mtu.val < icmp.MTU_MIN_V4.val
-        rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide]
+        rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide]
         omega
       cases stamps : row.agreed.stamps <;>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true,
@@ -464,7 +466,7 @@ theorem explicit_pmtu_floor_of_native_change {Bf Rn : Type}
       have small : mtu < icmp.MTU_MIN_V6 := by
         have arithmetic : ¬ 1280 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
         change mtu.val < icmp.MTU_MIN_V6.val
-        rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide]
+        rw [show icmp.MTU_MIN_V6.val = 1280 by rewrite [icmp.MTU_MIN_V6_eq]; decide]
         omega
       cases stamps : row.agreed.stamps <;>
         simp only [bind_ok, uncurry_apply_pair, ↓reduceIte,

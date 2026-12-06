@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +34,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
-open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
@@ -237,7 +238,7 @@ theorem offer_tail_planned_nothing
   all_goals
     simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
     rw [planned]
-    simp [offerReplan, PLAN_AGAIN, bind_ok, uncurry_apply_pair, ↓reduceIte, noReset]
+    simp [offerReplan, PLAN_AGAIN_eq, bind_ok, uncurry_apply_pair, ↓reduceIte, noReset]
 
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
 only the row at `at_` may change, and ordinary planning preserves its flight timer. -/
@@ -435,7 +436,7 @@ theorem offer_tail_prepared_row
     (length : output.Built.length built = ok len) :
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) initial back = ok (some len, { s with
       rows := back (some row), prepared := .Row at_, built := built, clock := effNow s now }) := by
-  have noRetry : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
+  have noRetry : (1#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
     rw [← owes, ← noReset]
   unfold offerTail
@@ -469,7 +470,7 @@ theorem offer_tail_unprepared_row
   all_goals
     simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
     rw [planned]
-    simp [offerReplan, PLAN_AGAIN, bind_ok, uncurry_apply_pair, ↓reduceIte]
+    simp [offerReplan, PLAN_AGAIN_eq, bind_ok, uncurry_apply_pair, ↓reduceIte]
 
 theorem offer_fresh_native
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
@@ -527,7 +528,7 @@ theorem offer_tail_held_spec
   all_goals
     simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planner ⊢
     rw [planner]
-    simp [offerReplan, PLAN_AGAIN, bind_ok, uncurry_apply_pair, ↓reduceIte]
+    simp [offerReplan, PLAN_AGAIN_eq, bind_ok, uncurry_apply_pair, ↓reduceIte]
 
 #print axioms offer_tail_held_spec
 /-- A due nondeferred row reaches the existing planner from the state

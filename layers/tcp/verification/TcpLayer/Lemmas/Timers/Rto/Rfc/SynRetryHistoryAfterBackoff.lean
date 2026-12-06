@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -127,7 +128,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     have hr2_ne : (180000#u64) ≠ seq.FAR := by
       intro h
       have hv := congrArg UScalar.val h
-      rw [seq_FAR_nat] at hv
+      rw [seq.FAR_val] at hv
       have h180 : (180000#u64).val = 180000 := rfl
       omega
     simp only [hsyn, decide_true, beq_self_eq_true, hsa_f, Bool.not_false, Bool.and_true, ↓reduceIte,

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Specs
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,7 +395,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   have hcast : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val :=
     core.convert.num.FromU64U32.from_val_eq seg.seq
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨irs, hirs, hirsv⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq)
       (by rw [hcast, hcyc]; simp only [UScalar.max, UScalarTy.numBits]; omega))
@@ -481,7 +482,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     (by
       show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
       rw [recvA]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       dsimp only
       omega)
   refine ⟨{ acked with

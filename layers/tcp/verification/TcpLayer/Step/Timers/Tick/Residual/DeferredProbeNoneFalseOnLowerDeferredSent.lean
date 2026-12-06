@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -276,14 +278,14 @@ theorem zwp_probe_since_far_counterexample
     · intro h; cases h.1
     · refine ⟨by decide, ?_⟩
       change (200#u64).val < seq.FAR.val
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      rw [seq.FAR_val]
       decide
     · refine ⟨fun h => Nat.lt_irrefl _ h.2, ?_⟩
       intro h
       simp [TcpLayerTopTimersTickRow.idleUtAtFar, row, sampleConn] at h
     · refine ⟨by decide, ?_⟩
       change (200#u64).val < seq.FAR.val
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      rw [seq.FAR_val]
       decide
     · intro hit
       have hlt := hit.1
@@ -325,11 +327,11 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
   · dsimp only [RtoR2Hit, row, sampleConn]
     have hlt0 : (0#u64 : U64) < seq.FAR := by
       change (0#u64).val < seq.FAR.val
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      rw [seq.FAR_val]
       decide
     have hlt1000 : (1000#u64 : U64) < seq.FAR := by
       change (1000#u64).val < seq.FAR.val
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      rw [seq.FAR_val]
       decide
     have hcnt : (rtoExpiryCount row).val = 5 := by
       unfold rtoExpiryCount
@@ -353,8 +355,7 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
         have h1 : (1#u8 : U8).val = 1 := rfl
         omega
       rw [hsat]
-    have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := by
-      unfold conn.R1_RETRANSMISSIONS; rfl
+    have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
     refine ⟨hlt0, ?_, hlt1000, by decide, by decide⟩
     change conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val
     rw [hr1, hcnt]
@@ -438,7 +439,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc
       rw [hmin]
       have hmax : U8.max = 255 := by simp only [U8.max, U8.numBits, UScalarTy.numBits]; decide
       have hk_le : k.val ≤ 255 := by have hb := k.hBounds; simp only [UScalarTy.numBits] at hb; omega
-      have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := by unfold conn.R1_RETRANSMISSIONS; rfl
+      have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       omega
     · have hf : (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
             then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
@@ -449,8 +450,8 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc
       exact hk
   have hmi4 := keepRmi 4#u8
   have hmi5 := keepRmi 5#u8
-  refine ⟨hmi4, hmi5, keepR2 4#u8 (by unfold conn.R1_RETRANSMISSIONS; decide),
-    keepR2 5#u8 (by unfold conn.R1_RETRANSMISSIONS; decide), ?_⟩
+  refine ⟨hmi4, hmi5, keepR2 4#u8 (by rewrite [conn.R1_RETRANSMISSIONS_eq]; decide),
+    keepR2 5#u8 (by rewrite [conn.R1_RETRANSMISSIONS_eq]; decide), ?_⟩
   by_contra hboth
   rw [not_or, not_not, not_not] at hboth
   have c4 := (hboth.1 inc hmi4).2

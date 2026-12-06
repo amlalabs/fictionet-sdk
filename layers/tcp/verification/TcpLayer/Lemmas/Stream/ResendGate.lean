@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopStreamResendGate: the R1/R2 gate of a prepared resend
 
@@ -75,7 +76,7 @@ private theorem plan_row_resend_gate {B E : Type}
     (hplan : plan_row bR bM eR eM row key built now = ok (res, row3, b5)) :
     ResendGate row3 now b5.plan := by
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
-  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN]
+  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
   unfold plan_row at hplan
   obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, _, hplan⟩ := bind_ok_inv hplan

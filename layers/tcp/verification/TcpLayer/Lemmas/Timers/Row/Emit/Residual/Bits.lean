@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # `RowEmitResidual` Discharges (`TcpLayerTopTimersRowEmitResidual`)
 
@@ -182,57 +183,57 @@ theorem fin_goes_sent_le {B E : Type}
   exact h1.1
 
 theorem ack_bit1_false : arrive.ACK.val.testBit 1 = false := by
-  unfold arrive.ACK; decide
+  rewrite [arrive.ACK_eq]; decide
 
 theorem psh_bit1_false : arrive.PSH.val.testBit 1 = false := by
-  unfold arrive.PSH; decide
+  rewrite [arrive.PSH_eq]; decide
 
 theorem fin_bit1_false : arrive.FIN.val.testBit 1 = false := by
-  unfold arrive.FIN; decide
+  rewrite [arrive.FIN_eq]; decide
 
 theorem syn_bit0_false : arrive.SYN.val.testBit 0 = false := by
-  unfold arrive.SYN; decide
+  rewrite [arrive.SYN_eq]; decide
 
 theorem ack_bit0_false : arrive.ACK.val.testBit 0 = false := by
-  unfold arrive.ACK; decide
+  rewrite [arrive.ACK_eq]; decide
 
 theorem psh_bit0_false : arrive.PSH.val.testBit 0 = false := by
-  unfold arrive.PSH; decide
+  rewrite [arrive.PSH_eq]; decide
 
 theorem or_bit_false {a b : U8} {k : Nat} (ha : a.val.testBit k = false)
     (hb : b.val.testBit k = false) : (a ||| b).val.testBit k = false := by
   rw [UScalar.val_or, Nat.testBit_or, ha, hb]; rfl
 
 theorem ack_bit4_true : arrive.ACK.val.testBit 4 = true := by
-  unfold arrive.ACK; decide
+  rewrite [arrive.ACK_eq]; decide
 
 theorem syn_bit1_true : arrive.SYN.val.testBit 1 = true := by
-  unfold arrive.SYN; decide
+  rewrite [arrive.SYN_eq]; decide
 
 theorem fin_ack_bit4_true : (arrive.FIN ||| arrive.ACK).val.testBit 4 = true := by
-  unfold arrive.FIN arrive.ACK; decide
+  rewrite [arrive.FIN_eq, arrive.ACK_eq]; decide
 
 theorem syn_ack_bit4_true : (arrive.SYN ||| arrive.ACK).val.testBit 4 = true := by
-  unfold arrive.SYN arrive.ACK; decide
+  rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
 
 theorem or_bit_true_left {a b : U8} {k : Nat} (ha : a.val.testBit k = true) :
     (a ||| b).val.testBit k = true := by
   rw [UScalar.val_or, Nat.testBit_or, ha]; rfl
 
 theorem ack_no_syn_fin : (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-  unfold arrive.ACK arrive.SYN arrive.FIN; decide
+  rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide
 
 theorem syn_bit2_false : arrive.SYN.val.testBit 2 = false := by
-  unfold arrive.SYN; decide
+  rewrite [arrive.SYN_eq]; decide
 
 theorem ack_bit2_false : arrive.ACK.val.testBit 2 = false := by
-  unfold arrive.ACK; decide
+  rewrite [arrive.ACK_eq]; decide
 
 theorem psh_bit2_false : arrive.PSH.val.testBit 2 = false := by
-  unfold arrive.PSH; decide
+  rewrite [arrive.PSH_eq]; decide
 
 theorem fin_bit2_false : arrive.FIN.val.testBit 2 = false := by
-  unfold arrive.FIN; decide
+  rewrite [arrive.FIN_eq]; decide
 
 theorem or_bit2_false {a b : U8} (ha : a.val.testBit 2 = false)
     (hb : b.val.testBit 2 = false) : (a ||| b).val.testBit 2 = false :=

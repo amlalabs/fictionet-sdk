@@ -100,6 +100,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on a non-advancing ACK: ProcRowOk -/
 
@@ -493,7 +494,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat â
       rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
         at deadline
       have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         simp [U64.max, U64.numBits]
       rw [hmax, hfar] at deadline

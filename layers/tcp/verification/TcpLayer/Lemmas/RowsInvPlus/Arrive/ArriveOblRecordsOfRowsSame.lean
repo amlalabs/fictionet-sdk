@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -334,12 +335,12 @@ theorem take_falls_to_general_of_syn (s : Tcp M Bf Rn Rw Ow)
         ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) ||| arrive.ECE) |||
           arrive.CWR) ||| arrive.ACK) = 247#u8 := by
       apply UScalar.eq_of_val_eq
-      simp [arrive.SYN, arrive.RST, arrive.FIN, arrive.URG, arrive.ECE, arrive.CWR, arrive.ACK]
+      simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq]
     rw [hmask]
     have hne : ((UScalar.cast .U8 (i4 &&& 255#u32)) &&& 247#u8) ≠ arrive.ACK := by
       intro heq
       have hbit := congrArg (fun x : U8 => x.val.testBit 1) heq
-      simp only [UScalar.val_and, Nat.testBit_and, arrive.ACK] at hbit
+      simp only [UScalar.val_and, Nat.testBit_and, arrive.ACK_eq] at hbit
       have h247 : (247#u8 : U8).val.testBit 1 = true := by decide
       have h16 : (16#u8 : U8).val.testBit 1 = false := by decide
       rw [h247, Bool.and_true, h16] at hbit

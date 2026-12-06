@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,7 +102,7 @@ theorem arrive_ingest_sack_spec {B E : Type}
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨learned, sacked, segments, mask, run, inv, size, deferred, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE c
       sack sack_len inspect hinv (by rw [limit]; exact huna_lt)

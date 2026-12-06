@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -513,8 +514,8 @@ theorem synMask_testBit (f : U8) :
   have h1 : ((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN).val =
       if f.val.testBit 1 then 2 else 0 := by
     rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
-    have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-    have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+    have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+    have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
     rw [hs, hf]
     have : f.val &&& 3 &&& 2 = f.val &&& 2 := by
       apply Nat.eq_of_testBit_eq; intro k

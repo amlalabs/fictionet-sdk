@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTwClassify: the RST branch -/
 
@@ -112,7 +113,7 @@ theorem tw_branch_rst
         exact conn.State.noConfusion) hnr_rxl (by rw [hnr_W]; exact env.hW_le)
   rw [h2_rst] at har'; obtain rfl := Result.ok_injective har'
   have hpos_row : seq.lift_seq row.recv.next seg.seq = ok pos := by rw [← hnr_rnext]; exact hpos
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hpos_iff : pos = c1.recv.next ↔ segSpec.header.seq = twRcvNxt row := by
     dsimp only [twRcvNxt]
     rw [hnr_rnext, env.hseq_s]

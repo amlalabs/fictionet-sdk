@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Front.Now
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row when the reset ring is full
 
@@ -166,7 +167,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     have pair : (arrOf srcA dstA segIn seg).pair = inc.pair :=
       F.pair_eq.trans (rowMatches.pair_eq fourTuple)
     have bound : row.incarnation.send.una.val < 2 ^ 62 := by
-      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have connected := (rows.slot_wf at_ row hslot).connected
       obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ := connected fourTuple
       rw [← limit]

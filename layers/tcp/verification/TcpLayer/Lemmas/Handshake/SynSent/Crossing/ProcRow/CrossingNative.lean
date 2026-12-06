@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -187,7 +188,7 @@ theorem crossing_spec_sound {B E : Type}
       arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
         ok (.None, crossingRow c2 c1.incarnation.congestion.recovery mask seg.flags wnd wl2) ∧
       ColdMaskSound (crossingRow c2 c1.incarnation.congestion.recovery mask seg.flags wnd wl2) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨c1, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
     { c with owes := true } c.now
   have hsq := fromU64U32_val seg.seq

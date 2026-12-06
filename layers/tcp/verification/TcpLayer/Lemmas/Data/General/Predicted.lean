@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # `arrive_open`'s header-predicted branches answer what the general path answers
 
@@ -94,10 +95,6 @@ theorem lifted_self (b : U64) (s : U32) (hb : 4294967296 ≤ b.val) (hs : seq.wi
 theorem ne_zero_of_gt (x : U64) (h : x > 0#u64) : x ≠ 0#u64 := by
   intro h0; rw [h0] at h; have := (uscalar_lt_iff _ _).mp h; simp at this
 
-theorem limit_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-
-theorem cycle_val : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-
 /-- The header-predicted data branch: `arrive_open` answers what
 `arrive_open_general` answers on the same row and segment. -/
 theorem arrive_open_predicted_data_eq_general {B E : Type}
@@ -131,8 +128,8 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
     (∃ c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, c2)) ∧
     arrive.Conn.arrive_open_general iR iM eR eM c seg bytes = ok (.None, x) := by
-  have hlim := limit_val
-  have hcyc := cycle_val
+  have hlim := seq.LIMIT_val
+  have hcyc := seq.CYCLE_val
   have huna : c.send.una ≤ c.send.max := (uscalar_le_iff _ _).mpr huna_max
   obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hy, hi15, hsl, hwr, hnxt, htt,
     hL1, hL2⟩ :=
@@ -284,8 +281,8 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     (∃ c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, c2)) ∧
     arrive.Conn.arrive_open_general iR iM eR eM c seg bytes = ok (.None, x) := by
-  have hlim := limit_val
-  have hcyc := cycle_val
+  have hlim := seq.LIMIT_val
+  have hcyc := seq.CYCLE_val
   have hadv : ∀ (mw : U64) (z : conn.Conn B E), arrive.Conn.advance_una iR iM eR eM
       { c with
         incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,

@@ -8,6 +8,8 @@ import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,18 +106,18 @@ theorem has_bit (f m : U8) (k : Nat) (hm : m.val = 2 ^ k) : arrive.has f m = ok 
   cases f.val.testBit k <;> simp
 
 theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Flags.ofNat f.val).rst :=
-  has_bit f _ 2 (by simp [arrive.RST])
+  has_bit f _ 2 (by simp [arrive.RST_eq])
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
-  has_bit f _ 1 (by simp [arrive.SYN])
+  has_bit f _ 1 (by simp [arrive.SYN_eq])
 theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
-  has_bit f _ 0 (by simp [arrive.FIN])
+  has_bit f _ 0 (by simp [arrive.FIN_eq])
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
-  has_bit f _ 4 (by simp [arrive.ACK])
+  has_bit f _ 4 (by simp [arrive.ACK_eq])
 theorem has_cwr (f : U8) : arrive.has f arrive.CWR = ok (TcpProtoSpec.Flags.ofNat f.val).cwr :=
-  has_bit f _ 7 (by simp [arrive.CWR])
+  has_bit f _ 7 (by simp [arrive.CWR_eq])
 
 theorem has_urg (f : U8) : arrive.has f arrive.URG = ok (TcpProtoSpec.Flags.ofNat f.val).urg :=
-  has_bit f _ 5 (by simp [arrive.URG])
+  has_bit f _ 5 (by simp [arrive.URG_eq])
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
@@ -533,7 +535,7 @@ theorem fin_room_val (x : conn.Conn B E) (v : U64)
   · rename_i hlt
     have hnle : ¬ x.incarnation.recv.next.val ≤ x.incarnation.recv_cold.early_fin.val := hlt
     rw [ite_eq_right hnle, ← ok_inj h]
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
 
 theorem takenCount_congr (x y : conn.Conn B E) (a b : Nat)
     (h1 : x.incarnation.recv.edge = y.incarnation.recv.edge) (h2 : x.incarnation.recv.next = y.incarnation.recv.next)
@@ -607,12 +609,12 @@ theorem predicted_flags_bits (fl : U8)
   have hm : ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
       arrive.ECE) ||| arrive.CWR) ||| arrive.ACK) = 247#u8 := by
     apply UScalar.eq_of_val_eq
-    simp [arrive.SYN, arrive.RST, arrive.FIN, arrive.URG, arrive.ECE, arrive.CWR, arrive.ACK,
+    simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq,
       UScalar.val_or]
   rw [hm] at h
   have hv : fl.val &&& 247 = 16 := by
     have := congrArg (fun x : U8 => x.val) h
-    simpa [UScalar.val_and, arrive.ACK] using this
+    simpa [UScalar.val_and, arrive.ACK_eq] using this
   have hbit : ∀ k, (fl.val &&& 247).testBit k = (16 : Nat).testBit k := fun k => by rw [hv]
   have h0 := hbit 0; have h1 := hbit 1; have h2 := hbit 2; have h4 := hbit 4
   simp only [Nat.testBit_and] at h0 h1 h2 h4
@@ -745,7 +747,7 @@ theorem fin_room_spec {B E : Type}
     have hnle : ¬ x.incarnation.recv.next.val ≤ x.incarnation.recv_cold.early_fin.val := hlt
     refine ⟨seq.FAR, rfl, ?_⟩
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnle)]
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
 
 end keptfin
 end TcpLayerArrive

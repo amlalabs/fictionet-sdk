@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +81,7 @@ theorem synR1Row_deferred {B E : Type} (c : conn.Conn B E) :
   rw [hL]
   dsimp only
   split
-  · rw [or_rx_keep _ _ (by simp only [conn.COLD_RX, conn.COLD_DEFERRED]; decide)]; exact hd
+  · rw [or_rx_keep _ _ (by simp only [conn.COLD_RX_eq, conn.COLD_DEFERRED_eq]; decide)]; exact hd
   · exact hd
 
 /-- The R1 row, with any estimator and timers, keeps `ColdMaskSound`. -/
@@ -97,7 +98,7 @@ theorem synR1Row_sound {B E : Type} (c : conn.Conn B E)
     have hm := hcms.1 hc
     dsimp only
     split
-    · rw [or_rx_keep _ _ (by simp only [conn.COLD_RX, conn.COLD_TX]; decide), htx]; exact hm
+    · rw [or_rx_keep _ _ (by simp only [conn.COLD_RX_eq, conn.COLD_TX_eq]; decide), htx]; exact hm
     · rw [htx]; exact hm
   · intro h
     dsimp only

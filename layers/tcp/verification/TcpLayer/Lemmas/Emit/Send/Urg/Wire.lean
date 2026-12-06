@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the urgent field `write` puts on the wire
 
@@ -93,7 +94,7 @@ theorem outgoing_urgent {B E : Type}
   obtain rfl := ok_inj h
   dsimp only
   have hsyn : (pl.flags &&& arrive.SYN != 0#u8) = pl.flags.val.testBit 1 := by
-    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
     cases hb : pl.flags.val.testBit 1
     · simp only [bne_eq_false_iff_eq]
       apply UScalar.val_eq_imp_iff.mpr

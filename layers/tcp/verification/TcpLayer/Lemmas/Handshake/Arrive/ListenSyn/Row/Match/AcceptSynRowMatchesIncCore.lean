@@ -38,6 +38,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -349,7 +351,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [rx, Rx.seg]
     rw [h1_rnxt, harr_arr.1, hseg_hdr, hsg_seq]
     apply UInt32.toNat.inj
-    have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have hsq_lt : decoded.fields.sequence.val < 4294967296 := decoded.fields.sequence.hBounds
     have h1 : (UInt32.ofNat decoded.fields.sequence.val).toNat = decoded.fields.sequence.val :=
       UInt32.toNat_ofNat_of_lt' hsq_lt
@@ -361,7 +363,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [rx, Rx.seg]
     rw [h1_irs, harr_arr.1, hseg_hdr, hsg_seq]
     apply UInt32.toNat.inj
-    have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have hsq_lt : decoded.fields.sequence.val < 4294967296 := decoded.fields.sequence.hBounds
     simp only [UInt32.toNat_ofNat', hcyc]
     omega
@@ -749,7 +751,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           cases h
         · intro h
           rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
-          simp [seq.CYCLE] at h
+          simp [seq.CYCLE_eq] at h
         · intro _ index received more read _ _ mayMark
           rw [hlog'] at read
           have boundary : index = (entries inc.log).length := by
@@ -767,7 +769,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           cases mayMark
         · intro h
           rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
-          simp [seq.CYCLE] at h
+          simp [seq.CYCLE_eq] at h
         · simp [h2_red]
         · -- the new incarnation's log records no reduction: the listener's held none
           intro _ off hoff
@@ -797,12 +799,12 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         have eceBit : sg.flags.val.testBit 6 = true := by
           obtain ⟨value, read, trueIff, _⟩ := has_ok sg.flags arrive.ECE
           have valueTrue : value = true := ok_inj (read.symm.trans eceRead)
-          apply (flag_test_iff sg.flags arrive.ECE 6 (by simp [arrive.ECE]) (by decide)).mp
+          apply (flag_test_iff sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq]) (by decide)).mp
           simpa only [bne_iff_ne] using trueIff.mp valueTrue
         have cwrBit : sg.flags.val.testBit 7 = true := by
           obtain ⟨value, read, trueIff, _⟩ := has_ok sg.flags arrive.CWR
           have valueTrue : value = true := ok_inj (read.symm.trans cwrRead)
-          apply (flag_test_iff sg.flags arrive.CWR 7 (by simp [arrive.CWR]) (by decide)).mp
+          apply (flag_test_iff sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq]) (by decide)).mp
           simpa only [bne_iff_ne] using trueIff.mp valueTrue
         rw [hsg_flags] at eceBit cwrBit
         have ece : seg.header.flags.ece = true := by

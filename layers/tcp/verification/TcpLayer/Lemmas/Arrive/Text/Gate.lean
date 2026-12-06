@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Conn.Constants
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -337,7 +338,7 @@ theorem listen_again_bit (x d : conn.Conn B E)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   rw [← ok_inj h]
-  exact limBit_and_not _ _ (by unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide)
+  exact limBit_and_not _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide)
 
 theorem close_row_bit (x d : conn.Conn B E)
     (h : arrive.Conn.close_row iR iM eR eM x = ok d) : limBit d = limBit x := by
@@ -345,7 +346,7 @@ theorem close_row_bit (x d : conn.Conn B E)
   simp only [lift, bind_ok] at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
-  exact limBit_and_not _ _ (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide)
+  exact limBit_and_not _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide)
 
 /-- `arrive_text` keeps the `COLD_LIMITED` bit of a row that is not SYN-RECEIVED. -/
 theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)

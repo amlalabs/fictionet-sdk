@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 
@@ -122,7 +123,7 @@ theorem far_or_gt_of_not_due {t eff : U64}
   by_cases hlt : t.val < seq.FAR.val
   · right; omega
   · left
-    have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     have hb : t.val < 2 ^ 64 := t.hBounds
     exact UScalar.eq_of_val_eq (by omega)
 

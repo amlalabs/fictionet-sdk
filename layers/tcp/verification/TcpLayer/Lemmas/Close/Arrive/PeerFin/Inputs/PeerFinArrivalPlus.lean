@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,7 +375,7 @@ theorem peerFin_arrival_quiet_plus
       rw [hsr.seq, rxRcvNxt, TcpLayerArrive.ofNat32_eq, Nat.mod_eq_of_lt hsq] at e
       exact e
     have hpos_v : pos.val = row0.recv.next.val := by
-      have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec row0.recv.next sg.seq (by have := env.next_lim; omega))
       rw [hpos] at hp

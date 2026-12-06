@@ -26,12 +26,13 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -193,7 +194,7 @@ theorem sent_retransmit_armed {B E : Type}
         min (now.val + min old.rtt.rto.val seq.FAR.val) U64.max) :
         seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val := by
       have farMax : seq.FAR.val = U64.max := by
-        rw [far_val]
+        rw [seq.FAR_val]
         simp [U64.max, UScalar.max, U64.numBits]
       have clipped : U64.max ≤ now.val + min old.rtt.rto.val seq.FAR.val := by
         have cap := Nat.min_le_left (now.val + min old.rtt.rto.val seq.FAR.val) U64.max

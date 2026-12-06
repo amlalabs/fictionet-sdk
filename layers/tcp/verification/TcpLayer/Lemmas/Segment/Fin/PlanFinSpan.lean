@@ -19,6 +19,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -444,7 +445,7 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
       refine ⟨?_, no_text_span c _ rfl⟩
       intro _
       refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
-      · simp [arrive.FIN, arrive.ACK]; decide
+      · simp [arrive.FIN_eq, arrive.ACK_eq]; decide
       · have hlenv : c.send_buffer.len.val = 0 := by rw [hlen0]; rfl
         simp [hlenv]; omega
     | ack _ _ ho hs =>

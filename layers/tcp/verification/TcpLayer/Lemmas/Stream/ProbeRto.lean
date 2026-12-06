@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A native persist-probe expiry is the specification's lone zero-window probe
 
@@ -112,7 +113,7 @@ theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
   have hlatch : probeLatched inc.agreed inc.proto = true := by
     rcases TcpLayerTopFrame.probeAt_of_live hm.probe_at_sync hft hntw with h0 | ⟨-, -, h2⟩
     · exfalso
-      have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; rfl
+      have hfar : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
       have hb := row.send.max.hBounds
       have e := congrArg UScalar.val (hpa.symm.trans h0)
       simp only [UScalarTy.numBits] at hb

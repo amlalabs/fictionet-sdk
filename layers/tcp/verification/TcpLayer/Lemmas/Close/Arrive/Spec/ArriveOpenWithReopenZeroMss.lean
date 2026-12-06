@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,7 +84,7 @@ theorem connRtoU64_val_far (c : conn.Conn B E) :
     (connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
   unfold connRtoU64
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
   by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
@@ -112,9 +114,9 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
       tm.time_wait.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       tm.wake = tm.time_wait := by
   unfold conn.Conn.enter_time_wait
-  have h2msl : (2#u64 * conn.MSL_MS) = ok 240000#u64 := by unfold conn.MSL_MS; rfl
+  have h2msl : (2#u64 * conn.MSL_MS) = ok 240000#u64 := by rewrite [conn.MSL_MS_eq]; rfl
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hsub : seq.FAR - 240000#u64 = ok 18446744073709311615#u64 := by
     have : seq.FAR = 18446744073709551615#u64 := UScalar.eq_of_val_eq hfar
     rw [this]; rfl
@@ -237,7 +239,7 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
     · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
     · -- Only firing-eligible case: `TimeWait`, `FIN = true`, `SYN = false`, `recv.fin = true`
       simp only [hf, hs, hrf, Bool.not_false, Bool.and_self, ↓reduceIte, lift]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have h64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
         rw [UScalar.size_def]; simp [UScalarTy.numBits]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
@@ -604,7 +606,7 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
       edge.val - c.incarnation.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length := by
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
   rw [lwB.as_ref, bind_ok, hlen0]
   set sl := lwB.view c.recv_buffer.storage
@@ -642,7 +644,7 @@ theorem empty_reopen_incarnation :
       fresh.tw_at_far = false ∧ fresh.retrans.probe_at = seq.FAR := by
   unfold conn.Incarnation.EMPTY
   have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    unfold congestion.initial_window conn.DEFAULT_MSS_V4
+    (unfold congestion.initial_window; rewrite [conn.DEFAULT_MSS_V4_eq])
     have hLarge : ¬ (536#u64 > 2190#u64) := by decide
     have hMedium : ¬ (536#u64 > 1095#u64) := by decide
     simp only [hLarge, hMedium, ↓reduceIte]
@@ -659,7 +661,7 @@ theorem empty_reopen_incarnation :
   obtain ⟨rtt, hRtt⟩ := hRtt
   rw [hRtt, bind_ok]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS], rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
+    by simp [conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS_eq], rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
 
 /-- The accepted SYN publishes the tentative row only if its effective MSS is positive. -/
 theorem arrive_open_with_reopen_accepts (c d : conn.Conn B E)

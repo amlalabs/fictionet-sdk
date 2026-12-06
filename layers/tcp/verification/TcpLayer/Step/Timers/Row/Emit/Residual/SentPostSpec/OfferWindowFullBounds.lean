@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +122,7 @@ private theorem offer_window_full_bounds {B E : Type}
       Nat.mul_le_mul_left _ hpow
     omega
   have hlim_u64 : seq.LIMIT.val - 1 ≤ UScalar.max .U64 := by
-    have h1 : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have h1 : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have h2 : UScalar.max .U64 = 18446744073709551615 := by rw [UScalar.max_def]; decide
     omega
   obtain ⟨ed, hed, hedv⟩ := ok_of_spec

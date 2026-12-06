@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,7 +173,7 @@ theorem window_offered_bounds {B E : Type}
     simp [UScalarTy.numBits]; omega
   have hpow : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by decide) hsh
-  have hlim' : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim' : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have h65sh : 65535 ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val :=
     Nat.le_mul_of_pos_right _ Nat.one_le_two_pow
   have hsh_le_self : ∀ n : Nat,
@@ -254,7 +256,7 @@ theorem window_offered_bounds {B E : Type}
         rw [h1, h31, hsz]
         norm_num
       have hi2_le : i2.val ≤ seq.LIMIT.val := by
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+        have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         omega
       obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) hi2_le)
       rw [hi2, bind_ok, hi3, bind_ok]
@@ -264,7 +266,7 @@ theorem window_offered_bounds {B E : Type}
         obtain ⟨j0, hj0, hj0v, -⟩ := ok_of_spec
           (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
         obtain ⟨j1, hj1, hj1v⟩ := TcpLayerTopTimersTickRow.seq_min64_spec (UScalar.cast .U64 rm) j0
-        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨j3, hj3, hj3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
         have hj1_le_rm : j1.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by omega
@@ -272,8 +274,8 @@ theorem window_offered_bounds {B E : Type}
         · rename_i hlt_lim
           have hlt_v : (core.num.U64.saturating_add c.incarnation.recv.next j1).val < j3.val := hlt_lim
           rw [TcpLayerTopTimersTickRow.u64_sat_add_val] at hlt_v
-          have hfar : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
-          have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+          have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hj3_eq : j3.val = seq.LIMIT.val - 1 := by
             have : (1#u64 : U64).val = 1 := rfl; omega
           have hadd_lt : c.incarnation.recv.next.val + j1.val < seq.LIMIT.val - 1 := by omega
@@ -295,11 +297,11 @@ theorem window_offered_bounds {B E : Type}
         · rename_i hge_lim
           have hge_v : ¬ (core.num.U64.saturating_add c.incarnation.recv.next j1).val < j3.val := hge_lim
           rw [TcpLayerTopTimersTickRow.u64_sat_add_val] at hge_v
-          have hfar : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
-          have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+          have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hj3_eq : j3.val = seq.LIMIT.val - 1 := by
             have : (1#u64 : U64).val = 1 := rfl; omega
-          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
           obtain ⟨j4, hj4, hj4v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
           have h2 : (2#u64 : U64).val = 2 := rfl
           obtain ⟨j5, hj5, hj5v⟩ := ok_of_spec (UScalar.sub_spec (x := j4) (y := c.incarnation.recv.next) (by
@@ -460,8 +462,8 @@ theorem syn_fin_syn_eq (flags : U8) :
     ((flags &&& arrive.SYN) = 0#u8) := by
   have heq : ((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = (flags &&& arrive.SYN) := by
     apply UScalar.eq_of_val_eq
-    have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; decide
-    have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; decide
+    have hs : arrive.SYN.val = 2 := arrive.SYN_val
+    have hf : arrive.FIN.val = 1 := arrive.FIN_val
     simp only [UScalar.val_and, UScalar.val_or, hs, hf]
     apply Nat.eq_of_testBit_eq
     intro k
@@ -474,8 +476,8 @@ theorem syn_fin_fin_eq (flags : U8) :
     ((flags &&& arrive.FIN) = 0#u8) := by
   have heq : ((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) = (flags &&& arrive.FIN) := by
     apply UScalar.eq_of_val_eq
-    have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; decide
-    have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; decide
+    have hs : arrive.SYN.val = 2 := arrive.SYN_val
+    have hf : arrive.FIN.val = 1 := arrive.FIN_val
     simp only [UScalar.val_and, UScalar.val_or, hs, hf]
     apply Nat.eq_of_testBit_eq
     intro k

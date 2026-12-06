@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,10 +95,10 @@ theorem synRecv_r2_hit_iff
   have unaIss := (rows.syn_una_iss_sync slot row selected four).1 (.inr state)
   have limit := rows.retrans_limits_wf slot row selected
   have finiteLimit : (180000#u64).val < seq.FAR.val := by
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+    rw [seq.FAR_val]
     change 180000 < 18446744073709551615
     omega
-  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have nowBound := TcpLayerTopTimersTickRow.u64_val_le_far eff
   have count (finite : row.retrans.retry_since.val < seq.FAR.val) :
       (TcpLayerTopTimersTickRto.rtoExpiryCount row).val =

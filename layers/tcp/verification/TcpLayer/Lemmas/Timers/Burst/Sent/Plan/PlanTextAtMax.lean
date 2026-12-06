@@ -26,12 +26,14 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -170,7 +172,7 @@ theorem plan_new_counted_facts {B E : Type}
       apply (initialOn ?_).elim
       have bit : ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
           conn.COLD_IW.val = conn.COLD_IW.val := by
-        unfold conn.COLD_TX conn.COLD_IW conn.COLD_LIMITED
+        rewrite [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
         decide
       have zero := congrArg UScalar.val masked
       rw [UScalar.val_and] at zero
@@ -242,19 +244,19 @@ private theorem plan_walk {B E : Type}
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     cases segOf h
     exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c arrive.SYN pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
-      (by unfold arrive.SYN arrive.FIN; decide) ho
+      (by rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide) ho
   | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
       exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
-        (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+        (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
     | fin _ _ _ =>
       have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       refine ⟨⟨Or.inl (hiss_next hft), hnext_max hft, Or.inl ?_, fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
         fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩⟩
       dsimp only
@@ -274,7 +276,7 @@ private theorem plan_walk {B E : Type}
     | syn _ ho h =>
       cases segOf h
       exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
-        (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+        (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
     | fresh _ _ h =>
       exact planAtMax_of_new <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
     | owed _ resend h =>
@@ -484,18 +486,18 @@ theorem plan_owed_origin {B E : Type}
   | syn hst ho h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     cases segOf h
-    exact Or.inl ((plan_syn_facts iR iM eR eM c arrive.SYN pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.FIN; decide) ho).2 occ).1
+    exact Or.inl ((plan_syn_facts iR iM eR eM c arrive.SYN pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide) ho).2 occ).1
   | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho).2 occ).1
+      exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1
     | fin _ _ _ =>
       have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       exact Or.inl rfl
     | ack _ _ ho h =>
       cases segOf h
@@ -509,7 +511,7 @@ theorem plan_owed_origin {B E : Type}
     cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho).2 occ).1
+      exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1
     | fresh _ _ h =>
       exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
     | owed _ resend h =>

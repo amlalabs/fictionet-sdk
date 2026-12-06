@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -534,7 +535,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
     ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = ok (reply, next) := by
   obtain ⟨sack, len, mark, select, _⟩ :=
     arrive_open_with_synReceived_run iR iM eR eM c decoded seg bytes ends ce now state
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have rcv : c.incarnation.recv.next.val < 2 ^ 62 := by rwa [← limit]
   have una : c.incarnation.send.una.val < 2 ^ 62 := by rwa [← limit]
   have receives : ∃ reply next,

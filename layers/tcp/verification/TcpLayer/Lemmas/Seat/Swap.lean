@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Effect.Conn.Constants
 
 /-! # A place's row changes for a fresh one, or a clean CLOSED one goes
 
@@ -194,12 +195,12 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]
-              unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT
+              (unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
               decide
             · intro _
               exact ⟨by rw [facts.owes, facts.reset],
                 by rw [facts.timers]; simp [conn.Timers.NONE],
-                by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED]⟩
+                by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED_eq]⟩
             · intro hlis; rw [facts.state] at hlis; cases hlis
             · intro hft; rw [facts.state] at hft; exact False.elim hft
         closed_inc_ended := fun nm hnm c hc hno =>

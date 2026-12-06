@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.CongestionLeSmssCap
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Icmp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -256,11 +258,11 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       exact Bool.noConfusion ((explicit zero).symm.trans v4)
   have floor4 (reported : U32) (h : ¬ reported < icmp.MTU_MIN_V4) : 20 + 48 ≤ reported.val := by
     change ¬ reported.val < icmp.MTU_MIN_V4.val at h
-    rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at h
+    rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide] at h
     omega
   have floor6 (reported : U32) (h : ¬ reported < icmp.MTU_MIN_V6) : 40 + 48 ≤ reported.val := by
     change ¬ reported.val < icmp.MTU_MIN_V6.val at h
-    rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at h
+    rw [show icmp.MTU_MIN_V6.val = 1280 by rewrite [icmp.MTU_MIN_V6_eq]; decide] at h
     omega
   have hnorm : ∀ (n : fictionet_proto_tcp.segment.Network) (s : conn.Stamps),
       row.ends.network = n → row.agreed.stamps = s →
@@ -307,8 +309,8 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hfl]⟩⟩
       · simp only [hfl, ↓reduceIte]
         obtain ⟨row', hok, hpost⟩ :=
-          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
-        exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN, hn] using hpost⟩
+          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN_eq]) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
+        exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN_eq, hn] using hpost⟩
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
@@ -335,7 +337,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
           by_cases hfl : rep < icmp.MTU_MIN_V4
           · have below : rep.val < icmp.MTU_MIN_V4.val := hfl
             have floor := plateau_below_at_least_floor hrep
-            rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at below
+            rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide] at below
             omega
           · simp only [hfl, ↓reduceIte]
             obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := i1) (y := 0#u64) (by scalar_tac))
@@ -391,10 +393,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
           by_cases hfl : rep < icmp.MTU_MIN_V4
           · have below : rep.val < icmp.MTU_MIN_V4.val := hfl
             have floor := plateau_below_at_least_floor hrep
-            rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at below
+            rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide] at below
             omega
           · simp only [hfl, ↓reduceIte]
-            obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := i1) (y := arrive.TIMESTAMPS_LEN) (by simp [arrive.TIMESTAMPS_LEN]; scalar_tac))
+            obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := i1) (y := arrive.TIMESTAMPS_LEN) (by simp [arrive.TIMESTAMPS_LEN_eq]; scalar_tac))
             rw [hi2, bind_ok]
             by_cases hrm : core.convert.num.FromU64U32.from rep <= i2
             · have small : (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
@@ -402,15 +404,15 @@ private theorem path_mtu_exact_with_floor {B E : Type}
               have floor := floor4 rep hfl
               have h20 : (20#u64 : U64).val = 20 := rfl
               have h12 : (12#u64 : U64).val = 12 := rfl
-              simp only [arrive.TIMESTAMPS_LEN] at hi2v
+              simp only [arrive.TIMESTAMPS_LEN_eq] at hi2v
               omega
             · simp only [hrm, ↓reduceIte]
               have hgt : (20#u64 : U64).val + 20 + arrive.TIMESTAMPS_LEN.val < (core.convert.num.FromU64U32.from rep).val := by
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
                 have h20 : (20#u64 : U64).val = 20 := rfl
-                simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢
+                simp only [arrive.TIMESTAMPS_LEN_eq] at hi2v ⊢
                 omega
-              obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
+              obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN_eq]) hgt
               rw [roomRead] at hpost
               have headerSum : i1 = 40#u64 := by
                 apply UScalar.eq_of_val_eq
@@ -421,7 +423,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
                 unfold legacyPathMtuInput
                 rw [hs]
                 simp only [corrected, total, cur_pmtu, min64_readback _ _ _ hcr, headerSum]
-              refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN] using hpost), ?_⟩⟩
+              refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN_eq] using hpost), ?_⟩⟩
               intro _ _
               rw [selected]
               exact ⟨hq0, hrep⟩
@@ -431,8 +433,8 @@ private theorem path_mtu_exact_with_floor {B E : Type}
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hfl]⟩⟩
         · simp only [hfl, ↓reduceIte]
           obtain ⟨row', hok, hpost⟩ :=
-            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
-          exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN, hn, hm0] using hpost⟩
+            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN_eq]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
+          exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN_eq, hn, hm0] using hpost⟩
 
 /-- Read the selected limit and all three MSS values from the native MTU write. -/
 theorem path_mtu_exact_spec {B E : Type}
@@ -513,11 +515,11 @@ theorem path_mtu_explicit_write_of_ge_floor {B E : Type}
     split at rejected <;> rename_i version
     · simp only [version, ↓reduceIte] at floor
       change mtu.val < icmp.MTU_MIN_V6.val at rejected
-      rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
+      rw [show icmp.MTU_MIN_V6.val = 1280 by rewrite [icmp.MTU_MIN_V6_eq]; decide] at rejected
       omega
     · simp only [version, Bool.false_eq_true, ↓reduceIte, nonzero] at floor rejected
       change mtu.val < icmp.MTU_MIN_V4.val at rejected
-      rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at rejected
+      rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide] at rejected
       omega
   · obtain rfl := chosen nonzero
     exact write

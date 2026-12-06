@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A SYN-RECEIVED row reopened from TIME-WAIT back to TIME-WAIT: the arrival's obligation
 
@@ -112,7 +113,7 @@ private theorem deferredTwLive_of_not_due {B E : Type} {at_ now : U64} {c : conn
       (now = seq.FAR ∧ c.tw_at_far = true)) := fun h => by
     have hd := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff c now).mpr ⟨htw, h⟩
     rw [hdue] at hd; cases hd
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have htwle : c.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
   by_cases hlt : c.timers.time_wait.val < seq.FAR.val
   · left

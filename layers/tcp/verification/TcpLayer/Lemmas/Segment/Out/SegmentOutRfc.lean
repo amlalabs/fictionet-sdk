@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -330,7 +331,7 @@ theorem write_facts_psh (c : conn.Conn B E) (b : output.Built) (out out' : Slice
           intro e
           have := congrArg UScalar.val e
           rw [UScalar.val_and] at this
-          have h16 : (arrive.ACK : U8).val = 2 ^ 4 := by simp [arrive.ACK]
+          have h16 : (arrive.ACK : U8).val = 2 ^ 4 := arrive.ACK_val
           rw [h16, Nat.and_two_pow, hbit] at this; simp at this
         have hc_ack : (b.plan.flags &&& arrive.ACK != 0#u8) = true := by simpa using hne_ack
         rw [hc_ack] at hack; simp only [↓reduceIte] at hack

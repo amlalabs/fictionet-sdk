@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Scoreboard
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -319,7 +320,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     split
     · rw [UScalar.val_and, Nat.and_assoc]
       have separate : (~~~conn.COLD_LIMITED : U8).val &&& conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.val := by
-        unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+        rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
         decide
       rw [separate]
     · rfl
@@ -489,11 +490,11 @@ theorem limited_credit_total (mask credit : U8) (grant : Bool)
       rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
     refine ⟨mask ||| conn.COLD_LIMITED, next, by simp only [↓reduceIte, added, bind_ok, lift],
       bit _ ?_, bit _ ?_, bit _ ?_⟩
-    · unfold conn.COLD_LIMITED conn.COLD_TX
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
       decide
-    · unfold conn.COLD_LIMITED conn.COLD_RX
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]
       decide
-    · unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
       decide
 
 /-- `clear_limited_transmit` changes only the mask's Limited Transmit bit and
@@ -518,11 +519,11 @@ theorem clear_limited_transmit_total (x : conn.Conn B E) :
         exact UScalar.val_and _ _, Nat.and_assoc, separate]
     refine ⟨mask, { x.incarnation.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 },
       rfl, bit _ ?_, bit _ ?_, bit _ ?_, rfl⟩
-    · unfold conn.COLD_LIMITED conn.COLD_TX
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
       decide
-    · unfold conn.COLD_LIMITED conn.COLD_RX
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]
       decide
-    · unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
       decide
   · exact ⟨x.incarnation.cold_mask, x.incarnation.send_cold, rfl, rfl, rfl, rfl, rfl⟩
 

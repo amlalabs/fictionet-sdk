@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -281,7 +282,7 @@ theorem owed_rstFormOk (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : ar
     have e := hrf_ack hrst ha; subst e
     obtain ⟨h1, -, h3⟩ := howed
     have hfl' : (owedSentSeg o).header.flags = TcpProtoSpec.Flags.ofNat 4 := by
-      rw [hfl, h3]; simp [arrive.RST]
+      rw [hfl, h3]; simp [arrive.RST_eq]
     refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [↓reduceIte]
@@ -290,7 +291,7 @@ theorem owed_rstFormOk (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : ar
     obtain ⟨a, e, ha_eq⟩ := hrf_noack hrst ha; subst e
     obtain ⟨h1, h2, h3⟩ := howed
     have hfl' : (owedSentSeg o).header.flags = TcpProtoSpec.Flags.ofNat 20 := by
-      rw [hfl, h3]; simp [arrive.RST, arrive.ACK, UScalar.val_or]
+      rw [hfl, h3]; simp [arrive.RST_eq, arrive.ACK_eq, UScalar.val_or]
     refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]

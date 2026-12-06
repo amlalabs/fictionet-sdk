@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,7 +209,7 @@ theorem rto_te_cond {net : Network} {now : U64}
     have hRlt : R.val < seq.FAR.val := by
       have hb := R.hBounds
       have hne : R.val ≠ seq.FAR.val := fun h => hRf (UScalar.eq_of_val_eq h)
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne ⊢
+      rw [seq.FAR_val] at hne ⊢
       dsimp only [UScalar.max, UScalarTy.numBits] at hb
       omega
     let pos := UInt32.ofNat r.send.una.val
@@ -229,7 +231,7 @@ theorem rto_te_cond {net : Network} {now : U64}
       have bound := of_decide_eq_true after
       change (4 : Nat) ≤ retransmissionTimeouts inc.agreed
         (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat r.send.una.val) at bound
-      have native : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+      have native : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       rw [native]
       omega
     change (rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).any
@@ -241,7 +243,7 @@ theorem rto_te_cond {net : Network} {now : U64}
       have stallFinite : (rtoSince r).val < seq.FAR.val := by
         have hb := (rtoSince r).hBounds
         have hne : (rtoSince r).val ≠ seq.FAR.val := fun hv => hfar (UScalar.eq_of_val_eq hv)
-        rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne ⊢
+        rw [seq.FAR_val] at hne ⊢
         dsimp only [UScalar.max, UScalarTy.numBits] at hb
         omega
       have elapsed : R.val ≤ now.val - (rtoSince r).val := by omega
@@ -294,7 +296,7 @@ theorem rto_r1_cond {now : U64}
     rw [threshold]
     dsimp only
     rw [TcpLayerTopTimersRtoRfc.reached_r1_of_native_count _ _ _ _ _ hcount]
-    have native : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+    have native : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
     rw [native] at counted
     exact decide_eq_true counted
   · change probesAnswered inc.agreed inc.proto = false

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -583,7 +584,7 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
     (nextLe : c.recv.next.val ≤ c.recv.edge.val)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val < 65536) :
     ∃ final, arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok final := by
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have nextBounded : c.recv.next.val < 2 ^ 62 := by rw [← limit]; exact nextLe.trans_lt edge
   let takes : Bool := match c.incarnation.state with
     | .Established | .FinWait1 | .FinWait2 => true

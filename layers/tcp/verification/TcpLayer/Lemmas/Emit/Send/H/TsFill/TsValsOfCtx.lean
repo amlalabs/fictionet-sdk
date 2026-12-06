@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -392,7 +393,7 @@ theorem write_opts {B E : Type}
       (ok_inj hnf).trans hnf_f
     have hsyn_f : b.plan.flags.val.testBit 1 = false := by
       have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-      rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN])] at h1
+      rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
     have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
       have h2 := (Bool.or_eq_false_iff.mp hor_f).2
       have heq := bne_eq_false_iff_eq.mp h2
@@ -545,7 +546,7 @@ theorem not_synSent_of_ack (ha : seg.header.flags.ack = true) : row.state ≠ .S
   have hb1 := (C.hff.synSent_only hst').2.2
   have hfl := C.hff.syn_flags hb1
   rw [hst'] at hfl
-  have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; unfold arrive.SYN; decide
+  have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
   rw [C.hack_bit, hb4] at ha
   cases ha
 

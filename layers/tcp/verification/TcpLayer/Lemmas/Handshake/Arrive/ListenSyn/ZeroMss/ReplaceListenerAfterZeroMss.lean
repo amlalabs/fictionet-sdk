@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -202,20 +203,20 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       exact small
   have rstBit : (sg.flags &&& arrive.RST) = 0#u8 := by
     by_contra nonzero
-    have flag := (flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by decide)).mp
+    have flag := (flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by decide)).mp
       (by simp [nonzero])
     change (Flags.ofNat sg.flags.val).rst = true at flag
     rw [← flags, noRst] at flag
     cases flag
   have ackBit : (sg.flags &&& arrive.ACK) = 0#u8 := by
     by_contra nonzero
-    have flag := (flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK]) (by decide)).mp
+    have flag := (flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by decide)).mp
       (by simp [nonzero])
     change (Flags.ofNat sg.flags.val).ack = true at flag
     rw [← flags, noAck] at flag
     cases flag
   have synBit : (sg.flags &&& arrive.SYN) != 0#u8 := by
-    apply (flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN]) (by decide)).mpr
+    apply (flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by decide)).mpr
     change (Flags.ofNat sg.flags.val).syn = true
     rwa [← flags]
   obtain ⟨reply, resetRun, _, _, answer⟩ :=

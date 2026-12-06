@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: rtoAfter, lastSend, reopens, rto_sync and last_send_rto after the emit -/
 
@@ -237,24 +238,24 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
                 · symm; apply Bool.eq_false_iff.mpr; intro hne
                   apply bne_iff_ne.mp hne; apply (syn_fin_syn_eq _).mpr
                   apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-                  have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+                  have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
                   rw [this, Nat.and_two_pow, hb]; rfl
                 · symm; apply bne_iff_ne.mpr; intro h0
                   have hs0 := (syn_fin_syn_eq _).mp h0
                   have hv := congrArg UScalar.val hs0; rw [UScalar.val_and] at hv
-                  have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+                  have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
                   rw [this, Nat.and_two_pow, hb] at hv; simp at hv
               have hf_iff : pl.flags.val.testBit 0 = (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) := by
                 cases hb : pl.flags.val.testBit 0
                 · symm; apply Bool.eq_false_iff.mpr; intro hne
                   apply bne_iff_ne.mp hne; apply (syn_fin_fin_eq _).mpr
                   apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-                  have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+                  have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
                   rw [this, Nat.and_two_pow, hb]; rfl
                 · symm; apply bne_iff_ne.mpr; intro h0
                   have hf0 := (syn_fin_fin_eq _).mp h0
                   have hv := congrArg UScalar.val hf0; rw [UScalar.val_and] at hv
-                  have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+                  have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
                   rw [this, Nat.and_two_pow, hb] at hv; simp at hv
               rw [hs_iff, hf_iff]; omega
             have hend_ge : pl.seq.val ≤ end1.val := by rw [hcur.end_val]; omega

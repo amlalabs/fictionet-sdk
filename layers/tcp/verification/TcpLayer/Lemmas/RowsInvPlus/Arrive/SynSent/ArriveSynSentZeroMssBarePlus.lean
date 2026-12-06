@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -250,9 +251,9 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
   have boundRoom := bound.send_room.1
   have cycle := bound.iss_min
   have maxLimit := bound.max_lt_limit
-  have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have cycleValue : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   rw [cycleValue] at cycle
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := bound.una_le_next; have := bound.next_le_max
     rw [limit] at maxLimit; omega

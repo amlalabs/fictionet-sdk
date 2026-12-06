@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanTextAfterSynCursor
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -68,7 +70,7 @@ theorem plan_row_flag_facts {B E : Type}
     (h1 : flags = 1#u8) :
     PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
   have hne : flags ≠ 0#u8 := by rw [h1]; decide
-  have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; unfold PLAN_AGAIN; decide
+  have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; rewrite [PLAN_AGAIN_eq]; decide
   have finishBuild : ∀ (cur : conn.Conn B E) (clk : U64) (chosen : output.Plan),
       PlanFlagFacts cur chosen → HeldBelow eR eM cur chosen →
       (do
@@ -609,8 +611,8 @@ theorem finAcked_cannot_arm {B E : Type} {row : conn.Conn B E} {plan : output.Pl
         | false =>
           apply hmask
           apply UScalar.eq_of_val_eq
-          have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-          have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+          have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+          have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
           have hmask0 : plan.flags.val &&& 3 = 0 := by
             apply Nat.eq_of_testBit_eq; intro k
             rw [Nat.testBit_and, Nat.zero_testBit]

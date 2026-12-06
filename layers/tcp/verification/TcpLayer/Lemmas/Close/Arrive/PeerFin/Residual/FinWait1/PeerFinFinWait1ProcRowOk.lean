@@ -137,6 +137,7 @@ import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPin
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -293,7 +294,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
-      have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       omega))
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hiss_max : c.send.iss.val < c.send.max.val :=
@@ -1188,7 +1189,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
             at deadline
           have hfar : seq.FAR.val = 18446744073709551615 := by
-            simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+            simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
           have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
             simp [U64.max, U64.numBits]
           rw [hmax, hfar] at deadline
@@ -1348,7 +1349,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
           at deadline
         have hfar : seq.FAR.val = 18446744073709551615 := by
-          simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+          simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
         have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
           simp [U64.max, U64.numBits]
         rw [hmax, hfar] at deadline

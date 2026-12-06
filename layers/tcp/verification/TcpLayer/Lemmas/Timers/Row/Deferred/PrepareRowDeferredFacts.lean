@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Row.Deferred.ChooseRowsColdLoopRowDeferredFacts
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,7 +116,7 @@ private theorem choose_len_row_deferred_facts
               (by
                 have hlt := TcpLayerStepClock.effNow_lt_far s now hfar
                 have hmax : U64.max = 18446744073709551615 := U64.max_eq
-                have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+                have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
                 rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold) p.1 p.2 rfl
           have heff_s2 : effNow s2 (effNow s now) = effNow s now :=
             effNow_self_of_clock_eq s2 (effNow s now) hs2_clk

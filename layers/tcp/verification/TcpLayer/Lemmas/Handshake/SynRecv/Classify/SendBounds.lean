@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,10 +77,6 @@ theorem ite_ne_process (b : Bool) :
     (if b = true then RxAction.replyAck else RxAction.dropSilent) ≠ .process := by
   cases b <;> decide
 
-theorem limit_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-
-theorem cycle_eq : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-
 /-- The send-side bounds of a SYN-RECEIVED row (`OpenRowWf`). -/
 theorem send_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -94,8 +92,8 @@ theorem send_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR 
   have h6 : c.send.max.val - c.send.una.val ≤ 1073741826 := env.send_span
   have h7 : c.send.max_window.val ≤ 1073725440 := env.send_max_win
   have h8 : c.agreed.send_shift.val ≤ 14 := env.send_shift
-  rw [cycle_eq] at h1
-  rw [limit_eq] at h5
+  rw [seq.CYCLE_val] at h1
+  rw [seq.LIMIT_val] at h5
   exact ⟨by omega, by omega, by omega, by omega, h7, h8⟩
 
 /-- A SYN-RECEIVED row's `synInWindow` is the current window's test on
@@ -168,7 +166,7 @@ theorem crossing_mask_of_flags (fl : U8) (hs : (Flags.ofNat fl.val).syn = true)
     (ha : (Flags.ofNat fl.val).ack = true) :
     fl &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) := by
   have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-    simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+    simp [UScalar.val_or, arrive.SYN_eq, arrive.ACK_eq]
   have h1 : fl.val.testBit 1 = true := hs
   have h4 : fl.val.testBit 4 = true := ha
   apply UScalar.eq_of_val_eq

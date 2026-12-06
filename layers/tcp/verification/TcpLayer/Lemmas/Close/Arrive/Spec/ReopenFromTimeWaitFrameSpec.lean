@@ -21,6 +21,9 @@ import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,7 +96,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       (cm2.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   intro ours defMss peer stamp sendMss repair
   have hours_le : ours.val ≤ 1460 := by
-    dsimp only [ours, netOursMss]; cases c.incarnation.ends.network <;> simp only [conn.MSS_V4, conn.MSS_V6] <;> decide
+    dsimp only [ours, netOursMss]; cases c.incarnation.ends.network <;> simp only [conn.MSS_V4_eq, conn.MSS_V6_eq] <;> decide
   set peerU64 : U64 := match mss with | none => defMss | some m => UScalar.cast .U64 m
   have hpeer_v : peerU64.val = peer := by
     dsimp only [peerU64, peer]
@@ -106,7 +109,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
   obtain ⟨boundedMss, hmss_min, hmss_v⟩ := min64_spec peerU64 ours
   have hmss_path : seq.min64 boundedMss c.incarnation.send_cold.path_mss = ok boundedMss := by
     rw [hpath]; unfold seq.min64
-    have hfar : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    have hfar : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
     have hlt : boundedMss < seq.FAR := by change boundedMss.val < seq.FAR.val; omega
     simp [hlt]
   let mssU64 := core.num.U64.saturating_sub boundedMss (stampBytes stamp)
@@ -331,8 +334,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
   intro cap sh ours defMss peer stamp sendMss
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨pc, hpc, hpcv⟩ := pseudo_const_ok ends.network
   have hlpv : (core.convert.num.FromU64U16.from ends.local_port).val = ends.local_port.val := by
     have hb := ends.local_port.hBounds; change ends.local_port.val < 2 ^ 16 at hb
@@ -646,7 +649,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     change _ - (if (negotiatedStamp c.settings.offer_timestamps seg.stamps).isSome then
       arrive.TIMESTAMPS_LEN else 0#u64).val = _
     rw [hStamp]
-    unfold arrive.TIMESTAMPS_LEN
+    rewrite [arrive.TIMESTAMPS_LEN_eq]
     cases ends.network <;> cases decoded.options.mss <;> cases c.settings.offer_timestamps <;>
       cases seg.stamps <;> rfl
   have hSndShift : (optSndShift decoded.options.window_scale).val =

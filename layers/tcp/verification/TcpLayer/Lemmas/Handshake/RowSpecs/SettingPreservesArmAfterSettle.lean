@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -513,7 +514,7 @@ theorem clamp_idle_ms_spec (ms : U64) :
         refine ⟨m, hm, ?_⟩
         rw [hmv]
         have hfar : seq.FAR.val = U64.max := by
-          simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+          simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
         have h4 : (4#u64 : U64).val = 4 := rfl
         rw [hfar, h4]
       obtain ⟨m, hm, hmv⟩ := hmax_ok

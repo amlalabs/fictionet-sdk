@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Folds.SynRecvArmUntakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -345,7 +346,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   -- The row's reset check, read when the ring is full.
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmax_lt := hwf.max_lt_limit
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega

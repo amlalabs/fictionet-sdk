@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,7 +93,7 @@ theorem plan_earlier_occupied_outstanding (c : conn.Conn B E) (pl : output.Plan)
     · rw [empty] at text
       exact (Nat.lt_irrefl _ text).elim
     · have ackMask : (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-        unfold arrive.ACK arrive.SYN arrive.FIN
+        rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]
         decide
       exact (occupies (ack.symm ▸ ackMask)).elim
 

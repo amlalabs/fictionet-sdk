@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -225,7 +226,7 @@ theorem arrive_handle_ece_spec {B E : Type}
       have hatv : at_.val = min (c.now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val := by
         show (core.num.U64.saturating_add c.now rto_v).val = _
         rw [core.num.U64.saturating_add_val_eq, hrtov, u64_scalar_max_val]
-        have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+        have hfar : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
         dsimp only [c0]; rw [hfar]; omega
       have htm_step : ∃ c1,
           (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||

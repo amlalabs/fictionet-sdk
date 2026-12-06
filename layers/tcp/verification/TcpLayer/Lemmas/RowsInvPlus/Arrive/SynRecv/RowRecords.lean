@@ -67,6 +67,7 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The processed SYN-RECEIVED row's records: the run as the ACK stage reads it
 
@@ -213,7 +214,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
   have hlo : 4294967296 ≤ row.recv.next.val := by
     have hc := env.recv_cycle
     have hi := env.recv_irs_nxt
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     change seq.CYCLE.val ≤ row.recv.irs.val at hc
     change row.recv.irs.val ≤ row.recv.next.val at hi
     omega
@@ -283,7 +284,7 @@ theorem synRecv_go_path_mss_any
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   -- The ACK stage: `accept_ack` on the row `synAckedRow` makes keeps the path MSS.
   have h2pm : c2.send_cold.path_mss = c.send_cold.path_mss := by
     obtain ⟨ack, -, hout, hle, hadv⟩ :=

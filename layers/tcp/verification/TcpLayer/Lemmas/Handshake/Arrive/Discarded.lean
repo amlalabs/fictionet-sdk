@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -440,7 +441,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                     have htext0 : text.val = 0 := by
                       change ¬ 0 < text.val at htext_pos; omega
                     have huna_lt : row.send.una.val < 2 ^ 62 := by
-                      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+                      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
                       have hpow : (2 : Nat) ^ 62 = 4611686018427387904 := by norm_num
                       have := hwf_ft.max_lt_limit
                       have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.una_le_next hwf_ft.next_le_max

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,13 +152,13 @@ theorem reopen_no_send_room_of_zero
       (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0) :
     noSendRoom (tsUsedWith row.settings.offer_timestamps segment) segment = true := by
   have localRoom : 12 < TcpLayerTier1.ownMss row.ends.network := by
-    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   have reduction : (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) ≤ 12 := by
     split <;> omega
   cases mss : decoded.options.mss with
   | none =>
     have defaultRoom : 12 < TcpLayerTier1.peerSendMss row.ends.network none := by
-      cases row.ends.network <;> simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+      cases row.ends.network <;> simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     rw [mss] at zero
     omega
   | some mssValue =>

@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopRoundEmit: the open recovery rounds across a row emit
 
@@ -322,7 +323,7 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
             intro hf'
             obtain ⟨-, hc⟩ := hcur.resend_kept (by rw [hf']; intro c; cases c)
             rcases hc with ⟨hfl, ht⟩ | ⟨hl, -⟩
-            · have hq : PlanQuiet built.plan := ⟨ht, by rw [hfl]; unfold arrive.ACK arrive.SYN arrive.FIN; decide⟩
+            · have hq : PlanQuiet built.plan := ⟨ht, by rw [hfl]; rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide⟩
               have := segLen_zero_of_quiet hq hdlen hsyn_bit hfin_bit
               omega
             · rw [hres] at hl; cases hl

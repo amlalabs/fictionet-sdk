@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,12 +165,12 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
           reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64) := by
       intro hsyn_una hiss_le huna_lt hmax_lim ⟨hlt_mss, huna_sat⟩
       rw [hsend_eq] at huna_sat
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hsat_val : (core.num.U64.saturating_add row.send.iss 1#u64).val = row.send.iss.val + 1 := by
         rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
         rw [show (1#u64 : U64).val = 1 from rfl]
         apply Nat.min_eq_left
-        rw [TcpLayerTopRowPath.far_val]
+        rw [seq.FAR_val]
         omega
       have hiss_lt_una : row.send.iss.val < row.send.una.val := by
         have := congrArg UScalar.val huna_sat
@@ -419,7 +420,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
               rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
               rw [show (40#u64 : U64).val = 40 from rfl]
               apply Nat.min_eq_left
-              rw [TcpLayerTopRowPath.far_val]
+              rw [seq.FAR_val]
               omega
             have hcur_le_quot : core.num.U64.saturating_add raw64 40#u64 ≤
                 core.convert.num.FromU64U16.from total := by

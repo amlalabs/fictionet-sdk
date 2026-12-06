@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -276,7 +277,7 @@ theorem kept_join_recv_fw_open
   have hsync := TcpLayerTopDataGeneralGoTextOpen.sync_of_takesText hmatch0 htt
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have noSynBit : (sg.flags &&& arrive.SYN) = 0#u8 :=
@@ -430,13 +431,13 @@ theorem kept_join_state_sync_fw_open
         have hlif : ack.val % 4294967296 = sg.ack.val := by
           have hb2 : c.send.una.val < 2 ^ 62 := by
             have := env.una_le_max; have := env.max_lim
-            rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; omega
+            rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; omega
           have hl := TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hb2
           rw [hlift] at hl; simp only [Aeneas.Std.WP.spec_ok] at hl
           have hlt := sg.ack.hBounds; simp only [UScalarTy.U32_numBits_eq] at hlt
           have hlo0 : 4294967296 ≤ c.send.una.val := by
             have h1 := env.iss_lo; have h2 := env.iss_le_una
-            rw [show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; decide] at h1; omega
+            rw [show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; decide] at h1; omega
           rw [hl]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
           split <;> omega
         change x.seg.header.ack = UInt32.ofNat ack.val

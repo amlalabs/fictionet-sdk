@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -122,9 +123,9 @@ private theorem tx_in_cold (m : U8) (h : (m &&& conn.COLD_TX) ≠ 0#u8) :
     (m &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
   intro h0
   apply h
-  have e1 : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX]
-  have e2 : conn.COLD_IW = 8#u8 := by simp [conn.COLD_IW]
-  have e3 : conn.COLD_LIMITED = 16#u8 := by simp [conn.COLD_LIMITED]
+  have e1 : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX_eq]
+  have e2 : conn.COLD_IW = 8#u8 := by simp [conn.COLD_IW_eq]
+  have e3 : conn.COLD_LIMITED = 16#u8 := by simp [conn.COLD_LIMITED_eq]
   rw [e1, e2, e3] at h0
   rw [e1]
   have hv := congrArg UScalar.val h0

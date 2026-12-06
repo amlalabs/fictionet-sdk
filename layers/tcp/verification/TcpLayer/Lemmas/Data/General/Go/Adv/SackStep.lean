@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Row.Sack.Native.IngestSackBlocksHist
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The SACK entry on an advancing ACK: the loss evidence (`TcpLayerTopDataGeneralGoAdvSackStep`)
 
@@ -253,7 +254,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hspan : c.send.max.val - c.send.una.val < 2147483648 := by
     have := env.flight_le; omega
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
@@ -468,7 +469,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hfl := env.flight_le
-  have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsum : c.congestion.recovery = .Fast →
       ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
     intro hF

@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Send.SynAck
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the `<SYN,ACK>` clause of `SendRules` from `EmitSendCtx`
 
@@ -56,13 +57,13 @@ theorem ack_iff_of_ctx
     have h0 : (s'.built.plan.flags.val &&& arrive.ACK.val).testBit 4 = false := by
       rw [hv]; simp
     rw [Nat.testBit_and, hb] at h0
-    exact absurd h0 (by unfold arrive.ACK; decide)
+    exact absurd h0 (by rewrite [arrive.ACK_eq]; decide)
   · intro hne
     by_contra hf
     apply hne
     apply UScalar.eq_of_val_eq
     simp only [UScalar.val_and]
-    have hA : arrive.ACK.val = 2 ^ 4 := by unfold arrive.ACK; decide
+    have hA : arrive.ACK.val = 2 ^ 4 := arrive.ACK_val
     have hf' : s'.built.plan.flags.val.testBit 4 = false := by simpa using hf
     rw [hA, Nat.and_two_pow, hf']
     simp

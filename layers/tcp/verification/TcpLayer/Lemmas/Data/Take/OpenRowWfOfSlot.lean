@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -125,7 +126,7 @@ theorem open_hi_u64 {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} (hwf : OpenRowWf lwB lwE c) :
     c.incarnation.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ U64.max := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hcap : (lwB.view c.recv_buffer.storage).length ≤ Usize.max / 2 := hwf.wf_rx.1
   have hu : Usize.max ≤ U64.max := usize_max_le_u64_max
   have h64 : U64.max = 2 ^ 64 - 1 := u64_max_val
@@ -610,7 +611,7 @@ theorem arrive_ingest_sack_sync_spec {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound c' ∧
       SackColdSync c' := by
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨learned, sk, segments, mask, run, inv, size, deferred, sound⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE c
       sack sack_len inspect hinv (by rw [limit]; exact huna_lt)

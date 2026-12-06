@@ -25,12 +25,13 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -68,7 +69,7 @@ private theorem timerReached_far (clk : U64) : timerReached seq.FAR clk = 0 := b
 private theorem timerReached_sat_add_pos (now d : U64) (hd : 0 < d.val) :
     timerReached (core.num.U64.saturating_add now d) now = 0 := by
   apply timerReached_of_not
-  rw [sat_add_val, far_val]
+  rw [sat_add_val, seq.FAR_val]
   have hmax : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
   intro ⟨h1, h2⟩
   omega
@@ -96,7 +97,7 @@ private theorem user_timeout_deadline_val {B E : Type}
     (h : alive.Conn.user_timeout_deadline iR iM eR eM row = ok u) :
     u.val = utDeadline row := by
   have hfu : U64.max = seq.FAR.val := by
-    rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
+    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
   have hrest : ∀ (h_body : (if row.incarnation.send.max > row.incarnation.send.una then
           ok (core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms)
         else
@@ -196,7 +197,7 @@ theorem arm_idle_spec_with_far {B E : Type}
     row'.incarnation.rtt = row.incarnation.rtt ∧
     row'.incarnation.rtt_config = row.incarnation.rtt_config := by
   have hfu : U64.max = seq.FAR.val := by
-    rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
+    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
   unfold alive.Conn.arm_idle at h
   obtain ⟨⟨s, elig⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hst : s = row.incarnation.state ∧

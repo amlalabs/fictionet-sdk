@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,7 +114,7 @@ theorem canReopen_facts {B E : Type} {row : conn.Conn B E} {seg : arrive.Seg}
 theorem and_eq_far_iff (a b : U64) :
     (a &&& b) = seq.FAR ↔ a = seq.FAR ∧ b = seq.FAR := by
   have hfar : seq.FAR.bv = BitVec.allOnes 64 := by
-    simp [seq.FAR, core.num.U64.MAX]; decide
+    simp [seq.FAR_eq, core.num.U64.MAX]; decide
   constructor
   · intro h
     have hbv : (a.bv &&& b.bv) = seq.FAR.bv := congrArg UScalar.bv h
@@ -346,7 +347,7 @@ theorem changedNotBefore_restore
   timers_wake_eq := by
     have hle : row.timers.time_wait.val ≤ seq.FAR.val := by
       have hb := row.timers.time_wait.hBounds
-      have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       change row.timers.time_wait.val < 2 ^ 64 at hb
       omega
     rw [wake, rtx, ack, tw, persist, idleT]

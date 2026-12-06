@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent quiet route and calm arrival -/
 
@@ -200,7 +201,7 @@ private theorem synRecv_unsent_quiet_selected
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows selected hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   have huna : row.send.una.val < 2 ^ 62 := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmax_lt := hwf.max_lt_limit
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega

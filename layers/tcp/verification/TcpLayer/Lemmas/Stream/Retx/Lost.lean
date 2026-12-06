@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopStreamRetxLost: every position of a lost segment is lost on the SACK history
 
@@ -359,8 +360,8 @@ theorem plan_lost_below_edge {B E : Type}
     obtain ⟨flags, hflags, hp⟩ := bind_ok_inv hp
     have noFin : flags.val.testBit 0 = false := by
       split at hflags
-      · rw [← ok_inj hflags]; unfold arrive.ACK arrive.PSH; decide
-      · rw [← ok_inj hflags]; unfold arrive.ACK; decide
+      · rw [← ok_inj hflags]; rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+      · rw [← ok_inj hflags]; rewrite [arrive.ACK_eq]; decide
     split at hp
     · rename_i isFin
       obtain ⟨f1, _, hp⟩ := bind_ok_inv hp

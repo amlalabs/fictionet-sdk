@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +78,7 @@ theorem refresh_cold_mask_lim {B E : Type}
   rw [UScalar.val_and, UScalar.val_and] at kv
   have sixteen : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   change m.val &&& conn.COLD_LIMITED.val = c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 

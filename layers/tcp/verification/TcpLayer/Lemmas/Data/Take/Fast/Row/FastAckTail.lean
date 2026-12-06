@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -596,8 +597,8 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
   · rw [owing_reports, tsAfter_reports,
       take_window_reports _ _ _ _ _ _ _ _ _ _ hy]
     rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq] at hz
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-    have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+    have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hltv : row.send.una.val < ack.val := (uscalar_lt_iff _ _).mp hlt
     have hlev : ack.val ≤ row.send.max.val := (uscalar_le_iff _ _).mp hle
     have hpow : 4294967296 ≤ 2 ^ UScalarTy.Usize.numBits := by

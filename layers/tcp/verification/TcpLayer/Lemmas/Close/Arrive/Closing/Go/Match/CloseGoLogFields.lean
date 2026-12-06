@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -599,7 +600,7 @@ theorem close_go_send_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     · simp only [hadv, ↓reduceIte, Nat.add_zero]
       rw [hnoadv hadv]
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hiss' : c'.send.iss = c.send.iss := by rw [hsend]; exact h2iss
   have hmax' : c'.send.max = c.send.max := by rw [hsend]; exact h2max
   exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hm hft hes hiss_max env.iss_le_una

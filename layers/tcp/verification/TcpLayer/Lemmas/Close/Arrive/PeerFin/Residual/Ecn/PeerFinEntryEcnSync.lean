@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -416,7 +417,7 @@ theorem peerFin_entry_marker_max
   have hsum : c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
       ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hF _ => by
     have := env.max_lim; have := range.2; have := hsaved hF
-    have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     omega
   obtain ⟨-, -, -, -, -, -, hmark⟩ :=

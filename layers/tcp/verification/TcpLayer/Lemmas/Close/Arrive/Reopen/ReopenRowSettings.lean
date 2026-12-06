@@ -35,6 +35,8 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -157,7 +159,7 @@ theorem tx_tos_rst_spec {B E : Type}
   | Off => simp [bind_ok]
   | On =>
     have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      unfold arrive.SYN arrive.RST; decide
+      rewrite [arrive.SYN_eq, arrive.RST_eq]; decide
     simp [bind_ok, lift, hbit]
 
 theorem take_general_reopen_reset_queue_full
@@ -229,7 +231,7 @@ theorem take_general_reopen_reset_queue_full
     Bool.not_eq_true'] at scope
   obtain ⟨⟨⟨flagSyn, _⟩, flagRst⟩, _⟩ := scope.2
   have localRoom : 12 < TcpLayerTier1.ownMss row1.ends.network := by
-    cases row1.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+    cases row1.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   have noRoom : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
       synHdrSize (row1.settings.offer_timestamps && seg.stamps.isSome))) = true := by
     have zeroLive : min (TcpLayerTier1.peerSendMss row1.ends.network decoded.options.mss)
@@ -240,7 +242,7 @@ theorem take_general_reopen_reset_queue_full
     | none =>
       have defaultRoom : 12 < TcpLayerTier1.peerSendMss row1.ends.network none := by
         cases row1.ends.network <;>
-          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
       rw [mss] at zeroLive
       split at zeroLive <;> omega
     | some value =>
@@ -632,7 +634,7 @@ theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
   have optionRead := options.mss
   rw [← mssValues_eq_filterMap] at optionRead
   have localRoom : 12 < TcpLayerTier1.ownMss row.ends.network := by
-    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   unfold reopenSendRoom at zero
   unfold noSendRoom tsUsedWith synHdrSize
   rw [haveStamp]
@@ -642,7 +644,7 @@ theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
     | none =>
       have defaultRoom : 12 < TcpLayerTier1.peerSendMss row.ends.network none := by
         cases row.ends.network <;>
-          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
       rw [mss] at zero
       simp only [offered, Bool.false_eq_true, ↓reduceIte] at zero
       omega

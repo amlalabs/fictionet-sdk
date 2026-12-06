@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,7 +143,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
         · cases h
         · exact h
       have m18 : conn.COLD_RX.val ||| conn.COLD_LIMITED.val = 18 := by
-        unfold conn.COLD_RX conn.COLD_LIMITED
+        rewrite [conn.COLD_RX_eq, conn.COLD_LIMITED_eq]
         decide
       have hz : y.cold_mask.val &&& 18 = 0 := by
         simpa [m18] using hcond

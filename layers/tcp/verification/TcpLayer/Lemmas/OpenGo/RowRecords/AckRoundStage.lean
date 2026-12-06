@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,7 +186,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
     have saved := TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs hm hst.four
       (fast_established hRows hslot hst hm hrec henv cf) cf
     have hsum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have := henv.max_lim
       omega
     obtain ⟨_, before, after, part, full, -, bu, bm, -, -, tail, branch, -⟩ :=
@@ -438,7 +439,7 @@ theorem ack_fastUnaLe (fast : c2.congestion.recovery = .Fast) :
     have positive : 0 < c.send.una.val := by
       have cycle := henv.iss_lo
       have ordered := henv.iss_le_una
-      have limit : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+      have limit : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
       omega
     rcases TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.nonadvancing_recovery
         _ _ _ _ stage adv positive with
@@ -666,7 +667,7 @@ theorem ack_round_advancing (moves : c.send.una.val < c2.send.una.val)
     exact (Nat.lt_irrefl _ moves)
   have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
   have lower : 4294967296 ≤ c.send.una.val := by
-    have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     rw [← cycle]
     exact Nat.le_trans henv.iss_lo henv.iss_le_una
   have upper : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
@@ -699,7 +700,7 @@ theorem ack_round_stage (sackBound : sack_len.val ≤ 4) :
       have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
       exact moved (by rw [acked]; exact advancing)
     have lower : 4294967296 ≤ c.send.una.val := by
-      have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+      have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
       rw [← cycle]
       exact Nat.le_trans henv.iss_lo henv.iss_le_una
     have upper : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
@@ -777,7 +778,7 @@ theorem ack_lostFast (segment : SegRel sg arv.segment)
   have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
-    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    have : 0 < seq.CYCLE.val := by rewrite [seq.CYCLE_eq]; decide
     omega
   obtain ⟨-, lostImp⟩ := TcpLayerTopAckStageRetx.AckSackStage.retx _ _ _ _ stage henv.cong.1 unaPos
   obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag

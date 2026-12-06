@@ -86,6 +86,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -258,10 +259,10 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have fdup' := hframe'.duplicate_acks_kept
   -- the arrival's SEG.ACK against SND.UNA on the wire
   have hge : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans H.env.iss_lo H.env.iss_le_una
   have hlt62 : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact hlim
   obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt62)

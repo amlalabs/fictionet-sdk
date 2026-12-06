@@ -20,6 +20,9 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,7 +135,7 @@ theorem tcp_new_inv
                 case row_fresh_isn =>
                   intro i row hslot
                   exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
-                case clock_lt_far => dsimp only [ClockFld.holds]; unfold seq.FAR; decide
+                case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
@@ -146,10 +149,10 @@ theorem tcp_new_inv
                     absurd (hrow_facts i row _ hslot rfl).state hne
                   deferred_tw_live := fun i row hslot hne _ =>
                     absurd (hrow_facts i row _ hslot rfl).state hne
-                  deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
+                  deferred_owed_imp := fun h => by simp [DEFERRED_OWED_eq] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
-                    unfold DEFERRED_ROWS DEFERRED_OWED; decide
+                    rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
                   deferred_at_far := fun _ => rfl
                   reports_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row _ hslot rfl).reports]
@@ -193,12 +196,12 @@ theorem tcp_new_inv
                     by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]
-                    unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT
+                    (unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
                     decide
                   · intro _
                     refine ⟨by rw [facts.owes, facts.reset],
                       by rw [facts.timers]; simp [conn.Timers.NONE],
-                      by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED]⟩
+                      by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED_eq]⟩
                   · intro hlis; rw [facts.state] at hlis; cases hlis
                   · intro hft; rw [facts.state] at hft; exact False.elim hft
                 closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm

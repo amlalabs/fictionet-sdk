@@ -80,6 +80,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopDataArriveDuePlus: dataStillDue_plus and open_data_kept_arm_plus -/
 
@@ -349,7 +350,7 @@ theorem dataStillDue_plus
       rw [hsr.seq, TcpLayerTopDataGeneralRx.rxRcvNxt, TcpLayerArrive.ofNat32_eq,
         Nat.mod_eq_of_lt hsq] at e; exact e
     have hpos_v : pos.val = row.recv.next.val := by
-      have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec row.recv.next sg.seq (by have := env.next_lim; omega))
       rw [hpos] at hp; obtain rfl := TcpLayerArrive.ok_inj hp

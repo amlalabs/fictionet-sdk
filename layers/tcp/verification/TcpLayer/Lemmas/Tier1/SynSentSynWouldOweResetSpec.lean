@@ -11,6 +11,8 @@ import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -268,16 +270,16 @@ private theorem has_bit (f m : U8) (k : Nat) (hm : m.val = 2 ^ k) :
     simp [hne]
 
 theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Flags.ofNat f.val).rst :=
-  has_bit f _ 2 (by simp [arrive.RST])
+  has_bit f _ 2 (by simp [arrive.RST_eq])
 
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
-  has_bit f _ 1 (by simp [arrive.SYN])
+  has_bit f _ 1 (by simp [arrive.SYN_eq])
 
 theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
-  has_bit f _ 0 (by simp [arrive.FIN])
+  has_bit f _ 0 (by simp [arrive.FIN_eq])
 
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
-  has_bit f _ 4 (by simp [arrive.ACK])
+  has_bit f _ 4 (by simp [arrive.ACK_eq])
 
 /-- `hold_fin`'s scan over the held runs of the row `c`, from index `i` (the
 translated loop takes the row's fields one by one). -/
@@ -367,8 +369,8 @@ theorem retrans_limits_default_rfc :
     TcpProtoSpec.Threshold.lt
       (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
       (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val) := by
-  simp only [conn.RetransLimits.DEFAULT, conn.R1_RETRANSMISSIONS,
-    conn.MIN_R2_SYN_MS, TcpProtoSpec.Threshold.lt]
+  simp only [conn.RetransLimits.DEFAULT, conn.R1_RETRANSMISSIONS_eq,
+    conn.MIN_R2_SYN_MS_eq, TcpProtoSpec.Threshold.lt]
   decide
 
 /-- RFC 9293 §3.8.3 (MUST-20..23, `R1Ok`, `R2Ok`, `TimeoutCloseOk`), §3.6

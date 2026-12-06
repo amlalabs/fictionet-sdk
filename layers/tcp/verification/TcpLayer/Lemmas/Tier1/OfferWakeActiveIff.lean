@@ -12,6 +12,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1023,7 +1026,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     obtain ⟨plen, _, h_send⟩ := bind_ok_inv h_send
     have hip := ok_inj h_send
     subst hip
-    exact ⟨rfl, rfl, by simp [PROTOCOL], by simp [PROTOCOL, TcpProtoSpec.protocolTcp], rfl⟩
+    exact ⟨rfl, rfl, by simp [PROTOCOL_eq], by simp [PROTOCOL_eq, TcpProtoSpec.protocolTcp], rfl⟩
   · intro cfg t v _ _
     simp [TcpProtoSpec.ttlNow, TcpProtoSpec.diffservNow, TcpProtoSpec.lastCall]
 
@@ -1321,8 +1324,8 @@ theorem send_urgent_rfc {B E : Type}
         (a ||| b).val.testBit 5 = a.val.testBit 5 := by
       intro a b hb
       rw [UScalar.val_or, Nat.testBit_or, hb, Bool.or_false]
-    have hece5 : arrive.ECE.val.testBit 5 = false := by simp [arrive.ECE]; decide
-    have hcwr5 : arrive.CWR.val.testBit 5 = false := by simp [arrive.CWR]; decide
+    have hece5 : arrive.ECE.val.testBit 5 = false := by simp [arrive.ECE_eq]; decide
+    have hcwr5 : arrive.CWR.val.testBit 5 = false := by simp [arrive.CWR_eq]; decide
     have hececwr5 : (arrive.ECE ||| arrive.CWR).val.testBit 5 = false := by
       rw [UScalar.val_or, Nat.testBit_or, hece5, hcwr5]; rfl
     split at hfl_eq
@@ -1388,7 +1391,7 @@ theorem send_urgent_rfc {B E : Type}
     have hurg_bit : (TcpProtoSpec.Flags.ofNat flags1.val).urg = true := by
       rw [← hp2.1]
       simp only [TcpProtoSpec.Flags.ofNat, UScalar.val_or, Nat.testBit_or]
-      have : arrive.URG.val.testBit 5 = true := by simp [arrive.URG]; decide
+      have : arrive.URG.val.testBit 5 = true := by simp [arrive.URG_eq]; decide
       rw [this, Bool.or_true]
     have hd_val := (sub_ok_val hd).2
     obtain ⟨m', hm', hm'_val⟩ := min64_eq d 65535#u64
@@ -1886,20 +1889,20 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
           rw [hzv, e64]; decide
         rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
       have hlim : (seq.LIMIT - 8589934592#u64 : Result U64) = ok 4611686009837453312#u64 := by
-        obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by unfold seq.LIMIT; decide))
+        obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by rewrite [seq.LIMIT_eq]; decide))
         have hzval : z.val = 4611686009837453312 := by
-          rw [hzv.1]; unfold seq.LIMIT; decide
+          rw [hzv.1]; rewrite [seq.LIMIT_eq]; decide
         rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
       simp only [bind_ok, hrecv, hsend, hearly, hsack, bne_self_eq_false, decide_true, Bool.true_and, hsh, hlim]
       by_cases hge : c.incarnation.send.max ≥ 4611686009837453312#u64
       · have hltf : decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) = false := by
           have hgev : 4611686009837453312 ≤ c.incarnation.send.max.val := hge
-          have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           simp; omega
         simp [hge, hltf]
       · have hltt : decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) = true := by
           have hltv : ¬ (4611686009837453312 ≤ c.incarnation.send.max.val) := hge
-          have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           simp; omega
         simp only [hge, hltt, Bool.true_and, ↓reduceIte]
         rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
@@ -2178,7 +2181,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       · rw [← ok_inj hrow1]
     rw [hrow1_s_iss]
     have hst_v := add_ok_val hst
-    have hcy : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+    have hcy : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have hfr : (core.convert.num.FromU64U32.from iss1).val = iss1.val :=
       core.convert.num.FromU64U32.from_val_eq iss1
     apply UInt32.toNat_inj.mp
@@ -2364,7 +2367,7 @@ theorem send_mss_for_val {B E : Type}
       obtain rfl := ok_inj hours <;> rfl
   have hoptsv : opts.val = (if connSynTimestampOffer c && b then 12 else 0) := by
     split at hopts
-    · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, ↓reduceIte]; simp [arrive.TIMESTAMPS_LEN]
+    · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, ↓reduceIte]; simp [arrive.TIMESTAMPS_LEN_eq]
     · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
   have hi1v : i1.val = min peer.val ours.val := by
     clear * - hi1
@@ -2642,7 +2645,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     all_goals
       unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent conn.Conn.tx_tsval
         conn.Conn.syn_timestamp_offer connSynTimestampOffer
-      simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN, arrive.ACK, seq.wire, lift, bind_ok,
+      simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN_eq, arrive.ACK_eq, seq.wire, lift, bind_ok,
         uncurry_apply_pair,
         show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
         show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,

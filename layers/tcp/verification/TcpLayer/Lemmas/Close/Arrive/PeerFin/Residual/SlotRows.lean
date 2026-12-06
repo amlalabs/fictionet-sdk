@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Buf
 import TcpLayer.Lemmas.Data.General.Go.Stage
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Discharging `PeerFinGoInputsResidual` for open-data peer-`<FIN>` arrivals
 
@@ -415,7 +416,7 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
         simp only [TcpLayerTopDataGeneralGoAckBuf.finAt, textStart, hf] at h ⊢ <;> omega
     · simp only [hadv, ↓reduceIte]; rw [hnoadv hadv]
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hilu := env.iss_le_una
   have hulm := env.una_le_max
   have hamax := hrange.2

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Accepted text outside `TailGeometry` reaches the retained FIN (`TcpLayerTopDataArriveOtherGoKeptGeom`)
 
@@ -156,7 +157,7 @@ theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
     TcpLayerTopDataArriveQuietResidual.KeptJoinCase laws c c2 c' arv sg ack := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
@@ -186,7 +187,7 @@ theorem fw1JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCa
   by
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hiu hacc hrfin htg
     have hB2 : _ := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hB2
     have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
     have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
       TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
@@ -201,7 +202,7 @@ theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCa
   by
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw2 hacc htg
     have hB2 : _ := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hB2
     have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
     have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
       TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
@@ -216,7 +217,7 @@ theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCa
 theorem fw1IssJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase := by
   intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hui hacc hrfin htg
   have hB2 : _ := env.next_lim
-  rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+  rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hB2
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)

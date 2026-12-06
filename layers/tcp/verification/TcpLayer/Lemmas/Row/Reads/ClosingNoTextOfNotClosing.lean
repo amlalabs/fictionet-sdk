@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -658,7 +659,7 @@ theorem noKeptFin_of_far {row : conn.Conn Bf Rn} (h : row.recv_cold.early_fin = 
   intro ⟨_, hi⟩
   have e := row.recv.edge.hBounds
   have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   rw [h, far] at hi
   simp only [UScalarTy.numBits] at e
   omega

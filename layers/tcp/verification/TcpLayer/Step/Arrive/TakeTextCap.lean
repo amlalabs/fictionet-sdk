@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,7 +184,7 @@ theorem take_text_cap {B E : Type}
   rw [cast_usize_u64] at hmv
   refine ⟨UScalar.cast .Usize m, ?_, by simp only [lift, bind_ok, hfr, hm]⟩
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   rw [UScalar.cast_val_eq, hmv, hfrv, hfar]
   exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.min_le_left _ _) cnt.hBounds)
 

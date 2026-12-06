@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Generation.Emit
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,7 +101,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   have hor_owed_ne : (s.deferred_mask ||| DEFERRED_OWED) ≠ 0#u8 := by
     intro h0
     have hv : (s.deferred_mask ||| DEFERRED_OWED).val = 0 := congrArg UScalar.val h0
-    rw [UScalar.val_or, show DEFERRED_OWED.val = 2 by unfold DEFERRED_OWED; rfl] at hv
+    rw [UScalar.val_or, show DEFERRED_OWED.val = 2 by rewrite [DEFERRED_OWED_eq]; rfl] at hv
     have hb : (s.deferred_mask.val ||| 2).testBit 1 = (0 : Nat).testBit 1 := congrArg (·.testBit 1) hv
     rw [Nat.testBit_or, show (2 : Nat).testBit 1 = true from rfl, Bool.or_true] at hb
     cases hb

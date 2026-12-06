@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -317,9 +318,9 @@ theorem take_with_ce_phase3_to_general_received
           rw [hfin_true] at hfin; simpa [bne_iff_ne] using hfin.symm
         have h1 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val = (arrive.ACK &&& arrive.FIN).val := by
           rw [hfl_eq]
-        have h2 : (arrive.ACK &&& arrive.FIN).val = 0 := by unfold arrive.ACK arrive.FIN; decide
+        have h2 : (arrive.ACK &&& arrive.FIN).val = 0 := by rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide
         have h3 : (mask &&& arrive.FIN).val = arrive.FIN.val := by
-          unfold mask arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR arrive.ACK; decide
+          (unfold mask; rewrite [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq]); decide
         have h4 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val =
             (decoded.fields.flags.val &&& arrive.FIN.val) := by
           have ha1 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val =

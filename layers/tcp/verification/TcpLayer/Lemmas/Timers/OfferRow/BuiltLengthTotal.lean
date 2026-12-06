@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -291,13 +292,13 @@ theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
   cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp hp with
   | ack _ ho hp => exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg _ hp ▸ ho))
   | syn _ ho hp =>
-    exact hplan_syn row _ (by simp only [arrive.SYN]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
+    exact hplan_syn row _ (by simp only [arrive.SYN_eq]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
   | synReceived _ hp =>
     cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM row _).mp hp with
     | syn _ ho hp =>
-      exact hplan_syn row _ (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
+      exact hplan_syn row _ (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
     | fin _ _ _ =>
-      exact Or.inl ⟨hUnaNext, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK, arrive.FIN, arrive.SYN]; decide))⟩
+      exact Or.inl ⟨hUnaNext, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide))⟩
     | ack _ _ ho hp => exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg _ hp ▸ ho))
   | opened _ hp => exact hplan_open hp
 

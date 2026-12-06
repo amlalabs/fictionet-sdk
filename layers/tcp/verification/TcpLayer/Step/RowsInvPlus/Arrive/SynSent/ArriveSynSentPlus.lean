@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -294,7 +295,7 @@ theorem arrive_synSent_due_sent_plus_obl
       unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
-      have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+      have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have hmax_lt := hwf'.max_lt_limit
       have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
@@ -397,7 +398,7 @@ theorem arrive_synSent_plus
       have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
       have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
       have limitBound := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
-      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+      have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
       rcases quiet_synSent_partition sent due unaBound H.clock_inv.owed_len_le
           (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with

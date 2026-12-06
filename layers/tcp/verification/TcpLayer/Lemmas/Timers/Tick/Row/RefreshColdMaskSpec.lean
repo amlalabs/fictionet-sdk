@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,7 +39,7 @@ theorem refresh_cold_mask_stored_bits {B E : Type}
   have iw :
       ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val =
         conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
     decide
   refine ⟨_, run, deferred, ?_⟩
   have same := congrArg (fun value : U8 => value.val &&& conn.COLD_IW.val) kept
@@ -63,7 +64,7 @@ theorem refresh_cold_mask_lim_of {B E : Type}
   rw [UScalar.val_and, UScalar.val_and] at kv
   have sixteen : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
 /-- A cold-mask refresh keeps the `COLD_IW` bit. -/
@@ -83,7 +84,7 @@ theorem refresh_cold_mask_iw_of {B E : Type}
   rw [UScalar.val_and, UScalar.val_and] at kv
   have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_IW.val = conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
 theorem refresh_cold_mask_spec {B E : Type}

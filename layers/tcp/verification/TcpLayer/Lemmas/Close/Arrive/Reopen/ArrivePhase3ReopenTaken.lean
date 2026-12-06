@@ -69,6 +69,9 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -442,7 +445,7 @@ private theorem rmi_reopen_new
     rw [htp02.recv_buffer]; exact hRows.rx_shift_eq i row hslot
   have hcycle_mod : UInt32.ofNat (seq.CYCLE.val + seg.seq.val + 1) = y_syn.seg.header.seq + 1 := by
     rw [hy_seg, hseq_eq]
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     apply UInt32.toNat_inj.mp
     rw [hcyc]
     simp only [UInt32.toNat_add, UInt32.toNat_ofNat]
@@ -451,7 +454,7 @@ private theorem rmi_reopen_new
   have hirs_seq : y_syn.seg.header.seq = UInt32.ofNat c'.recv.irs.val := by
     show y_syn.seg.header.seq = UInt32.ofNat c'.incarnation.recv.irs.val
     rw [hrf.recv_irs, hy_seg, hseq_eq]
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     apply UInt32.toNat_inj.mp
     rw [hcyc]
     simp only [UInt32.toNat_ofNat']
@@ -650,7 +653,7 @@ private theorem rmi_reopen_new
         rw [hproto_eq, hrcv_new, hrf.recv_fin]
         refine ⟨{ next := y_syn.seg.header.seq + 1, queued := [], fin := none, finDone := false },
           rfl, ?_, rfl, (fun _ => (keptPeerFin_fresh c' (by
-            simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR])).symm), ?_, ?_, ?_, ?_⟩
+            simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR_eq])).symm), ?_, ?_, ?_, ?_⟩
         · rw [hrf.recv_next, hcycle_mod]
         · unfold peerFinSeq; rw [hrcv_new]; rfl
         · simp [show cNew.agreed = aNew from rfl, hno_acks]
@@ -683,11 +686,11 @@ private theorem rmi_reopen_new
           have hdef_eq : TcpLayerTier1.peerSendMss row.ends.network none =
               defaultSendMss (netSwap (TcpSegmentRfc.netOf net)).version := by
             rw [hnet_ver]
-            cases row.ends.network <;> simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4,
-              conn.DEFAULT_MSS_V6, defaultSendMss]
+            cases row.ends.network <;> simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq,
+              conn.DEFAULT_MSS_V6_eq, defaultSendMss]
           have hours_eq : TcpLayerTier1.ownMss row.ends.network =
               (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) := by
-            cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+            cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
           rw [hours_eq]
           unfold TcpLayerTier1.peerSendMss at hdef_eq
           cases offer : (row.settings.offer_timestamps && !segSpec.tsValues.isEmpty) <;>
@@ -754,7 +757,7 @@ private theorem rmi_reopen_new
         · simp [eceOn, rxs, Event.rx?, hy_ce, conn.EcnState.OFF]
         · simp [cwrPending, withPrefix, withPrefixAux]
         · simp [conn.EcnState.OFF]
-        · simp [conn.EcnState.OFF, seq.CYCLE]
+        · simp [conn.EcnState.OFF, seq.CYCLE_eq]
         · intro _ j r more read _ _ mark
           rw [reopenCarried_entries] at read
           let pre := (entries inc.log).filter Entry.setting
@@ -775,7 +778,7 @@ private theorem rmi_reopen_new
             exact settingsCarried_proj inc.log
           rw [preQuiet] at mark
           cases mark
-        · simp [conn.EcnState.OFF, seq.CYCLE]
+        · simp [conn.EcnState.OFF, seq.CYCLE_eq]
         · simp [conn.EcnState.OFF]
         · intro _ off hoff
           rw [reopenCarried_lastReductionOffset] at hoff
@@ -788,7 +791,7 @@ private theorem rmi_reopen_new
   case receive_mss_ok =>
     exact fun _ => by
         rw [hrf.agreed_recv_mss]
-        split <;> simp [conn.MSS_V4, conn.MSS_V6]
+        split <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
   case path_room =>
         intro event member time mtu kind
         rw [hproto_eq] at member
@@ -861,10 +864,10 @@ private theorem rmi_reopen_new
           · simp [same]
         have ece : y_syn.seg.header.flags.ece = true := by
           rw [hy_seg, hflags]
-          exact flagSet arrive.ECE 6 (by simp [arrive.ECE]) observed.1
+          exact flagSet arrive.ECE 6 (by simp [arrive.ECE_eq]) observed.1
         have cwr : y_syn.seg.header.flags.cwr = true := by
           rw [hy_seg, hflags]
-          exact flagSet arrive.CWR 7 (by simp [arrive.CWR]) observed.2
+          exact flagSet arrive.CWR 7 (by simp [arrive.CWR_eq]) observed.2
         rw [hproto_eq]
         simp [peerSyns, rxs, Event.rx?, Segment.isEcnSetupSyn, hy_initial, hy_proc, hy_ack, ece, cwr]
   case urgent_sync =>
@@ -962,7 +965,7 @@ private theorem rmi_reopen_new
     exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hrf.recv_early]; rfl)
   case kept_fin_backed =>
     exact fun _ active => by
-        rw [keptPeerFin_fresh c' (by simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR])] at active
+        rw [keptPeerFin_fresh c' (by simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR_eq])] at active
         cases active
   case rx_urgent_floor =>
     exact fun _ _ _ => by
@@ -1206,7 +1209,7 @@ theorem arrive_phase3_reopen_taken
     rw [htw] at hntw
     simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hntw
     have hnow_le : now1.val ≤ seq.FAR.val := by
-      have hfar_v : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hfar_v : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       have hb := now1.hBounds; change now1.val < 2 ^ 64 at hb; omega
     by_cases hlt : twAnchor inc.agreed inc.proto + 2 * mslMs < seq.FAR.val
     · have h1 : row.timers.time_wait.val = twAnchor inc.agreed inc.proto + 2 * mslMs := by
@@ -1837,8 +1840,8 @@ theorem arrive_phase3_reopen_taken
             simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
               decide_eq_true_eq] at scope
             have hguard := scope.1.2
-            have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-            have hcycv : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+            have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+            have hcycv : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
             omega,
           by rwa [sendKept],
           by rwa [sendKept],

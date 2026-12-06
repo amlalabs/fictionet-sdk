@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Scoreboard
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -191,7 +192,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     split
     · rw [UScalar.val_and, Nat.and_assoc]
       have separate : (~~~conn.COLD_LIMITED : U8).val &&& conn.COLD_DEFERRED.val =
-          conn.COLD_DEFERRED.val := by unfold conn.COLD_LIMITED conn.COLD_DEFERRED; decide
+          conn.COLD_DEFERRED.val := by rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]; decide
       rw [separate]
     · rfl
   rw [clearedRun, bind_ok]

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -148,8 +149,8 @@ private theorem syn_of_syn_fin_syn (flags : U8)
     (flags &&& arrive.SYN) ≠ 0#u8 := by
   intro hz
   apply h
-  have h1 : arrive.SYN = 2#u8 := by simp [arrive.SYN]
-  have h2 : arrive.FIN = 1#u8 := by simp [arrive.FIN]
+  have h1 : arrive.SYN = 2#u8 := by simp [arrive.SYN_eq]
+  have h2 : arrive.FIN = 1#u8 := by simp [arrive.FIN_eq]
   rw [h1] at hz
   rw [h1, h2]
   apply UScalar.eq_of_val_eq

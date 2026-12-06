@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem arrive_text_timeWait_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
     rw [htw.state]
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
     (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
   have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by
@@ -323,7 +324,7 @@ theorem arrive_text_closing_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
     rw [hcl]
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
     (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
   have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by

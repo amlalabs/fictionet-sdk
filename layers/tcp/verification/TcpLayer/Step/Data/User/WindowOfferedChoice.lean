@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,14 +47,14 @@ theorem window_offered_near_limit_ok {B E : Type}
     (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift
       (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using shift) rfl)
   obtain ⟨bounded, boundedRun, boundedVal⟩ := min64_spec room ceiling
-  have one : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+  have one : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
   obtain ⟨limit, limitRun, limitVal⟩ := ok_of_spec
     (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) one)
   rw [ceilingRun, bind_ok, boundedRun, bind_ok, lift, bind_ok, limitRun, bind_ok]
   split
   · exact ⟨room, rfl, Or.inl rfl⟩
   · rename_i capped
-    have two : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+    have two : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
     obtain ⟨edge, edgeRun, edgeVal⟩ := ok_of_spec
       (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) two)
     have nextLe : c.recv.next.val ≤ edge.val := by rw [edgeVal.1]; exact nextLimit
@@ -115,7 +116,7 @@ private theorem window_offered_choice {B E : Type}
         have h31 : (31#i32 : I32).toNat = 31 := by decide
         have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
         rw [h1, h31, hsz]
-        simp [seq.LIMIT]
+        simp [seq.LIMIT_eq]
       obtain ⟨near, hnear, _⟩ := ok_of_spec
         (UScalar.sub_spec (x := seq.LIMIT) (y := cut) hcut_le)
       rw [hcut, bind_ok, hnear, bind_ok]

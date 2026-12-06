@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The ECN field of the processed row on the same-ACK slice (`TcpLayerTopDataGeneralGoSameAckFields`)
 
@@ -158,7 +159,7 @@ theorem go_slice_ecn_tail
       (TcpLayerArrive.KeptFin c → sg.text > 0#usize → c'.ack_owed = true) := by
   let view := fun x : conn.Conn B E => (x.agreed, x.ecn)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

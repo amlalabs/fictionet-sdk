@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -295,7 +296,7 @@ theorem deferred_backoff_step_plus
             conn.COLD_TX.val) ≠ 0 := hcmCleared.1 (by simpa [coldTx] using ht)
         cases hra : ready.retrans.r1_advised
         · have htx_disj : (conn.COLD_RX.val &&& conn.COLD_TX.val) = 0 := by
-            unfold conn.COLD_RX conn.COLD_TX; decide
+            rewrite [conn.COLD_RX_eq, conn.COLD_TX_eq]; decide
           simp only [Bool.false_eq_true, ↓reduceIte]
           rw [UScalar.val_or, Nat.and_or_distrib_right, htx_disj, Nat.or_zero]
           exact htx0
@@ -304,7 +305,7 @@ theorem deferred_backoff_step_plus
         · simp only [Bool.false_eq_true, ↓reduceIte]
           rw [UScalar.val_or, Nat.and_or_distrib_right]
           have hrx_self : (conn.COLD_RX.val &&& conn.COLD_RX.val) ≠ 0 := by
-            unfold conn.COLD_RX; decide
+            rewrite [conn.COLD_RX_eq]; decide
           intro hzero
           exact hrx_self (Nat.or_eq_zero_iff.1 hzero).2
         · simp only [↓reduceIte]
@@ -441,7 +442,7 @@ theorem deferred_backoff_step_plus
         split
         · exact hz.trans hr
         · have separate : conn.COLD_RX.val &&& conn.COLD_IW.val = 0 := by
-            unfold conn.COLD_RX conn.COLD_IW
+            rewrite [conn.COLD_RX_eq, conn.COLD_IW_eq]
             decide
           rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
           exact hz.trans hr

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The facts of a SYN-RECEIVED row whose SYN,ACK has not gone (`TcpLayerTopHandshakeSynRecvUnsentEnv`)
 
@@ -101,8 +102,8 @@ theorem UnsentEnv.recv_bounds {c : conn.Conn B E} {a : Agreed} {p : List Event} 
   have h1 : seq.CYCLE.val ≤ c.recv.irs.val := env.recv_cycle
   have h2 : c.recv.irs.val ≤ c.recv.next.val := env.recv_irs_nxt
   have h3 : c.recv.next.val < seq.LIMIT.val := env.recv_nxt_lim
-  have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hl : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   rw [hc] at h1
   rw [hl] at h3
   exact ⟨by omega, h3, env.recv_win⟩
@@ -111,7 +112,7 @@ theorem UnsentEnv.recv_bounds {c : conn.Conn B E} {a : Agreed} {p : List Event} 
 theorem UnsentEnv.iss_lt {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : UnsentEnv c a p rs) : c.send.iss.val < 2 ^ 62 := by
   have h := env.send_lim
-  have hl : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   rw [hl, env.max_iss] at h
   exact h
 

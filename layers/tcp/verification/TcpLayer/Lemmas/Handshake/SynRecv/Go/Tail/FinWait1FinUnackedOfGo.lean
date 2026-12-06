@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,7 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
        (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
   have hrunsMin := hruns
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hlim
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hlim
     exact hlim
   have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

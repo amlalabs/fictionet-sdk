@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -451,7 +452,7 @@ theorem restart_after_idle_gap {B E : Type}
       rw [hcwnd] at hlt
       simp [hng] at hlt
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hnow : now.val < 2 ^ 64 := now.hBounds
   have h64 : (2 : Nat) ^ 64 = 18446744073709551616 := by norm_num
   rw [hrtov] at hgap

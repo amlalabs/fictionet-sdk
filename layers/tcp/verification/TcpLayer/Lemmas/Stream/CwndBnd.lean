@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RetransSyncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopStreamCwndBnd: a stream send stays within cwnd (`cwndBnd_new`)
 
@@ -438,7 +439,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
   unfold TcpLayerSegmentOut.PlanOk TcpLayerSegmentOut.LimitedTransmitPlan at hpo
   rw [esend, eagreed] at hpo
   have hmax64 : UScalar.max .U64 = 2 ^ 64 - 1 := by simp only [UScalar.max, UScalarTy.numBits]
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have maxLt := ready.max_lt
   rw [hlim] at maxLt
   have hev := hcur.end_val

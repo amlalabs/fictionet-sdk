@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -580,7 +581,7 @@ theorem InitialRowFacts.rowClauses
   rx_shift_eq := f.receive_shift
   retrans_limits_wf := by
     rw [f.retrans]
-    unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+    (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq])
     rfl
   syn_una_iss_sync := fun hft => by rw [f.state] at hft; exact False.elim hft
   ts_offset_sync := fun hft => by rw [f.state] at hft; exact False.elim hft

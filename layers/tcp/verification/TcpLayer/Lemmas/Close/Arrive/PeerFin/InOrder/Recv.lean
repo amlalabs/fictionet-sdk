@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.OpenGo.Tail
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The receive side of a peer FIN taken in order (`TcpLayerTopCloseArrivePeerFinInOrderRecv`)
 
@@ -425,7 +426,7 @@ theorem peerFin_in_order_ring
           (fun pos hpos => by
             obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
               (TcpLayerAcceptable.lift_seq_spec c5.recv.next sg.seq
-                (by rw [h5recv]; have := env.next_lim; unfold seq.LIMIT at this; simpa using this))
+                (by rw [h5recv]; have := env.next_lim; rewrite [seq.LIMIT_eq] at this; simpa using this))
             rw [hpos] at hp
             obtain rfl := TcpLayerArrive.ok_inj hp
             rw [hpv]

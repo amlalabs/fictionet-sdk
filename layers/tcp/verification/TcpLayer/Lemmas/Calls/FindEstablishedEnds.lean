@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -370,8 +371,8 @@ theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     have hfl_b := congrArg UScalar.val hfl_eq
     rw [UScalar.val_and, hflv] at hfl_b
     have hmask : (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK).val = 247 := by
-      simp [arrive.SYN, arrive.RST, arrive.FIN, arrive.URG, arrive.ECE, arrive.CWR, arrive.ACK, UScalar.val_or]
-    have hack16 : arrive.ACK.val = 16 := by simp [arrive.ACK]
+      simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq, UScalar.val_or]
+    have hack16 : arrive.ACK.val = 16 := arrive.ACK_val
     rw [hmask, hack16] at hfl_b
     have htb : bytes.val[13]!.val.testBit 1 = false := by
       have := congrArg (fun n => n.testBit 1) hfl_b

@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -664,7 +665,7 @@ theorem call_abort_records
         · rw [htxf.2.1, hnet_info.remote_port]
         · rw [htxf.2.2.1, hw_eq_nxt]
         · rw [htxf.2.2.2.1]; rfl
-        · rw [htxf.2.2.2.2.1]; have : arrive.RST = 4#u8 := by unfold arrive.RST; rfl
+        · rw [htxf.2.2.2.2.1]; have : arrive.RST = 4#u8 := by rewrite [arrive.RST_eq]; rfl
           rw [this]; rfl
         · exact htxf.2.2.2.2.2.1
         · exact htxf.2.2.2.2.2.2.1

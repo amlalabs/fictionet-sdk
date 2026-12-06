@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveTextReturnsWithHeldFin
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -147,7 +148,7 @@ theorem arrive_open_general_with_sync_total_spec
   have connected := slots.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsFloor, irsNext, nextEdge, window, _, edgeLimit, _⟩ :=
     connected state.connected
-  have cyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+  have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have recvFloor : 4294967296 ≤ c.recv.next.val := by rw [← cyc]; exact irsFloor.trans irsNext
   have recvLimit : c.recv.next.val < seq.LIMIT.val := by omega
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega

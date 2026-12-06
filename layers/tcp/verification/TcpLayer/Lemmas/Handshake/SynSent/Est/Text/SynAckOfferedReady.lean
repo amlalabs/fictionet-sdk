@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -330,7 +331,7 @@ theorem synAck_offered_ready {B E : Type}
       seg.flags).receive_shift.val ≤ 14
     rw [synAckAgreed_receive_shift]
     exact a_rs
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
   obtain ⟨edge', hrun, -, hle, hub⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
@@ -352,7 +353,7 @@ theorem synAck_offered_ready {B E : Type}
     (by
       show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
       rw [recvA]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       dsimp only
       omega)
   rw [hoffered] at hrun
@@ -489,7 +490,7 @@ theorem synAck_skip {B E : Type} {offered : conn.Conn B E} {seg : arrive.Seg}
     (hnext : offered.incarnation.recv.next.val = seq.CYCLE.val + seg.seq.val + 1) :
     ∀ pos : U64, seq.lift_seq offered.recv.next seg.seq = ok pos →
       offered.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   intro pos liftRun
   obtain ⟨actual, liftedRun, value⟩ := ok_of_spec
@@ -527,8 +528,8 @@ theorem not_kept_of_far {B E : Type} {offered : conn.Conn B E}
     (hedge : offered.incarnation.recv.edge.val < seq.LIMIT.val) :
     ¬ TcpLayerArrive.KeptFin offered := by
   intro kept
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have upper := kept.2
   rw [far] at upper
   omega

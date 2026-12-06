@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -195,7 +196,7 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
     obtain ⟨txt', htxt', htxtv'⟩ := min64_exists txt room
     simp only [lift, bind_ok]
     rw [hroom, bind_ok, htxt, bind_ok, htxt', bind_ok]
-    have hlim := limit_val
+    have hlim := seq.LIMIT_val
     have hu64 := u64_max_val
     obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row st txt' (by omega)
     rw [hP, hp, bind_ok]
@@ -241,7 +242,7 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
     obtain ⟨i6, hi6, hi6v⟩ := min64_exists i3 dm
     obtain ⟨txt, htxt, htxtv⟩ := min64_exists i6 room
-    have hlim := limit_val
+    have hlim := seq.LIMIT_val
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
     simp only [hge', ↓reduceIte, lift, bind_ok, hi1, hheld, hroom, hi2, hi3, hdm, hi6, htxt]

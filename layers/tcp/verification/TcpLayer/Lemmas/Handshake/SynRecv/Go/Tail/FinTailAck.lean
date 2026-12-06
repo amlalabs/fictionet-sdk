@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -481,7 +482,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
   have hut_val : c'.user_timeout_at.val = userTimeoutDeadline c' := by
     rw [hut_eq]; exact TcpLayerTopCloseArriveSpec.userTimeoutVal_val_eq_userTimeoutDeadline c' hiss
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hut_valid : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
       (c'.send.una.val < c'.send.max.val ∨

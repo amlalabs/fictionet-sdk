@@ -48,6 +48,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -483,7 +485,7 @@ theorem rto_r1_record {now : U64}
   dsimp only at threshold
   refine ⟨UInt32.ofNat r.send.una.val, 3, by simp [earliestRtoPosition, heo],
     by rw [threshold], ?_, hpa⟩
-  have native : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have native : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   rw [native, hcount] at counted
   exact le_trans counted (Nat.min_le_left _ _)
 
@@ -550,8 +552,8 @@ theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     obtain ⟨start, finish⟩ := loss.2.1 fast
     have window := episodeSpan fast
     have saved := savedFlight fast
-    have liftLimit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-    have farLimit := TcpLayerTopTimersTickRow.seq_FAR_nat
+    have liftLimit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+    have farLimit := seq.FAR_val
     have startBelow : r.congestion.recover.val + 1 ≤ seq.FAR.val := by omega
     have endBelow : r.send.max.val + max r.send_cold.loss_flight.val 1 ≤ seq.FAR.val := by omega
     rw [Nat.min_eq_left startBelow] at start

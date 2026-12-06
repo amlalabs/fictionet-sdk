@@ -108,6 +108,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,7 +160,7 @@ private theorem far_or_gt_of_not_due {t eff : U64}
   by_cases hlt : t.val < seq.FAR.val
   · right; omega
   · left
-    have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     have hb : t.val < 2 ^ 64 := t.hBounds
     exact UScalar.eq_of_val_eq (by omega)
 
@@ -1374,7 +1375,7 @@ theorem arrive_synSent_due_sent_plus
       rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
-      have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+      have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have hmax_lt := hwf'.max_lt_limit
       have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega

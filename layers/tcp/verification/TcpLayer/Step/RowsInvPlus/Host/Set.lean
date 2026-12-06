@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Setting.Kept
 import TcpLayer.Lemmas.RowsInvPlus.Host.StepConn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -287,7 +288,7 @@ theorem call_set_plus
           hcnt' (by simpa [hrow1_eq] using hrow') (by simpa [row_now, hrow1_eq] using hwf1)
           hnow_ge hnow_le hask
         exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hPlus', hAt, hOT⟩
-      have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>
         exact hdispatch_rfc (.setNagle on) trivial (by simp) rfl (fun tr ⟨_, h2, h3, h4, h5, h6, h7, h8, h9⟩ => by

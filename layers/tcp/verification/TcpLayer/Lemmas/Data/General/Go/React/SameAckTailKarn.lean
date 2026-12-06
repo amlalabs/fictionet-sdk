@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -390,10 +391,10 @@ theorem same_ack_lift (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     ∃ ack, seq.lift_seq c.send.una seg.ack = ok ack ∧ ack.val ≤ c.send.una.val ∧
       (s.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) := by
   have hge : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans env.iss_lo env.iss_le_una
   have hlt : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨ack, lifted, value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una seg.ack hlt)

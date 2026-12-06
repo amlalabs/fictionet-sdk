@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the `<SYN,ACK>` clause of `TcpProtoSpec.SendRules`
 
@@ -92,7 +93,7 @@ theorem syn_ack_clause
     simp only [hst'] at hflags
     have hk := hackIff.mp ha
     rw [hflags] at hk
-    exact hk (by unfold arrive.SYN arrive.ACK; decide)
+    exact hk (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
   have hpeer : (peerSyn inc.proto).isSome = true :=
     peerSyn_isSome_of_phase_ge (by rw [hrm0.phase_eq]; exact rowPhase_ge_of_live row hft hne)
   have hnsn : row.send.iss.val = row.send.next.val := by

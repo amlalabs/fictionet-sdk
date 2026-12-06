@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -115,7 +116,7 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
                     .Awaited else .Settled
                   first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
                     .Owed else c2.incarnation.send_cold.first_syn_ack } } }) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨c1, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
     { c with owes := true } c.now
   have hsq := fromU64U32_val seg.seq

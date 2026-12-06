@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +104,7 @@ theorem syn_received_slot_ack_partition
   by_cases sent : row.incarnation.send.iss.val < row.incarnation.send.max.val
   · exact Or.inl sent
   · have unsent : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     rw [limit] at maxLimit edgeLimit
     exact Or.inr ⟨unsent, arrive_ack_before_send_spec _ _ _ _
       { row with now := now } segment sack sackLen state una unsent

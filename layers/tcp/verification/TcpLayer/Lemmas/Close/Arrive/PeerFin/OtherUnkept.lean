@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A peer FIN outside the routed cases keeps a FIN (`TcpLayerTopCloseArrivePeerFinOtherUnkept`)
 
@@ -453,7 +454,7 @@ theorem other_fin_empty
       hcap⟩ | ⟨-, hnt⟩ | ⟨-, -, hoff⟩
   · exact hnk hkept
   · -- Text stopping before the kept FIN's run cannot pass the kept FIN.
-    have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     obtain ⟨p', hp', hp'v⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by have := env.next_lim; omega))
     rw [hlift] at hp'

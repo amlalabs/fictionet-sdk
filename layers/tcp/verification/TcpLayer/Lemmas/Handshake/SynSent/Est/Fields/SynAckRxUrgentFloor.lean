@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,7 +156,7 @@ theorem synAck_retrans_timer_ge_lastSend {lwB : PoolProofs.Lawful bR bM}
 theorem receive_mss_bound {c : conn.Conn Bf Rn} {ours : U64}
     (h : arrive.Conn.receive_mss bR bM eR eM c = ok ours) : ours.val + 20 ≤ 1480 := by
   unfold arrive.Conn.receive_mss at h
-  cases hn : c.incarnation.ends.network <;> simp [hn, conn.MSS_V4, conn.MSS_V6] at h <;>
+  cases hn : c.incarnation.ends.network <;> simp [hn, conn.MSS_V4_eq, conn.MSS_V6_eq] at h <;>
     subst h <;> simp
 
 theorem synAckAgreed_receive_mss (a : conn.Agreed) (e : conn.Ecn) (f : U8) :

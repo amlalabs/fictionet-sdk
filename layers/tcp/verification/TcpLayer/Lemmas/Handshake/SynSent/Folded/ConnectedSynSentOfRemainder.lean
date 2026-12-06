@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +200,7 @@ theorem arrive_synSent_full_reset_with
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have slotBounds := (rows.slot_wf slot row selected).connected tuple
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -401,7 +402,7 @@ theorem connected_synSent_of_remainder_stamps
   have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have limitBound := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
   rcases quiet_synSent_partition sent due unaBound rel.clock_inv.owed_len_le
       (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with quiet | full | process

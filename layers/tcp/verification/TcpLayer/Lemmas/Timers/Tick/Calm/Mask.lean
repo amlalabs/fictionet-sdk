@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalmMask`): `refresh_cold_mask` makes the mask sound
 
@@ -63,7 +64,7 @@ theorem refresh_cold_mask_sound {B E : Type}
   · intro tx
     change coldTx c = true at tx
     have one : (UScalar.cast_fromBool .U8 true).val = 1 := by decide
-    have txBit : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
+    have txBit : conn.COLD_TX.val = 1 := conn.COLD_TX_val
     simp only [conn.Conn.cold_mask, tx, UScalar.val_or, UScalar.val_and]
     rw [one, txBit]
     exact bit0_set _ _
@@ -80,7 +81,7 @@ theorem refresh_cold_mask_sound {B E : Type}
       have one : (UScalar.cast_fromBool .U8 true).val = 1 := by decide
       rw [shifted, one]
       decide
-    have rxBit : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+    have rxBit : conn.COLD_RX.val = 2 := conn.COLD_RX_val
     simp only [conn.Conn.cold_mask, UScalar.val_or, UScalar.val_and, rxTwo, rxBit]
     exact bit1_set _ _
 

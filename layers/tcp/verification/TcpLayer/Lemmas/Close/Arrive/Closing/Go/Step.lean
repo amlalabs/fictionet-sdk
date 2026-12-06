@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,7 +116,7 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
@@ -797,7 +798,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
     hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg
   -- The ACK as the run lifts it, and the run's TSval.
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hlift, -⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack
     (by have h1 := env.una_le_max; have h2 := env.max_lim; rw [limit] at h2; omega))
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec

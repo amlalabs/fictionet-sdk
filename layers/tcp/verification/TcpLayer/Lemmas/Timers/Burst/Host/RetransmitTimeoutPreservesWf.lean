@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +34,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
@@ -191,7 +192,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       split
       · rw [UScalar.val_and, Nat.and_assoc]
         have disjoint : (~~~conn.COLD_LIMITED).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
-          unfold conn.COLD_LIMITED conn.COLD_TX
+          rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
           decide
         rw [disjoint]
       · rfl
@@ -206,7 +207,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         obtain ⟨_, _, marked⟩ := bind_ok_inv marked
         rw [← (Prod.mk.inj (ok_inj marked)).1, UScalar.val_or, Nat.and_or_distrib_right]
         have disjoint : conn.COLD_RX.val &&& conn.COLD_TX.val = 0 := by
-          unfold conn.COLD_RX conn.COLD_TX
+          rewrite [conn.COLD_RX_eq, conn.COLD_TX_eq]
           decide
         rw [disjoint, Nat.or_zero]
         exact limited

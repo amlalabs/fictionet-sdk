@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,7 +231,7 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
   have hua : c'.send.una = ack := by rw [vsend, una2']
   have hmx : c'.send.max = c.send.max := by rw [vsend, max2]
   -- the congestion state
-  have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
     have := env.max_lim
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopRowsInvPlusPrepare: offerTail and Tcp.offer records -/
 
@@ -395,7 +396,7 @@ theorem offer_row_records_at_prior_plus
     · exact TcpLayerStepClock.clockAt_clockAt now
     · have hlt := TcpLayerStepClock.effNow_lt_far s now H.toRel.clock_inv.clock_lt_far
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       exact TcpLayerStepClock.clockAt_of_lt _ (by omega)
   rw [hfix] at run
   rw [hClkEq] at timed onTime

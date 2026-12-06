@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -258,7 +259,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
       have positive : 0 < c.send.una.val := by
         have cycle := henv.iss_lo
         have ordered := henv.iss_le_una
-        have limit : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+        have limit : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
         omega
       have actual := TcpLayerTopDataGeneralGoReactCong.duplicate_entry_iff_log
         (bufLaw laws) (runsLaw laws) henv hm hst.four hrec.1 sent decoded
@@ -339,7 +340,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
         have positive : 0 < c.send.una.val := by
           have cycle := henv.iss_lo
           have ordered := henv.iss_le_una
-          have limit : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+          have limit : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
           omega
         have una2 : c2.send.una = c.send.una := by simpa only [adv, ↓reduceIte] using una
         rcases TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.nonadvancing_recovery
@@ -515,7 +516,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
           · have edge : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
               have := henv.iss_le_una
               omega)
-            have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+            have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
             obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq
               (by have := henv.next_lim; rw [limit] at this; omega))
             exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
@@ -661,7 +662,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
         lost_budget := lost, first_budget := first } }
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
-    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    have : 0 < seq.CYCLE.val := by rewrite [seq.CYCLE_eq]; decide
     omega
   have rowMax : r.send.max = c.send.max := by rw [← max2, go.send]
   have advFast : c.send.una.val < ack.val → r.congestion.recovery = .Fast →

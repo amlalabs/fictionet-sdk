@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       rw [show c'.send = c2.send from htk.send]; exact una2
     have sum (fast : c.congestion.recovery = .Fast) :
         ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have maximum := env.max_lim
       rw [limit] at maximum
       have bounded := saved oldEstablished fast

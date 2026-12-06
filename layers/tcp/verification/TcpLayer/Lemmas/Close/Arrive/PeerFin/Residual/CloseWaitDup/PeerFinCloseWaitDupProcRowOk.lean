@@ -102,6 +102,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPin
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -752,7 +753,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
           at deadline
         have hfar : seq.FAR.val = 18446744073709551615 := by
-          simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+          simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
         have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
           simp [U64.max, U64.numBits]
         rw [hmax, hfar] at deadline

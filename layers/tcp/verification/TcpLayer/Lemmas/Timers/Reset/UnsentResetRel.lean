@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -178,12 +179,12 @@ theorem send_of_owed_fields (o : Owed) (len : Usize) (hlen : len.val ≤ 4294967
     rw [hn, TcpLayerHost.addresses_of_v4, bind_ok] at h
     simp only [uncurry_apply_pair, hlen32, bind_ok] at h
     obtain rfl := ok_inj h
-    exact ⟨tcpToAddr_v4_be l, tcpToAddr_v4_be r, by unfold PROTOCOL; rfl, rfl, rfl, rfl, hlen32_v⟩
+    exact ⟨tcpToAddr_v4_be l, tcpToAddr_v4_be r, by rewrite [PROTOCOL_eq]; rfl, rfl, rfl, rfl, hlen32_v⟩
   | V6 l r =>
     rw [hn, TcpLayerHost.addresses_of_v6, bind_ok] at h
     simp only [uncurry_apply_pair, hlen32, bind_ok] at h
     obtain rfl := ok_inj h
-    exact ⟨tcpToAddr_v6_be l, tcpToAddr_v6_be r, by unfold PROTOCOL; rfl, rfl, rfl, rfl, hlen32_v⟩
+    exact ⟨tcpToAddr_v6_be l, tcpToAddr_v6_be r, by rewrite [PROTOCOL_eq]; rfl, rfl, rfl, rfl, hlen32_v⟩
 
 private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)

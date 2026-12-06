@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -165,7 +166,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
             · rw [← hclk_eq.1] at hle_now; exact hle_now
             · change PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.built b2 i_clk planned1
               rw [hclk_eq.1]; exact runs
-          · rw [hpl1] at hpa; unfold PLAN_AGAIN at hpa; exact absurd hpa (by decide)
+          · rw [hpl1] at hpa; rewrite [PLAN_AGAIN_eq] at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
   unfold Tcp.offer at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h

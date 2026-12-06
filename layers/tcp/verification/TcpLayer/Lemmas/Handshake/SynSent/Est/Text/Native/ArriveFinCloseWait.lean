@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,7 +96,7 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
       c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.time_wait = c.timers.time_wait ∧
       c'.timers.persist = c.timers.persist ∧ c'.timers.idle = c.timers.idle ∧
       (whole = true ↔ min seg.text.val (c.recv.edge.val - c.recv.next.val) = seg.text.val) := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   unfold arrive.Conn.take_text
   have hngt : ¬ (c.recv.next > c.recv.next) := by
     show ¬ (c.recv.next.val < c.recv.next.val); omega
@@ -225,9 +226,9 @@ theorem arrive_text_synAck_plain (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
     c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   unfold arrive.Conn.arrive_text at h
   rw [hst] at h
@@ -344,7 +345,7 @@ theorem window_offered_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
     rw [h1, h31, hsz]
     norm_num
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) (by omega))
   rw [hi2, bind_ok, hi3, bind_ok]
   have hnl : ¬ (c.recv.next >= i3) := by
@@ -500,9 +501,9 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
     c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   unfold arrive.Conn.arrive_text at h
   rw [hst] at h

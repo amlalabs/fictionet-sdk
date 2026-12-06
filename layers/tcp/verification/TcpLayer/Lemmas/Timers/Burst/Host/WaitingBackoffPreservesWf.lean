@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,7 +40,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
@@ -179,7 +180,7 @@ theorem rtt_expire_bounded (cfg : RttSpec.Tcp.Config.Checked)
 theorem and_eq_far_iff (a b : U64) : (a &&& b) = seq.FAR ↔ a = seq.FAR ∧ b = seq.FAR := by
   have hfar_bit : ∀ k : Nat, (hk : k < 64) → seq.FAR.bv[k] = true := by
     intro k hk
-    have hbv : seq.FAR.bv = BitVec.allOnes 64 := by unfold seq.FAR; decide
+    have hbv : seq.FAR.bv = BitVec.allOnes 64 := by rewrite [seq.FAR_eq]; decide
     rw [hbv]; exact BitVec.getElem_allOnes k hk
   constructor
   · intro h

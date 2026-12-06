@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (`lastAck_close_row`)
 
@@ -84,7 +85,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
     c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
     LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

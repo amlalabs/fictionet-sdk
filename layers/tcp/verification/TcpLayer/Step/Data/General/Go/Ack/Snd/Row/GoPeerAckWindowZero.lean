@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Snd.Row.GoEarliestOutstanding
 import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -80,7 +81,7 @@ theorem go_peerAckWindow (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, -, hs_wnd, -⟩ := hm.snd_sync hft hiss_max
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega
   have hw32 : c.send.una.val % 4294967296 < 4294967296 := Nat.mod_lt _ (by decide)

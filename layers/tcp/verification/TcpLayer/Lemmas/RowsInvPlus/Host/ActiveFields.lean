@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -126,7 +127,7 @@ theorem open_active_records_fields {B E : Type}
     obtain ⟨rt, hrt⟩ := hrt_ex
     rw [hrt, bind_ok] at hs1
     obtain ⟨cg0, hcg0, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4])
+      (by simp [conn.DEFAULT_MSS_V4_eq])
     rw [hcg0, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
     rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
@@ -166,10 +167,10 @@ theorem open_active_records_fields {B E : Type}
         user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
       unfold user.Conn.mss_for
       cases ends.network with
-      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4],
-          by simp [conn.DEFAULT_MSS_V4]⟩
-      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6],
-          by simp [conn.DEFAULT_MSS_V6]⟩
+      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq],
+          by simp [conn.DEFAULT_MSS_V4_eq]⟩
+      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq],
+          by simp [conn.DEFAULT_MSS_V6_eq]⟩
     obtain ⟨r', s', hms', hsle⟩ := hmss2
     rw [hms'] at hmss
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hmss)

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -589,8 +590,8 @@ theorem slotWf_reopen_new
   have hsacked_eq : row2.sacked = row.sacked := htp02.sacked
   have settings : c'.settings = row.settings := hrf.settings.trans htp02.settings
   have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hrf.recv_buffer, hrbuf_eq]; exact ringWf_clear hrbuf0
   · rw [hrf.send_buffer, hsbuf_eq]; exact ringWf_clear hsbuf0
@@ -623,7 +624,7 @@ theorem slotWf_reopen_new
     change (if a &&& b = seq.FAR then conn.Idle.Off else conn.Idle.On) =
       conn.Idle.Off ↔ a = seq.FAR ∧ b = seq.FAR
     have farBits : seq.FAR.bv = BitVec.allOnes 64 := by
-      simp [seq.FAR, core.num.U64.MAX]
+      simp [seq.FAR_eq, core.num.U64.MAX]
       decide
     by_cases allBits : a &&& b = seq.FAR
     · simp only [allBits, ↓reduceIte, true_iff]
@@ -669,7 +670,7 @@ theorem slotWf_reopen_new
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
       ⟨by rw [hrf.send_max, hrf.send_una, hrf.send_fin]; simp only [finRoom]; omega,
         by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [hrf.send_iss, hrf.send_una, hrf.send_buffer, hrf.send_fin]
-           simp [seq.CYCLE, seq.LIMIT]⟩, by rw [hrf.send_window]; omega,
+           simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩, by rw [hrf.send_window]; omega,
       by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,
       by rw [hrf.recv_irs]; omega, by rw [hrf.recv_irs, hrf.recv_next]; omega, hrf.edge_ge,

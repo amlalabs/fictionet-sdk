@@ -77,6 +77,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -489,7 +490,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
     have := congrArg UScalar.val hui
     omega
   have hnl : c.recv.next.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]; exact env.next_lim
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]; exact env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnl)
   obtain ⟨hmax2, hmss2, -, hnf2, -, -, -, hcwnd⟩ :=

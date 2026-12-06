@@ -25,6 +25,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopStreamCwndBndPlan: where a planned segment comes from, for `cwndBnd_new`
 
@@ -38,7 +39,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 open TcpLayerTopTimersBurstSent
 set_option autoImplicit false
@@ -94,18 +95,18 @@ theorem plan_cwnd_walk {B E : Type}
     · exact Or.inl (ack (by rw [hst]; trivial) ho)
   | syn hst ho h =>
     cases segOf h
-    exact Or.inl <| syn (by rw [hst]; trivial) (by unfold arrive.SYN arrive.FIN; decide) ho
+    exact Or.inl <| syn (by rw [hst]; trivial) (by rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide) ho
   | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact Or.inl <| syn hft (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+      exact Or.inl <| syn hft (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
     | fin _ _ _ =>
       have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       exact Or.inl ⟨fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩,
         plan_initial_of_quiet (hnext_max hft) rfl⟩
     | ack _ _ ho h =>
@@ -119,7 +120,7 @@ theorem plan_cwnd_walk {B E : Type}
     cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact Or.inl <| syn hft (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+      exact Or.inl <| syn hft (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
     | fresh _ _ h => exact Or.inl (newPlan hft hntw h)
     | owed _ resend h =>
       cases hres : c.incarnation.resend with

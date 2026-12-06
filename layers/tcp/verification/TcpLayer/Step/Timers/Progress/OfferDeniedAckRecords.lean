@@ -38,7 +38,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
-open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)

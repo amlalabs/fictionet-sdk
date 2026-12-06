@@ -40,6 +40,8 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,7 +111,7 @@ theorem rstFormOk_of_reset_for (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     have e := hrf_ack hrst ha; subst e
     obtain ⟨h1, -, h3⟩ := hitem
     have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 4 := by
-      rw [hfl, h3]; simp [arrive.RST]
+      rw [hfl, h3]; simp [arrive.RST_eq]
     refine ⟨hsp, hdp, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [↓reduceIte]
@@ -118,7 +120,7 @@ theorem rstFormOk_of_reset_for (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     obtain ⟨a, e, ha_eq⟩ := hrf_noack hrst ha; subst e
     obtain ⟨h1, h2, h3⟩ := hitem
     have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 20 := by
-      rw [hfl, h3]; simp [arrive.RST, arrive.ACK, UScalar.val_or]
+      rw [hfl, h3]; simp [arrive.RST_eq, arrive.ACK_eq, UScalar.val_or]
     refine ⟨hsp, hdp, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -729,11 +731,11 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   have hrep_row1 : (row1.reports.pending || s0_ticked.reports_owed) = s0.reports_owed := hrep_b
   -- Flag bit bridges
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
-    rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by omega), hseg_hdr, gfl]; rfl
+    rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hack_iff : ((sg.flags &&& arrive.ACK) != 0#u8) = true ↔ seg.header.flags.ack = true := by
-    rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK]) (by omega), hseg_hdr, gfl]; rfl
+    rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hsyn_iff : ((sg.flags &&& arrive.SYN) != 0#u8) = true ↔ seg.header.flags.syn = true := by
-    rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN]) (by omega), hseg_hdr, gfl]; rfl
+    rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by omega), hseg_hdr, gfl]; rfl
   let t := (tcpHostForm config.receive_bytes key).clock l now
   -- Helper when `listen` returns `(.None, row1)` (RST = true, or RST = false ∧ ACK = false ∧ SYN = false)
   have hfinish_none : (seg.header.flags.rst = true ∨ (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ seg.header.flags.syn = false)) →
@@ -984,9 +986,9 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have hph_hdr : TcpProtoSpec.parseHeader segIn.bytes = seg.header := by
     rw [hbytes_eq]; exact hrec_raw.2.2.2.2.2.1.symm
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
-    rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by omega), hseg_hdr, gfl]; rfl
+    rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hack_iff : ((sg.flags &&& arrive.ACK) != 0#u8) = true ↔ seg.header.flags.ack = true := by
-    rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK]) (by omega), hseg_hdr, gfl]; rfl
+    rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by omega), hseg_hdr, gfl]; rfl
   obtain ⟨res1, hres1, hsome1, -⟩ := find_for_spec laws.rows s n_cnt hcnt net
     decoded.fields.source_port decoded.fields.destination_port
   rw [hfind] at hres1; obtain rfl := ok_inj hres1
@@ -999,7 +1001,7 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
     have huna_ok : ∀ r', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r') →
         r'.send.una.val < 2 ^ 62 := fun r' hr' => by
       rw [hrow_at] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hmax_lt := hf.max_lt_limit
       have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hf.una_le_next hf.next_le_max
       omega

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -438,7 +439,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       have h61 : row.recv.next.val / 2 ^ 61 = 0 := by
         have h61' : (61#i32 : I32).toNat = 61 := by decide
         rw [← Nat.shiftRight_eq_div_pow, ← h61', ← hi33v, hi33z]; rfl
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hp : (2 : Nat) ^ 61 = 2305843009213693952 := by norm_num
       rw [hp] at h61; omega
     have hpaws1 : arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -470,7 +471,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row (hslot1 at_ row hslotr))
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row (hslot1 at_ row hslotr)) hXrep
   · rw [ite_eq_right_of_eq_false _ _ (eq_false htp)] at htk
-    have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     obtain ⟨ack, hlift_ack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.send.una ack_wire
       (by have := hrw.una_max; have := hrw.max_lim; rw [hlimv] at this; norm_num; omega))
     simp only [hlift_ack, bind_ok] at htk

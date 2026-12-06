@@ -99,6 +99,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -950,7 +951,7 @@ theorem arrive_phase3_timeWait_noRoom_taken
     simp [established, hpeer, hack, hiss_lt_una]
   have settled := (hrmi.agreed_sync h4t hnss).2.2.2.2.2 hest
   have hB : 4294967296 ≤ row.recv.next.val := by
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     Or.inl (by rw [htw]; trivial)
@@ -1073,7 +1074,7 @@ theorem arrive_phase3_timeWait_noRoom_taken
     have hntw := hnot_tw1; unfold isTimeWaitDue at hntw; rw [htw] at hntw
     simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hntw
     have hnow_le : now1.val ≤ seq.FAR.val := by
-      have hfar_v : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hfar_v : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       have hb := now1.hBounds; change now1.val < 2 ^ 64 at hb; omega
     by_cases hlt : twAnchor inc.agreed inc.proto + 2 * mslMs < seq.FAR.val
     · have h1 : row.timers.time_wait.val = twAnchor inc.agreed inc.proto + 2 * mslMs := by

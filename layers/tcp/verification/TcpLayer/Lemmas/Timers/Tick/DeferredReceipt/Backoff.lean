@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff branch -/
 
@@ -233,7 +234,7 @@ theorem deferred_backoff_branch
       · simp only [marked, hr1, ↓reduceIte]
         refine ⟨?_, ?_⟩
         · exact coldMaskSound_r2_cleared (row := clearLimitedTransmit ready) hcmCleared 255#u8
-            (by unfold conn.COLD_TX; decide) (by unfold conn.COLD_RX; decide)
+            (by rewrite [conn.COLD_TX_eq]; decide) (by rewrite [conn.COLD_RX_eq]; decide)
             (by
               apply UScalar.eq_of_val_eq
               rw [UScalar.val_and]
@@ -346,7 +347,7 @@ theorem deferred_backoff_branch
             (m.val &&& conn.COLD_IW.val) := by
           intro m
           have h0 : conn.COLD_RX.val &&& conn.COLD_IW.val = 0 := by
-            unfold conn.COLD_RX conn.COLD_IW; decide
+            rewrite [conn.COLD_RX_eq, conn.COLD_IW_eq]; decide
           rw [UScalar.val_or, Nat.and_or_distrib_right, h0, Nat.or_zero]
         by_cases h1 : r1Hit
         · by_cases ha : ready.retrans.r1_advised = true

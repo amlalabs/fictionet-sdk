@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 4: `TickRecordInputs` producers from `RowsInvPlus` (`TcpLayerTopTimersTickRecordInputs`)
 
@@ -468,7 +469,7 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
       change (rtoSince r).val < seq.FAR.val
       have hb := (rtoSince r).hBounds
       have hne_val : (rtoSince r).val ≠ seq.FAR.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne_val ⊢
+      rw [seq.FAR_val] at hne_val ⊢
       dsimp only [UScalar.max, UScalarTy.numBits] at hb
       omega
   have hpa_iff : (zeroWindowRegime inc.agreed (proj (entries inc.log)) &&

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -54,8 +55,8 @@ private theorem cold_mask_val_and_eq {m1 m2 : U8}
 private theorem or_iw_and_deferred (x : U8) :
     ((x ||| conn.COLD_IW) &&& conn.COLD_DEFERRED) = (x &&& conn.COLD_DEFERRED) := by
   apply UScalar.eq_of_val_eq
-  have h8 : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
-  have h4 : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have h8 : conn.COLD_IW.val = 8 := conn.COLD_IW_val
+  have h4 : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
   simp only [UScalar.val_and, UScalar.val_or, h8, h4]
   rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 4 = 0 by decide, Nat.or_zero]
 

@@ -5,6 +5,7 @@ import Pool
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 
@@ -187,9 +188,6 @@ def MinIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake m : U64) : Prop :=
 row deadline is `FAR` and the host clock is past `FAR / 2`, else `m`. -/
 def walkEnd (s : Tcp M Bf Rn Rw Ow) (m : U64) : Result U64 :=
   if m = seq.FAR ∧ seq.FAR.val / 2 ≤ s.clock.val then Tcp.earliest_near_max mem s else ok m
-
-theorem far_val : seq.FAR.val = 18446744073709551615 := by
-  simp [seq.FAR, core.num.U64.MAX, U64.rMax]
 
 theorem far_half : ∃ h : U64, seq.FAR / 2#u64 = ok h ∧ h.val = seq.FAR.val / 2 := by
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
@@ -400,7 +398,7 @@ theorem near_max_loop_spec
       obtain ⟨w, hw, hw1, hw2⟩ := ih count at1 (by omega)
       have hm1 : ∃ m : U64, seq.FAR - 1#u64 = ok m ∧ m.val = seq.FAR.val - 1 := by
         obtain ⟨m, hm, hmv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
-          (by rw [far_val]; simp))
+          (by rw [seq.FAR_val]; simp))
         exact ⟨m, hm, by simp at hmv; exact hmv.1⟩
       obtain ⟨m, hm, hmv⟩ := hm1
       -- the walk past `at_` when the row there does not count

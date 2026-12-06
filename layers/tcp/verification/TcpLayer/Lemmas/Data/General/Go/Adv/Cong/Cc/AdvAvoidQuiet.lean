@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Go.Host.SameAckFields
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -278,7 +279,7 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
   have hbit : ∀ (z : U8) (k : Nat), z.val &&& k = 0 → 247 &&& k = k →
       (((x.cold_mask &&& ~~~conn.COLD_IW) ||| z).val &&& k) = (x.cold_mask.val &&& k) := by
     intro z k hz hk
-    have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
+    have hn : (~~~conn.COLD_IW : U8).val = 247 := by rewrite [conn.COLD_IW_eq]; decide
     rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hz, Nat.or_zero,
       Nat.and_assoc, hk]
   exact hbit i4' 18 (by rcases hi4c with h | h <;> rw [h] <;> decide) (by decide)

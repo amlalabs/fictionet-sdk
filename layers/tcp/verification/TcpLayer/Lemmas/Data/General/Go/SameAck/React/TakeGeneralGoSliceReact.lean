@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -399,7 +400,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨hcl.ut_valid, hcl.idle_pos,
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid] at hoff; cases hoff),
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩, KaOwedDue.of_no e_kao⟩⟩
-  have hfar60 : 60000 < seq.FAR.val := by unfold seq.FAR; decide
+  have hfar60 : 60000 < seq.FAR.val := by rewrite [seq.FAR_eq]; decide
   have hreact : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
     fun e he => quietEntry_react (hes e he)
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hreact

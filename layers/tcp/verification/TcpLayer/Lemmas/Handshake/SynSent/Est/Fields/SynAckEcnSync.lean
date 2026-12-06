@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,8 +194,8 @@ theorem synAck_smss_le {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
       (if TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg then .On else .Off) := by
     rw [h.agreed]; exact (synAckAgreed_fields _ _ _).2.2.2.2
   have hends : row.incarnation.ends = c.incarnation.ends := h.ends
-  have h4 : conn.MSS_V4.val = 1460 := by simp [conn.MSS_V4]
-  have h6 : conn.MSS_V6.val = 1220 := by simp [conn.MSS_V6]
+  have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
+  have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
   show smss.val ≤
     min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
       (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -

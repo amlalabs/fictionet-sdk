@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopTimersBurstSent: SentCursor, the cold end of sent and the state sent finishes in -/
 
@@ -29,7 +30,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -356,11 +357,11 @@ theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
       rfl
     have old := includes (conn.COLD_TX ||| conn.COLD_IW) (by
       simp only [UScalar.val_or]
-      unfold conn.COLD_TX conn.COLD_IW
+      rewrite [conn.COLD_TX_eq, conn.COLD_IW_eq]
       decide)
     have new := includes (conn.COLD_TX ||| conn.COLD_IW ||| conn.COLD_LIMITED) (by
       simp only [UScalar.val_or]
-      unfold conn.COLD_TX conn.COLD_IW conn.COLD_LIMITED
+      rewrite [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
       decide)
     simp only [old, new, hw, ite_true]
   · simp only [hw, Bool.false_eq_true, ite_false, ite_self]

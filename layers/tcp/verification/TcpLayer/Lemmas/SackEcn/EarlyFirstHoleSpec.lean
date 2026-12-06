@@ -11,6 +11,7 @@ import TcpSerialEquivalence
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -579,10 +580,10 @@ theorem urg_preserves_ecn_syn_ack (f : U8) :
     ((f ||| arrive.URG).val.testBit 4 = f.val.testBit 4) ∧
     ((f ||| arrive.URG).val.testBit 6 = f.val.testBit 6) ∧
     ((f ||| arrive.URG).val.testBit 7 = f.val.testBit 7) := by
-  have h1 : arrive.URG.val.testBit 1 = false := by simp [arrive.URG]; decide
-  have h4 : arrive.URG.val.testBit 4 = false := by simp [arrive.URG]; decide
-  have h6 : arrive.URG.val.testBit 6 = false := by simp [arrive.URG]; decide
-  have h7 : arrive.URG.val.testBit 7 = false := by simp [arrive.URG]; decide
+  have h1 : arrive.URG.val.testBit 1 = false := by simp [arrive.URG_eq]; decide
+  have h4 : arrive.URG.val.testBit 4 = false := by simp [arrive.URG_eq]; decide
+  have h6 : arrive.URG.val.testBit 6 = false := by simp [arrive.URG_eq]; decide
+  have h7 : arrive.URG.val.testBit 7 = false := by simp [arrive.URG_eq]; decide
   simp only [testBit_or_u8, h1, h4, h6, h7, Bool.or_false, and_self]
 
 theorem heard_ecn_eq
@@ -640,7 +641,7 @@ theorem crossing_syn_ack_ecn
   · have hsyn : arrive.has sg.flags arrive.SYN = ok false := by
       unfold arrive.has; simp only [lift, bind_ok]
       have hb : (sg.flags &&& arrive.SYN != 0#u8) = sg.flags.val.testBit 1 :=
-        u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN])
+        u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
       have hbit : sg.flags.val.testBit 1 = false := hno_syn
       rw [hb, hbit]
     rw [hsyn, bind_ok] at h

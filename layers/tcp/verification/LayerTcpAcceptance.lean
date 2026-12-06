@@ -62,6 +62,10 @@ import TcpLayer.Top.CallForm.TcpMeetsRfc
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Top.Assembly.TcpMeetsRfcOfPhases
 import TcpLayer.Step.Start.TcpStartsNetDefault
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # RFC acceptance: the TCP layer
 
@@ -606,7 +610,7 @@ def ackPlan : output.Plan := { flags := 16#u8, seq := 4294967297#u64, text := 0#
 
 theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Segment ackPlan) := by
   simp [output.Conn.plan, output.Conn.plan_ack, output.segment_or_nothing, rowT, rowA, ackPlan,
-    arrive.ACK]
+    arrive.ACK_eq]
 
 theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val := by
   obtain ⟨r, hr, hv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec a b)
@@ -620,9 +624,9 @@ theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Sl
     (hsh : c.incarnation.agreed.receive_shift.val < 64)
     (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     conn.Conn.window_offered_near_limit iR iM eR eM c room ⦃ _ => True ⦄ := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   rw [hlim] at hn
-  unfold conn.Conn.window_offered_near_limit seq.min64 seq.LIMIT
+  (unfold conn.Conn.window_offered_near_limit seq.min64; rewrite [seq.LIMIT_eq])
   step*
   split <;> (simp only [lift, bind_ok]; step*)
 
@@ -675,14 +679,14 @@ theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 theorem needs_full_header_T :
     output.Conn.needs_full_header asRef asMut asRefRuns asMutRuns rowT ackPlan = ok false := by
   unfold output.Conn.needs_full_header
-  simp only [rowT, rowA, ackPlan, arrive.SYN, conn.COLD_TX, lift, bind_ok]
+  simp only [rowT, rowA, ackPlan, arrive.SYN_eq, conn.COLD_TX_eq, lift, bind_ok]
   rfl
 
 theorem build_T : ∃ w, output.Conn.build asRef asMut asRefRuns asMutRuns rowT ackPlan =
     ok (some { plan := ackPlan, header := 20#usize, window := w }) := by
   obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
     (window_field_ok asRef asMut asRefRuns asMutRuns rowT ackPlan.flags (sl []) rfl (by simp [rowT, rowA])
-      (by simp [rowT, rowA]) (by simp only [rowT, rowA]; scalar_tac) (by simp [rowT, rowA, seq.LIMIT]))
+      (by simp [rowT, rowA]) (by simp only [rowT, rowA]; scalar_tac) (by simp [rowT, rowA, seq.LIMIT_eq]))
   refine ⟨w, ?_⟩
   unfold output.Conn.build
   rw [hw, bind_ok]
@@ -711,7 +715,7 @@ theorem write_T (w : U16) : ∃ out',
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [needs_full_header_T, bind_ok]
   have h2 : (16#u8 &&& 16#u8 != 0#u8) = true := by decide
-  simp only [rowT, rowA, ackPlan, arrive.ACK, Bool.false_eq_true, ↓reduceIte, h2, bind_ok,
+  simp only [rowT, rowA, ackPlan, arrive.ACK_eq, Bool.false_eq_true, ↓reduceIte, h2, bind_ok,
     uncurry_apply_pair, seq.wire, lift]
   obtain ⟨⟨s1, back⟩, hs1, -, hs1l, hback⟩ := TcpLayerAcceptable.ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := 20#usize }
@@ -1492,7 +1496,7 @@ theorem cubic_k_ms_zero_wit :
 
 theorem cubic_w_at_zero_wit :
     congestion.cubic_w 14600#u64 0#u64 1460#u64 0#u64 = ok 14600#u64 := by
-  unfold congestion.cubic_w seq.min64 congestion.CUBIC_DELTA_MAX_MS congestion.LARGEST_WINDOW
+  (unfold congestion.cubic_w seq.min64 congestion.LARGEST_WINDOW; rewrite [congestion.CUBIC_DELTA_MAX_MS_eq])
   simp only [show (0#u64 ≥ 0#u64) from by decide, show ¬ (0#u64 < 0#u64) from by decide,
     ↓reduceIte, lift, bind_ok]
   obtain ⟨d, hd, hdv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.sub_spec (x := 0#u64) (y := 0#u64) (by decide))
@@ -2237,7 +2241,7 @@ theorem options_row_ack_wit :
     output.Conn.options asRef asMut asRefRuns asMutRuns row 16#u8 false = ok emptySummary := by
   unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent
     conn.Conn.syn_timestamp_offer
-  simp [row, defSendCold, conn.SendCold.EMPTY, defSettings, noRuns, arrive.SYN, emptySummary, zeroSack, lift]
+  simp [row, defSendCold, conn.SendCold.EMPTY, defSettings, noRuns, arrive.SYN_eq, emptySummary, zeroSack, lift]
 
 theorem refresh_cold_mask_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
@@ -2248,7 +2252,7 @@ theorem outgoing_row_reports_wit (rep : conn.Reports) :
     ∃ out, output.Conn.outgoing asRef asMut asRefRuns asMutRuns { row with reports := rep } ackPlan 0#u16 = ok out := by
   unfold output.Conn.outgoing output.Conn.options fictionet_proto_tcp.segment.Summary.absent
     conn.Conn.syn_timestamp_offer
-  simp only [row, noRuns, defEcn, defSendCold, conn.SendCold.EMPTY, defSettings, ackPlan, arrive.ACK, arrive.SYN, seq.wire, lift, bind_ok,
+  simp only [row, noRuns, defEcn, defSendCold, conn.SendCold.EMPTY, defSettings, ackPlan, arrive.ACK_eq, arrive.SYN_eq, seq.wire, lift, bind_ok,
     uncurry_apply_pair, show (16#u8 &&& 16#u8 != 0#u8) = true from by decide,
     show (16#u8 &&& 2#u8 != 0#u8) = false from by decide,
     show ¬ ((0#usize : Usize) > 0#usize) from by decide, decide_false,
@@ -2620,7 +2624,7 @@ theorem retransmit_timeout_abort_wit :
     arrive.Conn.close_row
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by
-    unfold conn.Conn.clear_limited_transmit conn.COLD_LIMITED
+    (unfold conn.Conn.clear_limited_transmit; rewrite [conn.COLD_LIMITED_eq])
     simp [r1r2AbortRow, row, lift]
   rw [hcl, bind_ok]
   simp only [r1r2AbortRow, r1r2AbortRetrans, row, defSendCold, conn.SendCold.EMPTY, defSettings, defReports, defReopen,
@@ -2631,10 +2635,10 @@ theorem retransmit_timeout_abort_wit :
   rw [sat_sub_u64_eq 6000#u64 0#u64 6000#u64 (by decide)]
   rw [sat_add_u8_eq 3#u8 1#u8 4#u8 (by decide)]
   simp only [not_false_eq_true, bind_ok,
-    decide_true, Bool.true_and, show (0#u64 < seq.FAR) from by unfold seq.FAR; decide,
-    show (5000#u64 < seq.FAR) from by unfold seq.FAR; decide,
-    show (4#u8 ≥ conn.R1_RETRANSMISSIONS) from by unfold conn.R1_RETRANSMISSIONS; decide,
-    show (4#u8 > conn.R1_RETRANSMISSIONS) from by unfold conn.R1_RETRANSMISSIONS; decide,
+    decide_true, Bool.true_and, show (0#u64 < seq.FAR) from by rewrite [seq.FAR_eq]; decide,
+    show (5000#u64 < seq.FAR) from by rewrite [seq.FAR_eq]; decide,
+    show (4#u8 ≥ conn.R1_RETRANSMISSIONS) from by rewrite [conn.R1_RETRANSMISSIONS_eq]; decide,
+    show (4#u8 > conn.R1_RETRANSMISSIONS) from by rewrite [conn.R1_RETRANSMISSIONS_eq]; decide,
     show (6000#u64 ≥ 5000#u64) from by decide, ↓reduceIte]
   exact ⟨_, rfl⟩
 
@@ -2753,8 +2757,8 @@ theorem send_past_limit_small (c : conn.Conn (Slice U8) (Slice assemble.Run))
   show ¬ (seq.LIMIT.val ≤ _)
   have hmax : UScalar.max .U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hl : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  have hcy : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hl : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  have hcy : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have h4 : (4#u64 : U64).val = 4 := rfl
   rw [core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq,
     core.num.U64.saturating_add_val_eq, TcpLayerArrive.cast_usize_u64, hmax, h4, h0]
@@ -3151,7 +3155,7 @@ theorem owe_challenge_throttled_wit :
     ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
     have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
-    simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
+    simp [rowT, rowA, ackSegR, seq.LIMIT_eq, seq.FAR_eq] at h)
   (pin := 17614805971418856124)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
@@ -3659,7 +3663,7 @@ theorem plan_row_reopen_wit :
     · rw [ite_eq_right hc]; exact ⟨_, rfl⟩
   obtain ⟨iss1, hiss1_eq⟩ := hiss1
   rw [hiss1_eq, bind_ok]
-  unfold user.Conn.seat_iss seq.CYCLE
+  (unfold user.Conn.seat_iss; rewrite [seq.CYCLE_eq])
   simp only [lift, bind_ok]
   obtain ⟨st, hst, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.add_spec (x := 4294967296#u64) (y := core.convert.num.FromU64U32.from iss1)
@@ -3694,15 +3698,15 @@ theorem plan_row_reopen_wit :
     unfold output.Conn.build
     obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
       (window_field_ok asRef asMut asRefRuns asMutRuns c pl.flags (sl []) (by rw [hrb]; rfl) (by rw [hrb]; simp [row])
-        (by rw [hag]; simp [row]) (by rw [hrc, hag]; simp only [row]; scalar_tac) (by rw [hrc]; simp [row, seq.LIMIT]))
+        (by rw [hag]; simp [row]) (by rw [hrc, hag]; simp only [row]; scalar_tac) (by rw [hrc]; simp [row, seq.LIMIT_eq]))
     rw [hw, bind_ok]
     simp only [lift, bind_ok]
     unfold output.Conn.needs_full_header
-    simp only [hfl, arrive.SYN, lift, bind_ok, show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
+    simp only [hfl, arrive.SYN_eq, lift, bind_ok, show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
       Bool.true_or, ↓reduceIte]
     unfold output.Conn.full_header_len output.Conn.outgoing output.Conn.options
       fictionet_proto_tcp.segment.Summary.absent conn.Conn.syn_timestamp_offer conn.Conn.tx_tsval
-    simp only [hrc, hag, he, hecn, hts, hfl, htxt, row, defEcn, defSendCold, conn.SendCold.EMPTY, arrive.SYN, arrive.ACK,
+    simp only [hrc, hag, he, hecn, hts, hfl, htxt, row, defEcn, defSendCold, conn.SendCold.EMPTY, arrive.SYN_eq, arrive.ACK_eq,
       seq.wire, lift, bind_ok, uncurry_apply_pair,
       show (2#u8 &&& 16#u8 != 0#u8) = false from by decide,
       show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
@@ -3930,7 +3934,7 @@ theorem topHost_wake_far :
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
   have hh_ne0 : h.val ≠ 0 := by
     have hfar : seq.FAR.val = 18446744073709551615 := by
-      simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+      simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
     simp at hhv; omega
   simp [hh, hh_ne0]
 
@@ -4680,7 +4684,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
       (t := (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).latest (es1 ++ es2))
       (by rw [hlat2]; omega)
     have hfin := (hpull2 ⟨topHost, topHost_pull_nothing⟩).2 seq.FAR topHost_wake_far
-      (by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]) hrec2_0
+      (by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]) hrec2_0
     -- Extract Kept for `es := es1 ++ es2`.
     have k2 := hMeets.kept hRel2
     have hdown_nil : (es1 ++ es2).flatMap TcpProtoSpec.HostCalls.CallsEv.down = [] := by

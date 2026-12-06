@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1325,7 +1326,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           ⟪out'.val⟫ ∧
         TcpProtoSpec.RstFormOk s_in r := by
   have hpos_u : s.owed_len > 0#usize := hpos
-  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
+  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   refine ⟨?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
@@ -1339,12 +1340,12 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hn] at hip
         simp only [TcpLayerHost.addresses_of_v4, hp, bind_ok] at hip
         rw [← ok_inj hip]
-        simp [PROTOCOL]
+        simp [PROTOCOL_eq]
       | V6 _ _ =>
         rw [hn] at hip
         simp only [TcpLayerHost.addresses_of_v6, hp, bind_ok] at hip
         rw [← ok_inj hip]
-        simp [PROTOCOL]
+        simp [PROTOCOL_eq]
     have hots : o.ts_present = false := by rw [hov]; exact hts
     let s1 : Tcp M Bf Rn Rw Ow :=
       { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }

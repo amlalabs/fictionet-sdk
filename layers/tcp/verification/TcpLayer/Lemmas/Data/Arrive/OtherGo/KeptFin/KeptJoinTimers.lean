@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -243,7 +244,7 @@ theorem kept_join_timers
       hrun hr' hm hpass hsyn' hack' hgo
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hin : rxInWin c arv.segment = true := by
     have hmiss : rxMissing c arv.segment = false := by
@@ -654,7 +655,7 @@ theorem kept_join_recv
     TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked env hmatch0 hft hiu
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have noSynBit : (sg.flags &&& arrive.SYN) = 0#u8 :=

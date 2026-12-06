@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -218,7 +219,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
       reply = .None ∧
       c' = { c6 with incarnation.ack_owed := true, owes := true } ∧
       c'.agreed = c2.agreed ∧ c'.ecn = tailEcn c2 sg := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq'] at this; exact this
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
@@ -344,9 +345,9 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
-    have := env.iss_lo; have := env.iss_le_una; unfold seq.CYCLE at *; simp at *; omega
+    have := env.iss_lo; have := env.iss_le_una; rewrite [seq.CYCLE_eq] at *; simp at *; omega
   have hU2 : c.send.una.val < 2 ^ 62 := by
-    have := env.una_le_max; have := env.max_lim; rw [limit_eq'] at this; omega
+    have := env.una_le_max; have := env.max_lim; rw [seq.LIMIT_val] at this; omega
   obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
   rw [hack_l] at hack''

@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`)
 
@@ -318,7 +319,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
   -- The row's reset check, read when the ring is full.
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmax_lt := hwf.max_lt_limit
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega

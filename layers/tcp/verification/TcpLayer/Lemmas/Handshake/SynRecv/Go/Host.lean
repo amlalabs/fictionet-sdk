@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The urgent report and the host-step clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoHost`)
 
@@ -143,7 +144,7 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack0, hlift0, -, -, hadv0⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -284,8 +285,8 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   obtain ⟨recvRing, _, _, _, _, _, _, hruns, _, _, _, _, _, _, _, hConnected⟩ := wf0
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsCycle, irsNext, nxtEdge, hwnd, _, edgeLimit, _⟩ :=
     hConnected connected
-  have cyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hlo : 4294967296 ≤ c.recv.next.val := by rw [← cyc]; exact irsCycle.trans irsNext
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit : c.recv.next.val < seq.LIMIT.val := nxtEdge.trans_lt edge
@@ -485,7 +486,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
   obtain ⟨recvRing, _, _, _, _, _, _, hruns, _, _, _, _, _, _, _, hConnected⟩ := wf0
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsCycle, irsNext, nxtEdge, hwnd, _, edgeLimit,
     _, _, _, _, _, _, _, _, _, _, _, hroom, _⟩ := hConnected hft
-  have cyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+  have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlo : 4294967296 ≤ c.recv.next.val := by rw [← cyc]; exact irsCycle.trans irsNext
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit : c.recv.next.val < seq.LIMIT.val := nxtEdge.trans_lt edge

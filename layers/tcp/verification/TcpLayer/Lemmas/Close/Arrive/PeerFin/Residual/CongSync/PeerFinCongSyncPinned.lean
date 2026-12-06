@@ -77,6 +77,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -249,7 +250,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
   have hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821 :=
     est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL
   have hfl_lt : c.send.max.val - c.send.una.val < 2147483648 := by have := env.flight_le; omega
-  have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   constructor
   · intro hno_ent
     by_cases hF : c.congestion.recovery = .Fast

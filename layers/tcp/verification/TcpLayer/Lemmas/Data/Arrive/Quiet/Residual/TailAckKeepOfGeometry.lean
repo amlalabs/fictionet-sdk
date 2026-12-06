@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -564,7 +565,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
     TcpLayerTopTimersTickRtoOk.saved_flight_from_log hmatch0
       ((hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem) hft hestL hf
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
     have := env.max_lim
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
@@ -588,7 +589,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
     exact (o8 ep hep).2.2.2.1
   have hmaxFar : c.send.max.val ≤ seq.FAR.val := by
     have := env.max_lim
-    have hF : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hF : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     omega
   have hms : c'.congestion.mss = c.congestion.mss := by
     rw [htailCong]

@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -185,7 +186,7 @@ theorem restore_time_wait_refresh_spec {B E : Type}
       (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_DEFERRED.val) =
       row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val
     have disjoint : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_DEFERRED.val = 0 := by
-      unfold conn.COLD_DEFERRED
+      rewrite [conn.COLD_DEFERRED_eq]
       decide
     rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
       Nat.and_assoc, disjoint, Nat.and_zero, Nat.zero_or, Nat.and_assoc, Nat.and_self]
@@ -204,9 +205,9 @@ theorem timeWaitRestoreRow_lim {B E : Type}
       (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_LIMITED.val) =
     saved.cold_mask.val &&& conn.COLD_LIMITED.val
   have h1 : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide
   have h2 : conn.COLD_DEFERRED.val &&& conn.COLD_LIMITED.val = 0 := by
-    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide
   rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
     Nat.and_assoc, h1, Nat.and_assoc, h2, Nat.and_zero, Nat.or_zero]
 

@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem same_ack_cong_sync_third
     simp [hact, hack]
   have hmax1 : 1 ≤ c.send.max.val := by
     have h1 := env.iss_lo
-    have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have := env.iss_le_una; have := env.una_le_max
     omega
   have hqS : ∀ e ∈ ur ++ ld :: q, ∀ s n, e ≠ .sent s n := by

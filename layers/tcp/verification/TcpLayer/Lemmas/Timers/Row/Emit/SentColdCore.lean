@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +82,7 @@ theorem plan_row_fin_span {B E : Type}
           ((built'.plan.flags &&& arrive.ACK) != 0#u8) = true ∧
           (((built'.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) := by
   have hne : flags ≠ 0#u8 := by rw [h1]; decide
-  have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; unfold PLAN_AGAIN; decide
+  have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; rewrite [PLAN_AGAIN_eq]; decide
   have hnot_synack_of_ack : ∀ {cur : conn.Conn B E} {ack : output.Plan},
       output.Conn.plan_ack bR bM eR eM cur = ok (some ack) →
       ack.text = 0#u64 ∧ ack.flags = arrive.ACK := by
@@ -168,12 +170,12 @@ theorem plan_row_fin_span {B E : Type}
           cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hps with
           | syn _ =>
             have : ((arrive.SYN &&& arrive.ACK) != 0#u8) = false := by
-              unfold arrive.SYN arrive.ACK; decide
+              rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
             exact absurd ha (by rw [this]; decide)
           | ack _ hps =>
             have ⟨_, hfl⟩ := hnot_synack_of_ack hps
             rw [hfl] at hs
-            exact absurd hs (by unfold arrive.ACK arrive.SYN arrive.FIN; decide)
+            exact absurd hs (by rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide)
       rw [hpl]
       exact ⟨fun hb0 => by simpa [hsend, hbuf] using hf0 hb0,
         fun hp0 => by simpa [hsend, hbuf] using hs0 hp0, hnsa⟩
@@ -267,7 +269,7 @@ theorem plan_row_fin_span {B E : Type}
               exact finishBuild act_t clk ack hfin_ack (no_text_span _ ack htxt0)
                 (fun _ ⟨_, hs⟩ => by
                   rw [hfl_ack] at hs
-                  exact absurd hs (by unfold arrive.ACK arrive.SYN arrive.FIN; decide)) finished
+                  exact absurd hs (by rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide)) finished
         · obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun
           exact finishSelected selected restarted clk pl planned hrest_st hrest_send hrest_buf finished
       · obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun

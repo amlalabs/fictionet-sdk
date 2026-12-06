@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -365,7 +366,7 @@ theorem clear_limited_iw (x d : conn.Conn B E)
   · rw [← ok_inj h]
     change (x.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED).val &&& conn.COLD_IW.val = iwBit x
     have preserved : (~~~conn.COLD_LIMITED).val &&& conn.COLD_IW.val = conn.COLD_IW.val := by
-      unfold conn.COLD_LIMITED conn.COLD_IW
+      rewrite [conn.COLD_LIMITED_eq, conn.COLD_IW_eq]
       decide
     rw [UScalar.val_and, Nat.and_assoc, preserved]
   · rw [← ok_inj h]
@@ -553,8 +554,8 @@ theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
     rcases (by have := hcb (decide (ack = i)); omega :
       (UScalar.cast_fromBool .U8 (decide (ack = i))).val = 0 ∨
       (UScalar.cast_fromBool .U8 (decide (ack = i))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
-  have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
-  have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  have hn : (~~~conn.COLD_IW : U8).val = 247 := by rewrite [conn.COLD_IW_eq]; decide
+  have h16 : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
   · change ((y.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| i4').val &&& conn.COLD_LIMITED.val =
       y.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
@@ -566,7 +567,7 @@ theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
     have shifted : i4'.val = 8 := by
       rw [hi4v, hsz, hto, Nat.shiftLeft_eq, same, decide_eq_true (rfl : i = i)]
       decide
-    have hw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
+    have hw : conn.COLD_IW.val = 8 := conn.COLD_IW_val
     change ((y.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| i4').val &&& conn.COLD_IW.val =
       conn.COLD_IW.val
     rw [UScalar.val_or, UScalar.val_and, hn, hw, Nat.and_or_distrib_right, Nat.and_assoc, shifted]

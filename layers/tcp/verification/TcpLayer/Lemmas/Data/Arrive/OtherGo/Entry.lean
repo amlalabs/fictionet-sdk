@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The ESTABLISHED advancing ACK that takes the SACK entry (`TcpLayerTopDataArriveOtherGoEntry`)
 
@@ -148,7 +149,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     rw [hlift] at hl0
     obtain rfl := TcpLayerArrive.ok_inj hl0
     have hlt62 : c.recv.next.val < 2 ^ 62 := by
-      rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+      rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
       exact env.next_lim
     obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
@@ -364,7 +365,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
             ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hf _ => by
           have h1 := hsaved hf
           have h2 := env.max_lim
-          rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at h2
+          rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at h2
           omega
         have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
           (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid

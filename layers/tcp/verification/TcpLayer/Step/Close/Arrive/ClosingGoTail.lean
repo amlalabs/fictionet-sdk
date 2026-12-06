@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The receive tail of a CLOSING or LAST-ACK arrival past the ACK check (`TcpLayerTopCloseArriveClosingGoTail`)
 
@@ -133,7 +134,7 @@ theorem arrive_text_closing (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slic
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
     rcases hst with h | h | h <;> rw [h]
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
     (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
   have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by
@@ -468,7 +469,7 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
       IdleClauses c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

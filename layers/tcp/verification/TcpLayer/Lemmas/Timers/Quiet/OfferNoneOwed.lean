@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -424,13 +426,13 @@ theorem hold_quiet_timers {B E : Type}
               rw [hr_ms, bind_ok] at hrto_v
               split at hrto_v
               · obtain rfl := ok_inj hrto_v
-                rw [output.SWS_OVERRIDE_MS]
+                rw [output.SWS_OVERRIDE_MS_eq]
                 decide
               · obtain rfl := ok_inj hrto_v
-                rw [hr_msv, far_val]; omega
+                rw [hr_msv, seq.FAR_val]; omega
             refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
             rw [core.num.U64.saturating_add_val_eq]
-            have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [far_val]; scalar_tac
+            have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
             rw [hu64]; omega
           · rename_i hnot_ap
             obtain rfl := ok_inj hs1
@@ -456,7 +458,7 @@ theorem hold_quiet_timers {B E : Type}
       refine ⟨rfl, rfl, rfl, rfl, fun hlt => ?_⟩
       have hnext_gt : eff.val < (core.num.U64.saturating_add eff2 1#u64).val := by
         rw [core.num.U64.saturating_add_val_eq]
-        have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [far_val]; scalar_tac
+        have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         have h1u : (1#u64).val = 1 := rfl
         rw [hu64]; omega
       split at hi1

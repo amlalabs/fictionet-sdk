@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,7 +57,7 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
         (c.incarnation.state ≠ conn.State.TimeWait → c' = { c with incarnation.ack_owed := true })) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨pos, hpos, hpos_v⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   have hpos_le : pos.val ≤ c.incarnation.recv.next.val + 2147483648 := by
     rw [hpos_v]; unfold TcpLayerAcceptable.lifted
@@ -132,7 +133,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
                   incarnation.has_rx_ack_window := true,
                   incarnation.last_rx_ack_window := seg.window,
                   incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' }, recovery_exit := none })) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.incarnation.send.una c.incarnation.send.max_window
   by_cases hbad : (ack < low) || (ack > c.incarnation.send.max)

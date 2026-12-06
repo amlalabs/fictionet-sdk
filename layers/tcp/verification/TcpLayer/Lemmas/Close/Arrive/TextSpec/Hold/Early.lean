@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.WriteUncovered
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early -/
 
@@ -111,7 +112,7 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     have hoff_u : (UScalar.cast .Usize off).val = off.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
-    have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+    have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmaxB := usize_max_ge_slice_len bytes
     obtain ⟨end_p, hend_p, hend_pv⟩ := add_ok position cnt (by rw [u64_max_eq]; omega)
     obtain ⟨at_end, hat_end, hat_endv⟩ := add_ok at_ (UScalar.cast .Usize cnt) (by omega)

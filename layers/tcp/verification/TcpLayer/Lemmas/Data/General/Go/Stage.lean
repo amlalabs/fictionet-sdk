@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopDataGeneralGo: the ESTABLISHED accepted pre-FIN slice: the decision, the receive stage and the mask -/
 
@@ -75,8 +76,6 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-
-theorem limit_eq' : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
 
 theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
   cases b
@@ -513,7 +512,7 @@ theorem kept_fin_empty_text (lwB : PoolProofs.Lawful iR iM)
     c6.recv_cold.early_fin = c5.recv_cold.early_fin ∧
     (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨-, empty⟩ := hempty
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have bounded5 : c5.recv.next.val < 2 ^ 62 := by rw [h5recv]; omega
   have fresh5 : c5.recv.fin = false := by rw [h5recv]; exact hrfin
   obtain ⟨u, stage, run⟩ := TcpLayerTopDataProcText.arrive_text_empty_open_spec lwB c5 sg bytes
@@ -698,7 +697,7 @@ theorem go_checks_any {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : Re
       (∀ L W isAcc, arrive.segment_length sg = ok L →
         conn.Conn.receive_window iR iM eR eM c = ok W →
         arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = rxInWin c seg) := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq'] at this; exact this
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   obtain ⟨hmiss, hrej⟩ := acceptOrZeroWindow_checks hverd
   have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej

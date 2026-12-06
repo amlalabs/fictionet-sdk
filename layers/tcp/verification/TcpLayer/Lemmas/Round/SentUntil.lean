@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopRoundSentUntil: what `Conn::sent` writes to `ep_round_until`
 
@@ -82,16 +84,13 @@ theorem roundMax_val (a b : U64) : (roundMax a b).val = max a.val b.val := by
     have : ¬ a.val < b.val := fun hl => h ((UScalar.lt_equiv a b).mpr hl)
     omega
 
-private theorem far_val : seq.FAR.val = 18446744073709551615 := by
-  unfold seq.FAR; rfl
-
 private theorem capped_val (rto : U128) :
     min rto.val 18446744073709551615 ≤
       (if rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 rto).val := by
   have hc : (UScalar.cast .U128 seq.FAR).val = 18446744073709551615 := by
-    rw [UScalar.cast_val_eq, far_val]; rfl
+    rw [UScalar.cast_val_eq, seq.FAR_val]; rfl
   split
-  · rw [far_val]; omega
+  · rw [seq.FAR_val]; omega
   · rename_i h
     have hle : rto.val ≤ 18446744073709551615 := by
       have : ¬ (UScalar.cast .U128 seq.FAR).val < rto.val := fun hl =>
@@ -164,9 +163,9 @@ private theorem tx_in_cold (m : U8) (h : (m &&& conn.COLD_TX) ≠ 0#u8) :
     (m &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
   intro h0
   apply h
-  have e1 : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX]
-  have e2 : conn.COLD_IW = 8#u8 := by simp [conn.COLD_IW]
-  have e3 : conn.COLD_LIMITED = 16#u8 := by simp [conn.COLD_LIMITED]
+  have e1 : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX_eq]
+  have e2 : conn.COLD_IW = 8#u8 := by simp [conn.COLD_IW_eq]
+  have e3 : conn.COLD_LIMITED = 16#u8 := by simp [conn.COLD_LIMITED_eq]
   rw [e1, e2, e3] at h0
   rw [e1]
   have hv := congrArg UScalar.val h0
@@ -522,7 +521,7 @@ theorem sent_round_until {B E : Type}
         (min 18446744073709551615 (now.val + max rr.val 1)) := by
     rw [hu, roundMax_val, sat_add_val, roundMax_val]; rfl
   have fits : now.val + max rr.val 1 < 18446744073709551615 := by
-    rw [far_val, huv] at finite
+    rw [seq.FAR_val, huv] at finite
     omega
   have key (delay : Nat) (lower : delay ≤ max rr.val 1) :
       now.val + delay ≤ sent.incarnation.send_cold.ep_round_until.val := by

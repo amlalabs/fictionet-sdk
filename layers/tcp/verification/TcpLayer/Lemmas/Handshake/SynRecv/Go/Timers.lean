@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Timer clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoTimers`)
 
@@ -104,7 +105,7 @@ private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64
     min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
   rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at h
   have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     simp [U64.max, U64.numBits]
   rw [uintMax, far] at h
@@ -228,7 +229,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     have recvLimit := nxtEdge.trans_lt edge
     have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     -- The ACK check: an advancing ACK, through `synAckedRow`.
     obtain ⟨ack, -, hout, hle, hadv⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage

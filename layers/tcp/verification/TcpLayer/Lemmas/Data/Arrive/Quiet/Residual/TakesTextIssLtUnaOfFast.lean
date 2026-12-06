@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -696,7 +697,7 @@ theorem quiet_slice_noadv_guard {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rec
   have nonAdvancingOld (old : ack.val < c.send.una.val) :
       lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false := by
     have limit : c.send.una.val < 2 ^ 62 := by
-      rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+      rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
       exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
     obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack limit)

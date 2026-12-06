@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,7 +41,7 @@ theorem u64_max_const_val : core.num.U64.MAX.val = 2 ^ 64 - 1 := by
 
 private theorem cubic_delta_max_val :
     congestion.CUBIC_DELTA_MAX_MS.val = deltaMaxMs := by
-  unfold congestion.CUBIC_DELTA_MAX_MS deltaMaxMs
+  (unfold deltaMaxMs; rewrite [congestion.CUBIC_DELTA_MAX_MS_eq])
   rfl
 
 private theorem nat_div_add_mod_real (a b : Nat) (hb : 0 < b) :

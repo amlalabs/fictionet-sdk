@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopRowEmitRecordsFastGate: `RowRecovery.fast_gate` across a row emit
 
@@ -566,7 +567,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
         row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent := by
       intro hf ht
       have hz : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-        rw [hf]; unfold arrive.ACK arrive.SYN arrive.FIN; rfl
+        rw [hf]; rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; rfl
       have hocc : ¬ s'.built.plan.seq.val < e1.val := by
         have hne : ¬ e1 ≠ s'.built.plan.seq := fun hne => by
           rcases hcur.end_ne.mp hne with h1 | h1

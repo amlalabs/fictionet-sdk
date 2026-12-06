@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A FIN with no text at RCV.NXT on a row keeping a FIN (`TcpLayerTopDataGeneralGoTextKeptFinOff`)
 
@@ -174,7 +175,7 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       ∃ (ao : Bool) (fin : U64), (c0.ack_owed = true → ao = true) ∧
         fin.val = lifted c.recv.next.val sg.seq.val + sg.text.val ∧
         arrive.Conn.hold_fin iR iM eR eM { c0 with incarnation.ack_owed := ao } fin = ok c' := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)
   have hpos_near : pos.val ≤ c.recv.next.val + 2147483648 ∧

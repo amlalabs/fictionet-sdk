@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
@@ -281,7 +282,7 @@ theorem deferRow_lim (c : conn.Conn Bf Rn) :
     ((deferRow c).cold_mask.val &&& conn.COLD_LIMITED.val) =
       (c.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   have h : conn.COLD_DEFERRED.val &&& conn.COLD_LIMITED.val = 0 := by
-    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide
   change ((c.incarnation.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) =
     c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [UScalar.val_or, Nat.and_or_distrib_right, h, Nat.or_zero]
@@ -291,7 +292,7 @@ theorem deferRow_iw (c : conn.Conn Bf Rn) :
     ((deferRow c).cold_mask.val &&& conn.COLD_IW.val) =
       (c.cold_mask.val &&& conn.COLD_IW.val) := by
   have separate : conn.COLD_DEFERRED.val &&& conn.COLD_IW.val = 0 := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
   change ((c.incarnation.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_IW.val) =
     c.incarnation.cold_mask.val &&& conn.COLD_IW.val
   rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]

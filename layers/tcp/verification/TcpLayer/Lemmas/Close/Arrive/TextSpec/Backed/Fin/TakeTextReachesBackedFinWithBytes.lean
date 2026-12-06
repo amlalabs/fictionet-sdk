@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveNoteUrgentExactSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -190,7 +191,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     writtenLen, _, oldBytes, uncoveredBytes⟩ :=
     TcpLayerTopDataRunsMem.arrive_write_uncovered_bytes_spec lwB lwE c c.recv.next text lo high
       ringWf runs (Nat.le_refl _) (by omega) (by
-        have limitValue : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have limitValue : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         have maxValue : U64.max = 2 ^ 64 - 1 := by
           rw [U64.max_def]
           simp only [U64.numBits, UScalarTy.numBits]
@@ -206,7 +207,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       omega)
   have wide : (UScalar.cast .U64 capped).val = capped.val := cast_u64_usize capped
   obtain ⟨newNext, newNextRun, newNextValue⟩ := add_ok c.recv.next (UScalar.cast .U64 capped) (by
-    have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have limitVal : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     rw [u64_max_eq, wide]
     omega)
   let writtenRow : conn.Conn B E := { c with incarnation.recv.next := newNext, recv_buffer := extended }

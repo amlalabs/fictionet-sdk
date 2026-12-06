@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -326,8 +327,8 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
         conn.Conn.rto_ms mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst selected = ok rto ∧ rto < idle := by
-  have zero : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
-  have one : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
+  have zero : (0#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
+  have one : (1#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   unfold plan_row at run
   obtain ⟨seat, unsent, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run

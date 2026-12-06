@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -235,7 +236,7 @@ theorem dataStillDue_of_open_go
       have harr1 : arrivalClock base effective = effective := by
         have hfix : TcpLayerStepClock.clockAt effective = effective := TcpLayerStepClock.clockAt_of_lt effective (by
           have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+          have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
           omega)
         unfold arrivalClock
         rw [hfix]
@@ -370,7 +371,7 @@ theorem dataStillDue_of_open_go
         Nat.mod_eq_of_lt hsq] at e
       exact e
     have hpos_v : pos.val = row.recv.next.val := by
-      have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec row.recv.next sg.seq (by have := env.next_lim; omega))
       rw [hpos] at hp; obtain rfl := TcpLayerArrive.ok_inj hp

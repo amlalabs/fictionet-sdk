@@ -43,7 +43,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn NearWork earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)

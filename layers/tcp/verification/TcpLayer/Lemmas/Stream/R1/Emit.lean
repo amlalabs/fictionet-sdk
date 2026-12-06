@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopStreamR1Emit: `R1AtSend` at the row emit, from the R1 row facts
 
@@ -278,7 +279,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       cases state : row.incarnation.state <;>
         first
         | exact absurd state pastSynSent
-        | (unfold arrive.SYN arrive.ACK; decide)
+        | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
     refine ⟨by unfold Segment.isSynAck; rw [wireSyn, wireAck, syn, ack]; rfl, ?_⟩
     rw [r1Pos, same]
     exact (matched.snd_sync four issMax).1

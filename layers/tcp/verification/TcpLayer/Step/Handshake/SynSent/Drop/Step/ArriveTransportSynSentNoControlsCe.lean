@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.SynSentDropStepRel
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem take_general_synSent_drop_step_rel
   have hun := hbounds.una_le_next
   have hnm := hbounds.next_le_max
   have hmax := hbounds.max_lt_limit
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have huna : row.send.una.val < 2 ^ 62 := by rw [hlim] at hmax; omega
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ :=
     take_general_synSent_no_controls mem laws s net bytes sy ce now hdec hseg hign hfind hslot

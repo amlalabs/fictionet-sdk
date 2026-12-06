@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -273,7 +274,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
         ack.val + max row.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hf _ => by
       have h1 := hsaved hf
       have h2 := env.max_lim
-      rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at h2
+      rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at h2
       omega
     have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk lwB lwR
       (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid
@@ -406,7 +407,7 @@ theorem noadv_of_le {rs0 : ReceiveState}
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack) (hle : ack.val ≤ row.send.una.val) :
     lt32 (UInt32.ofNat row.send.una.val) s.header.ack = false := by
   have limit : row.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec row.send.una sg.ack limit)

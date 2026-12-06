@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Arm
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -255,7 +257,7 @@ theorem crossed_prefix {p : List Event}
 theorem synAck_of_mask (fl : U8) (h : fl &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)) :
     (Flags.ofNat fl.val).syn = true ∧ (Flags.ofNat fl.val).ack = true := by
   have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-    simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+    simp [UScalar.val_or, arrive.SYN_eq, arrive.ACK_eq]
   have hv := congrArg UScalar.val h
   rw [UScalar.val_and, bits] at hv
   have t1 := congrArg (fun n => n.testBit 1) hv
@@ -306,7 +308,7 @@ theorem crossingSynAck_of_awaited {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : Li
     rw [TcpLayerArrive.ofNat32_eq, hwv, Nat.mod_mod]
   -- SEG.ACK covers our SYN.
   obtain ⟨ack, hlift, hlo, hhi⟩ := cover
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have h62 : (2 : Nat) ^ 62 = 4611686018427387904 := by rfl
   obtain ⟨ack', hlift', hackv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec row.send.iss sg.ack (by rw [h62]; omega))

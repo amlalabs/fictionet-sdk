@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,7 +108,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
       exact ⟨_, _, rfl⟩
     simp only [hTag] at missing
     simp only [missing, Bool.false_eq_true, ↓reduceIte]
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     obtain ⟨len, lenRun, lenVal⟩ := segment_length_spec_sync seg text
     have lenBound : len.val ≤ 65537 := by
       rw [lenVal]

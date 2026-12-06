@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanTextAfterSynCursor
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -138,7 +139,7 @@ theorem eceDataEnd_mono_after_emit {B E : Type}
         intro h0; exact (bne_iff_ne.mp hfin_b) ((syn_fin_fin_eq _).mpr h0)
       have hv : (b.plan.flags &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
       rw [UScalar.val_and] at hv
-      have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [hf1, Nat.and_two_pow] at hv
       cases hb : b.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
     obtain ⟨howed, _, huna_le, hend_ge, _⟩ := hfinOk hbit0
@@ -500,7 +501,7 @@ theorem sent_cwr_matches_update {B E : Type}
   intro clear
   have noSyn : (built.plan.flags &&& arrive.SYN) = 0#u8 ↔ segment.header.flags.syn = false := by
     rw [synBit]
-    have synMask : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    have synMask : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
     constructor
     · intro zero
       have value := congrArg UScalar.val zero
@@ -634,10 +635,10 @@ theorem ecn_setup_agreed_after_write {B E : Type}
   · have synAckFlags : built.plan.flags = arrive.SYN ||| arrive.ACK := by
       cases state : row.incarnation.state <;>
         first | exact (active state).elim | simpa only [state] using planned
-    have noUrg : built.plan.flags.val.testBit 5 = false := by rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
-    have noEce : built.plan.flags.val.testBit 6 = false := by rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
-    have noCwr : built.plan.flags.val.testBit 7 = false := by rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
-    have ackBit : built.plan.flags.val.testBit 4 = true := by rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    have noUrg : built.plan.flags.val.testBit 5 = false := by rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
+    have noEce : built.plan.flags.val.testBit 6 = false := by rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
+    have noCwr : built.plan.flags.val.testBit 7 = false := by rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
+    have ackBit : built.plan.flags.val.testBit 4 = true := by rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
     obtain ⟨_, _, _, _, _, emittedEce, _, _⟩ :=
       TcpLayerTopTimersRowEmitActive.write_wire_facts bR bM eR eM row built len out out'
         seg ready span noUrg noEce noCwr write encoded
@@ -653,7 +654,7 @@ theorem planSyn_bit1 {f : U8}
     intro h0; exact (bne_iff_ne.mp h) ((syn_fin_syn_eq _).mpr h0)
   have hv : (f &&& arrive.SYN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
   rw [UScalar.val_and] at hv
-  have hf1 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+  have hf1 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
   rw [hf1, Nat.and_two_pow] at hv
   cases hb : f.val.testBit 1 <;> simp [hb] at hv; rfl
 
@@ -665,7 +666,7 @@ theorem planFin_bit0 {f : U8}
     intro h0; exact (bne_iff_ne.mp h) ((syn_fin_fin_eq _).mpr h0)
   have hv : (f &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
   rw [UScalar.val_and] at hv
-  have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+  have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
   rw [hf1, Nat.and_two_pow] at hv
   cases hb : f.val.testBit 0 <;> simp [hb] at hv; rfl
 

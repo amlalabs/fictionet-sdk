@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on -/
 
@@ -190,8 +191,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
     have := hf_i.iss_le_una; omega
   obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft hiss_lt_max
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hinf : ie.seqInFlight inc.agreed inc.proto = true :=
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
       (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)

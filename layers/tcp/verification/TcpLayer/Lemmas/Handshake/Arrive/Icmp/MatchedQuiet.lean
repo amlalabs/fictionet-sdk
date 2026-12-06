@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 1/3: a matched ICMP error the row keeps without a report -/
 
@@ -184,8 +185,8 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta) (by rw [ht_eq_eff]; exact hclk_le)
   have hent_le : ∀ x ∈ entries inc.log, x.time ≤ t :=
     inc_entries_time_le hreads hrm.in_names hinc_mem hht_le
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   -- The quote is outside the flight: the RFC 5927 check fails too.
   have houtside : ∀ (quoted_seq : U32) (pos : U64),
       ie.quotedSeq = some (UInt32.ofNat quoted_seq.val) →

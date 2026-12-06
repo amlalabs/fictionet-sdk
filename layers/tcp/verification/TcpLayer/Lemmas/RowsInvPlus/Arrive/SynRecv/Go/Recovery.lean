@@ -85,6 +85,8 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -177,7 +179,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨handoffK, resentK, -, -, -⟩ :=
     TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hgo
   -- The ACK check: an advancing ACK, through `synAckedRow`.
@@ -295,7 +297,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
         rw [cmLim]; exact oldL hc,
       fast := fun f => absurd f notFast0 }
   have unaPos : 0 < opened.send.una.val := by
-    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    have : 0 < seq.CYCLE.val := by rewrite [seq.CYCLE_eq]; decide
     change 0 < c.send.una.val
     omega
   have rowMax : r.send.max = opened.send.max := by
@@ -532,7 +534,7 @@ theorem goRowRecovery : GoRowRecovery := by
     refine ⟨?_, initial, ?_, fun lost => ?_⟩
     · change TcpLayerTopAckStageGate.iwBit c' ≠ 0
       rw [firstBit live]
-      unfold conn.COLD_IW
+      rewrite [conn.COLD_IW_eq]
       decide
     · rw [TcpLayerTopStreamCwndBndRow.iwSends_eq_zero_of_idle hm' live idle initial]
       exact Nat.zero_le _

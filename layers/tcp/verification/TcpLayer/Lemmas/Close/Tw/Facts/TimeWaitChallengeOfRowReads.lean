@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -500,7 +501,7 @@ theorem start_sending_tw_challenge_facts {B E : Type}
     (RttProofs.tcp_new_spec tc (by rw [config]; simp [RttSpec.Tcp.Config.Valid]))
   rw [ht, bind_ok] at h
   obtain ⟨cg, hcg, _⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-    (by simp [conn.DEFAULT_MSS_V4])
+    (by simp [conn.DEFAULT_MSS_V4_eq])
   rw [hcg, bind_ok] at h
   simp only [lift, bind_ok] at h
   rw [settle_idle_spec, bind_ok] at h

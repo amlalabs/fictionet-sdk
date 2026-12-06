@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: the exact arm_idle postcondition -/
 
@@ -77,7 +78,7 @@ theorem arm_idle_full_spec {B E : Type}
   have hw : w.val = min c.timers.retransmit.val (min c.timers.persist.val
       (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) := by
     simpa only [conn.Conn.timers, Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw0
-  have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+  have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
   have hcl : c.state = .Closed ∨ c.state = .Listen →
       ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR := by
     intro hst

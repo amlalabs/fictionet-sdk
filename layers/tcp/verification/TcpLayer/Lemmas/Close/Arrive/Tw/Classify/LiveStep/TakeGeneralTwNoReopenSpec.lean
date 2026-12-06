@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -421,7 +422,7 @@ private theorem tx_tos_rst_spec {B E : Type}
   | Off => simp [bind_ok]
   | On =>
     have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      unfold arrive.SYN arrive.RST; decide
+      rewrite [arrive.SYN_eq, arrive.RST_eq]; decide
     simp [bind_ok, lift, hbit]
 
 theorem take_general_tw_no_reopen_spec

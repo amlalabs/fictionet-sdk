@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -395,7 +396,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
       ColdMaskSound c' := by
   let sending := c.incarnation.send
   let last := c.incarnation.send_cold.ep_last_seq
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hfour : (4#usize).val = 4 := rfl
   have husize_max : 4 ≤ UScalar.max UScalarTy.Usize := by
     rw [UScalar.max_def]

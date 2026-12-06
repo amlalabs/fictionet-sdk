@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The processed row of a peer `<FIN>` on an open data row: host fields (`TcpLayerTopCloseArrivePeerFinGoRow`)
 
@@ -254,7 +255,7 @@ theorem peerFin_go_host {B E : Type}
     have notifyEq : TcpLayerTopDataGeneralGoTextUrg.urgentNotify input sg =
         TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg := by
       simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, inRecvC, inBufC, inSig]
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     obtain ⟨textSet, textKeep⟩ := arrive_text_reports iR iM eR eM textRun outBound
       (by rw [inRecvC]; exact hfin) inOpen (by rw [inBufC]; exact hcap)
       (by rw [inRecvC]; have h := env.next_lim; rw [limit] at h; exact h)

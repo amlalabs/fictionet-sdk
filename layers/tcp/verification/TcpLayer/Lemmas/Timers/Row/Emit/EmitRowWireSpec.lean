@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,7 +185,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
                   obtain ⟨hp3, hclk3, hor3⟩ := choose_rows_cold_loop_origin laws.rows cnt.val
                     self2 self3 eff cnt at0 0#usize p_at p_len (by simp) (by
                       have hmax : U64.max = 18446744073709551615 := U64.max_eq
-                      have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+                      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
                       rw [TcpLayerStepClock.clockAt_of_lt eff (by omega)]; exact hc3)
                   rw [TcpLayerStepClock.callTime_of_lt heff_far] at hclk3
                   have hs3_eq : self3 = s' := (by rw [← hs_r, ← hp3] : s' = self3).symm
@@ -564,7 +566,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl⟩
     · rw [hreq_eq]; exact hsrc_dst.1
     · rw [hreq_eq]; exact hsrc_dst.2
-    · rw [hreq_eq]; unfold PROTOCOL; rfl
+    · rw [hreq_eq]; rewrite [PROTOCOL_eq]; rfl
     · rw [hreq_eq]
     · rw [hreq_eq]; exact htos_div
     · intro v hv; rw [hreq_eq] at hv; dsimp only at hv; simp only [rowSendMore, hv]

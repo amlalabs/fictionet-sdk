@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -310,7 +311,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         · exfalso
           have hk := k6.2
           rw [e, e6] at hk
-          have : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+          have : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
           omega
       obtain ⟨held, member, finish⟩ := hm.kept_fin_backed hft (isSome_of_keptFin hrfin kept)
       have member5 : held ∈ boardOf (lwE.view c5.early.rows) c5.early.len := by
@@ -321,7 +322,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         intro e
         have hk := k6.2
         rw [e, e6] at hk
-        have : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+        have : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
         omega
       obtain ⟨r, hr, r1, r2⟩ := backing6 held member5 finish5 stays (held.2 - 1) (by omega) (by omega)
       refine ⟨r, hr, ?_⟩
@@ -537,7 +538,7 @@ theorem go_text_stage_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     go_text_stage lwB lwE (sg := TcpLayerTopCloseArriveFinTake.finFree sg) hm hest h5recv h5st
       stageRing stageRuns stageFin mask hwf hruns hroom hle hedge hrfin hsyn0' hfin0' hbytes
       (Or.inl hnoKept) h0
-  have hlim : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hlim : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
   rcases arms with ⟨x, -, -, -, -, -, -, hct, -⟩ | ⟨-, -, hB⟩ | ⟨-, -, hC⟩
   · rw [huntaken] at hct; cases hct
   · -- (B): the FIN at the receive edge, an ACK owed

@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     subst e
     obtain ⟨h1, -, h3⟩ := howed
     have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 4 := by
-      rw [hfl, h3]; simp [arrive.RST]
+      rw [hfl, h3]; simp [arrive.RST_eq]
     refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [↓reduceIte]
@@ -216,7 +217,7 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     subst e
     obtain ⟨h1, h2, h3⟩ := howed
     have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 20 := by
-      rw [hfl, h3]; simp [arrive.RST, arrive.ACK, UScalar.val_or]
+      rw [hfl, h3]; simp [arrive.RST_eq, arrive.ACK_eq, UScalar.val_or]
     refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
       by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]

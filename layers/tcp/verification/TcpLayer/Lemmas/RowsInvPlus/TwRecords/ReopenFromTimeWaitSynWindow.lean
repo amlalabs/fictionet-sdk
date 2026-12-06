@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +73,7 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   change s3.recv.next.val = _ at next
   have nextFits : s3.recv.next.val + 65535 ≤ U64.max := by
     have segFits : seg.seq.val < 2 ^ 32 := by scalar_tac
-    have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     rw [U64.max_eq, next, cycle]
     omega
   obtain ⟨edge', offered, _, edgeLimit⟩ := TcpLayerTopHandshakeConnOps.offer_syn_window_spec

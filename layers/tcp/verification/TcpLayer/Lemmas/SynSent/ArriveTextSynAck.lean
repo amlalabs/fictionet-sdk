@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -342,7 +343,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (c'.incarnation.state = .Established ∨
       ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧ c'.incarnation.state = .CloseWait)) ∧
     (c'.incarnation.state = .Established → c'.incarnation.recv.fin = false) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   unfold arrive.Conn.arrive_text at h
@@ -490,7 +491,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       · rw [← ok_inj hs3]
         exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega, fun _ => ps2.2.2.2.2⟩
   have hlt_lim : ¬ (s3.incarnation.recv.next >= seq.LIMIT) := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     show ¬ (seq.LIMIT.val ≤ s3.incarnation.recv.next.val); omega
   simp only [hlt_lim, ↓reduceIte] at h
   rw [← ok_inj h]

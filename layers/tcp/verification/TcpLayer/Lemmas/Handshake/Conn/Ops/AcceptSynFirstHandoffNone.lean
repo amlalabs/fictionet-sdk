@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -254,7 +255,7 @@ theorem window_offered_spec {B E : Type}
         have h1 : (1#u64 : U64).val = 1 := rfl
         have h31 : (31#i32 : I32).toNat = 31 := by decide
         have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+        have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         rw [h1, h31, hsz]
         have hlt : 1 * (2 : Nat) ^ 31 < 2 ^ 64 := by norm_num
         rw [Nat.mod_eq_of_lt hlt]
@@ -270,12 +271,12 @@ theorem window_offered_spec {B E : Type}
         obtain ⟨j0, hj0, -⟩ := ok_of_spec
           (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
         obtain ⟨j1, hj1, -⟩ := min64_spec (UScalar.cast .U64 rm) j0
-        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨j3, hj3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
         split
         · exact ⟨_, rfl⟩
-        · have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        · have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
           obtain ⟨j4, hj4, hj4v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
           rw [hj4, bind_ok]
           obtain ⟨j5, hj5, -⟩ := ok_of_spec (UScalar.sub_spec (x := j4) (y := c.recv.next) (by

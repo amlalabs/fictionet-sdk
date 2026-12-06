@@ -46,6 +46,8 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -431,8 +433,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       simp [uc, nagleOn, cubicOn, r2Now, r2AboveR1, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, settingsNow, Settings.read, lastCall, tcpEndpointConfig,
         hr'_nag, hr'_cc, conn.Cc.DEFAULT, hr'_r2m, hr'_ut, hr'_ka,
-        hr'_repen, hr'_tos, hr'_hl, hr'_op, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS,
-        TcpLayerTopTimersTickRow.seq_FAR_nat]
+        hr'_repen, hr'_tos, hr'_hl, hr'_op, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS_eq,
+        seq.FAR_val]
     case cong_sync =>
       exact fun _ hest => by
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
@@ -449,14 +451,14 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
            (fun h _ => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
            (fun h => by
              rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
-             simp [seq.CYCLE, conn.EcnState.OFF] at h),
+             simp [seq.CYCLE_eq, conn.EcnState.OFF] at h),
            (fun _ _ _ _ hi => by
              have received := List.mem_of_getElem? hi
              rw [hinc_log, List.mem_singleton] at received
              cases received),
            (fun h => by
              rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
-             simp [seq.CYCLE, conn.EcnState.OFF] at h),
+             simp [seq.CYCLE_eq, conn.EcnState.OFF] at h),
            (by rw [hr'_ecn]; simp [conn.EcnState.OFF]),
            -- the fresh log (the open call alone) records no reduction
            (fun _ off hoff => by
@@ -492,8 +494,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
       simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
-        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
-        conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT_eq,
+        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
     case retrans_sync =>
       exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
     case probe_at_sync =>
@@ -639,7 +641,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                       rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
                   retrans_limits_wf := by
                       rw [hr'_r2s]
-                      unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+                      (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq])
                       rfl
                   syn_una_iss_sync := fun hft => by
                       exact ⟨fun _ => by change row'.send.una = row'.send.iss; rw [hr'_una, hr'_iss],
@@ -714,14 +716,14 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                     apart := by rw [hr'_el]; simp [TcpLayerSackInv.boardOf, TcpProtoSpec.SackRecovery.Apart]
                     within := fun x hx => by rw [hr'_el] at hx; simp [TcpLayerSackInv.boardOf] at hx }
               · exact ⟨by rw [hr'_iss], by rw [hr'_iss, hr'_una], by rw [hr'_una, hr'_nxt],
-                  by rw [hr'_nxt, hr'_max], by rw [hr'_max]; simp [seq.CYCLE, seq.LIMIT],
+                  by rw [hr'_nxt, hr'_max], by rw [hr'_max]; simp [seq.CYCLE_eq, seq.LIMIT_eq],
                   ⟨by rw [hr'_max, hr'_una, hr'_sfin]; simp [finRoom],
-                   by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [hr'_iss, hr'_una, hr'_sbl, hr'_sfin]; simp [seq.CYCLE, seq.LIMIT]⟩,
+                   by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [hr'_iss, hr'_una, hr'_sbl, hr'_sfin]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩,
                   by rw [hr'_wnd]; simp, by rw [hr'_mwnd]; simp,
                   hr'_ss_le, hr'_rsh_le,
                   by rw [hr'_irs], by rw [hr'_irs, hr'_rnxt], by rw [hr'_rnxt, hr'_redg],
                   by rw [hr'_redg, hr'_rnxt]; simp, by rw [hr'_redg, hr'_rnxt]; simp,
-                  by rw [hr'_redg]; simp [seq.CYCLE, seq.LIMIT],
+                  by rw [hr'_redg]; simp [seq.CYCLE_eq, seq.LIMIT_eq],
                   hr'_rc_val, hr'_rt_bnd, hr'_rto_lo, hr'_rto_hi,
                   by rw [hr'_kaf, hr'_now], by rw [hr'_unas, hr'_now],
                   by rw [hr'_os, hr'_now], by rw [hr'_lh, hr'_now],

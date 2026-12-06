@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -384,8 +385,8 @@ theorem lastAck_fin_acked_due_closed
   have hfin_wf := (hwf0.connected h4t0).fin_sent
   have hmax_buf := hRows.send_max_le_buf i row0 hslot1b h4t0
   have huna_iss := (hRows.syn_una_iss_sync i row0 hslot1b h4t0).2
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hiss_lt_una : row0.send.iss.val < row0.send.una.val := by
     rcases Nat.lt_or_eq_of_le hiss_una with hlt | heq
     · exact hlt

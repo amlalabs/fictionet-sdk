@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.LiveDataUserStepInvs
 import TcpLayer.Lemmas.Data.User.Kept
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Effect.Seq.Constants
 
 /-! # SEND in place on a live row, taken
 
@@ -273,7 +274,7 @@ theorem host_send_live_taken
             hfw.iss_le_una (Nat.le_trans hfw.una_le_next hfw.next_le_max) (span_of_room hfw.send_room) hmax_le_buf0
           have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
           have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
-          have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hmax_lt : row.send.max.val < seq.LIMIT.val := hfw.max_lt_limit
           have hbuf_le : row0'.send_buffer.len.val ≤ Usize.max / 2 :=
             Nat.le_trans hwf_sbuf'.2.1 hwf_sbuf'.1

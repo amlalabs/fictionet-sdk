@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: Timestamps sync and the receive fields of the duplicate and bare in-order FIN -/
 
@@ -150,7 +151,7 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       hrun hr' hm hpass hsyn' hack' hgo
   have hA : isAcc = true := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
-      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; exact this
+      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; exact this
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq _ _ _ _ c
     rw [hW] at hW'; obtain rfl := TcpLayerArrive.ok_inj hW'
     rw [TcpLayerTopDataGeneralRxBridge.acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL
@@ -308,7 +309,7 @@ theorem peerFin_ts_sync_outside
     aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
   have hAf : isAcc = false := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
-      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; exact this
+      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; exact this
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq _ _ _ _ c
     rw [hW] at hW'; obtain rfl := TcpLayerArrive.ok_inj hW'
     rw [TcpLayerTopDataGeneralRxBridge.acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL

@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,8 +153,8 @@ theorem synMask_ne (f : U8)
   apply (bne_iff_ne.mp h)
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
-  have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-  have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+  have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+  have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
   rw [hs] at hv
   rw [hs, hf, Nat.land_assoc, show ((2 : Nat) ||| 1) &&& 2 = 2 from rfl, hv]
 

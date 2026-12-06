@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -724,7 +725,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have window :
       ∃ pos wnd, seq.lift_seq c.recv.next seg.seq = ok pos ∧
         (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd := by
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     obtain ⟨pos, lifted, _⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, scaled, _⟩ :=

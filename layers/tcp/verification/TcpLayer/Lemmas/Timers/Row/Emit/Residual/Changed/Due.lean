@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedDue after the emit -/
 
@@ -137,7 +139,7 @@ theorem changedDue_after_emit
     ⟨hslot, hnc, by rw [hcs_nm]; simp, hrm0⟩
   have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag' : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed _ _
-  have hfar_val : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hfar_val : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hready_of_owes : row'.owes = row.owes → RowReadyOrDeferred row → RowReadyOrDeferred row' := by
     intro how hr
     rcases hr with ho | hd
@@ -195,7 +197,7 @@ theorem changedDue_after_emit
     intro hsf0
     have hfin_cond : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) =
         false := by
-      rw [hsf0]; unfold arrive.FIN; decide
+      rw [hsf0]; rewrite [arrive.FIN_eq]; decide
     have hf := hpost.fin_eq
     rw [hfin_cond] at hf
     simpa using hf

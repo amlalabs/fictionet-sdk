@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -210,7 +211,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
             (fun wft => ?_), ⟨rfl, rfl⟩, ?_, rfl, fun _ => ⟨Nat.lt_of_not_ge notThree, ?_⟩⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
-            have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+            have h16 : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
             rw [UScalar.val_or, h16]
             intro e
             have := Nat.and_or_distrib_right s1.incarnation.cold_mask.val 16 16
@@ -221,7 +222,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           · change (s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val
                 = iwBit s1
             have disjoint : conn.COLD_LIMITED.val &&& conn.COLD_IW.val = 0 := by
-              unfold conn.COLD_LIMITED conn.COLD_IW
+              rewrite [conn.COLD_LIMITED_eq, conn.COLD_IW_eq]
               decide
             rw [UScalar.val_or, Nat.and_or_distrib_right, disjoint, Nat.or_zero]
           · simp only [Bool.and_eq_true, Bool.or_eq_true] at cond

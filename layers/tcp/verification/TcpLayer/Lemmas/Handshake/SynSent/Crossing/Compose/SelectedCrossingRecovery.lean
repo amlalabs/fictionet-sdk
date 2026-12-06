@@ -99,6 +99,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -362,10 +365,10 @@ theorem crossingRowOk_of
       (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))
   have wireEce : x.seg.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
     rw [xHeader, flagSpec]
-    exact wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE])
+    exact wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])
   have wireCwr : x.seg.header.flags.cwr = ((sg.flags &&& arrive.CWR) != 0#u8) := by
     rw [xHeader, flagSpec]
-    exact wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR])
+    exact wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq])
   have hackf : x.seg.header.flags.ack = false := wireAck.trans noAck
   have hsynf : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have hsyn : x.seg.isSyn = true := hsynf
@@ -563,7 +566,7 @@ theorem crossingRowOk_of
   have hv := htr'.2.2.2.2.1
   rw [hproj] at hv
   -- The new row against the new log.
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseqb : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hackb : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have hirs : x.seg.header.seq = UInt32.ofNat after.recv.irs.val := by
@@ -611,7 +614,7 @@ theorem crossingRowOk_of
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
-      rw [efinN, fx.early_far]; unfold seq.FAR; rfl
+      rw [efinN, fx.early_far]; rewrite [seq.FAR_eq]; rfl
     have hed : after.recv.edge.val < 17179869184 := by
       show after.incarnation.recv.edge.val < _
       rw [edgeAfter, rnextAfter, hcyc]
@@ -640,8 +643,8 @@ theorem crossingRowOk_of
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
-    have h4 : conn.MSS_V4.val = 1460 := by simp [conn.MSS_V4]
-    have h6 : conn.MSS_V6.val = 1220 := by simp [conn.MSS_V6]
+    have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
+    have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
     unfold TcpLayerTier1.ownMss
     cases hn : row.incarnation.ends.network <;>
       cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
@@ -1034,10 +1037,10 @@ theorem selected_crossing_row_reads {B E : Type}
       cases oldOn
     have wireEce : x.seg.header.flags.ece = true := by
       rw [headerRead, flags]
-      exact (wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE])).trans hece
+      exact (wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])).trans hece
     have wireCwr : x.seg.header.flags.cwr = true := by
       rw [headerRead, flags]
-      exact (wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR])).trans hcwr
+      exact (wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq])).trans hcwr
     have peerSetup : x.seg.isEcnSetup = true := by
       simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, initial, wireEce, wireCwr]
     rw [crossingInc_proto, ecnMayMark, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,

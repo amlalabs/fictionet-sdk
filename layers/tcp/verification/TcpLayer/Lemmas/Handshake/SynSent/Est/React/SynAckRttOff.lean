@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -252,8 +253,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     rw [hnil]
     unfold TcpLayerTopRowPath.rowIpVersion
     cases c.ends.network
-    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V4]; rfl, show (20 : Nat) < 1480 by decide⟩
-    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V6]; rfl, show (20 : Nat) < 1240 by decide⟩
+    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V4_eq]; rfl, show (20 : Nat) < 1480 by decide⟩
+    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V6_eq]; rfl, show (20 : Nat) < 1240 by decide⟩
   have hval' : smss.val = min (min (TcpLayerTier1.peerSendMss c.ends.network mss)
       (TcpLayerTier1.ownMss c.ends.network)) c.send_cold.path_mss.val -
       (if TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome then 12 else 0) := hval

@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -697,10 +698,10 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
     · rw [off] at on; cases on
     · rw [zero, zeroDecoded]; rfl
   have ackLe : le32 x.seg.header.ack (UInt32.ofNat c.send.max.val) = true := by
-    have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have lower : 4294967296 ≤ c.send.una.val := by
       rw [← cycle]; exact Nat.le_trans henv.iss_lo henv.iss_le_una
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     have fit : c.send.una.val < 2 ^ 62 := by
       rw [← limit]; exact Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
     obtain ⟨native, run, value⟩ := TcpLayerAcceptable.ok_of_spec
@@ -758,7 +759,7 @@ theorem ack_rxtHigh (hcong : c'.congestion = c2.congestion)
   have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
-    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    have : 0 < seq.CYCLE.val := by rewrite [seq.CYCLE_eq]; decide
     omega
   obtain ⟨rxtCases, -⟩ := TcpLayerTopAckStageRetx.AckSackStage.retx _ _ _ _ stage henv.cong.1 unaPos
   obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag

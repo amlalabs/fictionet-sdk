@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -365,7 +366,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [hf] at hord
     cases hord
   -- The Rust run in stages.
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos, hpos, hposv⟩ :=
     TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)

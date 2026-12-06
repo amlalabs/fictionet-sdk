@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -322,12 +323,12 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
           { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
       (dm' = 0#u8 ∨ dm' = DEFERRED_OWED) := by
-  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
+  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
-    unfold DEFERRED_OWED DEFERRED_ROWS; decide
+    rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
   have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
-    unfold DEFERRED_OWED; decide
-  have hne0 : (DEFERRED_OWED != 0#u8) = true := by unfold DEFERRED_OWED; decide
+    rewrite [DEFERRED_OWED_eq]; decide
+  have hne0 : (DEFERRED_OWED != 0#u8) = true := by rewrite [DEFERRED_OWED_eq]; decide
   by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
   · simp only [hgt, ↓reduceIte]
     unfold Tcp.choose_len

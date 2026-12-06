@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Stream.SendData
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the zero-window probe clock against the specification's probe count
 
@@ -54,7 +55,7 @@ set_option autoImplicit false
 namespace TcpLayerTopEmitRetransProbe
 
 theorem synMask_zero_iff (f : U8) : (f &&& arrive.SYN) = 0#u8 ↔ f.val.testBit 1 = false := by
-  have hs : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+  have hs : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
   have hv : (f &&& arrive.SYN).val = (f.val.testBit 1).toNat * 2 ^ 1 := by
     rw [UScalar.val_and, hs, Nat.and_two_pow]
   have z : (0#u8 : U8).val = 0 := rfl

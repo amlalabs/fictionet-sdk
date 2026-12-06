@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -61,7 +63,7 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
     ¬ ((b5.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (b5.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
   intro ⟨hack_f, hsyn_f⟩
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
-  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN]
+  have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
   unfold plan_row at hplan
   obtain ⟨syn, hsyn_call, hplan⟩ := bind_ok_inv hplan
   obtain ⟨selected, hsel_call, hplan⟩ := bind_ok_inv hplan
@@ -88,7 +90,7 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
       obtain rfl := output.Planned.Segment.inj (ok_inj hpc)
       cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
       | syn _ =>
-        have hzero : (arrive.SYN &&& arrive.ACK) = 0#u8 := by unfold arrive.SYN arrive.ACK; decide
+        have hzero : (arrive.SYN &&& arrive.ACK) = 0#u8 := by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         exact hfa hzero
       | ack _ ho =>
         have hq := TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c pl0 ho
@@ -97,8 +99,8 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
           apply UScalar.eq_of_val_eq
           have h1 := congrArg UScalar.val hq_flags
           have h1' : (pl0.flags.val &&& (2 ||| 1)) = 0 := by
-            simpa [arrive.SYN, arrive.FIN, UScalar.val_and] using h1
-          simp only [arrive.SYN, UScalar.val_and]
+            simpa [arrive.SYN_eq, arrive.FIN_eq, UScalar.val_and] using h1
+          simp only [arrive.SYN_eq, UScalar.val_and]
           change (pl0.flags.val &&& 2) = 0
           calc pl0.flags.val &&& 2
               = pl0.flags.val &&& ((2 ||| 1) &&& 2) := rfl
@@ -188,8 +190,8 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
                 apply UScalar.eq_of_val_eq
                 have h1 := congrArg UScalar.val hq
                 have h1' : (apl.flags.val &&& (2 ||| 1)) = 0 := by
-                  simpa [arrive.SYN, arrive.FIN, UScalar.val_and] using h1
-                simp only [arrive.SYN, UScalar.val_and]
+                  simpa [arrive.SYN_eq, arrive.FIN_eq, UScalar.val_and] using h1
+                simp only [arrive.SYN_eq, UScalar.val_and]
                 change (apl.flags.val &&& 2) = 0
                 calc apl.flags.val &&& 2
                     = apl.flags.val &&& ((2 ||| 1) &&& 2) := rfl

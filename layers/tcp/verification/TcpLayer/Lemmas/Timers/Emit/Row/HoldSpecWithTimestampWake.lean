@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Output.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -104,8 +106,8 @@ theorem seat_iss_spec {B E : Type}
   unfold user.Conn.seat_iss
   simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U32.from iss).val = iss.val := rfl
-  have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim_v : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcy_v : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim_v : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hb : iss.val < 2 ^ 32 := iss.hBounds
   have hlt : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ UScalar.max UScalarTy.U64 := by
     rw [hfrom, hcy_v]; simp only [UScalar.max, UScalarTy.numBits]; omega
@@ -305,8 +307,8 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     apply Nat.le_min.mpr
     refine ⟨hrto_lo, ?_⟩
     split
-    · rw [seq_FAR_nat]; decide
-    · unfold output.SWS_OVERRIDE_MS; decide
+    · rw [seq.FAR_val]; decide
+    · rewrite [output.SWS_OVERRIDE_MS_eq]; decide
   have delayBound : persistDelay row ≤ max 1000 row.incarnation.rtt.rto.val := by
     unfold persistDelay
     exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
@@ -328,7 +330,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
           rw [hrt] at hne ⊢; exact hrt_floor hd.1 hne
         have hv := (hp1_on hcond).2.1 hd hpf
         refine ⟨now.val, le_refl _, ?_⟩
-        have hfar_pos : 1 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
+        have hfar_pos : 1 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
         omega
       · push Not at hpf
         rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1

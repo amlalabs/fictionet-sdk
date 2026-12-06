@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +91,7 @@ theorem initial_adv_ack_accept
       ColdMaskSound seed ∧
         arrive.Conn.accept_ack iR iM eR eM seed seg sack sackLen ack = ok (step, c2) := by
   obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) advances within
-  have limitValue : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limitValue : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨pos, liftPos, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rwa [limitValue] at recvLimit))
   obtain ⟨wnd, windowRun, _⟩ :=

@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -316,7 +318,7 @@ theorem deferred_mask_bits_or_owed (m : U8)
     ((m ||| DEFERRED_OWED) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8 := by
   apply UScalar.eq_of_val_eq
   have h1 : (DEFERRED_OWED &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by
-    unfold DEFERRED_ROWS DEFERRED_OWED; decide
+    rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
   have hbv : ((m ||| DEFERRED_OWED) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right]
     have hm : (m &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by rw [h]; rfl
@@ -328,7 +330,7 @@ theorem deferred_mask_bits_or_rows (m : U8)
     ((m ||| DEFERRED_ROWS) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8 := by
   apply UScalar.eq_of_val_eq
   have h1 : (DEFERRED_ROWS &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by
-    unfold DEFERRED_ROWS DEFERRED_OWED; decide
+    rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
   have hbv : ((m ||| DEFERRED_ROWS) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right]
     have hm : (m &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by rw [h]; rfl
@@ -347,7 +349,7 @@ theorem or_deferred_owed_ne_zero (m : U8) : (m ||| DEFERRED_OWED) ≠ 0#u8 := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_self_and]
   rw [h0] at hbv
   have hne : (0#u8 &&& DEFERRED_OWED).bv ≠ DEFERRED_OWED.bv := by
-    unfold DEFERRED_OWED; decide
+    rewrite [DEFERRED_OWED_eq]; decide
   exact hne hbv
 
 theorem or_deferred_rows_ne_zero (m : U8) : (m ||| DEFERRED_ROWS) ≠ 0#u8 := by
@@ -356,7 +358,7 @@ theorem or_deferred_rows_ne_zero (m : U8) : (m ||| DEFERRED_ROWS) ≠ 0#u8 := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_self_and]
   rw [h0] at hbv
   have hne : (0#u8 &&& DEFERRED_ROWS).bv ≠ DEFERRED_ROWS.bv := by
-    unfold DEFERRED_ROWS; decide
+    rewrite [DEFERRED_ROWS_eq]; decide
   exact hne hbv
 
 theorem or_deferred_rows_and_rows_ne_zero (m : U8) :
@@ -365,7 +367,7 @@ theorem or_deferred_rows_and_rows_ne_zero (m : U8) :
   have hbv : ((m ||| DEFERRED_ROWS) &&& DEFERRED_ROWS).bv = DEFERRED_ROWS.bv := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_self_and]
   rw [h0] at hbv
-  have hne : (0#u8 : U8).bv ≠ DEFERRED_ROWS.bv := by unfold DEFERRED_ROWS; decide
+  have hne : (0#u8 : U8).bv ≠ DEFERRED_ROWS.bv := by rewrite [DEFERRED_ROWS_eq]; decide
   exact hne hbv
 
 theorem or_deferred_owed_and_rows_ne_of (m : U8)
@@ -375,7 +377,7 @@ theorem or_deferred_owed_and_rows_ne_of (m : U8)
   apply h
   apply UScalar.eq_of_val_eq
   have hdisj : (DEFERRED_OWED &&& DEFERRED_ROWS).bv = 0#8 := by
-    unfold DEFERRED_OWED DEFERRED_ROWS; decide
+    rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
   have hbv : (m &&& DEFERRED_ROWS).bv = ((m ||| DEFERRED_OWED) &&& DEFERRED_ROWS).bv := by
     symm
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right, ← UScalar.bv_and,
@@ -388,7 +390,7 @@ theorem or_deferred_rows_and_owed_eq (m : U8) :
     ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = (m &&& DEFERRED_OWED) := by
   apply UScalar.eq_of_val_eq
   have hdisj : (DEFERRED_ROWS &&& DEFERRED_OWED).bv = 0#8 := by
-    unfold DEFERRED_ROWS DEFERRED_OWED; decide
+    rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
   have hbv : ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED).bv = (m &&& DEFERRED_OWED).bv := by
     rw [UScalar.bv_and, UScalar.bv_or, bv8_or_and_right, ← UScalar.bv_and,
       ← UScalar.bv_and, hdisj]
@@ -403,7 +405,7 @@ theorem deferRow_cold_bit (c : U8) :
   have hv : ((c ||| conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).val = conn.COLD_DEFERRED.val :=
     congrArg BitVec.toNat hbv
   rw [hv]
-  unfold conn.COLD_DEFERRED; decide
+  rewrite [conn.COLD_DEFERRED_eq]; decide
 
 end Deferred
 
@@ -690,7 +692,7 @@ theorem mask_clear_owed_preserves_rows (m : U8) :
     ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS) = (m &&& DEFERRED_ROWS) := by
   apply UScalar.eq_of_val_eq
   have h1 : (~~~DEFERRED_OWED.bv) &&& DEFERRED_ROWS.bv = DEFERRED_ROWS.bv := by
-    unfold DEFERRED_OWED DEFERRED_ROWS; decide
+    rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
   have hbv : ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS).bv = (m &&& DEFERRED_ROWS).bv := by
     rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, h1]
   exact congrArg BitVec.toNat hbv

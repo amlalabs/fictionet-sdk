@@ -22,6 +22,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidualCongGatePlan: what `output.Conn.plan` sends in fast recovery
 
@@ -100,7 +101,7 @@ theorem planQuiet_of_ack (c : conn.Conn B E) (pl : output.Plan)
 
 theorem planQuiet_ka (seq : U64) : PlanQuiet { seq := seq, text := 0#u64, flags := arrive.ACK } :=
   ⟨rfl, show (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 by
-    unfold arrive.ACK arrive.SYN arrive.FIN; decide⟩
+    rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide⟩
 
 /-- The ECN timer hold plans no sequence space at SND.NXT = SND.MAX past a sent FIN. -/
 theorem ecn_hold_quiet (c : conn.Conn B E) (u : U64) (pl : output.Plan)

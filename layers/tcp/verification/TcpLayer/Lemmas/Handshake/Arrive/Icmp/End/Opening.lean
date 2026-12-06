@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the trace, batch entries and IncReopens of a hard ICMP error on an opening row -/
 
@@ -298,8 +299,8 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     have after : pos.val < row.send.max.val := inFlight.2
     omega
   obtain ⟨iss, una, nxt, _, _⟩ := matched.snd_sync tuple sent
-  have cyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
-  have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have flight : ie.seqInFlight inc.agreed inc.proto = true :=
     seqInFlight_of_lift_seq (by rw [iss]; rfl) una nxt quotedSequence
       (by have := wf.iss_min; have := wf.iss_le_una; omega)

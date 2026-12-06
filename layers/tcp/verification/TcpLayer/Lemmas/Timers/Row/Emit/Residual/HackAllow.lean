@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.AckAllow
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: the bare ACK a row emits spends an ACK credit
 
@@ -60,8 +61,8 @@ theorem syn_fin_zero_of_bits' (flags : U8) (b0 : flags.val.testBit 0 = false)
     (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_or]
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf]
   show flags.val &&& (2 ||| 1) = 0
   apply Nat.eq_of_testBit_eq
@@ -96,7 +97,7 @@ theorem window_field_nonSyn_scaled {B E : Type}
         c.incarnation.agreed.receive_shift.val := by
   have hz : (flags &&& arrive.SYN) = 0#u8 := by
     apply UScalar.eq_of_val_eq
-    rw [UScalar.val_and, show arrive.SYN.val = 2 ^ 1 by unfold arrive.SYN; decide, Nat.and_two_pow, hbit]
+    rw [UScalar.val_and, show arrive.SYN.val = 2 ^ 1 by rewrite [arrive.SYN_eq]; decide, Nat.and_two_pow, hbit]
     rfl
   unfold output.Conn.window_field at h
   simp only [lift, bind_ok, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
@@ -304,9 +305,9 @@ theorem hack_allow_of_emit {Bf Rn : Type}
       rcases hheld.2.2.1 lwE hiu huna_nxt hnm with h | ⟨_, _, _, h⟩
       · exfalso; have := h.1; omega
       · exact h
-    have hb5 : b.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb6 : b.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb7 : b.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb5 : b.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb6 : b.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb7 : b.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
     obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
       b len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
     have hurg : seg.header.flags.urg = false := by
@@ -406,9 +407,9 @@ theorem hwu_of_emit {Bf Rn : Type}
       rcases hheld.2.2.1 lwE hiu huna_nxt hnm with h | ⟨_, _, _, h⟩
       · exfalso; have := h.1; omega
       · exact h
-    have hb5 : b.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb6 : b.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb7 : b.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb5 : b.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb6 : b.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb7 : b.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
     obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
       b len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
     have hurg : seg.header.flags.urg = false := by

@@ -23,6 +23,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the planner sets no URG, ECE or CWR bit
 
@@ -51,10 +52,10 @@ theorem lt32_or {a b : U8} (ha : a.val < 32) (hb : b.val < 32) : (a ||| b).val <
   rw [UScalar.val_or]
   exact Nat.or_lt_two_pow (n := 5) ha hb
 
-theorem ack_lt : arrive.ACK.val < 32 := by unfold arrive.ACK; decide
-theorem psh_lt : arrive.PSH.val < 32 := by unfold arrive.PSH; decide
-theorem fin_lt : arrive.FIN.val < 32 := by unfold arrive.FIN; decide
-theorem syn_lt : arrive.SYN.val < 32 := by unfold arrive.SYN; decide
+theorem ack_lt : arrive.ACK.val < 32 := by rewrite [arrive.ACK_eq]; decide
+theorem psh_lt : arrive.PSH.val < 32 := by rewrite [arrive.PSH_eq]; decide
+theorem fin_lt : arrive.FIN.val < 32 := by rewrite [arrive.FIN_eq]; decide
+theorem syn_lt : arrive.SYN.val < 32 := by rewrite [arrive.SYN_eq]; decide
 theorem ackPsh_lt : (arrive.ACK ||| arrive.PSH).val < 32 := lt32_or ack_lt psh_lt
 
 macro "nh_close" : tactic => `(tactic| first

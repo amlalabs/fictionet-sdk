@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -167,8 +168,6 @@ for both `FIN = false` and `FIN = true`, and both `CE = false` and `CE = true`):
 theorem ite_ne_process' (b : Bool) :
     (if b = true then RxAction.replyAck else RxAction.dropSilent) ≠ .process := by
   cases b <;> decide
-
-theorem limit_eq' : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
 
 /-- Open-row classifier outcome carrying exact `ecn.ece_owed` and RFC 5961 challenge-window
 witnesses on every `nonProc` branch for unconditional `RowReads` preservation. -/

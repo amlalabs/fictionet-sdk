@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopStreamRetx: every position a stream send sends again has its reason
 
@@ -267,7 +268,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
         cases hs : row.incarnation.state <;>
           first
           | exact absurd hs notSynSent
-          | (unfold arrive.SYN arrive.ACK; decide)
+          | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
       refine ⟨?_, ?_, hsa⟩
       · unfold Segment.isSynAck
         rw [hsyn, hack, synBit, ackBit]

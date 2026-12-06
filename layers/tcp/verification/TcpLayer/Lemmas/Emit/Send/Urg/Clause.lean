@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the URG clauses of `SendRules`
 
@@ -199,7 +200,7 @@ theorem seq_past_iss_of_ctx
         apply hfin
         apply UScalar.val_eq_imp_iff.mpr
         rw [UScalar.val_and]
-        have h1 : (arrive.FIN : U8).val = 1 := by unfold arrive.FIN; rfl
+        have h1 : (arrive.FIN : U8).val = 1 := arrive.FIN_val
         rw [h1, Nat.and_one_is_mod]
         simp only [Nat.testBit_zero, decide_eq_true_eq] at hb
         change _ = 0

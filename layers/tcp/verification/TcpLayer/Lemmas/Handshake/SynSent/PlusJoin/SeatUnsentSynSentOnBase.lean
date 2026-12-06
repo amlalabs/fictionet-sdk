@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.SlotInv
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -420,7 +421,7 @@ theorem seat_unsent_synSent_on_base
           reads inv state maxIss hStartLo hStartHi hisn
           (by
             have hi : iss1.val < 4294967296 := by have := iss1.hBounds; simpa using this
-            have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+            have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
             omega)
           hRedVal (hNoRed hisn) rfl
           (fun fresh => by

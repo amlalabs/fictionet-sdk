@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Classify
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -414,7 +415,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmax_lt := hwf.max_lt_limit
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega

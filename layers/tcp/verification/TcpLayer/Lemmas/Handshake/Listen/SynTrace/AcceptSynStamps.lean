@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynZeroOfHeader
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,7 +111,7 @@ private theorem agree_full_spec {B E : Type}
     cases network : c.incarnation.ends.network <;>
       simp only [network, bind_ok, Bool.false_eq_true, ↓reduceIte] at receiveMss <;>
       obtain rfl := Result.ok_injective receiveMss <;>
-      simp [netMaxMss, conn.MSS_V4, conn.MSS_V6]
+      simp [netMaxMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
   have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) ∧
       rs = conn.Scaling.casesOn (motive := fun _ => U8) sc 0#u8 receive_shift := by
@@ -191,9 +193,9 @@ private theorem agree_full_spec {B E : Type}
     apply Nat.sub_le_sub_right
     have peer : TcpLayerTier1.peerSendMss c.ends.network mss = optPeerMss c.ends.network mss := by
       cases c.ends.network <;> cases mss <;>
-        simp [TcpLayerTier1.peerSendMss, optPeerMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+        simp [TcpLayerTier1.peerSendMss, optPeerMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     have own : TcpLayerTier1.ownMss c.ends.network = netMaxMss c.ends.network := by
-      cases c.ends.network <;> simp [TcpLayerTier1.ownMss, netMaxMss, conn.MSS_V4, conn.MSS_V6]
+      cases c.ends.network <;> simp [TcpLayerTier1.ownMss, netMaxMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
     rw [← peer, ← own]
     exact Nat.min_le_left _ _
   have mssBound : sendMss.val ≤ 1460 := by
@@ -219,7 +221,7 @@ private theorem agree_full_spec {B E : Type}
     rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2,
     rfl, rfl, rfl, stampsFacts.2.2.2.2.2, sackFact⟩
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
-    by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
+    by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩
 
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -344,7 +346,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   obtain ⟨shift, shiftOk, shiftBound, shiftValue⟩ := shift_for_spec capacity
   rw [shiftOk, bind_ok] at h
   have hsq := fromU64U32_val seg.seq
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
   rw [hi7, bind_ok] at h
@@ -444,7 +446,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
     omega
   have hedge_lim : edge'.val < seq.LIMIT.val - 1 := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     clear * - edgeBound nextBound hlim
     omega
   rw [hoff, bind_ok] at h

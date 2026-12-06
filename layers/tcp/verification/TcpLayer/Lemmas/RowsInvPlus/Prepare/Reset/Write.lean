@@ -21,6 +21,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -294,7 +295,7 @@ theorem pop_owed_host_queue_and_clock
       (s.deferred_mask &&& DEFERRED_ROWS) := by
     apply UScalar.eq_of_val_eq
     have h1 : (~~~DEFERRED_OWED.bv) &&& DEFERRED_ROWS.bv = DEFERRED_ROWS.bv := by
-      unfold DEFERRED_OWED DEFERRED_ROWS; decide
+      rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
     have hbv : ((s.deferred_mask &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS).bv =
         (s.deferred_mask &&& DEFERRED_ROWS).bv := by
       rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, h1]

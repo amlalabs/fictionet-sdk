@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,7 +112,7 @@ private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : Pool
     isAcc = true := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hin : rxInWin c seg = true := rxInWin_of_accept hverd
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c

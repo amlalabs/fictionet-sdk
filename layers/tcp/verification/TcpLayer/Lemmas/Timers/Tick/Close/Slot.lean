@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseSlot`): the slot facts of a closed row
 
@@ -47,7 +48,7 @@ theorem cold_tx_of_cleared (c : U8) :
     ((c &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) =
       (c.val &&& conn.COLD_TX.val) := by
   have mask : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val &&& conn.COLD_TX.val =
-      conn.COLD_TX.val := by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide
+      conn.COLD_TX.val := by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide
   rw [UScalar.val_and, Nat.and_assoc, mask]
 
 /-- Closing a row keeps the receive bit. -/
@@ -55,7 +56,7 @@ theorem cold_rx_of_cleared (c : U8) :
     ((c &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) =
       (c.val &&& conn.COLD_RX.val) := by
   have mask : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val &&& conn.COLD_RX.val =
-      conn.COLD_RX.val := by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide
+      conn.COLD_RX.val := by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide
   rw [UScalar.val_and, Nat.and_assoc, mask]
 
 /-- The fields of `Timers.NONE`: every timer at `FAR`. -/

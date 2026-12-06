@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,7 +43,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
-open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
@@ -413,13 +415,13 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     rw [← hRel.clock_inv.clock_eq]
     omega
   have hmax_lt : max s.clock.val (callTime now) < seq.FAR.val / 2 := by
-    rw [far_val]; rw [hrclk] at hclk_lt
+    rw [seq.FAR_val]; rw [hrclk] at hclk_lt
     have : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
     omega
   have hfar_gt : max s.clock.val (callTime now) < seq.FAR.val - 1 := by
-    have := far_val; omega
+    have := seq.FAR_val; omega
   have hw_ne_far : w ≠ seq.FAR := by
-    intro heq; apply hw_ne; rw [heq, far_val]; simp [U64.max, UScalar.max, U64.numBits]
+    intro heq; apply hw_ne; rw [heq, seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
   have hw_gt_and_hit :
       max s.clock.val (callTime now) < w.val ∧
         (s'.deferred_mask ≠ 0#u8 ∨
@@ -437,7 +439,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         fun j row _ hj hr _ => hplan_s' j row ⟨count, hcnt', hj, hr⟩
       have hdm_rows_f : ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = false := by
         have h0 : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
-          apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; unfold DEFERRED_ROWS; decide
+          apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; rewrite [DEFERRED_ROWS_eq]; decide
         rw [hdm, h0]; rfl
       rcases earliest_loop_spec mem laws.rows s' count.val count 0#usize seq.FAR (by simp) hplan_all with
           ⟨hhot, h0⟩ | ⟨_, m, hmin, hend⟩
@@ -477,7 +479,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           rw [hda'_eq]; exact bne_self_eq_false _
         simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
         obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
-          (by rw [far_val]; decide))
+          (by rw [seq.FAR_val]; decide))
         have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1
         rw [hfar1, bind_ok] at hw1
         obtain ⟨floor, hfloor, hw1⟩ := bind_ok_inv hw1
@@ -528,7 +530,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     obtain ⟨_, _, _, hnone3⟩ := choose_len_facts mem laws.rows s' s3 w none count hcnt' hfar' hcl3
     obtain ⟨_, _, _, hdef3, hhit3⟩ := hnone3 rfl
     have hwc : callTime w = w.val := TcpLayerStepClock.callTime_of_lt (by
-      have hle : w.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+      have hle : w.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
       have hne : w.val ≠ seq.FAR.val := fun he => hw_ne_far (UScalar.eq_of_val_eq he)
       omega)
     have hw_le_s3 : w.val ≤ s3.clock.val := by
@@ -536,13 +538,13 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       · have := hdef3 hdm; omega
       · by_cases hdm0 : s'.deferred_mask = 0#u8
         · have hwf : row0.timers.wake.val < seq.FAR.val := by
-            rw [hw0]; have hle : w.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+            rw [hw0]; have hle : w.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
             have hne : w.val ≠ seq.FAR.val := fun he => hw_ne_far (UScalar.eq_of_val_eq he)
             omega
           have := hhit3 howed' hdm0 j0 row0 hj0 hrow0 hwf (by rw [hw0, hwc]; exact Nat.le_max_right _ _)
           omega
         · have := hdef3 hdm0; omega
-    have hs3_le_far : s3.clock.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+    have hs3_le_far : s3.clock.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
     unfold rank; omega
 
 #print axioms progress_clause4_advance

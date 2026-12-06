@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -661,7 +662,7 @@ theorem offered_spec {B E : Type}
     have h1 : field.val * 2 ^ row.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf_le hpow
     have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
       simp only [UScalar.max, UScalarTy.numBits]; omega
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.recv.next) (y := i1) hadd_ok)
   rw [hedge, bind_ok]
@@ -689,7 +690,7 @@ theorem offered_syn_spec {B E : Type}
     rw [hfrom]
     have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
       simp only [UScalar.max, UScalarTy.numBits]; omega
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec
     (UScalar.add_spec (x := row.incarnation.recv.next) (y := core.convert.num.FromU64U16.from field) hadd_ok)

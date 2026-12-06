@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -400,7 +401,7 @@ theorem receive_off_next_kept_fin {B E : Type}
       · exfalso
         have hk := inside.2.2
         rw [far, edgeSame] at hk
-        have : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+        have : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
         omega
     · exact Or.inr rfl
   have finishNotHeld : UInt32.ofNat c.recv_cold.early_fin.val ∉ boardSeqs remaining := by

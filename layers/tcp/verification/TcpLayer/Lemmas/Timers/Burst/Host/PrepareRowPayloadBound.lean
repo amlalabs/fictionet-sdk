@@ -42,6 +42,8 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +52,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
@@ -382,8 +384,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
     (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
       (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
         PreparedRowReady iR iM eR eM row3 b5 len) := by
-  have zeroNotAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
-  have oneNotAgain : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
+  have zeroNotAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
+  have oneNotAgain : (1#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   have no_output (code : res = 0#u8) :
       (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
         (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
@@ -1510,7 +1512,7 @@ theorem choose_len_retryBurst_le
         have hc3' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt eff) n at_ 0#usize = ok (o3, s3) := by
           have hlt : eff.val < seq.FAR.val := TcpLayerStepClock.effNow_lt_far s now hfar
           have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+          have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
           rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hc3
         obtain ⟨hb3, hcnt3, hp3⟩ := choose_rows_cold_loop_burst_le mem hRows lwE n.val s2 s3 eff n at_ 0#usize o3
           (by omega) hcnt2 (fun hlt => hat_lt (by omega)) (huv_of_all s2 at_ hwf2) hc3'

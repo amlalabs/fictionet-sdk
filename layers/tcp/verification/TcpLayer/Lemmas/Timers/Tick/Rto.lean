@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 4 `output.Conn.tick` specification (`TcpLayerTopTimersTickRto`)
 
@@ -578,7 +579,7 @@ theorem tick_tail_reached_persist_next_eq {B E : Type}
     · exact (finite persistStep).elim
     · rename_i notCleared
       have bound := persist.hBounds
-      have far := seq_FAR_nat
+      have far := seq.FAR_val
       have unequal : persist.val ≠ seq.FAR.val := fun equal => finite (UScalar.eq_of_val_eq equal)
       have below : persist.val < seq.FAR.val := by
         dsimp only [UScalar.max, UScalarTy.numBits] at bound

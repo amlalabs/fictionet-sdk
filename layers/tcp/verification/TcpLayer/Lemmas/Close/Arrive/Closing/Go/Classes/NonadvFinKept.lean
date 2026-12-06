@@ -79,6 +79,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -710,10 +711,10 @@ theorem ack_wire_una (H : CTX) (hak0 : ack = c.send.una) :
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hge : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans H.env.iss_lo H.env.iss_le_una
   have hlt : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
   obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt)

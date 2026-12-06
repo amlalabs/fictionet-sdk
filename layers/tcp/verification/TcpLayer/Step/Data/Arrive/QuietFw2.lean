@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # FIN-WAIT-2 arms of `other_go` (`TcpLayerTopDataArriveQuietFw2`)
 
@@ -143,7 +144,7 @@ theorem no_nonadv_entry_of_una_eq_max {mem : memory.Memory M Bf Rn Rw Ow}
   have hpos : 0 < c.send.una.val := by
     have h0 := env.iss_lo
     have h1 := env.iss_le_una
-    have h2 : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have h2 : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
   rcases TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.nonadvancing_recovery _ _ _ _ stage hnadv
       hpos with ⟨first, -, -⟩ | ⟨-, ⟨-, hkept⟩ | ⟨-, -, -, hflight, -, -⟩⟩

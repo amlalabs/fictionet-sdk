@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -713,7 +714,7 @@ theorem ect_clears_cwr {B E : Type}
     have bits := congrArg (fun value : U8 => value.val.testBit 1) flags
     rw [UScalar.val_and, Nat.testBit_and] at bits
     have mask : ((arrive.SYN ||| arrive.RST).val).testBit 1 = true := by
-      unfold arrive.SYN arrive.RST
+      rewrite [arrive.SYN_eq, arrive.RST_eq]
       decide
     rw [mask, Bool.and_true] at bits
     exact bits

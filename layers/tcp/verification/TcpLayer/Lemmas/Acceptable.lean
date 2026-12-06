@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpProtoSpec
 import TcpSerialEquivalence
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The acceptability test against RFC 9293, Table 6
 
@@ -148,7 +149,7 @@ theorem sub0_spec (a b : U64) : seq.sub0 a b ⦃ r => r.val = a.val - b.val ⦄ 
 theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
     seq.lift_seq base s ⦃ p => p.val = lifted base.val s.val ⦄ := by
   unfold seq.lift_seq
-  simp only [seq.CYCLE, seq.HALF, lift, bind_ok]
+  simp only [seq.CYCLE_eq, seq.HALF_eq, lift, bind_ok]
   have hs : s.val < 4294967296 := by scalar_tac
   have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl

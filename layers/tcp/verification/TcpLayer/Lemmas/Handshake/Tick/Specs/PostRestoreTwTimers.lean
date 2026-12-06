@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Specs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,11 +65,8 @@ def isFast : congestion.Recovery → Bool
   | .Fast => true
   | _ => false
 
-theorem far_val : seq.FAR.val = U64.max := by
-  simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
-
 theorem u64_le_far (x : U64) : x.val ≤ seq.FAR.val := by
-  rw [far_val]; scalar_tac
+  rw [seq.FAR_val]; scalar_tac
 
 theorem sat_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) U64.max := by
@@ -101,7 +100,7 @@ theorem reached_spec (deadline now : U64) :
     seq.reached deadline now = ok ((deadline != seq.FAR) && (deadline <= now)) := by
   unfold seq.reached
   congr 1
-  have hfar := far_val
+  have hfar := seq.FAR_val_max
   have hle : deadline.val ≤ U64.max := by scalar_tac
   by_cases h1 : deadline = seq.FAR
   · subst h1; simp [hfar]
@@ -121,7 +120,7 @@ theorem clear_deferred_iw_zero (cm : U8) :
   change ((cm.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv).toNat = 0
   rw [BitVec.and_assoc]
   have h0 : ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
-    simp only [conn.COLD_DEFERRED, conn.COLD_IW]; decide
+    simp only [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
   rw [h0, BitVec.and_zero]; rfl
 
 /-- Clearing the Limited Transmit bit keeps every bit `b` it does not touch. -/
@@ -143,7 +142,7 @@ theorem or_rx_keep (cm b : U8)
 theorem or_rx_set (cm : U8) :
     ((cm ||| conn.COLD_RX).val &&& conn.COLD_RX.val) ≠ 0 := by
   have hor : (cm ||| conn.COLD_RX).val = cm.val ||| conn.COLD_RX.val := rfl
-  have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+  have hrx : conn.COLD_RX.val = 2 := conn.COLD_RX_val
   rw [hor, hrx, Nat.and_or_distrib_right]
   have h22 : (2 &&& 2 : Nat) = 2 := by decide
   rw [h22]
@@ -207,9 +206,9 @@ theorem limitedCleared_facts {B E : Type} (c : conn.Conn B E) :
   unfold limitedCleared
   split
   · refine ⟨_, _, _, rfl, ?_, ?_, ?_⟩
-    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED, conn.COLD_DEFERRED]; decide)
-    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED, conn.COLD_TX]; decide)
-    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED, conn.COLD_RX]; decide)
+    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]; decide)
+    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]; decide)
+    · exact and_not_limited _ _ (by simp only [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]; decide)
   · exact ⟨c.incarnation.cold_mask, c.incarnation.send_cold.limited_sent,
       c.incarnation.send_cold.limited_credit, rfl, rfl, rfl, rfl⟩
 
@@ -455,7 +454,7 @@ theorem idle_due_syn_spec {B E : Type}
         rcases hsyn' with h | h <;> simp [c1, h]
       have hid_ut : idle1 = ut := by
         apply UScalar.eq_of_val_eq
-        rw [hid_eq, hka_far, far_val]
+        rw [hid_eq, hka_far, seq.FAR_val_max]
         have hle : ut.val ≤ U64.max := by scalar_tac
         omega
       refine ⟨false, _, h_unfold _ ?_, (fun h => absurd h hut),
@@ -609,7 +608,7 @@ theorem post_restore_tw_timers {B E : Type}
     simp only [Bool.false_eq_true, ↓reduceIte] at hpost
     have hs2_eq := (ok_inj hpost).symm.trans hctw_eq
     rw [hs2_eq]
-    have hfar := far_val
+    have hfar := seq.FAR_val_max
     have hle : saved.timers.time_wait.val ≤ U64.max := by scalar_tac
     simp only [TcpLayerTopTimersTickRto.timeWaitRestoreRow, htimers_none.1, htimers_none.2.1,
       htimers_none.2.2.1, htimers_none.2.2.2.2.1, hfar, true_and]

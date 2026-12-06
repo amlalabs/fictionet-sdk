@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 4 (`TcpLayerTopTimersOfferRowInputs`): `OfferRowInputs` obligations
 
@@ -182,7 +183,7 @@ theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
     rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, U64.numBits, h]
   have hu64 : U64.max = 2 ^ 64 - 1 := by
     rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   omega
 
 end Bridges

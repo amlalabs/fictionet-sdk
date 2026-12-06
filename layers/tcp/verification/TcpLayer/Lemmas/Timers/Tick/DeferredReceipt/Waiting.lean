@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the waiting row fields and the backoff log they keep -/
 
@@ -487,7 +488,7 @@ theorem waitingBackoff_marker_covers {B E : Type} (row : conn.Conn B E)
       (TcpLayerTier1.waitingFirstReducedUntil row.send
         (decide (row.send.una = row.send.iss))).val := by
   have hde := TcpLayerTier1.eceDataEnd_le_max row.send
-  have hL : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hL : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   unfold TcpLayerTier1.waitingFirstReducedUntil
   split
   · rename_i hs

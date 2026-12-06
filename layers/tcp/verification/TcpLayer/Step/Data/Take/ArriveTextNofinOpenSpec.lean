@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -252,7 +253,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
       OpenArrivePost lwB lwE c c' ∧
       c'.now = c.now := by
   unfold arrive.Conn.arrive_text
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by have := hwf.recv_nxt_lim; omega
   obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq hnext_lt)
   have hskip_bound : c.incarnation.recv.next.val - pos.val ≤ Usize.max := by

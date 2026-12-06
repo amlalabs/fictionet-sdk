@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -247,7 +248,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       intro _ _ _ _ _ _
       refine ⟨?_, ?_, ?_, fun hl => ?_⟩
       · show (after.incarnation.cold_mask.val &&& conn.COLD_IW.val) ≠ 0
-        rw [h.cold_iw]; unfold conn.COLD_IW; decide
+        rw [h.cold_iw]; rewrite [conn.COLD_IW_eq]; decide
       · rw [hunaA, hissA]; exact hack
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
           TcpLayerTopRowIwCount.iwSends_append_not_sent _ _ _

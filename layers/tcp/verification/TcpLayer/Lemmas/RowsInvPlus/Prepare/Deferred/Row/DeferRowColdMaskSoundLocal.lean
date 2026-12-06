@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,7 +46,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem deferRow_cold_bit_local (m : U8) :
     ((m ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
-  have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have hdef : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
   rw [UScalar.val_or, hdef]
   intro h0
   have hb : ((m.val ||| 4) &&& 4).testBit 2 = (0 : Nat).testBit 2 := congrArg (·.testBit 2) h0
@@ -58,7 +60,7 @@ theorem deferRow_cold_mask_sound_local {c : conn.Conn Bf Rn}
       (c.cold_mask &&& conn.COLD_TX) := by
     apply UScalar.eq_of_val_eq
     have h1 : (conn.COLD_DEFERRED.bv &&& conn.COLD_TX.bv) = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_TX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide
     have hbv : ((c.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
         (c.cold_mask &&& conn.COLD_TX).bv := by
       apply BitVec.eq_of_getElem_eq
@@ -73,7 +75,7 @@ theorem deferRow_cold_mask_sound_local {c : conn.Conn Bf Rn}
       (c.cold_mask &&& conn.COLD_RX) := by
     apply UScalar.eq_of_val_eq
     have h1 : (conn.COLD_DEFERRED.bv &&& conn.COLD_RX.bv) = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide
     have hbv : ((c.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_RX).bv =
         (c.cold_mask &&& conn.COLD_RX).bv := by
       apply BitVec.eq_of_getElem_eq
@@ -94,7 +96,7 @@ theorem or_deferred_rows_ne_zero_local (m : U8) : (m ||| DEFERRED_ROWS) ≠ 0#u8
   intro h0
   have hbv0 : (m ||| DEFERRED_ROWS).bv = 0#8 := by rw [h0]; rfl
   have hi := congrArg (fun x : BitVec 8 => x[0]) hbv0
-  have hd : DEFERRED_ROWS.bv[0] = true := by unfold DEFERRED_ROWS; decide
+  have hd : DEFERRED_ROWS.bv[0] = true := by rewrite [DEFERRED_ROWS_eq]; decide
   simp [UScalar.bv_or, hd] at hi
 
 theorem or_deferred_rows_and_rows_ne_zero_local (m : U8) :
@@ -102,7 +104,7 @@ theorem or_deferred_rows_and_rows_ne_zero_local (m : U8) :
   intro h0
   have hv : ((m ||| DEFERRED_ROWS) &&& DEFERRED_ROWS).val = 0 := congrArg UScalar.val h0
   rw [UScalar.val_and, UScalar.val_or] at hv
-  have hr : DEFERRED_ROWS.val = 1 := by unfold DEFERRED_ROWS; decide
+  have hr : DEFERRED_ROWS.val = 1 := DEFERRED_ROWS_val
   rw [hr] at hv
   have hb : ((m.val ||| 1) &&& 1).testBit 0 = (0 : Nat).testBit 0 := congrArg (·.testBit 0) hv
   simp [Nat.testBit_and, Nat.testBit_or] at hb
@@ -111,8 +113,8 @@ theorem or_deferred_rows_and_owed_eq_local (m : U8) :
     ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = (m &&& DEFERRED_OWED) := by
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_or, UScalar.val_and]
-  have hr : DEFERRED_ROWS.val = 1 := by unfold DEFERRED_ROWS; decide
-  have ho : DEFERRED_OWED.val = 2 := by unfold DEFERRED_OWED; decide
+  have hr : DEFERRED_ROWS.val = 1 := DEFERRED_ROWS_val
+  have ho : DEFERRED_OWED.val = 2 := DEFERRED_OWED_val
   rw [hr, ho]
   apply Nat.eq_of_testBit_eq; intro k
   simp only [Nat.testBit_and, Nat.testBit_or]

@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -247,9 +248,9 @@ theorem arrive_synSent_zeroMss_synAck
   have nextMax := bound.next_le_max
   have maxLimit := bound.max_lt_limit
   have flight := bound.send_room
-  have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have cycleValue : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   rw [cycleValue] at cycle
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1

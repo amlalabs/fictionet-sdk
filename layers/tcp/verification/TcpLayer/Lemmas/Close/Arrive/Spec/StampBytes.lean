@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +74,7 @@ theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
 theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
     (keepAliveVal c).val = keepAliveDeadline c := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
@@ -124,7 +126,7 @@ theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
     (hiss_le : c.send.iss.val ≤ c.send.una.val) :
     (userTimeoutVal c).val = userTimeoutDeadline c := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
@@ -332,8 +334,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
   intro sl
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hseat0 : seq.CYCLE + core.convert.num.FromU64U32.from 0#u32 = ok seq.CYCLE := by
     have h0v : (core.convert.num.FromU64U32.from 0#u32).val = 0 := rfl
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := seq.CYCLE)
@@ -351,7 +353,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
       ok { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false } := by
     unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; rfl
   obtain ⟨cg0, hcg0, -, -, -, -, hcg0_ry, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
-    (by unfold conn.DEFAULT_MSS_V4; decide) (Nat.le_refl _) (by omega)
+    (by rewrite [conn.DEFAULT_MSS_V4_eq]; decide) (Nat.le_refl _) (by omega)
   let c_pre_idle : conn.Conn B E := { c with
     incarnation.ack_owed := false,
     incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED,
@@ -441,7 +443,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     have h1 : (c.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED).val = c.incarnation.cold_mask.val &&& (~~~conn.COLD_DEFERRED).val :=
       BitVec.toNat_and c.incarnation.cold_mask.bv (~~~conn.COLD_DEFERRED).bv
     have h2 : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val = 0 := by
-      unfold conn.COLD_DEFERRED; decide
+      rewrite [conn.COLD_DEFERRED_eq]; decide
     rw [h1, Nat.and_assoc, h2, Nat.and_zero]
   exact ⟨shU8, cm1, cg0, hrun, hsh_eq, hsh_le, hdef_zero, hcg0_ry⟩
 

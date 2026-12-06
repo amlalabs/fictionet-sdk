@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields of apply_setting and RowRecords from RowStepOk -/
 
@@ -146,7 +147,7 @@ theorem apply_setting_records_fields {B E : Type}
            have hv : v = seq.FAR := hka2.symm.trans hfar;
            have hfv := hcl_fin h2;
            have hfv2 : v.val = seq.FAR.val := congrArg UScalar.val hv;
-           have hfarv : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax];
+           have hfarv : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax];
            have hmaxv : U64.max = 18446744073709551615 := by simp [U64.max_eq, U64.rMax];
            rw [hmaxv] at hfv hfarv;
            split at hfv <;> omega)

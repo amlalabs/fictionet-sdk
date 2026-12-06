@@ -30,4 +30,8 @@ theorem seq.FAR_eq : seq.FAR = core.num.U64.MAX := by unfold seq.FAR; rfl
 
 theorem seq.FAR_val : seq.FAR.val = 18446744073709551615 := by rw [seq.FAR_eq]; rfl
 
+/-- `FAR` is the largest `u64`, stated with `U64.max` for proofs that bound by it. -/
+theorem seq.FAR_val_max : seq.FAR.val = U64.max := by
+  rw [seq.FAR_val]; simp [U64.max, U64.numBits]
+
 end fictionet_layer_tcp

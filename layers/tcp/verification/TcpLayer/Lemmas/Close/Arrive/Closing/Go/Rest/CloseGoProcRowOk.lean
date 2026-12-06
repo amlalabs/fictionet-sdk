@@ -70,6 +70,7 @@ import TcpLayer.Lemmas.Sack.Newest.Fin
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Stream.Closed.Rx
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,7 +181,7 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   have hiss' : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k.iss
   have hmax' : c'.send.max.val = c.send.max.val := congrArg UScalar.val k.max
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hilu := env.iss_le_una
   have hulm := env.una_le_max
   have hamax := hrange.2
@@ -449,7 +450,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   obtain ⟨ack, hak, hiss', hmax', huna', hlen', _⟩ := close_go_send_after lwB lwE env hst hrfin hseg
     hrst hsyn hack hverd hgo hrun
   have hmax_far : c.send.max.val < seq.FAR.val :=
-    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hi1 := congrArg UScalar.val hiss'
   have hm1 := congrArg UScalar.val hmax'
   have hfl := env.flight_le

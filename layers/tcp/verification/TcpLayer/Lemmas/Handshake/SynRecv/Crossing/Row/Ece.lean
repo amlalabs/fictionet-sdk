@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Step
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The SYN-RECEIVED crossing SYN,ACK keeps the ECN-Echo bit
 
@@ -95,7 +96,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inr (fun e =>
       Nat.ne_of_gt hsent (congrArg UScalar.val e)))
   have hiss : c.incarnation.send.iss.val < 2 ^ 62 := by
-    have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     omega
   cases hm : missingStamp c sg
   case true =>

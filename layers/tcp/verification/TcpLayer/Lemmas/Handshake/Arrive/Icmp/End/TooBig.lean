@@ -75,6 +75,8 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Shared.IncReopensExtendLast
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Icmp.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -171,7 +173,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have selectedIPv4 (ipv4 : v6 = false) : quotedNetworkIpv6 row.ends.network = false := selectedIPv4 ipv4
   have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := selectedFamily
   have below : ¬ (if v6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) := below
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hf_i := (hrows.slot_wf at_ row hslot).connected hft
   have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
   have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
@@ -200,7 +202,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have sent : row.send.iss.val < row.send.max.val :=
     Nat.lt_of_le_of_lt hf_i.iss_le_una (Nat.lt_of_le_of_lt huna_le hpos_lt)
   obtain ⟨issRead, unaRead, nextRead, _, _⟩ := matchedPath.snd_sync hft sent
-  have cycle : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have flight : (tcpErroredOf e).seqInFlight incPath.agreed incPath.proto = true :=
     seqInFlight_of_lift_seq (by rw [issRead]; rfl) unaRead nextRead hqseq_spec
       (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)
@@ -422,7 +424,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         · exfalso
           apply below
           simp only [family, ↓reduceIte, zero]
-          unfold icmp.MTU_MIN_V6
+          rewrite [icmp.MTU_MIN_V6_eq]
           decide
       have header : TcpLayerTopRowPathNative.rowIpHeader row = 20 := by
         simpa only [ipv4, Bool.false_eq_true, ↓reduceIte] using ipHeader
@@ -927,7 +929,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           have hsend : reduced.send = row.send := by rw [shape]
           have hsat := adjusted.2
           rw [hsend, hui] at hsat
-          have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hmaxlim := hf_i.max_lt_limit
           have hunamax : row.send.una.val < row.send.max.val :=
             Nat.lt_of_le_of_lt huna_le hpos_lt
@@ -937,7 +939,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
             rw [show (1#u64 : U64).val = 1 from rfl]
             apply Nat.min_eq_left
-            rw [TcpLayerTopRowPath.far_val]
+            rw [seq.FAR_val]
             omega
           have := congrArg UScalar.val hsat
           omega
@@ -985,8 +987,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
               show (1#u64 : U64).val = 1 from rfl, ← una]
             have maxLimit := hf_i.max_lt_limit
-            have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-            rw [TcpLayerTopRowPath.far_val]
+            have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+            rw [seq.FAR_val]
             exact (Nat.min_eq_left (by omega)).symm
           have noCut : ¬ congestionMss < row.congestion.mss := fun lt =>
             notAdjusted ⟨by rw [shape]; exact lt, unaEq⟩

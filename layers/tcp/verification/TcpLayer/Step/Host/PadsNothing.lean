@@ -15,6 +15,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -96,7 +97,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
   have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
   have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
   have hs1_def : s1.deferred_mask = s.deferred_mask := by dsimp [s1]; split <;> rfl
-  have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
+  have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   cases hts : o.ts_present with
   | false =>
     obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN

@@ -22,6 +22,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,7 +234,7 @@ theorem plan_segment_synSent_syn
     cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
     | syn _ =>
       dsimp only
-      simp only [arrive.SYN]
+      simp only [arrive.SYN_eq]
       decide
     | ack _ ho =>
       unfold output.Conn.plan_ack at ho
@@ -242,7 +243,7 @@ theorem plan_segment_synSent_syn
 
 theorem ack_not_occupies :
     ((0#u64 > 0#u64) || ((arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false := by
-  simp only [arrive.ACK, arrive.SYN, arrive.FIN]
+  simp only [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]
   decide
 
 /-- A planned segment that uses no sequence space and starts at SND.MAX, or is the keep-alive
@@ -269,8 +270,8 @@ private theorem occ_of_fin {f : U8} (h : (f &&& arrive.FIN) ≠ 0#u8) :
   have hv := congrArg UScalar.val e
   rw [UScalar.val_and, UScalar.val_or] at hv
   rw [UScalar.val_and]
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf] at hv; rw [hf]
   apply Nat.eq_of_testBit_eq; intro i
   have := congrArg (fun n => Nat.testBit n i) hv
@@ -287,8 +288,8 @@ private theorem occ_of_syn {f : U8} (h : f.val.testBit 1 = true) :
   intro e
   have hv := congrArg UScalar.val e
   rw [UScalar.val_and, UScalar.val_or] at hv
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf] at hv
   have := congrArg (fun n => Nat.testBit n 1) hv
   simp only [Nat.testBit_and, h, Nat.zero_testBit] at this
@@ -299,7 +300,7 @@ theorem occ_or_fin (x : U8) : ((x ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN
     intro e
     have hv := congrArg UScalar.val e
     rw [UScalar.val_and, UScalar.val_or] at hv
-    have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+    have hf : arrive.FIN.val = 1 := arrive.FIN_val
     rw [hf] at hv
     have := congrArg (fun n => Nat.testBit n 0) hv
     simp [Nat.testBit_and, Nat.testBit_or] at this)

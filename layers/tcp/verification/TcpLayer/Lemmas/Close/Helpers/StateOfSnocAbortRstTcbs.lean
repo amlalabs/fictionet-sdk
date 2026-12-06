@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -262,10 +264,10 @@ theorem coldMask_clear_deferred_iw (m : U8) :
       ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) ≠ 0) ∧
     ((m.val &&& conn.COLD_RX.val) ≠ 0 →
       ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) ≠ 0) := by
-  have h1 : conn.COLD_TX = 1#u8 := by unfold conn.COLD_TX; rfl
-  have h2 : conn.COLD_RX = 2#u8 := by unfold conn.COLD_RX; rfl
-  have h4 : conn.COLD_DEFERRED = 4#u8 := by unfold conn.COLD_DEFERRED; rfl
-  have h8 : conn.COLD_IW = 8#u8 := by unfold conn.COLD_IW; rfl
+  have h1 : conn.COLD_TX = 1#u8 := by rewrite [conn.COLD_TX_eq]; rfl
+  have h2 : conn.COLD_RX = 2#u8 := by rewrite [conn.COLD_RX_eq]; rfl
+  have h4 : conn.COLD_DEFERRED = 4#u8 := by rewrite [conn.COLD_DEFERRED_eq]; rfl
+  have h8 : conn.COLD_IW = 8#u8 := by rewrite [conn.COLD_IW_eq]; rfl
   rw [h1, h2, h4, h8]
   have h1v : (1#u8).val = 1 := rfl
   have h2v : (2#u8).val = 2 := rfl
@@ -652,7 +654,7 @@ theorem connRtoU64_val_eq {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
   unfold TcpLayerTopCloseSpec.connRtoU64
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
   by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR

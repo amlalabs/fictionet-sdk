@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -484,21 +485,21 @@ theorem ecn_syn_flags_rfc
       rw [← hfl]
       exact ⟨rfl, rfl, rfl, rfl⟩
   have hsyn_b : (pl.flags &&& arrive.SYN != 0#u8) = pl.flags.val.testBit 1 :=
-    u8_and_bit_ne_zero pl.flags arrive.SYN 1 (by simp [arrive.SYN])
+    u8_and_bit_ne_zero pl.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_b : (pl.flags &&& arrive.ACK != 0#u8) = pl.flags.val.testBit 4 :=
-    u8_and_bit_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK])
+    u8_and_bit_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hack0_b : decide (pl.flags &&& arrive.ACK = 0#u8) = !pl.flags.val.testBit 4 :=
-    u8_and_bit_eq_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK])
+    u8_and_bit_eq_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   simp only [flags_ofNat_syn, flags_ofNat_ack, flags_ofNat_ece, flags_ofNat_cwr,
              hout_flags, hurg_bits.1, hurg_bits.2.1, hurg_bits.2.2.1, hurg_bits.2.2.2]
   have hece_bits :
       arrive.ECE.val.testBit 1 = false ∧ arrive.ECE.val.testBit 4 = false ∧
       arrive.ECE.val.testBit 6 = true ∧ arrive.ECE.val.testBit 7 = false := by
-    simp [arrive.ECE]; decide
+    simp [arrive.ECE_eq]; decide
   have hcwr_bits :
       arrive.CWR.val.testBit 1 = false ∧ arrive.CWR.val.testBit 4 = false ∧
       arrive.CWR.val.testBit 6 = false ∧ arrive.CWR.val.testBit 7 = true := by
-    simp [arrive.CWR]; decide
+    simp [arrive.CWR_eq]; decide
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- Active SYN with ECN enabled -> ECE | CWR
     intro hsyn hack hen
@@ -608,11 +609,11 @@ theorem options_sack_rfc
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨opts1, -, h⟩ := bind_ok_inv h
   have hsyn_b : (flags &&& arrive.SYN != 0#u8) = flags.val.testBit 1 :=
-    u8_and_bit_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN])
+    u8_and_bit_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_b : (flags &&& arrive.ACK != 0#u8) = flags.val.testBit 4 :=
-    u8_and_bit_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK])
+    u8_and_bit_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hack0_b : decide (flags &&& arrive.ACK = 0#u8) = !flags.val.testBit 4 :=
-    u8_and_bit_eq_zero flags arrive.ACK 4 (by simp [arrive.ACK])
+    u8_and_bit_eq_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   simp only [flags_ofNat_syn, flags_ofNat_ack]
   constructor
   · intro hsyn

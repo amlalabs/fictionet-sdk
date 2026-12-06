@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseAbort: call_abort when the abort sends nothing -/
 
@@ -237,7 +238,7 @@ theorem call_abort_no_sends
         exact htw_due ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff r now1).mpr hcond)
       have hnow_le_far : now1.val ≤ seq.FAR.val := by
         have hb := now1.hBounds
-        have hf : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+        have hf : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
         change now1.val < 2 ^ 64 at hb; omega
       by_cases hlt_far : twAnchor inc.agreed inc.proto + 2 * mslMs < seq.FAR.val
       · have h1 : r.timers.time_wait.val < seq.FAR.val ∧ r.timers.time_wait.val ≤ now1.val := by

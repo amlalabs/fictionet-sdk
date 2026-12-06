@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,7 +138,7 @@ theorem awaitedSyns_of_crossing {row after : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (hiss : after.incarnation.send.iss = row.incarnation.send.iss)
     (hmax : after.incarnation.send.max = row.incarnation.send.max)
     (ours : OurSynIss row inc.proto) : AwaitedSyns after inc' := by
-  have hcycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   refine awaitedSyns_of_syns ?_ ?_
   · rw [hproto]
     refine peerSynIrs_snoc_crossing hnp hact hinit ?_

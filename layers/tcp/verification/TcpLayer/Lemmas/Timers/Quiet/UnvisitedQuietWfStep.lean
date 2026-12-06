@@ -29,6 +29,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,7 +162,7 @@ theorem idle_due_false_gt {B E : Type}
         simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
         rcases hf with h1 | h2
         · omega
-        · have hle : row.incarnation.keep_alive_at.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+        · have hle : row.incarnation.keep_alive_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           omega
       have hka_gt_c0 : now.val < kaDeadline c0 := by
         have hkeq : kaDeadline c0 = kaDeadline row := by
@@ -297,7 +299,7 @@ theorem idle_due_false_gt {B E : Type}
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
       rcases hf with h1 | h2
       · omega
-      · have hle : row.incarnation.timers.idle.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+      · have hle : row.incarnation.timers.idle.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         omega
     have hb2_f : b2 = false := by
       unfold seq.reached at hb2
@@ -367,7 +369,7 @@ theorem idle_due_false_gt {B E : Type}
         simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.le_equiv, UScalar.lt_equiv] at hf
         rcases hf with h1 | h2
         · omega
-        · have hle : row.incarnation.user_timeout_at.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+        · have hle : row.incarnation.user_timeout_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           omega
       have hut_gt : now.val < utDeadline c1 := by
         have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
@@ -505,7 +507,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         by_cases retry : again = true
         case' pos =>
           rw [ite_eq_left retry] at hplan
-          exact ((by unfold PLAN_AGAIN; decide : PLAN_AGAIN ≠ (0#u8 : U8))
+          exact ((by rewrite [PLAN_AGAIN_eq]; decide : PLAN_AGAIN ≠ (0#u8 : U8))
             ((Prod.mk.inj (ok_inj hplan)).1.trans hbit0)).elim
         case' neg =>
           rw [ite_eq_right retry] at hplan

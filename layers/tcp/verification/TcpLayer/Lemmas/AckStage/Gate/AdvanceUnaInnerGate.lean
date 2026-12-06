@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +49,7 @@ theorem refresh_gate (x d : conn.Conn B E)
   rw [UScalar.val_and, UScalar.val_and] at kv
   have sixteen : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   change m.val &&& conn.COLD_LIMITED.val = x.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
@@ -62,7 +63,7 @@ theorem refresh_gate_iw (x d : conn.Conn B E)
   rw [UScalar.val_and, UScalar.val_and] at kv
   have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_IW.val = conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
   rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
@@ -291,7 +292,7 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
         exact hot (Bool.or_eq_true_iff.mpr (Or.inl (bne_iff_ne.mpr nonzero)))
       have intersection : (conn.COLD_RX ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val =
           conn.COLD_LIMITED.val := by
-        unfold conn.COLD_RX conn.COLD_LIMITED
+        rewrite [conn.COLD_RX_eq, conn.COLD_LIMITED_eq]
         decide
       have nativeZero := congrArg UScalar.val maskZero
       rw [UScalar.val_and] at nativeZero

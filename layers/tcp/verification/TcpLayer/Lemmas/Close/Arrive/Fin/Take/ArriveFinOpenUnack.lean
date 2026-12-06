@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,7 +47,7 @@ open TcpLayerAcceptable (ok_of_spec)
 /-- The FIN bit read the way `arrive.has` reads it. -/
 theorem fin_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).fin = f.val.testBit 0 := by
   have h1 := TcpLayerArrive.has_fin f
-  have h2 := TcpLayerArrive.has_bit f arrive.FIN 0 (by simp [arrive.FIN])
+  have h2 := TcpLayerArrive.has_bit f arrive.FIN 0 (by simp [arrive.FIN_eq])
   rw [h1] at h2
   exact ok_inj h2
 
@@ -339,14 +340,14 @@ def finFree (sg : arrive.Seg) : arrive.Seg := { sg with flags := sg.flags &&& 25
 /-- The SYN bit read the way `arrive.has` reads it. -/
 theorem syn_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).syn = f.val.testBit 1 := by
   have h1 := TcpLayerArrive.has_syn f
-  have h2 := TcpLayerArrive.has_bit f arrive.SYN 1 (by simp [arrive.SYN])
+  have h2 := TcpLayerArrive.has_bit f arrive.SYN 1 (by simp [arrive.SYN_eq])
   rw [h1] at h2
   exact ok_inj h2
 
 /-- The URG bit read the way `arrive.has` reads it. -/
 theorem urg_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).urg = f.val.testBit 5 := by
   have h1 := TcpLayerArrive.has_urg f
-  have h2 := TcpLayerArrive.has_bit f arrive.URG 5 (by simp [arrive.URG])
+  have h2 := TcpLayerArrive.has_bit f arrive.URG 5 (by simp [arrive.URG_eq])
   rw [h1] at h2
   exact ok_inj h2
 

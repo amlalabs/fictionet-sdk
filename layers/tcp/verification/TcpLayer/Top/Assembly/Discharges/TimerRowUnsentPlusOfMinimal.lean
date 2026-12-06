@@ -64,6 +64,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Step.Timers.RowUnsent.Cond.ChangedDueUnsentOfEmit
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -533,7 +535,7 @@ theorem timer_row_unsent_plus_of_minimal :
             rw [far] at allocated
             have hclk : s'.clock.val ≤ s''.clock.val := hStep.clk_le
             have hfar : seq.FAR.val = U64.max := by
-              simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+              simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
             apply TcpLayerTopInv.rto_clock_near_max cap
             omega
         · exact hci.row_ecn_hold_clock j r0 previous
@@ -597,7 +599,7 @@ theorem timer_row_unsent_plus_of_minimal :
         have h0 : TcpLayerTopTimersBurst.planOccupies s'.built.plan = false := by
           unfold TcpLayerTopTimersBurst.planOccupies
           rw [hflags, htext]
-          unfold arrive.ACK arrive.SYN arrive.FIN
+          rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]
           decide
         rw [h0] at hocc
         cases hocc)

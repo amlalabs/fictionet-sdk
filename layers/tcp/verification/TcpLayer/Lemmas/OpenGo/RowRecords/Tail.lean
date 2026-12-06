@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -305,7 +306,7 @@ theorem ack_resent (k : TailKeep c2 c')
     have positive : 0 < c.send.una.val := by
       have cycle := henv.iss_lo
       have ordered := henv.iss_le_una
-      have limit : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+      have limit : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
       omega
     have recCase : c2.congestion.recovery = .Fast ∨
         c2.congestion.recovery = c.congestion.recovery := by
@@ -743,7 +744,7 @@ theorem ack_lt_credit (k : TailKeep c2 c')
       obtain ⟨inspect, seed, ingested, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
       have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
       have cycle : 4294967296 ≤ c.send.una.val := by
-        have value : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+        have value : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
         rw [← value]
         exact Nat.le_trans henv.iss_lo henv.iss_le_una
       have optX : TcpSegmentRfc.Rep decoded x.seg.options := by rw [hx]; exact options

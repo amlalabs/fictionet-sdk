@@ -66,6 +66,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,8 +203,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have hsr' : row.incarnation.state = .SynReceived := hsr
       rw [hsr'] at hf
       simp only at hf
-      have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-      have ha : (arrive.ACK : U8).val = 16 := by simp [arrive.ACK]
+      have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+      have ha : (arrive.ACK : U8).val = 16 := arrive.ACK_val
       rw [hf, UScalar.val_or, hs, ha]; decide
   refine TcpLayerTopTimersRowEmitActive.rowReads_after_emit_of_core (pl := s'.built.plan) (end1 := end1)
     (tx := { t := s'.clock.val
@@ -408,13 +410,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         cases state : row.incarnation.state <;>
           first | exact (hss state).elim | simpa only [state] using planned
       have noUrg : s'.built.plan.flags.val.testBit 5 = false := by
-        rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
       have noEce : s'.built.plan.flags.val.testBit 6 = false := by
-        rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
       have noCwr : s'.built.plan.flags.val.testBit 7 = false := by
-        rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
       have ackBit : s'.built.plan.flags.val.testBit 4 = true := by
-        rw [synAckFlags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        rw [synAckFlags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
       obtain ⟨_, _, _, _, _, emittedEce, emittedCwr, _⟩ :=
         TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
           seg C.ready C.hspan noUrg noEce noCwr C.hwr C.hencs
@@ -532,7 +534,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       omega
     have hinit : seg.isInitialSyn = true := by
       show (seg.header.flags.syn && !seg.header.flags.ack) = true
-      rw [C.hsyn, hack_bit, hsb, hfl]; unfold arrive.SYN; decide
+      rw [C.hsyn, hack_bit, hsb, hfl]; rewrite [arrive.SYN_eq]; decide
     have hseqI : seg.header.seq = UInt32.ofNat row.send.iss.val := by
       rw [C.hseq, hseq_iss]
     -- the log's SYNs: none before the first, and every one an initial SYN (no segment taken)
@@ -540,7 +542,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     have noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
       TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none hEvs noPeer
     refine TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent_syn _ _ _ _ h.syn_sent hcore C.hsent
-      (by rw [hfl]; unfold arrive.SYN; decide) (by rw [hfl]; unfold arrive.SYN arrive.ACK; decide) htext0
+      (by rw [hfl]; rewrite [arrive.SYN_eq]; decide) (by rw [hfl]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) htext0
       (by rw [hrst_bit]; exact hflags.no_rst)
       (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, htext0]; rfl))
       (by omega) ?ourSyn
@@ -584,7 +586,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       · have hidle : row.incarnation.send.una = row.incarnation.send.max :=
           UScalar.eq_of_val_eq (by change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt; omega)
         exact sent_handoff_cleared _ _ _ _ s'.clock row row' s'.built C.hsent hidle
-          (Or.inr (by rw [hfl]; unfold arrive.SYN arrive.FIN; decide))
+          (Or.inr (by rw [hfl]; rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide))
           (by
             have := congrArg UScalar.val hidle
             change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt
@@ -636,7 +638,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         have hsynmask : (s'.built.plan.flags &&& arrive.SYN) = 0#u8 := by
           apply UScalar.eq_of_val_eq
           rw [UScalar.val_and]
-          have hs : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+          have hs : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
           rw [hs, Nat.and_two_pow, hnosyn]
           rfl
         have hiu' : row.send.iss.val < row.send.una.val := by
@@ -943,7 +945,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have hat := conn.Fin.Sent.inj hs2
       subst hat
       have hsq := C.ready.plan_facts.seq_le_max
-      have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       change row.incarnation.send.max.val < seq.LIMIT.val at hmax_lt
       have hlt64 : s'.built.plan.seq.val + s'.built.plan.text.val < 2 ^ 64 := by
         have := end1.hBounds
@@ -1076,7 +1078,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
             change ¬ row.incarnation.send.iss.val + 1 ≤ row.incarnation.send.max.val at hde
             omega
         have hw := wait hmi hc
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         have hml := hmax_lt
         change row.incarnation.send.max.val < seq.LIMIT.val at hml
         have hb0 : row.incarnation.send.iss.val < 4611686018427387904 := by omega

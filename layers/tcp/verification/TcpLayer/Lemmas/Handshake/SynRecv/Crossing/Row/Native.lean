@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Arm
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: what `crossing_syn_ack` takes
 
@@ -88,7 +89,7 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   obtain ⟨f2, hf2, h⟩ := bind_ok_inv h
   obtain ⟨f3, hf3, h⟩ := bind_ok_inv h
   have hE : arrive.has sg.flags arrive.ECE = ok (TcpProtoSpec.Flags.ofNat sg.flags.val).ece :=
-    TcpLayerArrive.has_bit sg.flags _ 6 (by simp [arrive.ECE])
+    TcpLayerArrive.has_bit sg.flags _ 6 (by simp [arrive.ECE_eq])
   rw [TcpLayerArrive.has_syn] at hf1
   rw [hE] at hf2
   rw [TcpLayerArrive.has_cwr] at hf3

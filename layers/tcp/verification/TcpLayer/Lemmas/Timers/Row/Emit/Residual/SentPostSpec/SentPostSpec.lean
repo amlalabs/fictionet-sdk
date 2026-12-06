@@ -38,6 +38,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentTextCwr
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1217,9 +1219,9 @@ theorem sent_post_spec {B E : Type}
   obtain ⟨end0, hcur⟩ := sent_cursor bR bM eR eM now c c1 b hrun
   refine ⟨end0, hcur, ?_⟩
   -- Walk `output.Conn.sent` cleanly once, tracking every field in `SentPost`.
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64_max : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
-  have hfar_val : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hfar_val : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   obtain ⟨_, htot_le, hmax_le, _, _⟩ :=
     build_header_and_len bR bM eR eM c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have htxt65 : b.plan.text.val ≤ 65535 := by
@@ -1443,8 +1445,8 @@ theorem sent_post_spec {B E : Type}
       obtain ⟨e, he, hs3⟩ := bind_ok_inv hs3
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hs3)
       have hv := add_ok b.plan.seq b.plan.text e he
-      have hs0 : ((syn_fin &&& arrive.SYN) != 0#u8) = false := by rw [hsf0]; unfold arrive.SYN; decide
-      have hf0 : ((syn_fin &&& arrive.FIN) != 0#u8) = false := by rw [hsf0]; unfold arrive.FIN; decide
+      have hs0 : ((syn_fin &&& arrive.SYN) != 0#u8) = false := by rw [hsf0]; rewrite [arrive.SYN_eq]; decide
+      have hf0 : ((syn_fin &&& arrive.FIN) != 0#u8) = false := by rw [hsf0]; rewrite [arrive.FIN_eq]; decide
       change e.val = b.plan.seq.val + b.plan.text.val +
         (if ((syn_fin &&& arrive.SYN) != 0#u8) = true then 1 else 0) +
         (if ((syn_fin &&& arrive.FIN) != 0#u8) = true then 1 else 0)
@@ -1514,7 +1516,7 @@ theorem sent_post_spec {B E : Type}
       obtain ⟨_, _, hs3⟩ := bind_ok_inv hs3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs3)
       have hfb : ((syn_fin &&& arrive.FIN) != 0#u8) = false := by
-        rw [hsf0]; unfold arrive.FIN; decide
+        rw [hsf0]; rewrite [arrive.FIN_eq]; decide
       simp only [hfb, Bool.false_eq_true, ↓reduceIte]
       exact ⟨hcms2, by rw [hs2_snd], hs2_st, hs2_reop, by rw [hs2_snd], by rw [hs2_snd],
         by rw [hs2_snd], by rw [hs2_snd], by rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,

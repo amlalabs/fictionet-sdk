@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.InRange
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Synchronized TCP acknowledgment and retransmission proofs -/
 
@@ -152,7 +153,7 @@ private theorem arrive_ack_with_sync_take_spec
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
       AckProbeAnswer c c' ∧ c'.congestion.repair = c.congestion.repair ∧
       c'.congestion.mss = c.congestion.mss := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hns : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨-, ht_run⟩ :=
@@ -409,7 +410,7 @@ theorem arrive_ack_with_sync_total_detail_spec
           AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) ∧
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
       c'.congestion.repair = c.congestion.repair := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
   by_cases hoor : (ack < low) || (ack > c.send.max)
@@ -530,7 +531,7 @@ theorem arrive_ack_with_probe_answer_spec
       c'.send.window = 0#u64 → c.retrans.probe_seen = true →
       c'.probe_answered = conn.Answered.Yes) ∧
     c'.congestion.mss = c.congestion.mss := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
   by_cases hoor : (ack < low) || (ack > c.send.max)

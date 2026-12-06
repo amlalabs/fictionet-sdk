@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -303,8 +304,8 @@ theorem lastAck_finAckedLog_of_run
       (netSwap (TcpSegmentRfc.netOf net0)) env0 row0.now.val bts arv
       hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
       (fun h0 => (hrmi0.ecn_sync h4t).2.2.1 h0 env0.peer_syn) [] none (hact_ok _ _ _) hrq (fun _ h0 => by cases h0)
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨at', hsent, hle_at, hmax_at, hof⟩ :=
     TcpLayerTopCloseArriveFinAckRfc.lastAck_fin_position hrmi state hev_inc hiss_una (by omega)
       hfin_wf hmax_buf
@@ -383,7 +384,7 @@ private theorem arrive_open_sync_total_est_ack
     ∃ final, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes = ok (.None, final) := by
-  have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hunaLim : c.send.una.val < seq.LIMIT.val := unaMax.trans_lt maxLim
   have hissLim : c.send.iss.val < seq.LIMIT.val := issUna.trans_lt hunaLim
   have sendShift' : c.incarnation.agreed.send_shift.val ≤ 14 := sendShift
@@ -688,7 +689,7 @@ theorem arrive_open_sync_total
   obtain ⟨issLo, issUna, unaNext, nextMax, maxLim, span, -, -, sendShift, -, -, -, recvEdge,
     -, -, edgeLim, rttCfg, rttB, -, -, -, -, -, -, -, congWf, -⟩ := bounds h4t
   have unaMax := unaNext.trans nextMax
-  have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hrecvLim : c.recv.next.val < seq.LIMIT.val := by omega
   have hgen : ∃ final, arrive.Conn.arrive_open_general mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

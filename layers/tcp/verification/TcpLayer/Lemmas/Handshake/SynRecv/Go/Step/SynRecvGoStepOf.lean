@@ -93,6 +93,7 @@ import TcpLayer.Lemmas.SndShift
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,7 +351,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     have hlo : 4294967296 ≤ row.recv.next.val := by
       have hc := env.recv_cycle
       have hi := env.recv_irs_nxt
-      have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+      have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
       change seq.CYCLE.val ≤ row.recv.irs.val at hc
       change row.recv.irs.val ≤ row.recv.next.val at hi
       omega

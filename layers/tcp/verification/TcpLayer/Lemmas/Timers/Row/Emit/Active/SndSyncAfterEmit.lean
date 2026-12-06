@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.OurSynsWsAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,8 +165,8 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     have h1 : ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN).val =
         if pl.flags.val.testBit 0 then 1 else 0 := by
       rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
-      have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-      have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+      have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
+      have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
       rw [hs, hf]
       have : pl.flags.val &&& 3 &&& 1 = pl.flags.val &&& 1 := by
         apply Nat.eq_of_testBit_eq; intro k

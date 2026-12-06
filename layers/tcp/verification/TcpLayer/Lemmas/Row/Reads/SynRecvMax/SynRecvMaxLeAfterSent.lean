@@ -20,6 +20,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,17 +53,17 @@ private theorem plan_ack_shape {row : conn.Conn B E} {o : Option output.Plan}
 
 private theorem ack_no_syn :
     (((arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-  unfold arrive.ACK arrive.SYN arrive.FIN; decide
+  rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide
 
 private theorem finAck_no_syn :
     ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) =
       false := by
-  unfold arrive.ACK arrive.SYN arrive.FIN; decide
+  rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide
 
 private theorem synAck_no_fin :
     ((((arrive.SYN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) =
       false := by
-  unfold arrive.ACK arrive.SYN arrive.FIN; decide
+  rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide
 
 /-- **What `plan_syn_received` plans** (`layers/tcp/src/output.rs`): the SYN,ACK at ISS
 while SND.NXT = ISS, else the queued FIN,ACK at SND.NXT, else an owed ACK at SND.MAX;

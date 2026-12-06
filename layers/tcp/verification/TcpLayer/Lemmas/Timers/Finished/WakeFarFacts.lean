@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +34,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn NearWork earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
@@ -517,7 +518,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-! ## 2. Host `wake = seq.FAR` Extraction -/
 
 theorem u64_max_eq_far : U64.max = seq.FAR.val := by
-  rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
+  rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
 
 /-- A row with nothing to do: every timer at `FAR`, no reset owed, nothing
 ready, and (past `FAR / 2`) no near work. What `wake = FAR` says of each row. -/
@@ -574,7 +575,7 @@ theorem wake_far_facts
       · rw [h0] at hwake
         have h0eq : (0#u64).val = seq.FAR.val := congrArg UScalar.val (ok_inj hwake)
         have h0v : (0#u64).val = 0 := rfl
-        rw [far_val] at h0eq; omega
+        rw [seq.FAR_val] at h0eq; omega
       · rw [hend] at hwake
         have hm_far : m = seq.FAR := by
           by_contra hm_ne
@@ -594,12 +595,12 @@ theorem wake_far_facts
           rw [hw1] at hwake
           have hw1_eq := ok_inj hwake
           have hv := h1 ⟨j, row, Nat.zero_le _, hj, hr, hnw⟩
-          rw [hw1_eq] at hv; rw [far_val] at hv; omega
+          rw [hw1_eq] at hv; rw [seq.FAR_val] at hv; omega
         intro j row hj hr
         refine ⟨?_, ?_, fun hhalf => hnear_no hhalf j row hj hr⟩
         · have hle := hmin.2.1 j row (Nat.zero_le _) hj hr
           rw [hm_far] at hle
-          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           exact UScalar.eq_of_val_eq (by omega)
         · intro p hp hhot
           exact hnohot ⟨j, row, p, Nat.zero_le _, hj, hr, hp, hhot⟩
@@ -614,7 +615,7 @@ theorem wake_far_facts
       rcases hspec with h0 | ⟨hclk_eq, hnohot, m, hnd, hwm, _⟩
       · have h0eq : seq.FAR.val = (0#u64).val := congrArg UScalar.val h0
         have h0v : (0#u64).val = 0 := rfl
-        rw [far_val] at h0eq; omega
+        rw [seq.FAR_val] at h0eq; omega
       · have hm_far : m = seq.FAR := by
           by_contra hm_ne
           exact hm_ne (hwm hm_ne).symm
@@ -628,7 +629,7 @@ theorem wake_far_facts
             rw [hclk_eq]; exact bne_self_eq_false _
           simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
           obtain ⟨far1, hfar1, _⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
-            (by rw [far_val]; decide))
+            (by rw [seq.FAR_val]; decide))
           rw [hfar1, bind_ok] at hw1
           obtain ⟨floor, _, hw1⟩ := bind_ok_inv hw1
           rw [(owedLaw laws).as_ref s'.owed, bind_ok, hcnt', bind_ok] at hw1
@@ -640,7 +641,7 @@ theorem wake_far_facts
           · rw [h0] at hw1
             have h0eq : (0#u64).val = seq.FAR.val := congrArg UScalar.val (ok_inj hw1)
             have h0v : (0#u64).val = 0 := rfl
-            rw [far_val] at h0eq; omega
+            rw [seq.FAR_val] at h0eq; omega
           · rw [hend] at hw1
             unfold dwalkEnd TcpLayerTopTimersWake.walkEnd at hw1
             have ho_f : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = false := by simp [howed0]
@@ -653,7 +654,7 @@ theorem wake_far_facts
               rw [hw2] at hw1
               have hw2_eq := ok_inj hw1
               have hv := h1 ⟨j, row, Nat.zero_le _, hj, hr, hnw⟩
-              rw [hw2_eq] at hv; rw [far_val] at hv; omega
+              rw [hw2_eq] at hv; rw [seq.FAR_val] at hv; omega
             · simp only [hm0, Bool.false_and, ↓reduceIte] at hw1
               exact hm0 (ok_inj hw1)
         intro j row hj hr
@@ -662,7 +663,7 @@ theorem wake_far_facts
         refine ⟨?_, ?_, fun hhalf => hnear_no hhalf j row hj hr⟩
         · have hle := hnd.2 j row (Nat.zero_le _) hj hr hnd_row
           rw [hm_far] at hle
-          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           exact UScalar.eq_of_val_eq (by omega)
         · intro p hp hhot
           have q := prepare_none_quiet mem now hRel hprep j row ⟨count, hcnt', hj, hr⟩ hnd_row
@@ -678,7 +679,7 @@ theorem wake_far_facts
     (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
       (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))) at hweq
   rw [hwake_row] at hweq
-  have hle_far : ∀ x : U64, x.val ≤ seq.FAR.val := fun x => by rw [far_val]; scalar_tac
+  have hle_far : ∀ x : U64, x.val ≤ seq.FAR.val := fun x => by rw [seq.FAR_val]; scalar_tac
   have hret_far : row.incarnation.timers.retransmit = seq.FAR :=
     UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.retransmit; omega)
   have hack_far : row.incarnation.timers.ack = seq.FAR :=

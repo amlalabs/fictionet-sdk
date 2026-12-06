@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
 
@@ -157,7 +158,7 @@ theorem owedItem_replyRst_ts {Bf Rn : Type}
   · rw [hf.2.1, hsp, hinfo.remote_port]
   · rw [hf.2.2.1, hseq]
   · rw [hf.2.2.2.1, hack]; rfl
-  · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by unfold arrive.RST; rfl]; rfl
+  · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by rewrite [arrive.RST_eq]; rfl]; rfl
   · exact hf.2.2.2.2.2.1
   · exact hf.2.2.2.2.2.2.1
   · exact hf.2.2.2.2.2.2.2.2

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.Row.Sack.Native.IngestSackBlocksHist
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,11 +83,11 @@ theorem ingest_loop_covered (sending : conn.Sending)
       simp [List.getElem?_eq_getElem hindex]
     obtain ⟨left, hleft, hleftv⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec sending.una sack.val[j.val].left (by
-        have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+        have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
         omega))
     obtain ⟨right, hright, hrightv⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec sending.una sack.val[j.val].right (by
-        have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+        have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
         omega))
     have hone : (1#usize).val = 1 := rfl
     obtain ⟨j', hnext, hnextv⟩ :=

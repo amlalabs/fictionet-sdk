@@ -83,6 +83,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the return-to-LISTEN branch -/
 
@@ -265,8 +266,8 @@ theorem deferred_return_listen_branch
   have hcold : ColdMaskSound R :=
     coldMaskSound_r2_cleared (row := opened) (coldMaskSound_clearLimitedTransmit ready hready.cold_sound)
       (~~~conn.COLD_DEFERRED)
-      (by unfold conn.COLD_DEFERRED conn.COLD_TX; decide)
-      (by unfold conn.COLD_DEFERRED conn.COLD_RX; decide) rfl
+      (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
+      (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide) rfl
       (fun ht => TcpLayerTopTimersTickReturnListenRel.coldTx_listen (row := opened) ht
         rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl)
       (fun ha hr => coldRx_close_row (row := opened) hr rfl rfl (Nat.le_refl _) hrs1

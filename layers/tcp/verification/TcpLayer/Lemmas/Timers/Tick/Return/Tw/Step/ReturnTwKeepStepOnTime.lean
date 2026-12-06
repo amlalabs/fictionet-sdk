@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,7 +230,7 @@ theorem deferredTwLive_of_not_twDue {B E : Type} {at_ now : U64} {c : conn.Conn 
   intro htw
   have hnd' : ¬ ((c.timers.time_wait.val ≤ now.val ∧ c.timers.time_wait.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ c.incarnation.tw_at_far = true)) := fun h => hnd ⟨htw, h⟩
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have htwle : c.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
   by_cases hlt : c.timers.time_wait.val < seq.FAR.val
   · left

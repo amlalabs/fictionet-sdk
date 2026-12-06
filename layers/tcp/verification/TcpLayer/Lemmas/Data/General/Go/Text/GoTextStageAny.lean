@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -226,7 +227,7 @@ theorem go_text_stage_kept_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : Po
       change seq.FAR.val < c0.recv.edge.val at k
       have e0 : c0.recv.edge.val < seq.LIMIT.val := by
         rw [edge0]; exact hedge
-      have hfar : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+      have hfar : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
       omega
 
 /-- `go_text_stage` for a segment without FIN or one whose FIN the run leaves untaken on a row

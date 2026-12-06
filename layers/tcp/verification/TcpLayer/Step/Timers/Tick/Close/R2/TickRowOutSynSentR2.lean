@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -138,7 +139,7 @@ theorem tick_row_out_syn_r2
   apply tick_row_out_r2 rel clock slot wake notIdle retransmit outstanding ?_ retry direct tick
   simp only [R2Hit, syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
     limit, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true]
-  exact ⟨elapsed.1, counted, by rw [TcpLayerTopTimersWake.far_val]; decide, elapsed.2⟩
+  exact ⟨elapsed.1, counted, by rw [seq.FAR_val]; decide, elapsed.2⟩
 
 /-- A SYN-SENT R2 expiry closes directly; its invariant supplies the unacknowledged SYN. -/
 theorem tick_row_out_syn_sent_r2

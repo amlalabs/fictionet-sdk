@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: SYN observation and advancing Karn specs -/
 
@@ -178,7 +179,7 @@ theorem arrive_ack_with_syn_observation_spec
           x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
           x.incarnation.agreed = c.incarnation.agreed ∧
           x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by
@@ -244,7 +245,7 @@ theorem arrive_ack_with_advancing_karn_spec
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       AckAdvancingKarn c c' ack := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by

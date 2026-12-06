@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A peer FIN past the kept one, routed through the kept-join steps
 
@@ -118,7 +119,7 @@ theorem peerFinKeptJoinStep_holds : PeerFinKeptJoinStep := by
       (by rw [← hfl]; exact hsyn)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   rcases hst2 with hest | hfw1 | hfw2
   · exact call _ TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_kept

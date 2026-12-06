@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the owed-replies clause of `SendRules`
 
@@ -75,7 +76,7 @@ theorem ack_flag_of_not_synSent
     | _ =>
       simp only [hst] at hflags
       have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-        simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+        simp [UScalar.val_or, arrive.SYN_eq, arrive.ACK_eq]
       rw [hflags, bits]
       decide
   · exact C.hff.ack_unless_syn (by simpa using hs)
@@ -103,8 +104,8 @@ theorem fin_bit_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) 
     f.val.testBit 0 = false := by
   have hv := congrArg UScalar.val h
   rw [UScalar.val_and, UScalar.val_or] at hv
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf] at hv
   have := congrArg (fun n => Nat.testBit n 0) hv
   simpa [Nat.testBit_and] using this
@@ -223,7 +224,7 @@ theorem and_fin_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) 
   have hb := fin_bit_of_no_syn_fin h
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and]
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hf, Nat.and_one_is_mod]
   rw [Nat.testBit_zero] at hb
   have h0 : (0#u8).val = 0 := rfl

@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.Fast.ArriveSackRecoverySpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -321,7 +322,7 @@ theorem congestion_cubic_w_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 
       exact ⟨d, hd⟩
   obtain ⟨delta, hdelta_eq⟩ := hdelta
   obtain ⟨i, hi, hiv⟩ := min64_spec delta congestion.CUBIC_DELTA_MAX_MS
-  have hdmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := by unfold congestion.CUBIC_DELTA_MAX_MS; decide
+  have hdmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := congestion.CUBIC_DELTA_MAX_MS_val
   have hi_le : i.val ≤ 2000000 := by rw [hiv, hdmax]; exact Nat.min_le_right _ _
   have hd128 : (UScalar.cast .U128 i).val = i.val := u128_cast_u64_val i
   have hm128 : (UScalar.cast .U128 mss).val = mss.val := u128_cast_u64_val mss

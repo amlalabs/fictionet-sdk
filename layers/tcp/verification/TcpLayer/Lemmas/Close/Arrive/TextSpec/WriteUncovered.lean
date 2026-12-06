@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.RingWrite
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: write_uncovered total spec -/
 
@@ -168,7 +169,7 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   unfold arrive.Conn.write_uncovered
   have hcast_d : (UScalar.cast .U64 data.len).val = data.length := by
     rw [cast_u64_usize, Slice.len_val]
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨end_pos, hend, hendv⟩ := add_ok start_pos (UScalar.cast .U64 data.len) (by rw [u64_max_eq, hcast_d]; omega)
   have h0u := zero_usize_val
   obtain ⟨r1, cur1, hloop, hst1, hln1, hcp1, hwf1, hsc1, hby1⟩ :=

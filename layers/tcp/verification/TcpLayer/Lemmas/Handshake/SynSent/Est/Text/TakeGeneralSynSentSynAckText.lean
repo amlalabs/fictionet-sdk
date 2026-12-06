@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SynSent.ArriveTextSynAck
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   have hcast : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val :=
     core.convert.num.FromU64U32.from_val_eq seg.seq
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨irs, hirs, hirsv⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq)
       (by rw [hcast, hcyc]; simp only [UScalar.max, UScalarTy.numBits]; omega))
@@ -213,7 +214,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (by
       show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
       rw [recvA]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       dsimp only
       omega)
   refine ⟨heardRow, agreedRow, _, acked, { acked with
@@ -559,8 +560,8 @@ theorem synAck_after_facts {B E : Type}
     sack_perm seg shift _ shiftOk hirsv hnxtv hheard hagree hmasked hacked hoffered hwf.2.1
   refine ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, sound, markerKept, lower, upper, stage, ?_⟩
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
   have nextEq : offered.incarnation.recv.next = nxt := by rw [o_recv]
@@ -664,8 +665,8 @@ theorem take_general_synSent_synAck_text
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg row.agreed.receive_shift ack shiftOk hirsv hnxtv hheard
     hagree hmasked hacked hoffered hwf.2.1
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hseqb : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
   have nextEq : offered.incarnation.recv.next = nxt := by rw [o_recv]

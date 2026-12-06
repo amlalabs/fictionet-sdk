@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # `Conn::retransmission_allowed`: the R1/R2 gate with the first SYN,ACK exempt
 
@@ -60,7 +61,7 @@ theorem syn_testBit_of_exempt {B E : Type} {row : conn.Conn B E} {flags : U8}
     apply h.2
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and]
-    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
     rw [h2, Nat.and_two_pow, hb]
     simp
 
@@ -71,7 +72,7 @@ theorem exempt_of_testBit {B E : Type} {row : conn.Conn B E} {flags : U8}
   refine ⟨owed, fun e => ?_⟩
   have hv := congrArg UScalar.val e
   rw [UScalar.val_and] at hv
-  have h2 : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+  have h2 : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
   rw [h2, Nat.and_two_pow, h] at hv
   simp at hv
 

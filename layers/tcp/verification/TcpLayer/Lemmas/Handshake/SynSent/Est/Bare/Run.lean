@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare row from the native run
 
@@ -131,7 +132,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   obtain ⟨-, edge, -, -, o_recv, -, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bR bM eR eM c mss ws sack seg shift ack
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have hseqw : x.seg.header.seq = UInt32.ofNat irs.val := by
     rw [hseq, hirsv, hcyc]
@@ -141,7 +142,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
-      rw [markerKept, far]; unfold seq.FAR; rfl
+      rw [markerKept, far]; rewrite [seq.FAR_eq]; rfl
     have hed : after.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
     have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
     unfold keptPeerFin

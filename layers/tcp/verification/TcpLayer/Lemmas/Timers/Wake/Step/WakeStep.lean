@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,8 +31,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerHostWalks (walk dwalk)
-open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd far_val
-  earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
@@ -111,17 +111,17 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
               have hmle := hnd.2 i row (Nat.zero_le _) hilt hrow hnd_row
               have hweq := hNB.timers_wake_eq i row ⟨count, hcnt, hilt, hrow⟩
               simp only [conn.Conn.timers] at hweq
-              rw [hmfar, far_val] at hmle
+              rw [hmfar, seq.FAR_val] at hmle
               have hwfar : row.incarnation.timers.ack.val = seq.FAR.val := by
-                have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
-                have hfv := far_val
+                have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
+                have hfv := seq.FAR_val
                 omega
               exact absurd (UScalar.eq_of_val_eq hwfar) hack_ne
         have hw_eq_m : w = m := hwm hm_ne_far
         have hw_ne_max : w.val ≠ U64.max := by
           intro hmax; apply hm_ne_far
           apply UScalar.eq_of_val_eq
-          rw [← hw_eq_m, hmax, far_val]; scalar_tac
+          rw [← hw_eq_m, hmax, seq.FAR_val]; scalar_tac
         have hw_lt_t : w.val < t := by
           by_contra hge
           apply hnot
@@ -189,17 +189,17 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
             have hmle := hmin.2.1 i row (Nat.zero_le _) hilt hrow
             have hweq := hNB.timers_wake_eq i row ⟨count, hcnt, hilt, hrow⟩
             simp only [conn.Conn.timers] at hweq
-            rw [hmfar, far_val] at hmle
+            rw [hmfar, seq.FAR_val] at hmle
             have hwfar : row.incarnation.timers.ack.val = seq.FAR.val := by
-              have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
-              have hfv := far_val
+              have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
+              have hfv := seq.FAR_val
               omega
             exact absurd (UScalar.eq_of_val_eq hwfar) hack_ne
         have hw_eq_m : w = m := hwm hm_ne_far
         have hw_ne_max : w.val ≠ U64.max := by
           intro hmax; apply hm_ne_far
           apply UScalar.eq_of_val_eq
-          rw [← hw_eq_m, hmax, far_val]; scalar_tac
+          rw [← hw_eq_m, hmax, seq.FAR_val]; scalar_tac
         have hw_lt_t : w.val < t := by
           by_contra hge
           apply hnot

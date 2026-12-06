@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -335,7 +336,7 @@ private theorem choose_rows_cold_loop_none_readback
     rw [Tcp.choose_rows_cold_loop] at hloop
     have hfix : TcpLayerStepClock.clockAt eff = eff := by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       exact TcpLayerStepClock.clockAt_of_lt _ (by omega)
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt

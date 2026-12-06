@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -181,8 +182,8 @@ theorem fin_not_head (c : conn.Conn B E) (seg : arrive.Seg)
   rw [UScalar.val_and] at hv
   have hm : (((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
       arrive.ECE) ||| arrive.CWR) ||| arrive.ACK) : U8).val = 255 - 8 := by
-    simp [arrive.SYN, arrive.RST, arrive.FIN, arrive.URG, arrive.ECE, arrive.CWR, arrive.ACK]
-  have ha : (arrive.ACK : U8).val = 16 := by simp [arrive.ACK]
+    simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq]
+  have ha : (arrive.ACK : U8).val = 16 := arrive.ACK_val
   rw [hm, ha] at hv
   have hb := congrArg (fun n => Nat.testBit n 0) hv
   simp only [Nat.testBit_and] at hb

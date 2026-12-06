@@ -16,6 +16,8 @@ import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -479,8 +481,8 @@ theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ w, Tcp.earliest_deferred mem s = ok w := by
   unfold Tcp.earliest_deferred
   have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
-    unfold DEFERRED_OWED DEFERRED_ROWS; decide
-  have hsub : 1 ≤ seq.FAR.val := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+    rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
+  have hsub : 1 ≤ seq.FAR.val := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
   obtain ⟨fm1, hfm1, hfm1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) hsub)
   have hfl : ∃ fl, (if s.deferred_at < fm1 then s.deferred_at + 1#u64 else ok fm1) = ok fl := by
     by_cases hlt : s.deferred_at < fm1

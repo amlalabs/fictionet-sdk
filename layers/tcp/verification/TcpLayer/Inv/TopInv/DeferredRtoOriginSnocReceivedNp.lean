@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,7 @@ theorem DeferredTwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf R
       row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val))
     (hlt : at_.val < A + 2 * TcpProtoSpec.mslMs) : DeferredTwLive at_ row := by
   intro _
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hat : at_.val ≤ 18446744073709551615 := by scalar_tac
   obtain ⟨htw, hflag⟩ := hex
   by_cases hgt : seq.FAR.val < A + 2 * TcpProtoSpec.mslMs
@@ -67,7 +68,7 @@ theorem DeferredTwLive.lt_anchor {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf 
     (hex : row.timers.time_wait.val = min (A + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) :
     at_.val < A + 2 * TcpProtoSpec.mslMs := by
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hat : at_.val ≤ 18446744073709551615 := by scalar_tac
   obtain ⟨htw, hflag⟩ := hex
   rcases h hst with hlt | ⟨hf, hff⟩

@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: arrive_synRecv_due_sent_plus and the due arrival -/
 
@@ -422,7 +423,7 @@ theorem arrive_synRecv_due_selected_plus
     obtain ⟨init', hcs_nm'⟩ := List.getLast?_eq_some_iff.mp hgl'
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hmax_lt := hwf'.max_lt_limit
       have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega

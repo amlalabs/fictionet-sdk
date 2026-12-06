@@ -93,6 +93,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -499,7 +500,7 @@ theorem closing_due_kept_plus
         Nat.mod_eq_of_lt hsq] at e
       exact e
     have hpos_v : pos.val = cT0.recv.next.val := by
-      have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec cT0.recv.next sg.seq (by have := env.next_lim; omega))
       rw [hpos] at hp; obtain rfl := ok_inj hp
@@ -820,8 +821,8 @@ theorem closing_due_kept_plus
           have hfin_wf := (hwf1.connected h4t1).fin_sent
           have hmax_buf := rows1.send_max_le_buf i cT0 curSlot h4t1
           have huna_iss := (rows1.syn_una_iss_sync i cT0 curSlot h4t1).2
-          have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-          have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hss := hmatch.state_sync h4t1
           rw [hla] at hss
           obtain ⟨-, -, hla_log, -⟩ := hss

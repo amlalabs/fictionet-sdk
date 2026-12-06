@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff entries and rto_sync of a deferred handoff -/
 
@@ -139,7 +140,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     have hr1 : RtoR1Due row now := hrep.1.1
     have hge3 : 3 ≤ retransmissionTimeouts inc.agreed
         (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val) := by
-      have hr1v : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+      have hr1v : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       have h3 := hr1.2.1
       rw [hr1v, hcntAfter] at h3
       exact h3.trans (Nat.min_le_left _ _)

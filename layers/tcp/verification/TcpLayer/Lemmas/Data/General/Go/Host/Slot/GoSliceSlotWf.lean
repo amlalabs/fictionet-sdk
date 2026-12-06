@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -279,7 +280,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
       (match c2.send.fin with | .Sent at' => if c2.send.una.val ≤ at'.val then 1 else 0 | _ => 0) := by
     have original := hRows.send_max_le_buf at_ c hslot hft
     have farAck : ack.val ≤ seq.FAR.val := by
-      have farLimit : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+      have farLimit : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
       omega
     cases sent : c.send.fin with
     | None | Queued =>

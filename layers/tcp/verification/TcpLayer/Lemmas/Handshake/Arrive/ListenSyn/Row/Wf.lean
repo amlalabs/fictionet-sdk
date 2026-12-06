@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the new row's well-formedness and NotBeforeInv -/
 
@@ -76,7 +77,7 @@ private theorem idle_off_of_settings (ka ut : U64) :
       ka = seq.FAR ∧ ut = seq.FAR := by
   have bound (x : U64) : x.val ≤ seq.FAR.val := by
     have far : seq.FAR.val = 18446744073709551615 := by
-      simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
     have bound : x.val < 2 ^ 64 := x.hBounds
     omega
   by_cases masked : (ka &&& ut) = seq.FAR
@@ -225,7 +226,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
      by rw [h1_sbl]; exact Nat.zero_le _,
      ⟨fun hpos => by rw [h1_sbst]; exact hpos,
       fun _ => ⟨by rw [h1_sbst]; rfl, by rw [h1_sbl]; rfl⟩⟩⟩
-  have hlim : seq.CYCLE.val < seq.LIMIT.val := by simp [seq.CYCLE, seq.LIMIT]
+  have hlim : seq.CYCLE.val < seq.LIMIT.val := by simp [seq.CYCLE_eq, seq.LIMIT_eq]
   have hkad : keepAliveDeadline row' = seq.FAR.val := by
     unfold keepAliveDeadline; simp [h1_st]
   have hutd : userTimeoutDeadline row' = seq.FAR.val := by
@@ -252,7 +253,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨by rw [h1_iss], by rw [h1_iss, h1_una], by rw [h1_una, h1_nxt], by rw [h1_nxt, h1_max],
       by rw [h1_max]; exact hlim,
       ⟨by rw [h1_una, h1_max, Nat.sub_self]; have := finRoom_le_one row'.send.fin; omega,
-        by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE, seq.LIMIT]⟩, hwnd, hmw, h1_ss, h1_rs,
+        by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩, hwnd, hmw, h1_ss, h1_rs,
       by rw [h1_irs]; exact Nat.le_add_right _ _,
       by rw [h1_irs, h1_rnxt]; exact Nat.le_succ _,
       h1_red, hed_diff, hed_sh, hed_lim, hrtt_v, hrtt_b, hrto_lo, hrto_hi,

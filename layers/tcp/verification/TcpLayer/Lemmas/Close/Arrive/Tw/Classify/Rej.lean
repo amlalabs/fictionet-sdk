@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.TwBranchEnv
 import TcpLayer.Lemmas.Close.Arrive.Tw.Spec.ArriveTextTwSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTwClassify: the rejected-segment branch -/
 
@@ -124,7 +125,7 @@ theorem tw_branch_rej
           (by have := env.htxt_s; have := env.htext_le; omega) hseq_tn env.htxt_s.symm hlift).mp hsum
       · rintro ⟨hf, hs, heq⟩
         obtain ⟨lifted, hlift, _⟩ := ok_of_spec (lift_seq_spec row.recv.next seg.seq (by
-          have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have := env.hrx_lim; omega))
         exact ⟨trivial, hf, hs, trivial, lifted, hlift,
           (finSeqOf_eq_prev_iff_lifted env.hB env.hrx_lim (by rw [env.hfl_fin, hf]) (by rw [env.hfl_syn, hs])

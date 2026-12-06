@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem rto_ms_spec {B E : Type}
   unfold conn.Conn.rto_ms fictionet_core.rtt.Tcp.impl.rto
   simp only [lift, bind_ok]
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hcast128 : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
     have hlt : 18446744073709551615 < (2 : Nat) ^ 128 := by norm_num
@@ -230,7 +231,7 @@ theorem sat_add_u64_val_far (a b : U64) :
   simp only [UScalar.val, BitVec.toNat_ofNat]
   have hmax : UScalar.max UScalarTy.U64 = seq.FAR.val := by
     have h1 : UScalar.max UScalarTy.U64 = U64.max := by scalar_tac
-    have h2 : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+    have h2 : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
     omega
   rw [hmax]
   change min seq.FAR.val (a.val + b.val) % 2 ^ UScalarTy.U64.numBits = min (a.val + b.val) seq.FAR.val
@@ -398,7 +399,7 @@ theorem seat_iss_spec {B E : Type}
     rw [BitVec.toNat_setWidth]
     exact Nat.mod_eq_of_lt hb
   have hsum : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ UScalar.max .U64 := by
-    have hcyc : seq.CYCLE.val = 2 ^ 32 := by simp [seq.CYCLE]
+    have hcyc : seq.CYCLE.val = 2 ^ 32 := seq.CYCLE_val
     rw [hiss, hcyc]; scalar_tac
   obtain ⟨start, hstart, hstartv⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hsum)

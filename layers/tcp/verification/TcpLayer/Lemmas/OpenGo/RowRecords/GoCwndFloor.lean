@@ -91,6 +91,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -385,7 +386,7 @@ theorem ack_advance_fast_floor {ack : U64}
   have saved := TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs hm hst.four
     (fast_established hRows hslot hst hm hrec henv fast) fast
   have sum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     have := henv.max_lim
     omega
   obtain ⟨_, before, after, part, full, -, -, -, -, -, tail, outcome, _, _, floor⟩ :=
@@ -436,7 +437,7 @@ theorem go_cwndFloor (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c
       · rw [probe, finalUna, una, ite_eq_left advances] at sameProbe
         rcases oldProbe with unset | ⟨_, earlier⟩
         · have limit : ack.val < seq.LIMIT.val := Nat.lt_of_le_of_lt within henv.max_lim
-          have far : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+          have far : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
           rw [unset] at sameProbe
           have values := congrArg UScalar.val sameProbe
           omega

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -679,7 +680,7 @@ theorem crossing_receive_mss_ok
   simp only [Fld.holds]
   intro _
   have hle : row'.agreed.receive_mss.val ≤ 1460 := by
-    rcases h with h | h <;> rw [h] <;> simp [conn.MSS_V4, conn.MSS_V6]
+    rcases h with h | h <;> rw [h] <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
   omega
 
 /-- No out-of-order runs: a SYN-SENT row holds none (`pre_sync_clean`) and the

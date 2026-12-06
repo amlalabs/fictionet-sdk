@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +200,7 @@ theorem keptPeerFin_fresh {Bf Rn : Type} (row : conn.Conn Bf Rn)
   rw [keptPeerFin_none_iff]
   rintro ⟨_, _, inside⟩
   rw [marker] at inside
-  have far : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; rfl
+  have far : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
   have edge : row.recv.edge.val < 2 ^ 64 := row.recv.edge.hBounds
   omega
 

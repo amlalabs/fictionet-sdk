@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -172,7 +173,7 @@ theorem synRecv_go_ecn_native
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     have recvLimit := nxtEdge.trans_lt edge
     have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
-    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     -- The ACK check: `accept_ack` on the row `synAckedRow` makes.
     obtain ⟨ack0, lifted, hout, hle0, hadv0⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage

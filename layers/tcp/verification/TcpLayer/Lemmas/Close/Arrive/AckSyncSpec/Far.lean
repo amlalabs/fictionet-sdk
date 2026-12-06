@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR -/
 
@@ -49,7 +50,7 @@ variable {B E : Type}
 /-- `seq.FAR` is the largest `u64`. -/
 private theorem eq_far_of_le {x : U64} (h : seq.FAR.val ≤ x.val) : x = seq.FAR := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hx : x.val < 2 ^ 64 := by have := x.hBounds; simpa using this
   exact UScalar.eq_of_val_eq (by omega)
 
@@ -57,7 +58,7 @@ private theorem eq_far_of_le {x : U64} (h : seq.FAR.val ≤ x.val) : x = seq.FAR
 private theorem saturating_add_far (d : U64) :
     core.num.U64.saturating_add seq.FAR d = seq.FAR := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   apply eq_far_of_le
@@ -153,7 +154,7 @@ theorem arrive_ack_with_retransmit_at_far
     (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
       (c'.timers.retransmit = c.timers.retransmit ∧
         (c.send.una.val < ack.val → ack = c.send.max))) := by
-  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by

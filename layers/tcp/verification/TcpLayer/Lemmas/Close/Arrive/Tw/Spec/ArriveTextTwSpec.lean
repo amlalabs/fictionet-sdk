@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveTextNoDataSpec
 import TcpLayer.Lemmas.Close.ReceiveState
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,7 +99,7 @@ theorem finSeqOf_eq_prev_iff_lifted {seg : Segment} {next lifted : U64} {sg_seq 
     (hseq : seg.header.seq.toNat = sg_seq.val) (htext : seg.data.length = text.val)
     (hlift : seq.lift_seq next sg_seq = ok lifted) :
     lifted.val + text.val + 1 = next.val ↔ finSeqOf seg = UInt32.ofNat next.val - 1 := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsz : UInt32.size = 4294967296 := rfl
   obtain ⟨l', hl', hlv⟩ := ok_of_spec (lift_seq_spec next sg_seq (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
@@ -133,7 +134,7 @@ theorem lift_seq_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {s
     (hseq : seg.header.seq.toNat = sg_seq.val)
     (hlift : seq.lift_seq next sg_seq = ok pos) :
     decide (pos.val ≤ las.val) = le32 seg.header.seq (UInt32.ofNat las.val) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨l', hl', hlv⟩ := ok_of_spec (lift_seq_spec next sg_seq (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
   have hsg_lt : sg_seq.val < 4294967296 := by scalar_tac
@@ -182,7 +183,7 @@ theorem ackAction_tw_iff {una maxW ack : U64} {sg_ack : U32} {s_ack : UInt32}
     (hlift : seq.lift_seq una sg_ack = ok ack) :
     ackAction true false (UInt32.ofNat una.val) (UInt32.ofNat una.val) maxW.val s_ack =
       if (ack.val < una.val - maxW.val ∨ ack.val > una.val) then .replyAck else .process := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsz : UInt32.size = 4294967296 := rfl
   obtain ⟨l', hl', hlv⟩ := ok_of_spec (lift_seq_spec una sg_ack (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'

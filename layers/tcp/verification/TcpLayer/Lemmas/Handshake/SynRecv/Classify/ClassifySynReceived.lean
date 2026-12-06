@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.SendBounds
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,8 +64,8 @@ private theorem recv_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.La
   have h2 : c.recv.irs.val ≤ c.recv.next.val := env.recv_irs_nxt
   have h3 : c.recv.next.val < seq.LIMIT.val := env.recv_nxt_lim
   have h4 : c.recv.edge.val - c.recv.next.val ≤ 1073741824 := env.recv_win
-  rw [cycle_eq] at h1
-  rw [limit_eq] at h3
+  rw [seq.CYCLE_val] at h1
+  rw [seq.LIMIT_val] at h3
   exact ⟨by omega, h3, h4⟩
 
 /-! ## The ACK stage -/

@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -131,7 +133,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
       cases mapped
   rw [ht, bind_ok]
   obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-    (by simp [conn.DEFAULT_MSS_V4])
+    (by simp [conn.DEFAULT_MSS_V4_eq])
   rw [hcg, bind_ok]
   simp only [lift, bind_ok]
   rw [settle_idle_spec, bind_ok]
@@ -362,7 +364,7 @@ theorem agree_full_spec {B E : Type}
   have ho_eq : o = conn.MSS_V4 ∨ o = conn.MSS_V6 := by
     dsimp only [o]; cases hv6 : v6 <;> simp
   have ho_le : o.val ≤ 1460 := by
-    dsimp only [o]; cases hv6 : v6 <;> simp [conn.MSS_V4, conn.MSS_V6]
+    dsimp only [o]; cases hv6 : v6 <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
   have hours : arrive.Conn.receive_mss bR bM eR eM c = ok o := by
     cases hn : c.ends.network <;> simp [arrive.Conn.receive_mss, o, v6, hn, bind_ok]
   rw [hours, bind_ok]
@@ -653,7 +655,7 @@ theorem open_active_ecn_spec {B E : Type}
     obtain ⟨t, ht⟩ := hrtt
     rw [ht, bind_ok] at hs1
     obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4])
+      (by simp [conn.DEFAULT_MSS_V4_eq])
     rw [hcg, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
     rw [settle_idle_spec, bind_ok] at hs1
@@ -697,8 +699,8 @@ theorem open_active_ecn_spec {B E : Type}
       0 < s_mss.val ∧ s_mss.val ≤ 65535 := by
     unfold user.Conn.mss_for
     cases ends.network with
-    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4], by simp [conn.DEFAULT_MSS_V4]⟩
-    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.DEFAULT_MSS_V6]⟩
+    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.DEFAULT_MSS_V4_eq]⟩
+    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.DEFAULT_MSS_V6_eq]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
   rw [hmss, bind_ok, uncurry_apply_pair]
   obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, repair, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
@@ -807,7 +809,7 @@ theorem accept_syn_full_spec {B E : Type}
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view s1.recv_buffer.storage))
   rw [hsh, bind_ok]
   have hsq := fromU64U32_val seg.seq
-  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
   rw [hi7, bind_ok]

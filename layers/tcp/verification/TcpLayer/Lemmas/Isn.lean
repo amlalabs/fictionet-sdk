@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpProtoSpec
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # The ISN the layer seats: M + F
 
@@ -38,7 +39,7 @@ theorem isn_val (key : Array U8 32#usize) (ends : conn.Ends) (now : U64)
     (core.num.U32.wrapping_mul (UScalar.cast .U32 now) ISS_PER_MS), ?_, ?_⟩
   · unfold isn
     simp [addrs, hash, lift]
-  · simp only [core.num.U32.wrapping_add_val_eq, core.num.U32.wrapping_mul_val_eq, ISS_PER_MS,
+  · simp only [core.num.U32.wrapping_add_val_eq, core.num.U32.wrapping_mul_val_eq, ISS_PER_MS_eq,
       UScalar.cast_val_eq, UScalar.size_UScalarTyU32, U32.size, U32.numBits, UScalarTy.numBits]
     have h250 : (250#u32 : U32).val = 250 := rfl
     rw [h250, Nat.mod_mul_mod, Nat.add_mod_mod, Nat.mul_comm]

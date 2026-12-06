@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinWait1FinUnackedOfGo
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A FIN taken in order on a row that may keep one (`TcpLayerTopCloseArriveFinTakeKept`)
 
@@ -203,7 +204,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       x.early = c.early := by
   have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
   have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos, hpos, hposv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)
@@ -464,7 +465,7 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       c.recv.next.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val := by
   have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
   have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos, hpos, hposv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)

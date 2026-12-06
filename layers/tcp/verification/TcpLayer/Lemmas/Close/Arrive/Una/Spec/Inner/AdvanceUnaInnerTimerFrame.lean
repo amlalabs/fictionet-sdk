@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +155,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       | .Queued => ok (conn.Fin.Queued, seq.FAR)
       | .Sent at' => ok (c.incarnation.send.fin, at')) = ok (c.incarnation.send.fin, fin_at) := by
     dsimp only [fin_at]; cases c.incarnation.send.fin <;> rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have h1_64 : (1#u64).val = 1 := rfl
   obtain ⟨iss1, hiss1, hiss1v⟩ := ok_of_spec
     (UScalar.add_spec (x := c.incarnation.send.iss) (y := 1#u64) (by rw [u64_max_eq]; omega))
@@ -228,7 +230,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     have hbit : ∀ (x : U8) (k : Nat), x.val &&& k = 0 → 247 &&& k = k →
         (((c.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| x).val &&& k) = (c.incarnation.cold_mask.val &&& k) := by
       intro x k hx hk
-      have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
+      have hn : (~~~conn.COLD_IW : U8).val = 247 := by rewrite [conn.COLD_IW_eq]; decide
       rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hx, Nat.or_zero, Nat.and_assoc, hk]
     by_cases hle : c.incarnation.send.una ≤ iss1
     · simp only [hle, ↓reduceIte]
@@ -253,18 +255,18 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         rw [UScalar.val_and, UScalar.val_and]
         have maskValue : (conn.COLD_RX ||| conn.COLD_LIMITED).val = 18 := by
           rw [UScalar.val_or]
-          unfold conn.COLD_RX conn.COLD_LIMITED
+          rewrite [conn.COLD_RX_eq, conn.COLD_LIMITED_eq]
           decide
         rw [maskValue]
         exact hbit i4 18 (by rcases hi4c with h | h <;> rw [h] <;> decide) (by decide)
       · apply UScalar.eq_of_val_eq
         rw [UScalar.val_and, UScalar.val_and]
-        exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_RX <;> decide)
-          (by unfold conn.COLD_RX; decide)
-      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_TX <;> decide)
-          (by unfold conn.COLD_TX; decide)
-      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_DEFERRED <;> decide)
-          (by unfold conn.COLD_DEFERRED; decide)
+        exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> rewrite [conn.COLD_RX_eq] <;> decide)
+          (by rewrite [conn.COLD_RX_eq]; decide)
+      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> rewrite [conn.COLD_TX_eq] <;> decide)
+          (by rewrite [conn.COLD_TX_eq]; decide)
+      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> rewrite [conn.COLD_DEFERRED_eq] <;> decide)
+          (by rewrite [conn.COLD_DEFERRED_eq]; decide)
     · simp only [hle, ↓reduceIte]
       refine ⟨c.incarnation.rtt, c.incarnation.cold_mask, rfl, hbound, rfl, rfl, rfl, rfl, fun _ => rfl,
         fun h => absurd (show c.incarnation.send.una ≤ iss1 from by

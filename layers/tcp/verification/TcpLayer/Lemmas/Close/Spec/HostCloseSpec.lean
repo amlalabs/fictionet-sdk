@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,7 +60,7 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
   have hm_eq : m = finWait1UserTimeout c := by
     apply UScalar.eq_of_val_eq
     have hfar : seq.FAR.val = 18446744073709551615 := by
-      simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+      simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
     have hx : (finWait1UserTimeout c).val ≤ 18446744073709551615 := by
       have := (finWait1UserTimeout c).hBounds
       change (finWait1UserTimeout c).val < 2 ^ 64 at this

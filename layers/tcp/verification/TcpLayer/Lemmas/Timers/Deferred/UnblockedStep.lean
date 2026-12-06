@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -541,8 +542,8 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
           (r.cold_mask &&& conn.COLD_TX).bv := by
         apply BitVec.eq_of_getElem_eq; intro k hk
         simp only [UScalar.bv_and, UScalar.bv_not, BitVec.getElem_and, BitVec.getElem_not]
-        have htx : ∀ m : Fin 8, conn.COLD_TX.bv[m.val]'(m.isLt) = decide (m.val = 0) := by unfold conn.COLD_TX; decide
-        have hdef : ∀ m : Fin 8, conn.COLD_DEFERRED.bv[m.val]'(m.isLt) = decide (m.val = 2) := by unfold conn.COLD_DEFERRED; decide
+        have htx : ∀ m : Fin 8, conn.COLD_TX.bv[m.val]'(m.isLt) = decide (m.val = 0) := by rewrite [conn.COLD_TX_eq]; decide
+        have hdef : ∀ m : Fin 8, conn.COLD_DEFERRED.bv[m.val]'(m.isLt) = decide (m.val = 2) := by rewrite [conn.COLD_DEFERRED_eq]; decide
         rw [htx ⟨k, hk⟩, hdef ⟨k, hk⟩]
         by_cases hk0 : k = 0
         · subst hk0; simp

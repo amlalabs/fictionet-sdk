@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,9 +40,9 @@ theorem coldMask_clear_deferred (m : U8) :
       ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0) ∧
     ((m.val &&& conn.COLD_RX.val) ≠ 0 →
       ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0) := by
-  have h1 : conn.COLD_TX = 1#u8 := by unfold conn.COLD_TX; rfl
-  have h2 : conn.COLD_RX = 2#u8 := by unfold conn.COLD_RX; rfl
-  have h4 : conn.COLD_DEFERRED = 4#u8 := by unfold conn.COLD_DEFERRED; rfl
+  have h1 : conn.COLD_TX = 1#u8 := by rewrite [conn.COLD_TX_eq]; rfl
+  have h2 : conn.COLD_RX = 2#u8 := by rewrite [conn.COLD_RX_eq]; rfl
+  have h4 : conn.COLD_DEFERRED = 4#u8 := by rewrite [conn.COLD_DEFERRED_eq]; rfl
   rw [h1, h2, h4]
   have h1v : (1#u8).val = 1 := rfl
   have h2v : (2#u8).val = 2 := rfl

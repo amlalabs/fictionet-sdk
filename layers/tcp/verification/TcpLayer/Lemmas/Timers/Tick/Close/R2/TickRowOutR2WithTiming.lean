@@ -46,6 +46,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -333,8 +335,8 @@ theorem tick_row_r2_rel_with_timing_cs
     rw [hrowF, hIeq]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
   have hcold : ColdMaskSound row1 := coldMaskSound_r2_cleared hcm
     (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
-    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide)
-    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide)
+    (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide)
+    (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide)
     (by rw [hrowF])
     (fun hc => coldTx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
@@ -409,7 +411,7 @@ theorem tick_row_r2_rel_with_timing_cs
         · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2.1 hnot_tw).mpr hpa
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
-      have hFp : 0 < seq.FAR.val := by rw [TcpLayerTopTimersTickRow.seq_FAR_nat]; decide
+      have hFp : 0 < seq.FAR.val := by rw [seq.FAR_val]; decide
       have hguard : now = seq.FAR → row.user_timeout_ms ≠ seq.FAR →
           row.send.una.val < row.send.max.val →
           row.outstanding_since.val + row.user_timeout_ms.val ≠ seq.FAR.val := by
@@ -446,7 +448,7 @@ theorem tick_row_r2_rel_with_timing_cs
         exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
       obtain ⟨logicalClock, countRead⟩ := retry inc hlast
       have counted := hr2.2.1
-      have r1Limit : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+      have r1Limit : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       rw [r1Limit] at counted
       rw [countRead] at counted
       have countAfter : 4 ≤ retransmissionTimeouts inc.agreed

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # TcpLayerTopTimersRowEmitResidual: the SYN,ACK Timestamps readback -/
 
@@ -156,7 +157,7 @@ theorem write_syn_ack_ts_iff {B E : Type}
   have hsyn_ne : (b.plan.flags &&& arrive.SYN) ≠ 0#u8 := by
     intro h0
     have hv := congrArg UScalar.val h0; rw [UScalar.val_and] at hv
-    have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    have hs2 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
     rw [hs2, Nat.and_two_pow, hb1] at hv; simp at hv
   have hack_ne : (b.plan.flags &&& arrive.ACK) ≠ 0#u8 := hack_iff.mp hack_t
   have htxt_le : b.plan.text.val ≤ 65535 := by

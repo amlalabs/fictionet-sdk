@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,11 +147,11 @@ theorem conn_enter_time_wait_spec {B E : Type}
       t.time_wait.val = min (now.val + 240000) U64.max ∧
       t.wake = t.time_wait := by
   unfold conn.Conn.enter_time_wait
-  have hmsl : conn.MSL_MS.val = 120000 := by unfold conn.MSL_MS; decide
+  have hmsl : conn.MSL_MS.val = 120000 := conn.MSL_MS_val
   have h2 : (2#u64).val = 2 := rfl
   have hmax64 : U64.max = 2 ^ 64 - 1 := by simp only [U64.max_def, U64.numBits, UScalarTy.numBits]
   have hfar_max : seq.FAR.val = U64.max := by
-    unfold seq.FAR; simp only [U64.max_def, U64.numBits, UScalarTy.numBits]; decide
+    rewrite [seq.FAR_eq]; simp only [U64.max_def, U64.numBits, UScalarTy.numBits]; decide
   obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := conn.MSL_MS) (by
     rw [h2, hmsl, u64_max_eq]; omega))
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := m2) (by

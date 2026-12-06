@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Specs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -179,7 +180,7 @@ theorem take_general_open_fixed_row
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
     rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       omega)]
     by_cases hgt : effective > base.clock
     · simp only [hgt, ↓reduceIte]
@@ -254,7 +255,7 @@ theorem take_general_open_fixed_closed
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
     rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       omega)]
     by_cases hgt : effective > base.clock
     · simp only [hgt, ↓reduceIte]
@@ -361,7 +362,7 @@ theorem arrive_open_sync_total_est_data
     ∃ final, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes = ok (.None, final) := by
-  have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have sendShift' : c.incarnation.agreed.send_shift.val ≤ 14 := sendShift
   have h64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]

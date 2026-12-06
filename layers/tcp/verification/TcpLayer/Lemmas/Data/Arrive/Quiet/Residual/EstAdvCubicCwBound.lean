@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,7 +202,7 @@ theorem adv_entry_budget {B E : Type}
     intro hF
     have := env.max_lim
     have := hsaved hF
-    have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     omega
   -- the row the SACK entry leaves: the budget against the flight SND.MAX - `ack`

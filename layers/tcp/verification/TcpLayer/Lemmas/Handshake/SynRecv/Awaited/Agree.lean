@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The crossing SYN,ACK of the log meets the native marking tests (`TcpLayerTopHandshakeSynRecvAwaitedAgree`)
 
@@ -82,7 +83,7 @@ theorem native_tests_of_crossingSynAck (row : conn.Conn Bf Rn) (p : List Event)
       have hirs := peer th hth
       have hS : sg.seq.val < 4294967296 := by scalar_tac
       have hA : sg.ack.val < 4294967296 := by scalar_tac
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       constructor
       · obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val row.recv.irs
         have e : UInt32.ofNat sg.seq.val = UInt32.ofNat row.recv.irs.val := by

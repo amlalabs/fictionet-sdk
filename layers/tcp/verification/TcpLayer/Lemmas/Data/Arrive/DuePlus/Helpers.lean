@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Due open-data arrival carrying `TcpTopInvPlus`
 
@@ -232,7 +233,7 @@ theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
 
 private theorem u64_le_far (u : U64) : u.val ≤ seq.FAR.val := by
-  unfold seq.FAR; exact Nat.le_of_lt_succ u.hBounds
+  rewrite [seq.FAR_eq]; exact Nat.le_of_lt_succ u.hBounds
 
 theorem u64_lt_far_iff (u : U64) : u.val < seq.FAR.val ↔ u ≠ seq.FAR :=
   ⟨fun h he => by rw [he] at h; exact Nat.lt_irrefl _ h,

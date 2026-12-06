@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,15 +101,15 @@ theorem nonProcExtra_of_sr_run {M : Type}
   have hst := env.state
   have hB : 4294967296 ≤ c.recv.next.val := by
     have h1 := env.recv_cycle; have h2 := env.recv_irs_nxt
-    have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+    have hc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have h3 := env.recv_nxt_lim; have hl : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have h3 := env.recv_nxt_lim; have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     omega
   have hW : c.recv.edge.val - c.recv.next.val ≤ 1073741824 := env.recv_win
   have hU2 : c.send.una.val < 2 ^ 62 := by
     have h1 := env.send_una_nxt; have h2 := env.send_nxt_max; have h3 := env.send_max_lim
-    have hl : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     omega
   have hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false :=
     TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inr (fun e =>

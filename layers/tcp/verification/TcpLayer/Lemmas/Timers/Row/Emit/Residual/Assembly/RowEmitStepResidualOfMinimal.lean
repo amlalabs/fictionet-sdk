@@ -92,6 +92,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Stream.SendData
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -161,18 +162,18 @@ theorem syn_ack_ts_stamps_of_emit {B E : Type}
   have hnss : row.incarnation.state ≠ .SynSent := by
     intro h0
     rw [h0] at hfl
-    have hb4 : b.plan.flags.val.testBit 4 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb4 : b.plan.flags.val.testBit 4 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
     rw [hack_bit, hb4] at hack1; cases hack1
   have hsa_fl : b.plan.flags = arrive.SYN ||| arrive.ACK := by
     rw [hfl]; cases h0 : row.incarnation.state <;> simp_all
   have hb5 : b.plan.flags.val.testBit 5 = false := by
-    rw [hsa_fl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    rw [hsa_fl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
   have hb6 : b.plan.flags.val.testBit 6 = false := by
-    rw [hsa_fl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    rw [hsa_fl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
   have hb7 : b.plan.flags.val.testBit 7 = false := by
-    rw [hsa_fl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    rw [hsa_fl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
   have hb4 : b.plan.flags.val.testBit 4 = true := by
-    rw [hsa_fl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    rw [hsa_fl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
   obtain ⟨_, _, _, hts, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
     b len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
   refine ⟨hnss, ?_⟩
@@ -293,7 +294,7 @@ theorem rowEmitStepResidual_of_minimal
     have masked :
         (s'.built.plan.flags &&& arrive.ACK).val =
           if s'.built.plan.flags.val.testBit 4 then 16 else 0 := by
-      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by unfold arrive.ACK; decide, Nat.and_two_pow]
+      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by rewrite [arrive.ACK_eq]; decide, Nat.and_two_pow]
       cases s'.built.plan.flags.val.testBit 4 <;> rfl
     constructor
     · intro bit zero
@@ -410,13 +411,13 @@ theorem rowEmitStepResidual_of_minimal
           cases hst : row.incarnation.state <;> simp only [hst] at h <;>
             first | exact (hss' hst).elim | exact h
         have hb5 : s'.built.plan.flags.val.testBit 5 = false := by
-          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+          rw [hfl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         have hb6 : s'.built.plan.flags.val.testBit 6 = false := by
-          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+          rw [hfl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         have hb7 : s'.built.plan.flags.val.testBit 7 = false := by
-          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+          rw [hfl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         have hb4 : s'.built.plan.flags.val.testBit 4 = true := by
-          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+          rw [hfl, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         obtain ⟨_, hws, _, hts, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
           s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
         rw [hb1, hb4] at hws hts
@@ -632,7 +633,7 @@ theorem rowEmitStepResidual_of_minimal
         intro h0; exact (bne_iff_ne.mp hfin_b) ((syn_fin_fin_eq _).mpr h0)
       have hv : (s'.built.plan.flags &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
       rw [UScalar.val_and] at hv
-      have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [hf1, Nat.and_two_pow] at hv
       cases hb : s'.built.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
     have hsynbit : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
@@ -642,7 +643,7 @@ theorem rowEmitStepResidual_of_minimal
         intro h0; exact (bne_iff_ne.mp hsyn_b) ((syn_fin_syn_eq _).mpr h0)
       have hv : (s'.built.plan.flags &&& arrive.SYN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
       rw [UScalar.val_and] at hv
-      have hf1 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      have hf1 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
       rw [hf1, Nat.and_two_pow] at hv
       cases hb : s'.built.plan.flags.val.testBit 1 <;> simp [hb] at hv; rfl
     -- The FIN ends at SND.MAX + 1 only when it has not gone.
@@ -864,14 +865,14 @@ theorem rowEmitStepResidual_of_minimal
     · exfalso
       have h1 : row.send.una.val ≤ s'.built.plan.seq.val := hge.1
       omega
-    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
     obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
       s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
     refine ⟨congrArg UScalar.val h2, ?_, ?_, ?_, ?_⟩
-    · rw [hack_bit, hfl]; unfold arrive.ACK; decide
-    · rw [hfin, hfl]; unfold arrive.ACK; decide
+    · rw [hack_bit, hfl]; rewrite [arrive.ACK_eq]; decide
+    · rw [hfin, hfl]; rewrite [arrive.ACK_eq]; decide
     · rw [hurgw]
       have hnot : ¬ row.incarnation.send.una.val ≤ s'.built.plan.seq.val := by
         change ¬ row.send.una.val ≤ s'.built.plan.seq.val; omega
@@ -900,7 +901,7 @@ theorem rowEmitStepResidual_of_minimal
       rw [hfl]
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and]
-      simp [arrive.ACK, arrive.FIN]
+      simp [arrive.ACK_eq, arrive.FIN_eq]
     obtain ⟨hown, hntw, -⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
     obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
     have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
@@ -1058,7 +1059,7 @@ theorem rowEmitStepResidual_of_minimal
       rw [hss'] at hfl
       have hne := hack_iff.mp ha1
       rw [hfl] at hne
-      exact hne (by unfold arrive.SYN arrive.ACK; decide)
+      exact hne (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
     have hnx : row.incarnation.send.next = row.incarnation.send.iss :=
       (hff.syn_only_at_unacked hbit1).resolve_left hns
     have hun : row.send.una = row.send.iss := by
@@ -1204,8 +1205,8 @@ theorem rowEmitStepResidual_of_minimal
     have hbits : s'.built.plan.flags.val.testBit 5 = false ∧
         s'.built.plan.flags.val.testBit 6 = false ∧ s'.built.plan.flags.val.testBit 7 = false := by
       rcases hor with e | e <;> rw [e]
-      · unfold arrive.SYN; decide
-      · rw [UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+      · rewrite [arrive.SYN_eq]; decide
+      · rw [UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
     obtain ⟨_, _, hsp, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built
       hd.len out out' seg ready hspan hbits.1 hbits.2.1 hbits.2.2 hwr hencs
     have hon' : row.incarnation.agreed.sack = conn.Sack.On := hon
@@ -1228,8 +1229,8 @@ theorem rowEmitStepResidual_of_minimal
     have hbits : s'.built.plan.flags.val.testBit 5 = false ∧
         s'.built.plan.flags.val.testBit 6 = false ∧ s'.built.plan.flags.val.testBit 7 = false := by
       rcases hor with e | e <;> rw [e]
-      · unfold arrive.SYN; decide
-      · rw [UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+      · rewrite [arrive.SYN_eq]; decide
+      · rw [UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
     obtain ⟨_, hws, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built
       hd.len out out' seg ready hspan hbits.1 hbits.2.1 hbits.2.2 hwr hencs
     rw [hws, hbit1, hbit4]
@@ -1249,10 +1250,10 @@ theorem rowEmitStepResidual_of_minimal
       rw [hff.syn_flags (hff.synSent_only hss0).2.2]
       have h0 : row.incarnation.state = .SynSent := hss0
       simp only [h0]
-    have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; unfold arrive.SYN; decide
-    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.SYN; decide
-    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.SYN; decide
-    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.SYN_eq]; decide
     have hoff : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row := by
       unfold TcpLayerUser.connSynTimestampOffer
       simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, hcore.send_cold_active_ts_offer_eq,
@@ -1306,9 +1307,9 @@ theorem rowEmitStepResidual_of_minimal
   have hka_urg : s'.built.plan.flags = arrive.ACK →
       s'.built.plan.seq.val < row.incarnation.send.una.val → seg.header.flags.urg = false := by
     intro hfl hlt
-    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
-    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
     obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
       s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
     rw [hurgw]

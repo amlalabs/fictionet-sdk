@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -440,7 +441,7 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
       have hz := congrArg UScalar.val z
       rw [UScalar.val_and] at hz
       have eight : (conn.COLD_TX ||| conn.COLD_IW).val &&& conn.COLD_IW.val = conn.COLD_IW.val := by
-        unfold conn.COLD_TX conn.COLD_IW; decide
+        rewrite [conn.COLD_TX_eq, conn.COLD_IW_eq]; decide
       change row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0
       rw [← eight, ← Nat.and_assoc, hz]
       simp

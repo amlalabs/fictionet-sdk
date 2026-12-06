@@ -52,6 +52,8 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Log
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Icmp.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -294,7 +296,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   fun r_new => laws.rows.2.1 s.rows at_ row row_mut_back hrmut r_new
                 have hwf_i := hrows.slot_wf at_ row hslot
                 have hf_i := hwf_i.connected hft
-                have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+                have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
                 have huna_lt : row.send.una.val < 2 ^ 62 := by
                   have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega
                 obtain ⟨said, eff_i, row1, hreading, hicmp, hcases⟩ := icmp_error_with_quote_spec
@@ -701,7 +703,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                               rw [wire]
                               have belowNative := rejected.2
                               change mtu.val < icmp.MTU_MIN_V4.val at belowNative
-                              rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at belowNative
+                              rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide] at belowNative
                               exact belowNative
                           · have rejected : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
                             have wire : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := by
@@ -710,7 +712,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             left
                             rw [wire]
                             change mtu.val < icmp.MTU_MIN_V6.val at rejected
-                            rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
+                            rw [show icmp.MTU_MIN_V6.val = 1280 by rewrite [icmp.MTU_MIN_V6_eq]; decide] at rejected
                             exact rejected
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [final]; split <;> rfl)

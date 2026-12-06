@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A peer FIN taken in order: the log and the state moves (`TcpLayerTopCloseArrivePeerFinInOrderState`)
 
@@ -633,13 +634,13 @@ theorem peerFin_finWait1_in_order_state_sync
           have hlif : ack.val % 4294967296 = sg.ack.val := by
             have hb2 : c.send.una.val < 2 ^ 62 := by
               have := env.una_le_max; have := env.max_lim
-              rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; omega
+              rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; omega
             have hl := TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hb2
             rw [hlift] at hl; simp only [Aeneas.Std.WP.spec_ok] at hl
             have hlt := sg.ack.hBounds; simp only [UScalarTy.U32_numBits_eq] at hlt
             have hlo0 : 4294967296 ≤ c.send.una.val := by
               have h1 := env.iss_lo; have h2 := env.iss_le_una
-              rw [show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; decide] at h1; omega
+              rw [show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; decide] at h1; omega
             rw [hl]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
             split <;> omega
           change x.seg.header.ack = UInt32.ofNat ack.val

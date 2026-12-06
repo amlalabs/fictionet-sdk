@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Quiet.TickQuietTimers
 import TcpLayer.Lemmas.Timers.Quiet.UnvisitedQuietWfStep
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,13 +159,13 @@ private theorem offer_none_quiet
           fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
   · simp only [hwfar, ↓reduceIte] at h
     have hw_far : row.incarnation.timers.wake.val = seq.FAR.val := by
-      have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+      have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
       have : ¬ row.incarnation.timers.wake.val < seq.FAR.val :=
         fun finite => hwfar (TcpLayerTier1.offerWakeActive_of_finite finite)
       omega
     have hweq := hwf.wake_eq
     have hack_far : row.incarnation.timers.ack = seq.FAR := by
-      have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+      have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
       exact UScalar.eq_of_val_eq (by omega)
     exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 howed hcap hmut0 (le_of_eq heff_v)
       ⟨fun hne => absurd hack_far hne, fun hlt => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
@@ -682,7 +683,7 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
   have hmax_lt : max s.clock.val (callTime now) < seq.FAR.val := by
     unfold Machines.Rfc.clock at hclk_lt
     rw [← hRel.clock_inv.clock_eq] at hclk_lt
-    rw [far_val]
+    rw [seq.FAR_val]
     have : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
     omega
   exact progress_clause4_advance now w hRel hprep hwake hw_ne hclk_lt hplan_s'

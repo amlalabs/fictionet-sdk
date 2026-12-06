@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -176,8 +177,8 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have hcold : ColdMaskSound (listenOf rowI rs cm) :=
     TcpLayerTopTimersTickCloseR2Row.coldMaskSound_r2_cleared (row := opened) sound
       (~~~conn.COLD_DEFERRED)
-      (by unfold conn.COLD_DEFERRED conn.COLD_TX; decide)
-      (by unfold conn.COLD_DEFERRED conn.COLD_RX; decide) rfl
+      (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
+      (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide) rfl
       (fun ht => coldTx_listen (row := opened) ht rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl)
       (fun ha hr => TcpLayerTopTimersTickCloseRow.coldRx_close_row (row := opened) hr rfl rfl
         (Nat.le_refl _) hrs1 (by rw [ha]; rfl) rfl rfl rfl rfl)

@@ -66,4 +66,12 @@ theorem conn.DEFAULT_CHALLENGE_LIMIT_eq : conn.DEFAULT_CHALLENGE_LIMIT = 100#u32
 
 theorem conn.DEFAULT_CHALLENGE_LIMIT_val : conn.DEFAULT_CHALLENGE_LIMIT.val = 100 := by rw [conn.DEFAULT_CHALLENGE_LIMIT_eq]; rfl
 
+theorem conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq : conn.DEFAULT_CHALLENGE_INTERVAL_MS = 1000#u64 := by unfold conn.DEFAULT_CHALLENGE_INTERVAL_MS; rfl
+
+theorem conn.DEFAULT_CHALLENGE_INTERVAL_MS_val : conn.DEFAULT_CHALLENGE_INTERVAL_MS.val = 1000 := by rw [conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]; rfl
+
+theorem conn.DEFAULT_R2_MS_eq : conn.DEFAULT_R2_MS = 180000#u64 := by unfold conn.DEFAULT_R2_MS; rfl
+
+theorem conn.DEFAULT_R2_MS_val : conn.DEFAULT_R2_MS.val = 180000 := by rw [conn.DEFAULT_R2_MS_eq]; rfl
+
 end fictionet_layer_tcp

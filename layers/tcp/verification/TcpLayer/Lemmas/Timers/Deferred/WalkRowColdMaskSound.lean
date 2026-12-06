@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,7 +94,7 @@ private theorem cleared_preserves_cold_tx (c : U8) :
   have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv = (c &&& conn.COLD_TX).bv := by
     rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
     have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-      unfold conn.COLD_DEFERRED conn.COLD_TX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide
     rw [h1]
   exact congrArg BitVec.toNat hbv
 
@@ -103,7 +104,7 @@ private theorem cleared_preserves_cold_rx (c : U8) :
   have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX).bv = (c &&& conn.COLD_RX).bv := by
     rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
     have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide
     rw [h1]
   exact congrArg BitVec.toNat hbv
 
@@ -150,7 +151,7 @@ theorem walkRow_limited {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
           (r.cold_mask &&& conn.COLD_LIMITED).bv := by
         rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
         have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_LIMITED.bv = conn.COLD_LIMITED.bv := by
-          unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+          rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide
         rw [h1]
       exact congrArg BitVec.toNat hbv
     · rfl
@@ -170,7 +171,7 @@ theorem walkRow_iw {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
           (r.cold_mask &&& conn.COLD_IW).bv := by
         rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
         have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_IW.bv = conn.COLD_IW.bv := by
-          unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+          rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
         rw [h1]
       exact congrArg BitVec.toNat hbv
     · rfl

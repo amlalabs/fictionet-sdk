@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Class D of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClassD`)
 
@@ -179,10 +180,10 @@ theorem enters_false (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   -- the native duplicate test
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
   have hge : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans H.env.iss_lo H.env.iss_le_una
   have hlt62 : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact hlim
   obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt62)
@@ -533,7 +534,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
       refine ⟨th, ?_⟩
       rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataGeneralGo.connRtoU64_val_far] at hdl
       have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         simp [U64.max, U64.numBits]
       rw [hmax, hfar] at hdl

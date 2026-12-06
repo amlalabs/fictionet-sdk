@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +65,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       TakeTextBytesPost lwB lwE c c' seg bytes pos_u.val ∧
       (¬ TcpLayerArrive.KeptFin c → ¬ TcpLayerArrive.KeptFin c') ∧ KeptOffNextPost lwE c c' seg ∧
       MarkerKept c c' := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hedge_u64 : c.recv.edge.val ≤ U64.max := by
     have := c.recv.edge.hBounds; rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits] at *; omega
   set lo_acc := max pos_u.val c.recv.next.val
@@ -325,7 +326,7 @@ theorem arrive_text_open_bytes_marker {B E : Type}
       ArriveTextOpenPost lwB lwE c c' seg bytes ∧
       (¬ TcpLayerArrive.KeptFin c → ¬ TcpLayerArrive.KeptFin c') ∧ KeptOffNextPost lwE c c' seg ∧
       MarkerKept c c' := by
-  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos_u, hpos_u, hpos_uv⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext_lt)
   have hadd0 : pos_u + 0#u64 = ok pos_u := by

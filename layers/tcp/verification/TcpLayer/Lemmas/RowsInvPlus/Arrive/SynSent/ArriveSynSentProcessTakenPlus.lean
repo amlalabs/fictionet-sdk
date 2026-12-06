@@ -97,6 +97,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,9 +199,9 @@ theorem arrive_synSent_synAck_bare_taken_plus
     rw [flagSpec]; exact ok_inj ((TcpLayerArrive.has_fin sg.flags).symm.trans
       (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN))
   have wireEce : spec.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
-    rw [flagSpec]; exact wire_bit_loc sg.flags arrive.ECE 6 (by simp [arrive.ECE])
+    rw [flagSpec]; exact wire_bit_loc sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])
   have wireCwr : spec.header.flags.cwr = ((sg.flags &&& arrive.CWR) != 0#u8) := by
-    rw [flagSpec]; exact wire_bit_loc sg.flags arrive.CWR 7 (by simp [arrive.CWR])
+    rw [flagSpec]; exact wire_bit_loc sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq])
   have bareParts : ((sg.flags &&& arrive.URG) != 0#u8) = false ∧ sg.text.val = 0 ∧
       ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
     have hb' := bare
@@ -274,7 +277,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have shiftBound := bound.receive_shift_le
   have rttValid := bound.config_valid
   have rttBounded := bound.estimate_bounded
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, rbuf0, maxBound, shiftWanted, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
@@ -361,7 +364,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       fx.early_far hwf rttValid rttBounded ackSet lifted good accepts noRst synSet roomAll shiftBound
       hlt hfit arrival bare
   have hwfC := (rows.slot_wf at_ row slot).connected fourTuple
-  have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hackmod : ack.val % 4294967296 = sg.ack.val := by
     have hl : ack.val = TcpLayerAcceptable.lifted row.send.una.val sg.ack.val := by
       obtain ⟨ack', lifted', hv⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
@@ -413,7 +416,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hpeerDef : TcpLayerTier1.peerSendMss row.ends.network none = defaultSendMss net'.version := by
     have hrev := reverseNetwork
     cases net <;> cases hrow : row.ends.network <;> rw [hrow] at hrev <;> unfold NetMatches at hrev <;>
-      first | exact False.elim hrev | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]; rfl)
+      first | exact False.elim hrev | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]; rfl)
   have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
       (inc.proto ++ [.received x]) a' :=
     TcpLayerTopHandshakeSynSentEstBurst.synAck_agreedOk net'.version _ c decoded.options.mss

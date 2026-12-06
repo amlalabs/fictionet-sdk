@@ -35,6 +35,9 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopStreamR2: R2 is not reached at a stream send
 
@@ -219,7 +222,7 @@ theorem row_r2_new {nm : Nat} {x : Tx}
         rw [hfl]; cases h0 : row.incarnation.state <;> simp_all
       unfold Segment.isSynAck
       rw [hsyn, hack, hflags, UScalar.val_or]
-      unfold arrive.SYN arrive.ACK
+      rewrite [arrive.SYN_eq, arrive.ACK_eq]
       decide
     · have hissMax : row.send.iss.val < row.send.max.val := by rw [← hunaIss]; exact hlt
       obtain ⟨hi, -⟩ := hrm.snd_sync four hissMax
@@ -254,7 +257,7 @@ theorem row_r2_new {nm : Nat} {x : Tx}
     cases hg : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) with
     | none => rw [hg] at hany; cases hany
     | some f => rw [hg] at hany; exact ⟨f, rfl, by simpa using hany⟩
-  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have hcountv : 3 < row.retrans.retransmissions.val := by
     change row.incarnation.retrans.retransmissions.val = _ at hcount
     change 3 < row.incarnation.retrans.retransmissions.val
@@ -263,7 +266,7 @@ theorem row_r2_new {nm : Nat} {x : Tx}
     rw [this]
     change 4 ≤ retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) at hcnt4
     omega
-  have hFAR := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hFAR := seq.FAR_val
   -- the threshold's time
   have hbound (v : U64) : v.val ≤ seq.FAR.val := by
     rw [hFAR]; have := v.hBounds; dsimp only [UScalar.max, UScalarTy.numBits] at this; omega

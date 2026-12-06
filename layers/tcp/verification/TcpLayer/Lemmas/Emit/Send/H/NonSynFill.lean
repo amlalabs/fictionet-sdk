@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the non-SYN clause of `SendRules`
 
@@ -57,8 +58,8 @@ private theorem syn_fin_zero_of_bits (flags : U8) (b0 : flags.val.testBit 0 = fa
     (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and, UScalar.val_or]
-  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
-  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
   rw [hs, hf]
   show flags.val &&& (2 ||| 1) = 0
   apply Nat.eq_of_testBit_eq
@@ -180,9 +181,9 @@ theorem nonSyn_of_ctx
         rcases hheld.2.2.1 (runsLaw laws) hiu hun hnm with h | ⟨_, _, _, h⟩
         · exfalso; have := h.1; omega
         · exact h
-      have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
-      have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
-      have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+      have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+      have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+      have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
       obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
         s'.built hd.len out out' seg C.ready C.hspan hb5 hb6 hb7 C.hwr C.hencs
       have hurg : seg.header.flags.urg = false := by

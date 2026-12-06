@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -134,7 +135,7 @@ theorem receive_kept_fin_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     { c0 with incarnation.ack_owed := ao } finU hlenY
   rw [hhold] at hhold'
   obtain rfl := TcpLayerArrive.ok_inj hhold'
-  have hfar : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hfar : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
   have kf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have kf2 : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   have n0v : c0.recv.next.val = c.recv.next.val := by rw [n0]

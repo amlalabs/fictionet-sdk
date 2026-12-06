@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -232,8 +233,8 @@ theorem advancing_post_una
     -- fifth check, "If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state")
     (c.send.una = c.send.iss →
       (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true) := by
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by omega
   have hU2 : c.send.una.val < 2 ^ 62 := by omega
   have haw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -653,7 +654,7 @@ theorem timeWait_send_facts
   have hidle_eq : row.timers.idle = row.user_timeout_at := by
     apply UScalar.eq_of_val_eq
     rw [hidle_ex.1, hka_far]
-    have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     have hb := row.user_timeout_at.hBounds; change row.user_timeout_at.val < 2 ^ 64 at hb
     omega
   have hrecv_fin : row.recv.fin = true := by

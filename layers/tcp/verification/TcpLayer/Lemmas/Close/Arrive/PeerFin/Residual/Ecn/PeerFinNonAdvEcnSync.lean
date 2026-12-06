@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.SackEcn.FillSackRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -130,7 +131,7 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
       hrun hr' hm hpass hsyn' hack' hgo
   have hA : isAcc = true := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
-      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
       exact this
     have hmiss : rxMissing c arv.segment = false := by
       cases h0 : rxMissing c arv.segment; rfl; simp [rxVerd, h0] at hverd
@@ -503,7 +504,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     · -- TIME-WAIT turns the retransmission timer off (`seq.FAR`)
       rw [htwFar htw]
       have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
       have hbd := c.timers.retransmit.hBounds
       simp at hbd
       omega

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,8 +232,8 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
               · rename_i hlt; cases ok_inj hb; have : ¬ room.val < _ := hlt; omega
             simp only [lift] at hsm
             cases ok_inj hsm
-            have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-            have h1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+            have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+            have h1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
             obtain ⟨l', hl', hl'v⟩ := TcpLayerAcceptable.ok_of_spec
               (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) h1)
             rw [hl'] at hl
@@ -241,7 +242,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
             have hcapv : ¬ (core.num.U64.saturating_add c.incarnation.recv.next b).val < l'.val := hcap
             rw [core.num.U64.saturating_add_val_eq] at hcapv
             obtain ⟨e, he, hfin⟩ := bind_ok_inv hfin
-            have h2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+            have h2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
             obtain ⟨e', he', he'v⟩ := TcpLayerAcceptable.ok_of_spec
               (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) h2)
             rw [he'] at he
@@ -353,7 +354,7 @@ end
 
 theorem u64_le_far (u : U64) : u.val ≤ seq.FAR.val := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have h := u.hBounds
   simp at h
   rw [hfar]

@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.Stream.Closed.Close
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Class B on an ACK of nothing new (`TcpLayerTopCloseArriveClosingGoClassBNonadv`)
 
@@ -196,10 +197,10 @@ theorem nonadv_noadv (H : CTX) (hle : ack.val ≤ c.send.una.val)
   · have hlim : c.send.una.val < seq.LIMIT.val :=
       Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
     have hge4 : 4294967296 ≤ c.send.una.val := by
-      rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+      rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
       exact Nat.le_trans H.env.iss_lo H.env.iss_le_una
     have hlt62 : c.send.una.val < 2 ^ 62 := by
-      rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+      rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
       exact hlim
     obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt62)
@@ -464,10 +465,10 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have fdup' := hframe'.duplicate_acks_kept
   -- the arrival's SEG.ACK against SND.UNA on the wire
   have hge : 4294967296 ≤ c.send.una.val := by
-    rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+    rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
     exact Nat.le_trans H.env.iss_lo H.env.iss_le_una
   have hlt62 : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact hlim
   obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt62)

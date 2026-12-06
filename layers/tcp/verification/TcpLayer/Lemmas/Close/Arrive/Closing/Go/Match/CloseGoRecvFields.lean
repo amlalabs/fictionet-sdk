@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -612,10 +613,10 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hes : ∀ e ∈ es, ReactEntry e)
     (hadv : c.send.una.val < c'.send.una.val) :
     Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una
-    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
   have hU2 : c.send.una.val < 2 ^ 62 := by
     have := env.una_le_max; have := env.max_lim; rw [hlim] at this; omega

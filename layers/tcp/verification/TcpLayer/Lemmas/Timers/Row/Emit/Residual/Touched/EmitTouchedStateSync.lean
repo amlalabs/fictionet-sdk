@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,7 +138,7 @@ theorem keepAliveForm_facts {st : SndState} {sg : Segment}
 /-- Bit 4 of a flag byte is the `ACK` mask: a set bit 4 makes `flags &&& ACK` nonzero. -/
 theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
     (f &&& arrive.ACK) ≠ 0#u8 := by
-  have hm : arrive.ACK.val = 2 ^ 4 := by simp [arrive.ACK]
+  have hm : arrive.ACK.val = 2 ^ 4 := arrive.ACK_val
   have hval : (f &&& arrive.ACK).val = if f.val.testBit 4 then 2 ^ 4 else 0 := by
     rw [UScalar.val_and, hm, Nat.and_two_pow]
     cases f.val.testBit 4 <;> simp
@@ -182,7 +183,7 @@ theorem emit_win_le_nonSyn {Bf Rn : Type}
   have hsyn0 : ((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
     apply (syn_fin_syn_eq _).mpr
     apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-    have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    have hs2 : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
     rw [hs2, Nat.and_two_pow, hbit1]; rfl
   have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2.1 hsyn0
   have hshift : rcvShiftNow inc.agreed inc.proto ≤ row.incarnation.agreed.receive_shift.val := by
@@ -436,24 +437,24 @@ theorem segLen_eq_end {B E : Type} {c c1 : conn.Conn B E} {pl : output.Plan} {e 
     · symm; apply Bool.eq_false_iff.mpr; intro hne
       apply bne_iff_ne.mp hne; apply (syn_fin_syn_eq _).mpr
       apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
       rw [this, Nat.and_two_pow, hb]; rfl
     · symm; apply bne_iff_ne.mpr; intro h0
       have hs0 := (syn_fin_syn_eq _).mp h0
       have hv := congrArg UScalar.val hs0; rw [UScalar.val_and] at hv
-      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
       rw [this, Nat.and_two_pow, hb] at hv; simp at hv
   have hf_iff : pl.flags.val.testBit 0 = (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) := by
     cases hb : pl.flags.val.testBit 0
     · symm; apply Bool.eq_false_iff.mpr; intro hne
       apply bne_iff_ne.mp hne; apply (syn_fin_fin_eq _).mpr
       apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [this, Nat.and_two_pow, hb]; rfl
     · symm; apply bne_iff_ne.mpr; intro h0
       have hf0 := (syn_fin_fin_eq _).mp h0
       have hv := congrArg UScalar.val hf0; rw [UScalar.val_and] at hv
-      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [this, Nat.and_two_pow, hb] at hv; simp at hv
   rw [hs_iff, hf_iff]; omega
 
@@ -515,7 +516,7 @@ theorem emit_syn_ack_iff {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {
   have hmask : ∀ fl : U8, (fl &&& arrive.ACK) ≠ 0#u8 ↔ fl.val.testBit 4 = true := by
     intro fl
     have masked : (fl &&& arrive.ACK).val = if fl.val.testBit 4 then 16 else 0 := by
-      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by unfold arrive.ACK; decide, Nat.and_two_pow]
+      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by rewrite [arrive.ACK_eq]; decide, Nat.and_two_pow]
       cases fl.val.testBit 4 <;> rfl
     constructor
     · intro nonzero
@@ -533,8 +534,8 @@ theorem emit_syn_ack_iff {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {
   change _ ↔ row.incarnation.state ≠ .SynSent
   cases row.incarnation.state <;> simp
   all_goals first
-    | (unfold arrive.SYN; decide)
-    | (unfold arrive.SYN arrive.ACK; decide)
+    | (rewrite [arrive.SYN_eq]; decide)
+    | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
 
 /-- A SYN planned outside SYN-SENT goes before our SYN is acknowledged
 (`PlanFlagFacts.syn_only_at_unacked`, ISS <= SND.UNA <= SND.NXT). -/
@@ -723,7 +724,7 @@ theorem probeAtSync_after_emit
         simp [heff, h0, hw_eq]
     have hsynF : tx.seg.header.flags.syn = false := by
       rw [hsyn_bit]
-      have hs2 : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
+      have hs2 : arrive.SYN.val = 2 := arrive.SYN_val
       have h := congrArg UScalar.val hs
       rw [UScalar.val_and, hs2] at h
       have hh := Nat.and_two_pow s'.built.plan.flags.val 1
@@ -731,7 +732,7 @@ theorem probeAtSync_after_emit
       cases hb : s'.built.plan.flags.val.testBit 1 <;> simp_all
     have hfinF : tx.seg.header.flags.fin = false := by
       rw [hfin_bit]
-      have hs1 : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+      have hs1 : arrive.FIN.val = 1 := arrive.FIN_val
       have h := congrArg UScalar.val hfn
       rw [UScalar.val_and, hs1] at h
       have hh := Nat.and_two_pow s'.built.plan.flags.val 0

@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -492,7 +494,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
       rw [hbv_val, hbv_val, ← BitVec.toNat_and]; rfl
     rw [hbv, BitVec.and_assoc]
     have hnot : (~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv : BitVec 8) = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+      rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
     rw [hnot, BitVec.and_zero]; rfl
   refine ⟨cm, ?_, hdef0, hsound⟩
   unfold arrive.Conn.reset
@@ -527,7 +529,7 @@ private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
       wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val ∧
       seq.in_window c.incarnation.recv.next wnd pos =
         ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
-  have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have limitVal : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
       wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
     unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
@@ -638,7 +640,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
         (pos ≠ c.incarnation.recv.next →
           ¬ (c.incarnation.recv.next.val < pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)) →
           c' = c) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
   by_cases heq : pos = c.incarnation.recv.next
   · obtain ⟨cm, hrst, hdef0, hsound⟩ := reset_sync_spec iR iM eR eM c hns

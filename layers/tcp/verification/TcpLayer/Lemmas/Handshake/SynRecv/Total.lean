@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Total receive on a SYN-RECEIVED slot -/
 
@@ -58,7 +59,7 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, recvCycle, irsNxt,
     nxtEdge, window, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
-  have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+  have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have lower : 4294967296 ≤ c.recv.next.val := by
     rw [← cycle]
     exact recvCycle.trans irsNxt

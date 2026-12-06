@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -236,7 +237,7 @@ theorem ecnSetup_of_ctx :
     have hfl := C.hff.syn_flags hs_t
     rw [h0] at hfl
     rw [hfl] at ha_t
-    revert ha_t; unfold arrive.SYN; decide
+    revert ha_t; rewrite [arrive.SYN_eq]; decide
   have hnext : row.incarnation.send.next = row.incarnation.send.iss := by
     rcases C.hff.syn_only_at_unacked hs_t with h | h
     · exact absurd h hnss

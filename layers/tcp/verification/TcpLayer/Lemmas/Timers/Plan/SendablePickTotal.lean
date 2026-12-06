@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,12 +93,6 @@ theorem uscalar_u64_max : UScalar.max .U64 = 18446744073709551615 := by
 
 theorem u64_max_val : U64.max = 18446744073709551615 := by
   scalar_tac
-
-theorem limit_val : seq.LIMIT.val = 4611686018427387904 := by
-  simp [seq.LIMIT]
-
-theorem cycle_val : seq.CYCLE.val = 4294967296 := by
-  simp [seq.CYCLE]
 
 theorem usize_max_le_u64_max : Usize.max ≤ U64.max := by
   rw [Usize.max_def, u64_max_val]

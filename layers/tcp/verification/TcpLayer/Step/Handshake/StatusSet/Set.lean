@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.StatusSet.StepConn
 import TcpLayer.Lemmas.Handshake.StatusSet.StepLocal.StepLocalSetting
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_set -/
 
@@ -227,7 +228,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
           hask hleq hr2s_fix (settingReadsStep_local hreads1 hask)
         exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
-      have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>
         exact hdispatch_rfc (.setNagle on) trivial (by simp) rfl (fun tr ⟨_, h2, h3, h4, h5, h6, h7, h8, h9⟩ => by

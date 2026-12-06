@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,7 +208,7 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   · rw [ite_eq_left advances] at una
     have sum (fast : c.congestion.recovery = .Fast) :
         ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have maximum := env.max_lim
       rw [limit] at maximum
       have bounded := saved fast

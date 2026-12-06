@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -399,7 +400,7 @@ private theorem syn_on_crossing_mask (flags : U8)
   have bit := congrArg (fun x : U8 => x.val.testBit 1) selected
   have mask : (arrive.SYN ||| arrive.ACK).val.testBit 1 = true := by
     have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-      simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+      simp [UScalar.val_or, arrive.SYN_eq, arrive.ACK_eq]
     rw [bits]
     decide
   simpa only [TcpProtoSpec.Flags.ofNat, UScalar.val_and, Nat.testBit_and, mask, Bool.and_true] using bit

@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # A peer FIN past the kept one, on text that joins the held runs
 
@@ -173,7 +175,7 @@ theorem arrive_text_fin_past_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   rw [TcpLayerTopCloseArriveFinTake.finStep_nofin iR iM eR eM final false
     (TcpLayerTopCloseArriveFinTake.finFree sg) pos (TcpLayerTopCloseArriveFinTake.finFree_fin sg)]
   have hfit : pos.val + sg.text.val < 2 ^ 64 := by
-    have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     omega
   obtain ⟨fin, -, hst⟩ := TcpLayerTopCloseArriveFinTake.finStep_held iR iM eR eM final sg pos hfin hfit
   rw [hst]
@@ -195,7 +197,7 @@ theorem finFree_and_urg (sg : arrive.Seg) :
   show ((sg.flags &&& 254#u8) &&& arrive.URG).val = _
   rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, Nat.and_assoc]
   congr 1
-  unfold arrive.URG
+  rewrite [arrive.URG_eq]
   decide
 
 theorem finFree_and_syn (sg : arrive.Seg) :
@@ -204,7 +206,7 @@ theorem finFree_and_syn (sg : arrive.Seg) :
   show ((sg.flags &&& 254#u8) &&& arrive.SYN).val = _
   rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, Nat.and_assoc]
   congr 1
-  unfold arrive.SYN
+  rewrite [arrive.SYN_eq]
   decide
 
 /-- The FIN of a segment past the FIN the row keeps (`KeptFin`), with no SYN, the window's room
@@ -386,7 +388,7 @@ theorem KeptFinOk.native_seg (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B
   have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hB2 : c.recv.next.val < 2 ^ 62 := by
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hlim
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hlim
     exact hlim
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'

@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Effect.Congestion.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,7 +159,7 @@ theorem cubic_w_total_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 65535
       exact ⟨d, by simp [h, hd]⟩
   obtain ⟨delta, hdelta⟩ := hdelta
   obtain ⟨i, hi, hiv⟩ := seq_min64_total delta congestion.CUBIC_DELTA_MAX_MS
-  have hcmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := by unfold congestion.CUBIC_DELTA_MAX_MS; rfl
+  have hcmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := congestion.CUBIC_DELTA_MAX_MS_val
   have hi_le : i.val ≤ 2000000 := by omega
   have hd_le : (UScalar.cast .U128 i).val ≤ 2000000 := by rw [cast_u128_u64_val]; exact hi_le
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec

@@ -42,6 +42,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -282,17 +284,17 @@ theorem step_fresh_open_passive_plus
       rw [hinc_log]
       simp [nagleOn, cubicOn, r2Now, r2AboveR1, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, settingsNow, Settings.read, lastCall,
-        tcpEndpointConfig, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS, hr'_set, hr'_op,
+        tcpEndpointConfig, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS_eq, hr'_set, hr'_op,
         conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
-        conn.Conn.hop_limit, TcpLayerTopTimersTickRow.seq_FAR_nat]
+        conn.Conn.hop_limit, seq.FAR_val]
     case path_room =>
       exact fun _ he0 => by rw [hinc_proto] at he0; cases he0
     case settings_reads =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
-        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
-        conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT_eq,
+        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
     case probe_at_sync =>
       exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by unfold conn.RetransLimits.DEFAULT; rfl))
     case stream_closed =>
@@ -378,7 +380,7 @@ theorem step_fresh_open_passive_plus
               rx_shift_eq := by
                   rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
               retrans_limits_wf := by
-                  rw [hr'_ret]; unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS; rfl
+                  rw [hr'_ret]; (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq]); rfl
               syn_una_iss_sync := fun hft => by
                   rw [hr'_st] at hft; exact False.elim hft
               ts_offset_sync := fun hft => by

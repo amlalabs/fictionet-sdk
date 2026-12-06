@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,7 +60,7 @@ theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
   split
   · rw [UScalar.val_and, Nat.and_assoc]
     congr 1
-    unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+    rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
     decide
   · rfl
 
@@ -71,7 +73,7 @@ theorem clearLimitedTransmit_iw {B E : Type} (row : conn.Conn B E) :
   split
   · rw [UScalar.val_and, Nat.and_assoc]
     congr 1
-    unfold conn.COLD_LIMITED conn.COLD_IW
+    rewrite [conn.COLD_LIMITED_eq, conn.COLD_IW_eq]
     decide
   · rfl
 
@@ -205,7 +207,7 @@ theorem retransmit_rto_tail {B E : Type}
   obtain ⟨rto_u64, hrto_ms, hrto_ms_v⟩ := conn_rto_ms_spec bR bM eR eM rowRto
   set retrans' := core.num.U64.saturating_add now rto_u64
   have hretrans_v : retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val := by
-    have hfar : rtt'.rto.val ≤ seq.FAR.val := by rw [seq_FAR_nat]; omega
+    have hfar : rtt'.rto.val ≤ seq.FAR.val := by rw [seq.FAR_val]; omega
     have hms_eq : rto_u64.val = rtt'.rto.val := by
       have : rowRto.incarnation.rtt = rtt' := rfl
       rw [this] at hrto_ms_v; omega
@@ -267,7 +269,7 @@ theorem retransmit_rto_waiting {B E : Type}
       incarnation.congestion.recover := marked.incarnation.send.una
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
   change rto.val = min rtt.rto.val seq.FAR.val at rtoValue
-  have far : 60000 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
+  have far : 60000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
   rw [Nat.min_eq_left (le_trans rttCap far)] at rtoValue
   let deadline := core.num.U64.saturating_add now rto
   have deadlineValue : deadline.val = min (now.val + rtt.rto.val) seq.FAR.val := by

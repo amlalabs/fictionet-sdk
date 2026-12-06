@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the header clauses of `SendRules`
 
@@ -86,7 +87,7 @@ theorem syn_phase_clause (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hff : Plan
     exfalso
     simp only [hst] at hflags
     have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-      simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+      simp [UScalar.val_or, arrive.SYN_eq, arrive.ACK_eq]
     rw [hflags, bits] at hack0
     revert hack0
     decide

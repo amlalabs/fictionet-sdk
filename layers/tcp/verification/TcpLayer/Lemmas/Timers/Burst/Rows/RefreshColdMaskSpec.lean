@@ -19,12 +19,13 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -48,7 +49,7 @@ theorem rto_ms_val {B E : Type}
   have hfar128 : (UScalar.cast UScalarTy.U128 seq.FAR).val = seq.FAR.val := by
     rw [UScalar.cast_val_eq]
     have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
-      rw [far_val]; decide
+      rw [seq.FAR_val]; decide
     exact Nat.mod_eq_of_lt hlt
   split at h
   · rename_i hgt
@@ -62,7 +63,7 @@ theorem rto_ms_val {B E : Type}
       rw [hfar128] at this; omega
     rw [UScalar.cast_val_eq]
     have hlt64 : r.val < 2 ^ UScalarTy.U64.numBits := by
-      have hf : seq.FAR.val = 18446744073709551615 := far_val
+      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       have h2 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
       omega
     rw [Nat.mod_eq_of_lt hlt64, hrv]
@@ -76,7 +77,7 @@ theorem rto_ms_pos {B E : Type}
     (h : conn.Conn.rto_ms iR iM eR eM c = ok rto) :
     0 < rto.val := by
   have hv := rto_ms_val iR iM eR eM c rto h
-  have hfar : 1000 ≤ seq.FAR.val := by rw [far_val]; decide
+  have hfar : 1000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
   omega
 
 theorem reached_iff (t now : U64) (b : Bool) (h : seq.reached t now = ok b) :

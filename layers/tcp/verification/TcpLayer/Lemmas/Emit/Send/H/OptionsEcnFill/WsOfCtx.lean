@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.TsSynAckPrefix
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +68,7 @@ theorem newData_iff (pos : 0 < s'.built.plan.text.val) :
   have sl := C.ready.plan_facts.seq_le_max
   change s'.built.plan.seq.val ≤ row.send.max.val at sl
   have maxFar : row.send.max.val < seq.FAR.val :=
-    Nat.lt_trans C.ready.max_lt (by unfold seq.LIMIT seq.FAR; decide)
+    Nat.lt_trans C.ready.max_lt (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   rw [TcpLayerTopTimersRowEmitActive.newData_iff_newOctets_pos, newCount C]
   omega
 
@@ -101,7 +103,7 @@ theorem ect_of_ctx :
   have hsyn_f : s'.built.plan.flags.val.testBit 1 = false := by
     have hv := congrArg UScalar.val hno_sr
     rw [UScalar.val_and, UScalar.val_or] at hv
-    have hsr : (arrive.SYN : U8).val ||| (arrive.RST : U8).val = 6 := by simp [arrive.SYN, arrive.RST]
+    have hsr : (arrive.SYN : U8).val ||| (arrive.RST : U8).val = 6 := by simp [arrive.SYN_eq, arrive.RST_eq]
     have h0v : (0#u8 : U8).val = 0 := rfl
     rw [hsr, h0v] at hv
     have htb := congrArg (fun n => Nat.testBit n 1) hv
@@ -251,7 +253,7 @@ theorem ws_of_ctx :
       have hflags : s'.built.plan.flags = arrive.SYN ||| arrive.ACK := by
         rw [hfl]; cases h0 : row.incarnation.state <;> simp_all
       have ha : s'.built.plan.flags.val.testBit 4 = true := by
-        rw [hflags, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        rw [hflags, UScalar.val_or]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
       rw [ha] at hrest
       simp only [Bool.not_true, Bool.false_or] at hrest
       refine ⟨ha, ?_⟩
@@ -282,7 +284,7 @@ theorem ws_of_ctx :
         have hfl := C.hff.syn_flags hs
         rw [h0] at hfl
         rw [hfl] at ha
-        revert ha; unfold arrive.SYN; decide
+        revert ha; rewrite [arrive.SYN_eq]; decide
       have hon := (synAck hns).2
       have hwo := (C.hrm0.agreed_scaling_sync C.hft hns).1.mp hon
       unfold peerInitialSynHas

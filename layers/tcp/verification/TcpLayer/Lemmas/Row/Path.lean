@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The path facts of a live row (`RowPathCong`)
 
@@ -85,9 +86,6 @@ theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : I
     (h : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
     12 < row.send_cold.path_mss.val :=
   Nat.lt_trans (by decide) (h.path_floor four live)
-
-theorem far_val : seq.FAR.val = 2 ^ 64 - 1 := by
-  unfold seq.FAR; rfl
 
 /-- The opening path limit: 1480 for IPv4, 1240 for IPv6. -/
 theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
@@ -242,11 +240,11 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     have hnil := cfgPath_nil rb key (rowIpVersion row)
     have heq : cfgPath rb key (rowIpVersion row) inc.proto = cfgPath rb key (rowIpVersion row) [] := by
       unfold cfgPath; exact pl _
-    rw [heq, far, far_val]
+    rw [heq, far, seq.FAR_val]
     revert hnil
     cases rowIpVersion row <;> intro hnil <;> rw [hnil] <;> simp [fixedHeaderLen]
   mss_path := fun _ _ learned => (learned far).elim
-  path_floor := fun _ _ => by rw [far, far_val]; decide
+  path_floor := fun _ _ => by rw [far, seq.FAR_val]; decide
 
 /-- A step that keeps the learned path and the path limit and sets SMSS and
 the option use anew, with SMSS plus options fitting any learned path. -/
@@ -307,7 +305,7 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     have hle : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
     by_cases far : row.send_cold.path_mss = seq.FAR
     · have hr : min row.send_cold.path_mss.val r = r := by
-        rw [far, far_val]
+        rw [far, seq.FAR_val]
         omega
       rw [pm, hr] at fl
       rw [hr]
@@ -416,7 +414,7 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
   have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
       row.congestion.mss.val + o ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR
-    · left; rw [far, far_val]
+    · left; rw [far, seq.FAR_val]; rfl
     · right; exact hmp far
   exact cap_arith _ _ _ _ L0 _ o ts path hcap' hlim hsync htsle hfloor hL0le
 

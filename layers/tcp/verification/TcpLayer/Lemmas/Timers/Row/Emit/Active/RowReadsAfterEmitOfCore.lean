@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,9 +186,9 @@ theorem options_wire_facts {B E : Type}
       conn.Conn.tx_tsval iR iM eR eM c = ok ts.value ∧
       ts.echo = (if flags.val.testBit 1 && !flags.val.testBit 4 then 0#u32 else c.incarnation.ts_recent) := by
   have hsyn_ne : ((flags &&& arrive.SYN) != 0#u8) = flags.val.testBit 1 :=
-    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN])
+    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_eq0 : decide ((flags &&& arrive.ACK) = 0#u8) = !flags.val.testBit 4 :=
-    testBit_and_mask_eq_zero flags arrive.ACK 4 (by simp [arrive.ACK])
+    testBit_and_mask_eq_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   unfold output.Conn.options at h
   obtain ⟨opts0, hopts0, h⟩ := bind_ok_inv h
   have hopt0_f : opts0.mss = none ∧ opts0.window_scale = none ∧ opts0.timestamps = none ∧
@@ -317,20 +318,20 @@ theorem outgoing_wire_facts {B E : Type}
       conn.Conn.tx_tsval iR iM eR eM c = ok ts.value ∧
       ts.echo = (if syn && !ack then 0#u32 else c.incarnation.ts_recent)) := by
   have hsyn_ne : ((pl.flags &&& arrive.SYN) != 0#u8) = pl.flags.val.testBit 1 :=
-    testBit_and_mask_ne_zero pl.flags arrive.SYN 1 (by simp [arrive.SYN])
+    testBit_and_mask_ne_zero pl.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_ne : ((pl.flags &&& arrive.ACK) != 0#u8) = pl.flags.val.testBit 4 :=
-    testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK])
+    testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hack_eq0 : decide ((pl.flags &&& arrive.ACK) = 0#u8) = !pl.flags.val.testBit 4 :=
-    testBit_and_mask_eq_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK])
-  have hece5 : arrive.ECE.val.testBit 5 = false := by unfold arrive.ECE; decide
-  have hece6 : arrive.ECE.val.testBit 6 = true := by unfold arrive.ECE; decide
-  have hece7 : arrive.ECE.val.testBit 7 = false := by unfold arrive.ECE; decide
-  have hcwr5 : arrive.CWR.val.testBit 5 = false := by unfold arrive.CWR; decide
-  have hcwr6 : arrive.CWR.val.testBit 6 = false := by unfold arrive.CWR; decide
-  have hcwr7 : arrive.CWR.val.testBit 7 = true := by unfold arrive.CWR; decide
-  have hurg5 : arrive.URG.val.testBit 5 = true := by unfold arrive.URG; decide
-  have hurg6 : arrive.URG.val.testBit 6 = false := by unfold arrive.URG; decide
-  have hurg7 : arrive.URG.val.testBit 7 = false := by unfold arrive.URG; decide
+    testBit_and_mask_eq_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+  have hece5 : arrive.ECE.val.testBit 5 = false := by rewrite [arrive.ECE_eq]; decide
+  have hece6 : arrive.ECE.val.testBit 6 = true := by rewrite [arrive.ECE_eq]; decide
+  have hece7 : arrive.ECE.val.testBit 7 = false := by rewrite [arrive.ECE_eq]; decide
+  have hcwr5 : arrive.CWR.val.testBit 5 = false := by rewrite [arrive.CWR_eq]; decide
+  have hcwr6 : arrive.CWR.val.testBit 6 = false := by rewrite [arrive.CWR_eq]; decide
+  have hcwr7 : arrive.CWR.val.testBit 7 = true := by rewrite [arrive.CWR_eq]; decide
+  have hurg5 : arrive.URG.val.testBit 5 = true := by rewrite [arrive.URG_eq]; decide
+  have hurg6 : arrive.URG.val.testBit 6 = false := by rewrite [arrive.URG_eq]; decide
+  have hurg7 : arrive.URG.val.testBit 7 = false := by rewrite [arrive.URG_eq]; decide
   have hsat : (core.num.U64.saturating_add pl.seq pl.text).val =
       min (pl.seq.val + pl.text.val) seq.FAR.val :=
     TcpLayerTopTimersTickRow.u64_sat_add_val pl.seq pl.text
@@ -807,7 +808,7 @@ theorem write_wire_facts {B E : Type}
       (ok_inj hnf).trans hnf_f
     have hsyn_f : b.plan.flags.val.testBit 1 = false := by
       have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-      rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN])] at h1
+      rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
     have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
       have h2 := (Bool.or_eq_false_iff.mp hor_f).2
       have heq := bne_eq_false_iff_eq.mp h2
@@ -1788,7 +1789,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           have hs : tx.seg.header.flags.syn = true ∧ tx.seg.header.flags.ack = true := by
             simpa [Segment.isSynAck] using h
           have hack_ne : ((pl.flags &&& arrive.ACK) != 0#u8) = pl.flags.val.testBit 4 :=
-            testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK])
+            testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
           refine ⟨fun e => ?_, fun e => ?_⟩
           · have h1 : ((pl.flags &&& arrive.ACK) != 0#u8) = true := by
               rw [hack_ne, ← hack_bit]; exact hs.2

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Scoreboard
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,7 +83,7 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     by_cases hbud : c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget
     · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hbud], hcwle, (fun h => by cases h), floor⟩
-    · have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+    · have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hm := hwf.1
       obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
         (UScalar.add_spec (x := pipe) (y := c.incarnation.congestion.mss) (by rw [u64_max_eq]; omega))

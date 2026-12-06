@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopRowsInvPlusHost: deferred, with the lowerDeferred first-handoff arming -/
 
@@ -49,8 +51,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 private theorem deferred_mask_bits_or_owed_local (m : U8)
     (h : (m &&& (~~~(DEFERRED_ROWS ||| DEFERRED_OWED))) = 0#u8) :
     ((m ||| DEFERRED_OWED) &&& (~~~(DEFERRED_ROWS ||| DEFERRED_OWED))) = 0#u8 := by
-  have h1 : DEFERRED_ROWS.bv = 1#8 := by simp [DEFERRED_ROWS]
-  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED]
+  have h1 : DEFERRED_ROWS.bv = 1#8 := by simp [DEFERRED_ROWS_eq]
+  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED_eq]
   have hbv : m.bv &&& ~~~(1#8 ||| 2#8) = 0#8 := by
     have := congrArg UScalar.bv h
     simpa [UScalar.bv_and, UScalar.bv_or, UScalar.bv_not, h1, h2] using this
@@ -65,12 +67,12 @@ private theorem deferred_mask_bits_or_owed_local (m : U8)
     exact hbi
   apply UScalar.eq_of_val_eq
   change (((m ||| DEFERRED_OWED) &&& (~~~(DEFERRED_ROWS ||| DEFERRED_OWED))).bv).toNat = (0#8).toNat
-  simp only [UScalar.bv_and, UScalar.bv_or, UScalar.bv_not, DEFERRED_ROWS, DEFERRED_OWED]
+  simp only [UScalar.bv_and, UScalar.bv_or, UScalar.bv_not, DEFERRED_ROWS_eq, DEFERRED_OWED_eq]
   exact congrArg BitVec.toNat hres
 
 private theorem or_deferred_owed_ne_zero_local (m : U8) : (m ||| DEFERRED_OWED) ≠ 0#u8 := by
   intro h
-  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED]
+  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED_eq]
   have := congrArg UScalar.bv h
   simp [UScalar.bv_or, h2] at this
 
@@ -79,8 +81,8 @@ private theorem or_deferred_owed_and_rows_ne_of_local (m : U8)
     ((m ||| DEFERRED_OWED) &&& DEFERRED_ROWS) ≠ 0#u8 := by
   intro h0
   apply h
-  have h1 : DEFERRED_ROWS.bv = 1#8 := by simp [DEFERRED_ROWS]
-  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED]
+  have h1 : DEFERRED_ROWS.bv = 1#8 := by simp [DEFERRED_ROWS_eq]
+  have h2 : DEFERRED_OWED.bv = 2#8 := by simp [DEFERRED_OWED_eq]
   have hbv : (m.bv ||| 2#8) &&& 1#8 = 0#8 := by
     have := congrArg UScalar.bv h0
     simpa [UScalar.bv_and, UScalar.bv_or, h1, h2] using this
@@ -93,14 +95,14 @@ private theorem or_deferred_owed_and_rows_ne_of_local (m : U8)
     exact hbi
   apply UScalar.eq_of_val_eq
   change ((m &&& DEFERRED_ROWS).bv).toNat = (0#8).toNat
-  simp only [UScalar.bv_and, DEFERRED_ROWS]
+  simp only [UScalar.bv_and, DEFERRED_ROWS_eq]
   exact congrArg BitVec.toNat hres
 
 private theorem cold_mask_sound_deferRow {Bf Rn : Type} {r : conn.Conn Bf Rn}
     (h : ColdMaskSound r) : ColdMaskSound (TcpLayerTopTimersChosen.deferRow r) := by
-  have hd : conn.COLD_DEFERRED.bv = 4#8 := by simp [conn.COLD_DEFERRED]
-  have ht0 : conn.COLD_TX.bv = 1#8 := by simp [conn.COLD_TX]
-  have hr0 : conn.COLD_RX.bv = 2#8 := by simp [conn.COLD_RX]
+  have hd : conn.COLD_DEFERRED.bv = 4#8 := by simp [conn.COLD_DEFERRED_eq]
+  have ht0 : conn.COLD_TX.bv = 1#8 := by simp [conn.COLD_TX_eq]
+  have hr0 : conn.COLD_RX.bv = 2#8 := by simp [conn.COLD_RX_eq]
   have htx : ((r.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_TX) =
       (r.cold_mask &&& conn.COLD_TX) := by
     apply UScalar.eq_of_val_eq
@@ -138,7 +140,7 @@ private theorem deferRow_deferred_bit {Bf Rn : Type} (r : conn.Conn Bf Rn) :
   change ((r.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) ≠ 0
   rw [← UScalar.val_and]
   intro h0
-  have hd : conn.COLD_DEFERRED.bv = 4#8 := by simp [conn.COLD_DEFERRED]
+  have hd : conn.COLD_DEFERRED.bv = 4#8 := by simp [conn.COLD_DEFERRED_eq]
   have hbv : (r.cold_mask.bv ||| 4#8) &&& 4#8 = 0#8 := by
     have : ((r.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED) = 0#u8 :=
       UScalar.eq_of_val_eq h0

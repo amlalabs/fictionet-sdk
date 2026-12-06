@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 3 (close): total Aeneas `*_spec` for `arrive.Conn.arrive_ack_with` on non-`TimeWait` synchronized states
 
@@ -133,9 +134,9 @@ theorem mask_tx_rx_of_clear_close_bits (m : U8) :
     ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
     ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) = (m.val &&& conn.COLD_RX.val) := by
   have htx : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide
   have hrx : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide
   have ha : (m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val = m.val &&& (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val :=
     BitVec.toNat_and m.bv (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).bv
   constructor

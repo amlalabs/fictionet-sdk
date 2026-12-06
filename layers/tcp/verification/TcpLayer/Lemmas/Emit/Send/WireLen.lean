@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Row emit: the octets of a segment
 
@@ -228,7 +229,7 @@ theorem options_sack (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (flags :
         s.sack_len.val ≤ k.val ∧ flags.val.testBit 4 = true ∧
         ∃ s0, output.Conn.fill_sack iR iM eR eM c s0 k = ok s) := by
   have hsyn_ne : ((flags &&& arrive.SYN) != 0#u8) = flags.val.testBit 1 :=
-    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN])
+    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   unfold output.Conn.options at h
   obtain ⟨opts0, hopts0, h⟩ := bind_ok_inv h
   have h0 : opts0.sack_len.val = 0 := by
@@ -269,7 +270,7 @@ theorem options_sack (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (flags :
         cases hb : flags.val.testBit 4 with
         | true => rfl
         | false =>
-          have h0 := testBit_and_mask_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK])
+          have h0 := testBit_and_mask_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
           rw [hb] at h0
           simp [h0] at hcond
       obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
@@ -372,7 +373,7 @@ theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
   obtain ⟨_, _, _, hfast, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = false := by
-    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
   by_cases h0 : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
@@ -523,7 +524,7 @@ theorem syn_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM
   obtain ⟨_, _, _, _, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = true := by
-    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok true := by
     rw [needs_full_header_val, hsynb]
     rfl
@@ -551,7 +552,7 @@ theorem bare_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
   obtain ⟨_, _, _, hfast, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = false := by
-    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
   by_cases hc : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8

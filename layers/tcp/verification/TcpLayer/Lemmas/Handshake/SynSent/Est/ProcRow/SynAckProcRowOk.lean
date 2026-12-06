@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -238,8 +239,8 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_irs : after.recv.irs = irs := by rw [hA_recv]
   have lower' : nxt.val ≤ after.recv.edge.val := lower
   have upper' : after.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
   have hA_rbuf : after.recv_buffer = row.recv_buffer := o_rbuf

@@ -29,6 +29,8 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Row emit: the size clauses of `SendOk` for the segment a row emits
 
@@ -263,7 +265,7 @@ theorem segSize_of_ctx
   generalize hPL : cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
-      rw [hfar, TcpLayerTopRowPath.far_val]; norm_num
+      rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
       simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' <;> omega
@@ -312,7 +314,7 @@ theorem send_fits_path
   generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
-      rw [hfar, TcpLayerTopRowPath.far_val]; norm_num
+      rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
       simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb <;> omega
@@ -340,7 +342,7 @@ theorem bytes_le_path
   by_cases htw : row.state = .TimeWait
   · obtain ⟨h0, hsf⟩ := C.hff.tw_ack_only htw
     have hsyn : s'.built.plan.flags.val.testBit 1 = false := by
-      rw [← hsynb, hsf]; unfold arrive.SYN; decide
+      rw [← hsynb, hsf]; rewrite [arrive.SYN_eq]; decide
     have hb := (TcpLayerTopEmitSendWireLen.bare_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
       s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn (by rw [h0]; rfl)).2
       (C.hreads.closing_tw_early (Or.inr htw))

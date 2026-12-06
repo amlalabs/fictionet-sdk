@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text in an open frame and the ESTABLISHED timer mask -/
 
@@ -67,7 +68,7 @@ theorem arrive_text_open_frame
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
     OpenTextStep c final := by
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have bounded := Nat.lt_of_le_of_lt window edge
   have bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
     have used := ring.2.1

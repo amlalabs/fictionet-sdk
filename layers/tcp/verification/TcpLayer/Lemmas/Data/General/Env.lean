@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The classifier's facts from the invariant (`TcpLayerTopDataGeneralEnv`)
 
@@ -106,8 +107,8 @@ theorem openEnv_of_slot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, hsh, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, hW_sh, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, -,
     hcong, -⟩ := hY hft
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hph : phase inc.agreed inc.proto = .synchronized := by
     rw [hm.phase_eq]; exact phase_sync_of hst
   have htw : timeWait inc.agreed inc.proto = false := by

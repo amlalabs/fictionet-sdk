@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -194,7 +195,7 @@ theorem window_offered_val {B E : Type}
         (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val) := by
   obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
   obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   unfold conn.Conn.window_offered
   unfold wndOf
   rw [hk, bind_ok, hr, bind_ok]
@@ -269,12 +270,12 @@ theorem window_offered_val {B E : Type}
             omega
           rw [h65]; exact Nat.mod_eq_of_lt hlt64
         obtain ⟨bounded, hbounded, hboundedv⟩ := min64_spec room ceiling
-        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨limit, hlimit, hlimitv⟩ := ok_of_spec
           (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hceiling, bind_ok, hbounded, bind_ok, lift, bind_ok, hlimit, bind_ok]
         have hsat := TcpLayerTopTimersTickRow.u64_sat_add_val c.incarnation.recv.next bounded
-        have hfar : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+        have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
         have h1v : (1#u64 : U64).val = 1 := rfl
         split
         · rename_i hlt
@@ -296,7 +297,7 @@ theorem window_offered_val {B E : Type}
             rw [← hrv, ← hceil_eq, ← hboundedv]
             omega
           rw [ite_eq_right hcond]
-          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
           obtain ⟨l2, hl2, hl2v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
           have h2v : (2#u64 : U64).val = 2 := rfl
           obtain ⟨l3, hl3, hl3v⟩ := ok_of_spec
@@ -478,8 +479,8 @@ theorem user_send_past_limit_spec {B E : Type}
   rw [Slice.len_val] at hc
   have hmax : UScalar.max .U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hl : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  have hcy : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hl : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  have hcy : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   rw [decide_eq_false_iff_not]
   show ¬ (seq.LIMIT.val ≤ _) ↔ _
   rw [core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq,

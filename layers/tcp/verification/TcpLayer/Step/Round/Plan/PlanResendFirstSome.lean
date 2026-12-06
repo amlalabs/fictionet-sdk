@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,8 +62,8 @@ theorem plan_again_fin_bit (c : conn.Conn B E) (start text at0 : U64) (p : outpu
   simp only [↓reduceIte, lift, bind_ok] at h
   obtain rfl := ok_inj h
   rcases hfl with rfl | rfl
-  · dsimp only; unfold arrive.ACK arrive.PSH arrive.FIN; decide
-  · dsimp only; unfold arrive.ACK arrive.FIN; decide
+  · dsimp only; rewrite [arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq]; decide
+  · dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide
 
 /-- **`plan_first`'s segment**: it has sequence space (text, or the FIN), and it starts at
 SND.UNA unless the scoreboard holds runs (then it starts at the first hole the scoreboard

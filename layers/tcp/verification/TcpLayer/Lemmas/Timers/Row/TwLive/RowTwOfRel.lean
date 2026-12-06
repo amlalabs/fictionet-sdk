@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.TwLive
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -266,7 +268,7 @@ private theorem tick_if_not_deferred_cases {B E : Type}
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨hb, rfl⟩
 
-private theorem plan_again_ne : PLAN_AGAIN ≠ 0#u8 := by unfold PLAN_AGAIN; decide
+private theorem plan_again_ne : PLAN_AGAIN ≠ 0#u8 := by rewrite [PLAN_AGAIN_eq]; decide
 
 private theorem one_ne : (1#u8 : U8) ≠ 0#u8 := by decide
 
@@ -360,7 +362,7 @@ theorem offer_tw_live
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧ TwLive eff c) := by
   have hcall := TcpLayerStepClock.clockAt_val asked
   have hasked : (TcpLayerStepClock.clockAt asked).val ≤ eff.val := by rw [← heff, effNow_val]; omega
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   unfold Tcp.offer at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
@@ -663,7 +665,7 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r := by
   obtain ⟨cs, _, rows, nb, due⟩ := rel.witness
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   refine ⟨fun _ => ?_, fun hbit => ?_, fun hbit hwf hle => ?_⟩
   · have hw := nb.timers_wake_eq j r hslot
     change r.incarnation.timers.wake.val = _ at hw

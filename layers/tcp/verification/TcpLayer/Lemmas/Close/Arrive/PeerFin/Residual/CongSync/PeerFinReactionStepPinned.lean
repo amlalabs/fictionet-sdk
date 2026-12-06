@@ -77,6 +77,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -337,10 +338,10 @@ theorem peerFin_est_bare_nonAdv_cong_sync
     rw [hrl]
     have hak : x.seg.header.ack = UInt32.ofNat c.send.una.val := by
       have hge : 4294967296 ≤ c.send.una.val := by
-        rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+        rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
         exact Nat.le_trans env.iss_lo env.iss_le_una
       have hlt : c.send.una.val < 2 ^ 62 := by
-        rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+        rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
         exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
       obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt)
@@ -505,7 +506,7 @@ theorem peerFin_noadv_of_le {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Receive
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hle : ack.val ≤ c.send.una.val) :
     lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false := by
   have limit : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+    rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack limit)
@@ -592,10 +593,10 @@ theorem peerFin_nonAdv_reaction_step
     rw [hrl]
     have hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val := by
       have hge : 4294967296 ≤ c.send.una.val := by
-        rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]
+        rw [← show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; rfl]
         exact Nat.le_trans env.iss_lo env.iss_le_una
       have hlt : c.send.una.val < 2 ^ 62 := by
-        rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+        rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
         exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
       obtain ⟨ack', lifted', value⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt)

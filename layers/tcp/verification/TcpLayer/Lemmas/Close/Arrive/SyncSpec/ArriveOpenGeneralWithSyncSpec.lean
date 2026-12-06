@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -106,7 +108,7 @@ theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
   | none => exact ⟨c, rfl, rfl⟩
   | some p =>
     rcases p with ⟨val, echo⟩
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
     obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
     have hidle : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
@@ -143,11 +145,11 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
       intro hz; apply hne; apply UScalar.eq_of_val_eq
       have hand : (seg.flags &&& arrive.FIN).val = seg.flags.val &&& arrive.FIN.val :=
         BitVec.toNat_and seg.flags.bv arrive.FIN.bv
-      have hfinv : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+      have hfinv : arrive.FIN.val = 1 := arrive.FIN_val
       rw [hand, hfinv]; exact hz
     have hm : ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK) = 247#u8 := by
-      unfold arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR arrive.ACK; decide
+      rewrite [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq]; decide
     have hbit0 : ((seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)).val &&& 1) ≠ 0 := by
       rw [hm]
@@ -157,7 +159,7 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
       rw [hand, h247, Nat.and_assoc]
       have h1 : (247 &&& 1) = 1 := by decide
       rw [h1]; exact hfv
-    have hack0 : (arrive.ACK.val &&& 1) = 0 := by unfold arrive.ACK; decide
+    have hack0 : (arrive.ACK.val &&& 1) = 0 := by rewrite [arrive.ACK_eq]; decide
     rw [heq] at hbit0
     exact hbit0 hack0
   have heta : ∀ (fi : conn.Fin) (id_ : conn.Idle) (st : conn.Stamps),
@@ -580,7 +582,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   c' = if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
                        then { c7 with owes := true } else c7)))) := by
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨lifted_seq, hlifted, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   refine ⟨lifted_seq, hlifted, ?_⟩
   by_cases hrst_b : ((seg.flags &&& arrive.RST) != 0#u8) = true

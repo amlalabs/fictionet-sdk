@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -191,9 +193,9 @@ theorem rowPendingReports_with_enabled {Bf Rn : Type} (r : conn.Conn Bf Rn) (en 
 private theorem cold_mask_clear_deferred_tx_rx (m : U8) :
     ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
     ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (m.val &&& conn.COLD_RX.val) := by
-  have htx : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX]
-  have hrx : conn.COLD_RX = 2#u8 := by simp [conn.COLD_RX]
-  have hdf : conn.COLD_DEFERRED = 4#u8 := by simp [conn.COLD_DEFERRED]
+  have htx : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX_eq]
+  have hrx : conn.COLD_RX = 2#u8 := by simp [conn.COLD_RX_eq]
+  have hdf : conn.COLD_DEFERRED = 4#u8 := by simp [conn.COLD_DEFERRED_eq]
   constructor
   · rw [htx, hdf]
     change ((m.bv &&& ~~~(4#8)) &&& 1#8).toNat = (m.bv &&& 1#8).toNat
@@ -344,7 +346,7 @@ theorem open_active_extra_spec {B E : Type}
       exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
     rw [htc, bind_ok, hrt, bind_ok] at hs1
     obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4])
+      (by simp [conn.DEFAULT_MSS_V4_eq])
     rw [hcg0, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
     rw [settle_idle_spec, bind_ok] at hs1
@@ -372,8 +374,8 @@ theorem open_active_extra_spec {B E : Type}
       s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
     unfold user.Conn.mss_for
     cases ends.network with
-    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4], by simp [conn.MSS_V4]⟩
-    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.MSS_V6]⟩
+    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.MSS_V4_eq]⟩
+    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.MSS_V6_eq]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_le, hrm_le⟩ := hmss
   rw [hmss, bind_ok, uncurry_apply_pair] at h
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
@@ -388,7 +390,7 @@ theorem open_active_extra_spec {B E : Type}
     f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
   refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
   · rw [hcg_rec, f11]
-  · rw [hcg_rec, f11]; simp [seq.CYCLE, seq.LIMIT]
+  · rw [hcg_rec, f11]; simp [seq.CYCLE_eq, seq.LIMIT_eq]
 
 theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o, user.Conn.open_passive_refusal c = ok o ∧

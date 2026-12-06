@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Conn.Constants
 
 /-!
 # The R1 facts of a row across the native retransmission timeout
@@ -87,7 +88,7 @@ theorem rtoR1Hit_of_count (row : conn.Conn Bf Rn) (now : U64) (clock : R1Clock r
       row.probe_answered = conn.Answered.Yes)) :
     rtoR1Hit row now = true := by
   rw [rtoR1Hit_iff]
-  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   refine ⟨?_, by rw [hR1]; exact cnt, unanswered⟩
   by_cases acked : row.send.una = row.send.iss
   · have e : rtoSince row = row.retrans.retry_since := by
@@ -138,7 +139,7 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
       rep = true) :
     R1Row row inc' := by
   have max255 : (U8.max : Nat) = 255 := by scalar_tac
-  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have switch := hrm.settings_sync.2.2.2.2.2.2.1
   have answeredIff := (hrm.alive_sync four).2.2.1 notTw
   have stopsCount : (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧

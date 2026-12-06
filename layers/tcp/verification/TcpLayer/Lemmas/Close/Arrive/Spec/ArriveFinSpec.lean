@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -291,7 +292,7 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.v
         (fun h => by cases h)⟩
       rw [hse_id _ hst, htw, bind_ok]
   | false =>
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
       rw [UScalar.max_def]; simp [UScalarTy.numBits]
     have h1v : (1#u64).val = 1 := rfl

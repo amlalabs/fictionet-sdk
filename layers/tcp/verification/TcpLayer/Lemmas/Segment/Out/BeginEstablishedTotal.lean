@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -353,7 +354,7 @@ theorem outgoing_facts (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     intro e
     have := congrArg UScalar.val e
     rw [hiv, UScalar.val_and] at this
-    have h16 : (arrive.ACK : U8).val = 2 ^ 4 := by simp [arrive.ACK]
+    have h16 : (arrive.ACK : U8).val = 2 ^ 4 := arrive.ACK_val
     rw [h16, Nat.and_two_pow, hb] at this
     simp at this
   have hc : (i != 0#u8) = true := by simpa using hne

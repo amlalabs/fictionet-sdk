@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -418,7 +419,7 @@ theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
   have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, -, hsh, -,
     -, -, hnxt_edge, -, -, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htx_ok, hcong, -⟩ := hY hft
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   exact
     { rx_wf := hrx
       tx_wf := htx

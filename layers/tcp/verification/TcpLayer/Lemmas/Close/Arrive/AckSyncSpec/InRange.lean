@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.Constants
 
 /-! # In-range TCP acknowledgment facts and their producer -/
 
@@ -741,7 +742,7 @@ theorem accept_ack_sync_detail_spec
               r.cold_mask.val &&& (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val :=
             BitVec.toNat_and r.cold_mask.bv (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).bv
           have h2 : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val = 0 := by
-            unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+            rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
           rw [h1, Nat.and_assoc, h2, Nat.and_zero]
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hdef0, hc'_eq])

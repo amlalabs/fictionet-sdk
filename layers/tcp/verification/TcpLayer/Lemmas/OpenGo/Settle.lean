@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.OpenGo.Tail
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopOpenGoSettle: SND.UNA and the agreement after an open-state `Go` arrival
 
@@ -128,7 +129,7 @@ theorem open_go_missingStamp_and_checksPass {B E : Type}
       TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hv := rxVerd_accept_or_outsideWindow c arv.segment hv1 hv2
   have hmiss : rxMissing c arv.segment = false := by

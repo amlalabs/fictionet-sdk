@@ -96,6 +96,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 /-! # The advancing SACK entry on a CLOSE-WAIT, CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoEntry`)
 
@@ -197,7 +198,7 @@ theorem entry_ack_lt_max (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       hnsr hntw hiu H.env.next_lim H.env.send_shift H.go H.lift hadv hack_le H.env.cold
       (fun hF => by
-        have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
         have := H.env.max_lim; have := hsaved hF
         have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
         omega) hent
@@ -311,7 +312,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL
   have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hmss0 : c.congestion.mss.val ≤ 65535 := env.cong.1
   by_cases hf : c.congestion.recovery = .Fast
   · -- after a full ACK in fast recovery: the deflated window
@@ -695,7 +696,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hf _ => by
       have h1 := entry_saved H hiu hf
       have h2 := H.env.max_lim
-      rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at h2
+      rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at h2
       omega
     have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
       (fun _ => H.env.cold) H.env.send_buf H.env.sacked H.env.iss_lo H.env.max_lim H.env.cong

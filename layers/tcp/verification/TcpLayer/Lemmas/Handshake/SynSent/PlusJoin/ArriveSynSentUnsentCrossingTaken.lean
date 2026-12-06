@@ -91,6 +91,9 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -477,12 +480,12 @@ theorem arrive_synSent_unsent_crossing_taken
   have wireEce : spec.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_bit sg.flags arrive.ECE 6
-      (by simp [arrive.ECE])).symm.trans
+      (by simp [arrive.ECE_eq])).symm.trans
       (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ECE))
   have wireCwr : spec.header.flags.cwr = ((sg.flags &&& arrive.CWR) != 0#u8) := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_bit sg.flags arrive.CWR 7
-      (by simp [arrive.CWR])).symm.trans
+      (by simp [arrive.CWR_eq])).symm.trans
       (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.CWR))
   have specAckOff : spec.header.flags.ack = false := wireAck.trans noAck
   have specRstOff : spec.header.flags.rst = false := wireRst.trans noRst
@@ -574,7 +577,7 @@ theorem arrive_synSent_unsent_crossing_taken
       cases net <;> exact unicast, rfl, heldPair⟩
   have slotBounds := (rows.slot_wf at_ row slot).connected fourRow
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -807,7 +810,7 @@ theorem arrive_synSent_unsent_crossing_taken
     rw [e2] at e; exact e
   have hv := htr'.2.2.2.2.1
   rw [hproj] at hv
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have _ : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have _ : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have xHeader : x.seg.header = spec.header := rfl
@@ -828,7 +831,7 @@ theorem arrive_synSent_unsent_crossing_taken
       show after.incarnation.recv_cold.early_fin.val = _
       rw [efinN]
       have erEq : rowSeat.incarnation.recv_cold = row.incarnation.recv_cold := sb.recv_cold_eq
-      rw [erEq, fresh0.early_far]; unfold seq.FAR; rfl
+      rw [erEq, fresh0.early_far]; rewrite [seq.FAR_eq]; rfl
     have hed : after.recv.edge.val < 17179869184 := by
       show after.incarnation.recv.edge.val < _
       rw [edgeAfter, rnextAfter, hcyc]; omega
@@ -853,7 +856,7 @@ theorem arrive_synSent_unsent_crossing_taken
           cases n <;> cases r <;> unfold NetMatches at hm <;>
             first
               | exact False.elim hm
-              | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]; rfl)
+              | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]; rfl)
         exact hdef net rowSeat.ends.network revSeat
       | some _ => rfl
     rw [ha, hends]
@@ -862,8 +865,8 @@ theorem arrive_synSent_unsent_crossing_taken
         (match rowSeat.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
-    have h4 : conn.MSS_V4.val = 1460 := by simp [conn.MSS_V4]
-    have h6 : conn.MSS_V6.val = 1220 := by simp [conn.MSS_V6]
+    have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
+    have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
     unfold TcpLayerTier1.ownMss
     cases rowSeat.incarnation.ends.network <;>
       cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;>

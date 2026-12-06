@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -243,7 +244,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     _, _, _, edgeLimit, rttValid, rttBounded, _, _, _, _, _, _, _, congWf, _⟩ :=
       connected state.connected
   have unaMax : c.send.una.val ≤ c.send.max.val := unaNext.trans nextMax
-  have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have recvLimit : c.recv.next.val < seq.LIMIT.val := by omega
   have unaLimit : c.send.una.val < seq.LIMIT.val := by omega
   have hpow : 4294967296 ≤ 2 ^ UScalarTy.Usize.numBits := by

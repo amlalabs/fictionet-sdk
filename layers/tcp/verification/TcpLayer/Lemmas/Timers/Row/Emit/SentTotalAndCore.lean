@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -472,7 +473,7 @@ theorem sent_total_and_core {B E : Type}
     ∃ c1 : conn.Conn B E,
       output.Conn.sent bR bM eR eM c b now = ok c1 ∧
       SentCorePreserved c c1 := by
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64_max : UScalar.max .U64 = 18446744073709551615 := by rw [UScalar.max_def]; decide
   obtain ⟨_, htot_le, hmax_le, _, _⟩ :=
     build_header_and_len bR bM eR eM c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -69,25 +70,25 @@ theorem pred_has (f : U8)
   have hm : ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
       arrive.ECE) ||| arrive.CWR) ||| arrive.ACK) = 247#u8 := by
     apply UScalar.eq_of_val_eq
-    simp [arrive.SYN, arrive.RST, arrive.FIN, arrive.URG, arrive.ECE, arrive.CWR, arrive.ACK,
+    simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq,
       UScalar.val_or]
   rw [hm] at h
   have hv : f.val &&& 247 = 16 := by
     have := congrArg (fun x : U8 => x.val) h
-    simpa [UScalar.val_and, arrive.ACK] using this
+    simpa [UScalar.val_and, arrive.ACK_eq] using this
   have hb : ∀ k, (247 : Nat).testBit k = true → f.val.testBit k = (16 : Nat).testBit k := by
     intro k hk
     have := congrArg (fun n : Nat => n.testBit k) hv
     simp only [Nat.testBit_and, hk, Bool.and_true] at this
     exact this
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [has_bit f _ 1 (by simp [arrive.SYN]), hb 1 (by decide)]; rfl
-  · rw [has_bit f _ 2 (by simp [arrive.RST]), hb 2 (by decide)]; rfl
-  · rw [has_bit f _ 0 (by simp [arrive.FIN]), hb 0 (by decide)]; rfl
-  · rw [has_bit f _ 5 (by simp [arrive.URG]), hb 5 (by decide)]; rfl
-  · rw [has_bit f _ 6 (by simp [arrive.ECE]), hb 6 (by decide)]; rfl
-  · rw [has_bit f _ 7 (by simp [arrive.CWR]), hb 7 (by decide)]; rfl
-  · rw [has_bit f _ 4 (by simp [arrive.ACK]), hb 4 (by decide)]; rfl
+  · rw [has_bit f _ 1 (by simp [arrive.SYN_eq]), hb 1 (by decide)]; rfl
+  · rw [has_bit f _ 2 (by simp [arrive.RST_eq]), hb 2 (by decide)]; rfl
+  · rw [has_bit f _ 0 (by simp [arrive.FIN_eq]), hb 0 (by decide)]; rfl
+  · rw [has_bit f _ 5 (by simp [arrive.URG_eq]), hb 5 (by decide)]; rfl
+  · rw [has_bit f _ 6 (by simp [arrive.ECE_eq]), hb 6 (by decide)]; rfl
+  · rw [has_bit f _ 7 (by simp [arrive.CWR_eq]), hb 7 (by decide)]; rfl
+  · rw [has_bit f _ 4 (by simp [arrive.ACK_eq]), hb 4 (by decide)]; rfl
 
 /-! ## Arithmetic steps -/
 

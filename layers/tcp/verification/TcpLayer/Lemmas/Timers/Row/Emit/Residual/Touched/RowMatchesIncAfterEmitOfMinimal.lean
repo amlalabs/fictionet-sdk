@@ -71,6 +71,8 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -270,7 +272,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     · simp [hrf]
     rcases hearly_fin hrf with hfar | hlt
     · have hlim_lt : seq.LIMIT.val - 1 < seq.FAR.val := by
-        unfold seq.LIMIT seq.FAR; decide
+        rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
       have h1 : ¬ row.incarnation.recv_cold.early_fin.val < row'.incarnation.recv.edge.val := by
         rw [hfar]; omega
       have h2 : ¬ row.incarnation.recv_cold.early_fin.val < row.incarnation.recv.edge.val := by
@@ -314,12 +316,12 @@ theorem rowMatchesInc_after_emit_of_minimal
     · symm; apply Bool.eq_false_iff.mpr; intro hne
       apply bne_iff_ne.mp hne; apply (syn_fin_fin_eq _).mpr
       apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [this, Nat.and_two_pow, hb]; rfl
     · symm; apply bne_iff_ne.mpr; intro h0
       have hf0 := (syn_fin_fin_eq _).mp h0
       have hv := congrArg UScalar.val hf0; rw [UScalar.val_and] at hv
-      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      have : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
       rw [this, Nat.and_two_pow, hb] at hv; simp at hv
   have hbit1_iff : s'.built.plan.flags.val.testBit 1 =
       (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) := by
@@ -327,12 +329,12 @@ theorem rowMatchesInc_after_emit_of_minimal
     · symm; apply Bool.eq_false_iff.mpr; intro hne
       apply bne_iff_ne.mp hne; apply (syn_fin_syn_eq _).mpr
       apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
       rw [this, Nat.and_two_pow, hb]; rfl
     · symm; apply bne_iff_ne.mpr; intro h0
       have hs0 := (syn_fin_syn_eq _).mp h0
       have hv := congrArg UScalar.val hs0; rw [UScalar.val_and] at hv
-      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      have : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
       rw [this, Nat.and_two_pow, hb] at hv; simp at hv
   refine rowMatchesInc_frame hrm0 (rowBounds_of_rowsInv hRows hslot)
     emitRealChangedParts (emitRealChangedParts_same hcore hpost) emitAllKeptObs hobs' ?_
@@ -458,7 +460,7 @@ theorem rowMatchesInc_after_emit_of_minimal
       have h0 : row.incarnation.state = .SynSent := hss0
       simp only [h0]
     have hack0 : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := by
-      rw [hfl]; unfold arrive.SYN arrive.ACK; decide
+      rw [hfl]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
     have hedge : row'.incarnation.recv.edge = row.incarnation.recv.edge :=
       (hpost.ack_clear hack0).2.2.2.2
     obtain ⟨hn, he⟩ := hrm0.syn_sent_edge hss0
@@ -770,7 +772,7 @@ theorem rowMatchesInc_after_emit_of_minimal
             rw [h4]
             apply UScalar.eq_of_val_eq
             rw [UScalar.val_and]
-            simp [arrive.ACK, arrive.FIN]
+            simp [arrive.ACK_eq, arrive.FIN_eq]
         · exfalso
           have hmi : row.send.max.val = row.send.iss.val := by
             have : row.send.iss.val ≤ row.send.max.val := by
@@ -913,7 +915,7 @@ theorem rowMatchesInc_after_emit_of_minimal
           refine ⟨UScalar.eq_of_val_eq (by show row.send.window.val = 0; rw [← heff]; exact hadz), ?_, ht⟩
           apply UScalar.eq_of_val_eq
           rw [UScalar.val_and]
-          have hs2 : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
+          have hs2 : arrive.SYN.val = 2 := arrive.SYN_val
           rw [hs2]
           have : s'.built.plan.flags.val &&& 2 = 0 := by
             rw [show (2 : Nat) = 2 ^ 1 from rfl, Nat.and_two_pow, hb1]; rfl
@@ -940,7 +942,7 @@ theorem rowMatchesInc_after_emit_of_minimal
   case retrans_timer_ge_lastSend =>
     obtain ⟨eS, curS, tA, _, tC, tN1, tN2⟩ :=
       sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge _hsent
-    have farV : seq.FAR.val = 2 ^ 64 - 1 := TcpLayerTopRowPath.far_val
+    have farV : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
     have umax : U64.max = 2 ^ 64 - 1 := by simp [U64.max, UScalar.max, U64.numBits]
     have hb' := u64_le row'.incarnation.timers.retransmit
     have hclkB := u64_le s'.clock

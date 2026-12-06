@@ -16,6 +16,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Effect.Tcp.Constants
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the planned row of the offer tail -/
 
@@ -59,7 +60,7 @@ theorem offer_tail_plan_row_none_local
       ok (none, { s with rows := back (some next), clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
-  have hneAgain : ¬ (0#u8 = PLAN_AGAIN) := by unfold PLAN_AGAIN; decide
+  have hneAgain : ¬ (0#u8 = PLAN_AGAIN) := by rewrite [PLAN_AGAIN_eq]; decide
   have hneOne : (0#u8 != 1#u8) = true := by decide
   have hStep : ∀ (c : U64),
       ((do
@@ -98,7 +99,7 @@ theorem offer_tail_plan_row_some_local
       ok (some len, { s with rows := back (some next), prepared := .Row i, built := built', clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
-  have hneAgain : ¬ (1#u8 = PLAN_AGAIN) := by unfold PLAN_AGAIN; decide
+  have hneAgain : ¬ (1#u8 = PLAN_AGAIN) := by rewrite [PLAN_AGAIN_eq]; decide
   have hStep : ∀ (c : U64),
       ((do
         let (built, selected, flags) ← offerReplanLocalPlus mem s c next built' 1#u8

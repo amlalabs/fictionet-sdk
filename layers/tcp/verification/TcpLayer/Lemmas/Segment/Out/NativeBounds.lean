@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -416,9 +417,9 @@ theorem outgoing_bit (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.flags.val.testBit k = pl.flags.val.testBit k :=
   outgoing_bit_of iR iM eR eM c pl win o k
-    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.ECE] <;> decide)
-    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.CWR] <;> decide)
-    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.URG] <;> decide) h
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.ECE_eq] <;> decide)
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.CWR_eq] <;> decide)
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.URG_eq] <;> decide) h
 
 /-- `outgoing` keeps the plan's PSH bit. -/
 theorem outgoing_psh (c : conn.Conn B E) (pl : output.Plan) (win : U16)
@@ -426,8 +427,8 @@ theorem outgoing_psh (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.flags.val.testBit 3 = pl.flags.val.testBit 3 :=
   outgoing_bit_of iR iM eR eM c pl win o 3
-    (by simp only [arrive.ECE]; decide) (by simp only [arrive.CWR]; decide)
-    (by simp only [arrive.URG]; decide) h
+    (by simp only [arrive.ECE_eq]; decide) (by simp only [arrive.CWR_eq]; decide)
+    (by simp only [arrive.URG_eq]; decide) h
 
 theorem build_facts (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
     (h : output.Conn.build iR iM eR eM c pl = ok (some b)) :

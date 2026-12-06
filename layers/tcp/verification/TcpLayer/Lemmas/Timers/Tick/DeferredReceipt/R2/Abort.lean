@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.Constants
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the R2 abort branch -/
 
@@ -296,8 +297,8 @@ theorem deferred_r2_abort_branch
   have hcm : ColdMaskSound cleared := coldMaskSound_clearLimitedTransmit ready hready.cold_sound
   have hcold : ColdMaskSound row1 := coldMaskSound_r2_cleared hcm
     (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
-    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide)
-    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide)
+    (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide)
+    (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide)
     (by rw [hrowF])
     (fun hc => coldTx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])

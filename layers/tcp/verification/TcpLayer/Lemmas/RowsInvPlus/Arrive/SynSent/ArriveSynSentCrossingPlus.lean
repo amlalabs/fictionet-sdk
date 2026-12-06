@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -215,7 +216,7 @@ theorem arrive_synSent_crossing_taken_plus
   have nextMax := bound.next_le_max
   have maxLimit := bound.max_lt_limit
   have shiftBound := bound.receive_shift_le
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := bound.una_le_next; have := bound.next_le_max
     rw [limit] at maxLimit; omega

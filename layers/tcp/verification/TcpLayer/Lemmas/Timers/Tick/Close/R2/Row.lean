@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Effect.Conn.Constants
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Row`): row facts for the R2 abort of a row tick
 
@@ -88,8 +89,8 @@ theorem coldMaskSound_r2_cleared {Bf Rn : Type} {row rowC : conn.Conn Bf Rn}
     (htx : coldTx rowC = true → coldTx row = true)
     (hrx : row.retrans.r1_advised = true → coldRx rowC = true → coldRx row = true) :
     ColdMaskSound rowC := by
-  have htx1 : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
-  have hrx2 : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+  have htx1 : conn.COLD_TX.val = 1 := conn.COLD_TX_val
+  have hrx2 : conn.COLD_RX.val = 2 := conn.COLD_RX_val
   have hor : ∀ m : U8, (m ||| conn.COLD_RX).val = m.val ||| conn.COLD_RX.val := fun _ => rfl
   refine ⟨fun hc => ?_, fun hc => ?_⟩
   · rw [hmask, UScalar.val_and, Nat.and_assoc, maskTx]
@@ -118,12 +119,12 @@ theorem coldMaskSound_clearLimitedTransmit {B E : Type} (row : conn.Conn B E)
   split
   · refine ⟨fun tx => ?_, fun rx => ?_⟩
     · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
-        unfold conn.COLD_LIMITED conn.COLD_TX
+        rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
         decide
       rw [UScalar.val_and, Nat.and_assoc, kept]
       exact sound.1 tx
     · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
-        unfold conn.COLD_LIMITED conn.COLD_RX
+        rewrite [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]
         decide
       rw [UScalar.val_and, Nat.and_assoc, kept]
       exact sound.2 rx

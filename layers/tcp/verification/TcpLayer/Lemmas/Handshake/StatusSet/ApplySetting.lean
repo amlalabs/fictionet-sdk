@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopHandshakeStatusSet: the invariant-preservation spec of conn.Conn.apply_setting and the refreshed cold mask -/
 
@@ -90,7 +91,7 @@ theorem apply_setting_wf {B E : Type}
       SettingReadsStep c c' setting := by
   obtain ⟨c', hset, hpres, hreads⟩ := apply_setting_spec bR bM eR eM c setting hiss_le
   refine ⟨c', hset, ?_, hreads⟩
-  have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+  have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
   have hlis_of_wake : c.state = .Listen →
       c.timers.retransmit = seq.FAR ∧ c.timers.persist = seq.FAR ∧
       c.timers.time_wait = seq.FAR ∧ c.timers.ack = seq.FAR := by

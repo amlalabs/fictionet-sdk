@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -210,11 +211,11 @@ theorem recvOk_of_advancing_ack {B E : Type}
   intro x queueOk
   have unaLower : 4294967296 ≤ c.send.una.val := by
     have lower := env.iss_lo.trans env.iss_le_una
-    rw [show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; decide] at lower
+    rw [show seq.CYCLE.val = 4294967296 by rewrite [seq.CYCLE_eq]; decide] at lower
     exact lower
   have unaLimit : c.send.una.val < 2 ^ 62 := by
     have bound := env.una_le_max.trans_lt env.max_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at bound
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at bound
     exact bound
   obtain ⟨selected, lift, liftedAck⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack unaLimit)
@@ -344,7 +345,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     · rfl
   have nextLimit : c.recv.next.val < 2 ^ 62 := by
     have bound := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at bound
+    rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at bound
     exact bound
   have receiveChecks :
       TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧

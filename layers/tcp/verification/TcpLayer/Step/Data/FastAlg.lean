@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Pure algebraic lemmas for the speculative fused RX fast path (`TcpLayerTopDataFastAlg`)
 
@@ -128,9 +129,9 @@ theorem fast_rx_flags_eq (flags : U8)
     f.urg = false ∧ f.ece = false ∧ f.cwr = false := by
   have hmask : ((((((arrive.SYN.val ||| arrive.RST.val) ||| arrive.FIN.val) |||
       arrive.URG.val) ||| arrive.ECE.val) ||| arrive.CWR.val) ||| arrive.ACK.val) = 247 := by
-    unfold arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR arrive.ACK
+    rewrite [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq]
     decide
-  have hack_v : arrive.ACK.val = 16 := by unfold arrive.ACK; decide
+  have hack_v : arrive.ACK.val = 16 := arrive.ACK_val
   rw [hmask, hack_v] at hfl
   have htb : ∀ k, (247 : Nat).testBit k = true → flags.val.testBit k = (16 : Nat).testBit k := by
     intro k hk

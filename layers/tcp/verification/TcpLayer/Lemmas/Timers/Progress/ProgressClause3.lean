@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +32,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
-open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
@@ -451,7 +452,7 @@ theorem choose_len_facts
           (by
             have hlt := TcpLayerStepClock.effNow_lt_far s now hfar
             have hmax : U64.max = 18446744073709551615 := U64.max_eq
-            have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+            have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
             rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold)
         cases oc with
         | none =>

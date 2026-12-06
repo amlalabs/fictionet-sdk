@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Data.General.Go.Ack.Buf
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -78,7 +79,7 @@ theorem sendEnd_ack_le {c c' : conn.Conn Bf Rn} {A : Nat}
         c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
       else c.send_buffer.len.val) :
     sendEnd c' ≤ sendEnd c := by
-  have hlimfar : seq.LIMIT.val < seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hlimfar : seq.LIMIT.val < seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
   have hAF : A ≤ seq.FAR.val := by omega
   have e1 : textStart c' =
       max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by
@@ -151,7 +152,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     have : wv * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
       Nat.mul_le_mul (by omega) hpow
     omega
-  have hlimfar : seq.LIMIT.val < seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hlimfar : seq.LIMIT.val < seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
   have hAF : A ≤ seq.FAR.val := by omega
   have e1 : textStart c' =
       max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by

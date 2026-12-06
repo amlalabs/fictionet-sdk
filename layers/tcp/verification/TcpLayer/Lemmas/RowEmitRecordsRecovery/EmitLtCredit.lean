@@ -53,6 +53,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +155,7 @@ theorem emit_lost_owed (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
   · -- an empty ACK occupies nothing: SND.MAX kept
     rw [hfl, ht] at ev
     have z : end1.val = s'.built.plan.seq.val := by
-      rw [ev]; unfold arrive.ACK arrive.SYN arrive.FIN; simp
+      rw [ev]; rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; simp
     omega
   · -- a lost segment resent: from at or past SND.UNA, below SND.MAX
     have tpos : 0 < s'.built.plan.text.val := by
@@ -192,7 +194,7 @@ theorem refresh_iw (x d : conn.Conn B E)
   rw [UScalar.val_and, UScalar.val_and] at kv
   have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
       conn.COLD_IW.val = conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
   change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
   rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 /-- The cold tail of `Conn::sent_cold` keeps the `COLD_IW` bit (`refresh_cold_mask` keeps

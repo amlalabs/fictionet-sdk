@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -629,7 +630,7 @@ theorem cold_scan_of_full_queue_on_quiet_rows
   have fixed : TcpLayerStepClock.clockAt (effNow s now) = effNow s now := by
     have hlt := TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
     have hmax : U64.max = 18446744073709551615 := U64.max_eq
-    have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     exact TcpLayerStepClock.clockAt_of_lt _ (by omega)
   have clockedEff : effNow clocked (effNow s now) = effNow s now := by
     change (if TcpLayerStepClock.clockAt (effNow s now) > clocked.clock then

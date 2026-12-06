@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Seq.Constants
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row -/
 
@@ -270,7 +271,7 @@ theorem accept_ack_stage_core
         r.incarnation.resend = c.incarnation.resend ∧
           r.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
           r.congestion.recovery = c.congestion.recovery) := by
-    have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
     have hw_lt : seg.window.val < 65536 := by
       have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
     have hcast_w : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by

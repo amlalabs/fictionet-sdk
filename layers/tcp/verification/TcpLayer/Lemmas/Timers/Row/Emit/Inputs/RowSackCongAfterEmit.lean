@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,11 +74,11 @@ theorem outgoing_ports_and_flags {B E : Type}
     o.destination_port = c.incarnation.ends.remote_port ∧
     ∀ bit, bit = 2 ∨ bit = 4 → o.flags.val.testBit bit = pl.flags.val.testBit bit := by
   have hece (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.ECE.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> (unfold arrive.ECE; decide)
+    rcases hbit with rfl | rfl <;> (rewrite [arrive.ECE_eq]; decide)
   have hcwr (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.CWR.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> (unfold arrive.CWR; decide)
+    rcases hbit with rfl | rfl <;> (rewrite [arrive.CWR_eq]; decide)
   have hurg (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.URG.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> (unfold arrive.URG; decide)
+    rcases hbit with rfl | rfl <;> (rewrite [arrive.URG_eq]; decide)
   unfold output.Conn.outgoing at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
@@ -156,7 +158,7 @@ theorem and_syn_ne_of_testBit (f : U8) (h : f.val.testBit 1 = true) :
     intro e
     have := congrArg UScalar.val e
     rw [UScalar.val_and] at this
-    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
     rw [h2, Nat.and_two_pow, h] at this
     simp at this
   simpa using hne
@@ -205,8 +207,8 @@ theorem window_offered_closed_edge {B E : Type}
     (hedge : c.incarnation.recv.edge = c.incarnation.recv.next) :
     ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
       wo.val = (lw.view c.recv_buffer.storage).length := by
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnv : c.incarnation.recv.next.val = 4294967296 := by rw [hnext]; exact hcyc
   have hkept0 : (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val = 0 := by
     rw [TcpLayerScoreboard.sat_val, hedge]; simp

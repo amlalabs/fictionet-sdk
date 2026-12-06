@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntrie
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -452,19 +453,19 @@ private theorem cold_mask_clear_deferred_bits (cm : U8) :
     change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv).toNat = 0
     rw [BitVec.and_assoc]
     have h0 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv = 0#8 := by
-      simp only [conn.COLD_DEFERRED]; decide
+      simp only [conn.COLD_DEFERRED_eq]; decide
     rw [h0, BitVec.and_zero]; rfl
   · rw [hand_val, hand_val]
     change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv).toNat = (cm.bv &&& conn.COLD_TX.bv).toNat
     rw [BitVec.and_assoc]
     have h1 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-      simp only [conn.COLD_DEFERRED, conn.COLD_TX]; decide
+      simp only [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide
     rw [h1]
   · rw [hand_val, hand_val]
     change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv).toNat = (cm.bv &&& conn.COLD_RX.bv).toNat
     rw [BitVec.and_assoc]
     have h2 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-      simp only [conn.COLD_DEFERRED, conn.COLD_RX]; decide
+      simp only [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide
     rw [h2]
 
 theorem listenRow_deferred {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) :

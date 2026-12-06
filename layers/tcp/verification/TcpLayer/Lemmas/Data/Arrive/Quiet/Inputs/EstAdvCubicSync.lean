@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -472,7 +473,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
   · have saved := est_adv_saved_loss_flight reads last matched four establishedOld fast
     have sum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
       have maximum := env.max_lim
-      have bound : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have bound : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       rw [bound] at maximum
       omega
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=

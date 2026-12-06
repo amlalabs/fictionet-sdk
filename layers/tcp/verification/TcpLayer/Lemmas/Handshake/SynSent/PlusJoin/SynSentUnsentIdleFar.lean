@@ -53,6 +53,8 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,7 +90,7 @@ theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
     rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, U64.numBits, h]
   have hu64 : U64.max = 2 ^ 64 - 1 := by
     rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   omega
 
 variable {M Bf Rn Rw Ow : Type}
@@ -182,7 +184,7 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
     (core.option.Option.is_some decoded.options.timestamps) 0#u64 zero
   change (0 : Nat) = _ at hval
   have hown : 12 < TcpLayerTier1.ownMss row.incarnation.ends.network := by
-    cases row.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+    cases row.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   have hpath' : 12 < row.incarnation.send_cold.path_mss.val := hpath
   have hts_eq : core.option.Option.is_some decoded.options.timestamps = !spec.tsValues.isEmpty := by
     have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = spec.tsValues.head? :=
@@ -198,7 +200,7 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
     rw [hmss] at hval
     have hpeer : 12 < TcpLayerTier1.peerSendMss row.incarnation.ends.network none := by
       cases row.incarnation.ends.network <;>
-        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     have hopts : (if TcpLayerUser.connSynTimestampOffer row &&
         core.option.Option.is_some decoded.options.timestamps then 12 else 0) ≤ 12 := by
       split <;> omega
@@ -773,7 +775,7 @@ theorem far_or_gt_of_not_due {t eff : U64}
   by_cases hlt : t.val < seq.FAR.val
   · right; omega
   · left
-    have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     have hb : t.val < 2 ^ 64 := t.hBounds
     exact UScalar.eq_of_val_eq (by omega)
 

@@ -58,6 +58,8 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1583,7 +1585,7 @@ theorem call_close_sync
                 rw [hfut_eq] at hr1_s
                 rw [hr1_s]
                 have hfar : seq.FAR.val = 18446744073709551615 := by
-                  simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+                  simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
                 have hfut_le : (TcpLayerTopCloseSpec.finWait1UserTimeout r).val ≤ seq.FAR.val := by
                   have hb := (TcpLayerTopCloseSpec.finWait1UserTimeout r).hBounds
                   change _ < 2 ^ 64 at hb; omega
@@ -1767,7 +1769,7 @@ theorem call_close_sync
             unfold TcpLayerTopCloseSpec.closeIwMask
             split
             · rw [UScalar.val_and, Nat.and_assoc, show (~~~conn.COLD_IW).val &&& conn.COLD_LIMITED.val =
-                conn.COLD_LIMITED.val by unfold conn.COLD_IW conn.COLD_LIMITED; decide]
+                conn.COLD_LIMITED.val by rewrite [conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide]
               exact hb
             · exact hb)
           (resend := rfl) rr hsync_st rfl rfl

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Specs.SynR1RowSound
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,7 +395,7 @@ theorem tick_syn_spec {B E : Type}
         · obtain ⟨hb1, ka, ut, idle1, w, hs1_eq, hka_far, _, hid_ut_eq, _⟩ := hid_yes hid
           subst hb1; subst hs1_eq
           have hmin_id : idle1.val = min ka.val ut.val := by
-            rw [hid_ut_eq, hka_far, far_val]
+            rw [hid_ut_eq, hka_far, seq.FAR_val_max]
             have hle : ut.val ≤ U64.max := by scalar_tac
             omega
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, htw_far.1, rfl, hmin_id,

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,8 +31,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerHostWalks (walk dwalk)
-open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd far_val
-  earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
@@ -571,14 +571,14 @@ theorem earliest_deferred_with_bounds
   intro hasDef ringFree
   unfold Tcp.earliest_deferred
   by_cases hclk_ne : (s.clock != s.deferred_at) = true
-  · exact ⟨0#u64, by simp [hclk_ne], Or.inl rfl, by intro _ _ _ _ _; rw [far_val]; decide⟩
+  · exact ⟨0#u64, by simp [hclk_ne], Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
   · have hclk_eq : s.clock = s.deferred_at := by
       have hnb : ¬ (s.clock ≠ s.deferred_at) := fun h => hclk_ne (bne_iff_ne.mpr h)
       exact Classical.not_not.mp hnb
     have hclk_f : (s.clock != s.deferred_at) = false := Bool.eq_false_iff.mpr hclk_ne
     simp only [hclk_f, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
-      (by rw [far_val]; decide))
+      (by rw [seq.FAR_val]; decide))
     have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1
     have hfl : ∃ floor : U64,
         (if s.deferred_at < far1 then s.deferred_at + 1#u64 else ok far1) = ok floor ∧
@@ -586,7 +586,7 @@ theorem earliest_deferred_with_bounds
       by_cases hlt : s.deferred_at.val < far1.val
       · have hlt' : s.deferred_at < far1 := hlt
         obtain ⟨fl, hfl, hflv⟩ := ok_of_spec (UScalar.add_spec (x := s.deferred_at) (y := 1#u64)
-          (by rw [far_val] at hfar1v'; scalar_tac))
+          (by rw [seq.FAR_val] at hfar1v'; scalar_tac))
         have hflv' : fl.val = s.deferred_at.val + 1 := by simpa using hflv
         exact ⟨fl, by simp [hlt', hfl], by omega⟩
       · have hlt' : ¬ (s.deferred_at < far1) := hlt
@@ -598,7 +598,7 @@ theorem earliest_deferred_with_bounds
     rw [hsl, bind_ok]
     change ∃ w : U64, dwalk mem s far1 hasDef floor ringFree count seq.FAR 0#usize = ok w ∧ _
     rcases hspec with ⟨_, h0⟩ | ⟨hno, m, hnd, hdef, hfl_ge, hend⟩
-    · exact ⟨0#u64, h0, Or.inl rfl, by intro _ _ _ _ _; rw [far_val]; decide⟩
+    · exact ⟨0#u64, h0, Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
     · obtain ⟨w, hw, hwm⟩ := dwalkEnd_total mem hRows s count hcnt far1 m
       have finite : ∀ j row, j.val < count.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
@@ -607,7 +607,7 @@ theorem earliest_deferred_with_bounds
         have hm := hdef j row (Nat.zero_le _) hj hr hd
         have hb : defWake far1 floor row < seq.FAR.val := by
           unfold defWake
-          split <;> rw [hfar1v', far_val] at * <;> omega
+          split <;> rw [hfar1v', seq.FAR_val] at * <;> omega
         have hmne : m ≠ seq.FAR := fun he => by rw [he] at hm; omega
         rw [hwm hmne]
         exact lt_of_le_of_lt hm hb
@@ -615,7 +615,7 @@ theorem earliest_deferred_with_bounds
       intro hlt_at hall
       have hfv : floor.val = s.deferred_at.val + 1 := by omega
       have hm_ge : floor.val ≤ m.val :=
-        hfl_ge (by rw [far_val] at hfar1v' ⊢; omega) (by omega)
+        hfl_ge (by rw [seq.FAR_val] at hfar1v' ⊢; omega) (by omega)
           (fun j row _ hj hr hnd' => by have := hall j row hj hr hnd'; omega)
       by_cases hmfar : m = seq.FAR
       · unfold dwalkEnd walkEnd at hw
@@ -695,7 +695,7 @@ theorem wake_far_no_deferred
     split at wake
     · have eq := ok_inj wake
       have := congrArg UScalar.val eq
-      rw [far_val] at this
+      rw [seq.FAR_val] at this
       contradiction
     · rw [run] at wake
       obtain rfl := ok_inj wake

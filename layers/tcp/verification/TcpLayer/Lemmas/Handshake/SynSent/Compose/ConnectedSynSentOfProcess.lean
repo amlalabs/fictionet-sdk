@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -235,7 +236,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have slotBounds := (rows.slot_wf slot row selected).connected tuple
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -452,7 +453,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have slotBounds := (rows.slot_wf slot row selected).connected tuple
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -633,7 +634,7 @@ theorem arrive_synSent_zeroMss_bare_taken
   have nextMax := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).next_le_max
   have slotBounds := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -767,7 +768,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   have nextMax := ((rows.slot_wf slot row selected').connected tuple).next_le_max
   have slotBounds := (rows.slot_wf slot row selected').connected tuple
   have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
@@ -910,7 +911,7 @@ theorem arrive_synSent_crossing_taken
   have unaNext := hwf.una_le_next
   have nextMax := hwf.next_le_max
   have maxLimit := hwf.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have hshift : row.agreed.receive_shift.val ≤ 14 := hwf.receive_shift_le
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
@@ -1051,7 +1052,7 @@ private theorem synAck_native_after_est
   have hshift := hwf.receive_shift_le
   have rttValid := hwf.config_valid
   have rttBounded := hwf.estimate_bounded
-  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, _, maxBound, _, early0⟩ := (rows.pre_sync_clean slot row selected').2.2 state
   have una := (rows.syn_una_iss_sync slot row selected' tuple).1 (Or.inl state)

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.SentAcks.SentAcksSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -306,11 +307,11 @@ theorem seg_flags_eq {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}
     segSpec.header.flags.ack = ((seg.flags &&& arrive.ACK) != 0#u8) ∧
     segSpec.header.flags.cwr = ((seg.flags &&& arrive.CWR) != 0#u8) := by
   rw [hfl]
-  exact ⟨(flags_bit_of_val seg.flags arrive.FIN 0 (by unfold arrive.FIN; decide)).symm,
-    (flags_bit_of_val seg.flags arrive.SYN 1 (by unfold arrive.SYN; decide)).symm,
-    (flags_bit_of_val seg.flags arrive.RST 2 (by unfold arrive.RST; decide)).symm,
-    (flags_bit_of_val seg.flags arrive.ACK 4 (by unfold arrive.ACK; decide)).symm,
-    (flags_bit_of_val seg.flags arrive.CWR 7 (by unfold arrive.CWR; decide)).symm⟩
+  exact ⟨(flags_bit_of_val seg.flags arrive.FIN 0 (by rewrite [arrive.FIN_eq]; decide)).symm,
+    (flags_bit_of_val seg.flags arrive.SYN 1 (by rewrite [arrive.SYN_eq]; decide)).symm,
+    (flags_bit_of_val seg.flags arrive.RST 2 (by rewrite [arrive.RST_eq]; decide)).symm,
+    (flags_bit_of_val seg.flags arrive.ACK 4 (by rewrite [arrive.ACK_eq]; decide)).symm,
+    (flags_bit_of_val seg.flags arrive.CWR 7 (by rewrite [arrive.CWR_eq]; decide)).symm⟩
 
 theorem tsValues_head_eq {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}

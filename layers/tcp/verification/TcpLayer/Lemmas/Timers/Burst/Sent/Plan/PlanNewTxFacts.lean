@@ -25,12 +25,13 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Arrive.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
-open TcpLayerTopTimersWake (far_val)
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -79,7 +80,7 @@ private theorem fin_flags_kind (flags : U8)
     (hfl : flags = arrive.ACK ||| arrive.PSH ∨ flags = arrive.ACK) :
     ((((flags ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true ∧
     ((((flags ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-  rcases hfl with rfl | rfl <;> (simp only [arrive.SYN, arrive.ACK, arrive.PSH, arrive.FIN]; decide)
+  rcases hfl with rfl | rfl <;> (simp only [arrive.SYN_eq, arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq]; decide)
 
 /-- An owed acknowledgment goes at SND.MAX (`plan_ack`). -/
 theorem plan_ack_seq_max {B E : Type}
@@ -150,7 +151,7 @@ theorem plan_ack_facts {B E : Type}
     have hao : c.incarnation.ack_owed = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
     obtain rfl := Option.some.inj (ok_inj h)
     exact ⟨Or.inl (le_trans hiss_una huna_max), le_refl _,
-      Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩))),
+      Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; rewrite [arrive.ACK_eq]; decide, rfl⟩))),
       fun hlt _ _ => absurd hlt (by dsimp only; omega)⟩
   · cases (ok_inj h)
 
@@ -223,7 +224,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
     have h1v : (1#u64).val = 1 := rfl
     rw [h1v] at h1le hi1v
     refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
-      Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
+      Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide,
         ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
       Or.inr hka'.2⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
@@ -251,7 +252,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
         · rename_i hac
           have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
           obtain rfl := Option.some.inj (ok_inj ho)
-          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; rewrite [arrive.ACK_eq]; decide, rfl⟩)))
         · cases ok_inj ho
       · rw [hq.1]
         change p.seq.val + 0 ≤ c.incarnation.send.max.val
@@ -360,9 +361,9 @@ private theorem plan_ecn_hold_facts {B E : Type}
     · simp only [lift, bind_ok] at h0
       obtain rfl := output.Planned.Segment.inj (ok_inj h0)
       have hfinb : ((((arrive.ACK ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       have hsynb : ((((arrive.ACK ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+        rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       refine ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl ?_, fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
         fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hfinb, hsynb⟩))⟩⟩,
         Or.inl (by exact hnext_max)⟩
@@ -619,7 +620,7 @@ theorem plan_new_text_facts {B E : Type}
         have h1v : (1#u64).val = 1 := rfl
         rw [h1v] at h1le hi1v
         refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
-          Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
+          Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide,
             ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩, fun _ => Or.inr hka'.2⟩
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
@@ -678,19 +679,19 @@ theorem plan_unsent_syn {B E : Type}
     · exact absurd hst hntw
   | syn _ ho h =>
     cases segOf h
-    exact syn_case _ (by unfold arrive.SYN; decide) pl ho
+    exact syn_case _ (by rewrite [arrive.SYN_eq]; decide) pl ho
   | synReceived _ h =>
     cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) pl ho
+      exact syn_case _ (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) pl ho
     | fin hne _ _ => exact absurd hni hne
     | ack hne _ _ _ => exact absurd hni hne
   | opened _ h =>
     cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
-      exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) pl ho
+      exact syn_case _ (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) pl ho
     | owed hne _ _ => exact absurd hni hne
     | fresh hne _ _ => exact absurd hni hne
 

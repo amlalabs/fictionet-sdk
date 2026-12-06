@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,8 +172,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hid]; exact hmatch'
   ------------------------------------------------------------------
   -- Numbers.
-  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have hwin16 : seg.window.val < 65536 := by have := seg.window.hBounds; simpa using this
   have hv_iss : after.send.iss.val = row.send.iss.val := by rw [hA_iss]

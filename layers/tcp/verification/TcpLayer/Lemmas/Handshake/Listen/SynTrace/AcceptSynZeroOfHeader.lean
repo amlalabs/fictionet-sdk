@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Conn.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,7 +108,7 @@ theorem start_sending_listen_readback {B E : Type}
     exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
   rw [htc, bind_ok, hrt, bind_ok] at hs1
   obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-    (by simp [conn.DEFAULT_MSS_V4])
+    (by simp [conn.DEFAULT_MSS_V4_eq])
   rw [hcg0, bind_ok] at hs1
   simp only [lift, bind_ok] at hs1
   have settle (row : conn.Conn B E) :
