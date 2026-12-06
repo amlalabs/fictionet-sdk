@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Step.Host.PadsNothing
 import TcpLayer.Effect.Alive.IdleOn
+import DatagramsInterface.Effect.DatagramDatagram
+import DatagramsInterface.Lemmas.Read
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -282,164 +284,6 @@ theorem usize_max_ge_40 : 40 ≤ Usize.max := by
   rw [Usize.max_def]
   rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
 
-private theorem list_get0_headD {α : Type} (l : List α) (d : α) (h : 0 < l.length) :
-    l[0] = l.headD d := by
-  cases l with
-  | nil => simp at h
-  | cons _ _ => rfl
-
-theorem octet_zero_spec (p : Slice U8) :
-    fictionet_interface_datagrams.octet p 0#usize = ok (p.val.headD 0#u8) := by
-  unfold fictionet_interface_datagrams.octet
-  by_cases h : 0#usize < Slice.len p
-  · simp only [h, ↓reduceIte]
-    have hlt : 0 < p.val.length := by simpa [Slice.len_val, Slice.length] using h
-    obtain ⟨b, hb, hbv⟩ := ok_of_spec (Slice.index_usize_spec p 0#usize (by simpa [Slice.length] using hlt))
-    rw [hb, hbv]
-    congr 1
-    simpa using list_get0_headD p.val 0#u8 hlt
-  · simp only [h, ↓reduceIte]
-    have h0 : p.val.length = 0 := by
-      have : ¬ 0 < p.val.length := by simpa [Slice.len_val, Slice.length] using h
-      omega
-    cases hv : p.val with
-    | nil => rfl
-    | cons x xs => simp [hv] at h0
-
-theorem four_spec (p : Slice U8) (at' : Usize) (hbound : at'.val + 4 ≤ Usize.max) :
-    ∃ a, fictionet_interface_datagrams.four p at' = ok a ∧
-      a.val = if at'.val + 4 ≤ p.val.length then (p.val.drop at'.val).take 4 else List.replicate 4 0#u8 := by
-  unfold fictionet_interface_datagrams.four
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 4#usize) (by rw [usize_max_eq]; simp; omega))
-  rw [hi, bind_ok]
-  by_cases hgt : i > Slice.len p
-  · simp only [hgt, ↓reduceIte]
-    have hnot : ¬ at'.val + 4 ≤ p.val.length := by
-      have : p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
-      simp at hiv; omega
-    refine ⟨_, rfl, ?_⟩
-    simp [hnot, Std.Array.repeat]
-  · simp only [hgt, ↓reduceIte]
-    have hle : at'.val + 4 ≤ p.val.length := by
-      have : ¬ p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
-      simp at hiv; omega
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Slice.index_usize_spec p at' (by simp [Slice.length]; omega))
-    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
-    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Slice.index_usize_spec p i3 (by simp [Slice.length] at hi3v ⊢; omega))
-    obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 2#usize) (by rw [usize_max_eq]; simp; omega))
-    obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec (Slice.index_usize_spec p i5 (by simp [Slice.length] at hi5v ⊢; omega))
-    obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 3#usize) (by rw [usize_max_eq]; simp; omega))
-    obtain ⟨i8, hi8, hi8v⟩ := ok_of_spec (Slice.index_usize_spec p i7 (by simp [Slice.length] at hi7v ⊢; omega))
-    simp only [hi2, hi3, hi4, hi5, hi6, hi7, hi8, bind_ok]
-    refine ⟨_, rfl, ?_⟩
-    simp only [hle, ↓reduceIte, Std.Array.make_val]
-    apply List.ext_getElem
-    · simp; omega
-    · intro k hk1 hk2
-      have hk4 : k < 4 := by simpa using hk1
-      have hdrop : ((p.val.drop at'.val).take 4)[k] = p.val[at'.val + k]'(by omega) := by
-        simp [List.getElem_take, List.getElem_drop]
-      rw [hdrop]
-      rcases k with _ | _ | _ | _ | k
-      · simp [hi2v]
-      · simp [hi4v, hi3v]
-      · simp [hi6v, hi5v]
-      · simp [hi8v, hi7v]
-      · omega
-
-private theorem sixteen_loop_spec (p : Slice U8) (at' : Usize) (hle : at'.val + 16 ≤ p.val.length)
-    (hbound : at'.val + 16 ≤ Usize.max) :
-    ∀ (k : Nat) (out : Std.Array U8 16#usize) (i : Usize) (hi_le : i.val ≤ 16), 16 - i.val ≤ k →
-      (∀ j (hj : j < i.val), out.val[j]'(by have hp := out.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega) =
-        p.val[at'.val + j]'(by omega)) →
-      ∃ res, fictionet_interface_datagrams.sixteen_loop p at' out i = ok res ∧
-        ∀ j (hj : j < 16), res.val[j]'(by have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega) =
-          p.val[at'.val + j]'(by omega)
-  | 0, out, i, hi_le, hk, hinv => by
-    unfold fictionet_interface_datagrams.sixteen_loop
-    have hge : ¬ i < 16#usize := by intro h; have : i.val < 16 := h; omega
-    simp only [hge, ↓reduceIte]
-    exact ⟨out, rfl, fun j hj => hinv j (by omega)⟩
-  | k + 1, out, i, hi_le, hk, hinv => by
-    unfold fictionet_interface_datagrams.sixteen_loop
-    by_cases hlt : i < 16#usize
-    · simp only [hlt, ↓reduceIte]
-      have hiv : i.val < 16 := hlt
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := i) (by rw [usize_max_eq]; omega))
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Slice.index_usize_spec p i1 (by simp [Slice.length]; omega))
-      obtain ⟨a, ha, hav⟩ := ok_of_spec (Std.Array.update_spec out i i2 (by simpa using hiv))
-      obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
-        (by rw [usize_max_eq]; have := usize_max_ge_40; simp; omega))
-      simp only [hi1, hi2, ha, hi3, bind_ok]
-      refine sixteen_loop_spec p at' hle hbound k a i3 (by simp at hi3v; omega) (by simp at hi3v; omega) (fun j hj => ?_)
-      simp only [hav]
-      by_cases hji : j = i.val
-      · subst hji; simp [hi2v, hi1v]
-      · simp [List.getElem_set_ne (Ne.symm hji)]
-        exact hinv j (by simp at hi3v; omega)
-    · simp only [hlt, ↓reduceIte]
-      have hge : 16 ≤ i.val := by have : ¬ i.val < 16 := hlt; omega
-      exact ⟨out, rfl, fun j hj => hinv j (by omega)⟩
-
-theorem sixteen_spec (p : Slice U8) (at' : Usize) (hbound : at'.val + 16 ≤ Usize.max) :
-    ∃ a, fictionet_interface_datagrams.sixteen p at' = ok a ∧
-      a.val = if at'.val + 16 ≤ p.val.length then (p.val.drop at'.val).take 16 else List.replicate 16 0#u8 := by
-  unfold fictionet_interface_datagrams.sixteen
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 16#usize) (by rw [usize_max_eq]; simp; omega))
-  rw [hi, bind_ok]
-  by_cases hgt : i > Slice.len p
-  · simp only [hgt, ↓reduceIte]
-    have hnot : ¬ at'.val + 16 ≤ p.val.length := by
-      have : p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
-      simp at hiv; omega
-    refine ⟨_, rfl, ?_⟩
-    simp [hnot, Std.Array.repeat]
-  · simp only [hgt, ↓reduceIte]
-    have hle : at'.val + 16 ≤ p.val.length := by
-      have : ¬ p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
-      simp at hiv; omega
-    obtain ⟨res, hres, hget⟩ := sixteen_loop_spec p at' hle hbound 16 _ 0#usize (by simp) (by simp)
-      (fun j hj => by simp at hj)
-    refine ⟨res, hres, ?_⟩
-    simp only [hle, ↓reduceIte]
-    apply List.ext_getElem
-    · have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; simp [hp]; omega
-    · intro j hj1 hj2
-      have hj16 : j < 16 := by have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega
-      rw [hget j hj16, List.getElem_take, List.getElem_drop]
-
-theorem within_spec (p : Slice U8) (start «end» : Usize) :
-    ∃ s, fictionet_interface_datagrams.within p start «end» = ok s ∧
-      s.val = if start.val ≤ «end».val ∧ «end».val ≤ p.val.length then
-        p.val.slice start.val «end».val else [] := by
-  unfold fictionet_interface_datagrams.within
-  cases hc : ((start > «end») || («end» > Slice.len p)) with
-  | true =>
-    simp only [hc, ↓reduceIte]
-    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize } p (by simp))
-    have hnot : ¬ (start.val ≤ «end».val ∧ «end».val ≤ p.val.length) := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hc
-      rintro ⟨h1, h2⟩
-      rcases hc with hlt | hlt
-      · have : «end».val < start.val := hlt; omega
-      · have : (Slice.len p).val < «end».val := hlt; rw [Slice.len_val] at this; simp [Slice.length] at this; omega
-    refine ⟨s, hs, ?_⟩
-    simp [hnot, hsv, List.slice]
-  | false =>
-    simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc
-    have h1 : start.val ≤ «end».val := by
-      have := hc.1; change ¬ «end».val < start.val at this; omega
-    have h2 : «end».val ≤ p.val.length := by
-      have := hc.2; change ¬ (Slice.len p).val < «end».val at this
-      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := start, «end» := «end» }
-        p h1 (by simpa [Slice.length] using h2))
-    refine ⟨s, hs, ?_⟩
-    simp [h1, h2, hsv]
-
 theorem u32_from_be_bv (a : Std.Array U8 4#usize) :
     (core.num.U32.from_be_bytes a).bv =
       BitVec.ofNat 32 (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat := by
@@ -464,15 +308,9 @@ theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ s, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok s ∧
       s.val = if d.start.val ≤ d.end.val ∧ d.end.val ≤ d.packet.val.length then
         d.packet.val.slice d.start.val d.end.val else [] := by
-  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-  simp only [lift, bind_ok]
-  have hcast : ∀ x : U32, (UScalar.cast .Usize x).val = x.val := fun x => by
-    rw [UScalar.cast_val_eq]
-    have hx := x.hBounds
-    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
-  obtain ⟨s, hs, hsv⟩ := within_spec d.packet (UScalar.cast .Usize d.start) (UScalar.cast .Usize d.end)
-  rw [hcast, hcast] at hsv
-  exact ⟨s, hs, hsv⟩
+  refine ⟨DatagramsEffect.withinSlice d.packet (UScalar.cast .Usize d.start)
+      (UScalar.cast .Usize d.end), DatagramsEffect.datagram_datagram_eq d, ?_⟩
+  rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
 theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :

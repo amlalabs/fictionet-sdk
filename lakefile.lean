@@ -314,6 +314,13 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib FictionetInterfaceDatagrams where
   srcDir := "interfaces/datagrams/verification/generated"
 
+@[default_target] lean_lib interfaceDatagrams where
+  srcDir := "interfaces/datagrams/verification"
+  roots := #[`DatagramsInterface]
+  globs := #[.submodules `DatagramsInterface]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib FictionetInterfaceFrames where
   srcDir := "interfaces/frames/verification/generated"
 

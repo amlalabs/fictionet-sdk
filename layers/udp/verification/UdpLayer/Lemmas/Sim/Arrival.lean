@@ -2,6 +2,9 @@ import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Record.Clause.Proto
+import DatagramsInterface.Effect.DatagramAddresses
+import DatagramsInterface.Effect.DatagramDatagram
+import DatagramsInterface.Lemmas.Read
 
 /-! # Datagram arrivals
 
@@ -93,78 +96,38 @@ structure AddressesOf (dg : fictionet_interface_datagrams.Datagram (Slice U8))
 
 theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ src dst, AddressesOf dg src dst := by
-  have hoct : fictionet_interface_datagrams.octet dg.packet 0#usize = ok (dg.packet.val.headD 0#u8) := by
-    unfold fictionet_interface_datagrams.octet
-    by_cases h0 : 0 < dg.packet.length
-    · have hlt : (0#usize) < Slice.len dg.packet := by have := slice_len_val dg.packet; scalar_tac
-      simp only [hlt, ↓reduceIte, index_ok dg.packet 0#usize h0, Result.ok.injEq]
-      have h0v : 0 < dg.packet.val.length := h0
-      have hhd : ∀ (l : List U8) (h : 0 < l.length), l[0]'h = l.headD 0#u8 := fun l h => by
-        cases l with | nil => simp at h | cons _ _ => rfl
-      exact hhd dg.packet.val h0v
-    · have hlt : ¬ (0#usize) < Slice.len dg.packet := by have := slice_len_val dg.packet; scalar_tac
-      simp only [hlt, ↓reduceIte, Result.ok.injEq]
-      have h0v : ¬ 0 < dg.packet.val.length := h0
-      cases h : dg.packet.val with
-      | nil => rfl
-      | cons b _ => simp [h] at h0v
-  obtain ⟨sh, hsh, hshv, -⟩ := ok_of_spec (U8.ShiftRight_IScalar_spec (dg.packet.val.headD 0#u8) 4#i32
-    (by decide) (by decide))
-  have hsh_eq : sh = 6#u8 ↔ (dg.packet.val.headD 0#u8).val / 16 = 6 := by
-    constructor
-    · intro e; rw [e] at hshv; rw [show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow] at hshv
-      simpa using hshv.symm
-    · intro e; apply UScalar.eq_of_val_eq
-      rw [hshv, show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow]; exact e
   by_cases hv6 : (dg.packet.val.headD 0#u8).val / 16 = 6
-  · have hs6 : sh = 6#u8 := hsh_eq.2 hv6
-    obtain ⟨a, ha, hav⟩ := sixteen_total dg.packet 8#usize (by scalar_tac)
-    obtain ⟨b, hb, hbv⟩ := sixteen_total dg.packet 24#usize (by scalar_tac)
-    refine ⟨.V6 a, .V6 b, { call := ?_, from_ip := ?_ }⟩
-    · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
-      simp only [hoct, bind_ok, hsh, hs6, decide_true, ↓reduceIte, ha, hb]
-    · simp only [FromIp, arrivalOf, hv6, decide_true, ↓reduceIte, hav, hbv]
-      constructor
-      · by_cases h : 24 ≤ dg.packet.length <;> simp [h]
-      · by_cases h : 40 ≤ dg.packet.length <;> simp [h]
-  · have hns6 : sh ≠ 6#u8 := fun e => hv6 (hsh_eq.1 e)
-    obtain ⟨a, ha, hav⟩ := four_total dg.packet 12#usize (by scalar_tac)
-    obtain ⟨b, hb, hbv⟩ := four_total dg.packet 16#usize (by scalar_tac)
-    refine ⟨.V4 a, .V4 b, { call := ?_, from_ip := ?_ }⟩
-    · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
-      simp only [hoct, bind_ok, hsh, hns6, decide_false, Bool.false_eq_true, ↓reduceIte, ha, hb]
-    · simp only [FromIp, arrivalOf, hv6, decide_false, Bool.false_eq_true, ↓reduceIte, hav, hbv]
-      constructor
-      · by_cases h : 16 ≤ dg.packet.length <;> simp [h]
-      · by_cases h : 20 ≤ dg.packet.length <;> simp [h]
+  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header dg = ok true := by
+      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
+      simp only [DatagramsEffect.datagramIsIpv6, hv6, decide_true]
+    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val dg.packet 8#usize (by scalar_tac)
+    obtain ⟨b, hb_run, hbv⟩ := DatagramsInterface.sixteen_run_val dg.packet 24#usize (by scalar_tac)
+    refine ⟨.V6 a, .V6 b,
+      { call := DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run hb_run), from_ip := ?_ }⟩
+    simp only [FromIp, arrivalOf, hv6, decide_true, ↓reduceIte, hav, hbv]
+    constructor
+    · by_cases h : 24 ≤ dg.packet.length <;> simp [h]
+    · by_cases h : 40 ≤ dg.packet.length <;> simp [h]
+  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header dg = ok false := by
+      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
+      simp only [DatagramsEffect.datagramIsIpv6, hv6, decide_false]
+    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val dg.packet 12#usize (by scalar_tac)
+    obtain ⟨b, hb_run, hbv⟩ := DatagramsInterface.four_run_val dg.packet 16#usize (by scalar_tac)
+    refine ⟨.V4 a, .V4 b,
+      { call := DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run hb_run), from_ip := ?_ }⟩
+    simp only [FromIp, arrivalOf, hv6, decide_false, Bool.false_eq_true, ↓reduceIte, hav, hbv]
+    constructor
+    · by_cases h : 16 ≤ dg.packet.length <;> simp [h]
+    · by_cases h : 20 ≤ dg.packet.length <;> simp [h]
 
 theorem datagram_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ octets, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok octets ∧
       (arrivalOf dg).bytes = octs octets.val := by
-  by_cases h : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
-  · obtain ⟨s, hs, hsv⟩ := datagram_spec dg dg.packet rfl h.1 h.2
-    exact ⟨s, hs, by simp [arrivalOf, h, hsv]⟩
-  · have c1 : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
-    have c2 : (UScalar.cast .Usize dg.end).val = dg.end.val := U32.cast_Usize_val_eq _
-    have hor : ((UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end) ||
-        (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = true := by
-      have := slice_len_val dg.packet
-      by_cases h1 : dg.start.val ≤ dg.end.val
-      · have h2 : dg.packet.length < dg.end.val := by omega
-        have : UScalar.cast .Usize dg.end > Slice.len dg.packet := by scalar_tac
-        simp [this]
-      · have : UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end := by scalar_tac
-        simp [this]
-    obtain ⟨t, ht, htv, -⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
-    refine ⟨t, ?_, ?_⟩
-    · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-        fictionet_interface_datagrams.within
-      simp only [lift, bind_ok, hor, ↓reduceIte, Slice.index_SliceIndexRangeToUsizeSliceInst, ht]
-    · simp [arrivalOf, h, htv, List.slice]
+  refine ⟨DatagramsEffect.withinSlice dg.packet (UScalar.cast .Usize dg.start)
+      (UScalar.cast .Usize dg.end), DatagramsEffect.datagram_datagram_eq dg, ?_⟩
+  rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
+  by_cases h : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length <;>
+    simp [arrivalOf, h]
 
 theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∀ ctx, (arrivalOf dg).ctx {} = some ctx → Udp.IpDelivery ctx := by

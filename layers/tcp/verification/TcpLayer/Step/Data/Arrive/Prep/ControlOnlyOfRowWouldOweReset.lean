@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Tcp.FindFor
+import DatagramsInterface.Effect.DatagramDatagram
+import DatagramsInterface.Lemmas.Read
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,49 +45,13 @@ namespace TcpLayerTopDataArrivePrep
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
 
-private theorem within_spec (p : Slice U8) (start «end» : Usize) :
-    ∃ s, fictionet_interface_datagrams.within p start «end» = ok s ∧
-      s.val = if start.val ≤ «end».val ∧ «end».val ≤ p.val.length then
-        p.val.slice start.val «end».val else [] := by
-  unfold fictionet_interface_datagrams.within
-  cases hc : ((start > «end») || («end» > Slice.len p)) with
-  | true =>
-    simp only [hc, ↓reduceIte]
-    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize } p (by simp))
-    have hnot : ¬ (start.val ≤ «end».val ∧ «end».val ≤ p.val.length) := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hc
-      rintro ⟨h1, h2⟩
-      rcases hc with hlt | hlt
-      · have : «end».val < start.val := hlt; omega
-      · have : (Slice.len p).val < «end».val := hlt; rw [Slice.len_val] at this; simp [Slice.length] at this; omega
-    exact ⟨s, hs, by simp [hnot, hsv, List.slice]⟩
-  | false =>
-    simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc
-    have h1 : start.val ≤ «end».val := by
-      have := hc.1; change ¬ «end».val < start.val at this; omega
-    have h2 : «end».val ≤ p.val.length := by
-      have := hc.2; change ¬ (Slice.len p).val < «end».val at this
-      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := start, «end» := «end» }
-        p h1 (by simpa [Slice.length] using h2))
-    exact ⟨s, hs, by simp [h1, h2, hsv]⟩
-
 theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ s, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok s ∧
       s.val = if d.start.val ≤ d.end.val ∧ d.end.val ≤ d.packet.val.length then
         d.packet.val.slice d.start.val d.end.val else [] := by
-  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-  simp only [lift, bind_ok]
-  have hcast : ∀ x : U32, (UScalar.cast .Usize x).val = x.val := fun x => by
-    rw [UScalar.cast_val_eq]
-    have hx := x.hBounds
-    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
-  obtain ⟨s, hs, hsv⟩ := within_spec d.packet (UScalar.cast .Usize d.start) (UScalar.cast .Usize d.end)
-  rw [hcast, hcast] at hsv
-  exact ⟨s, hs, hsv⟩
+  refine ⟨DatagramsEffect.withinSlice d.packet (UScalar.cast .Usize d.start)
+      (UScalar.cast .Usize d.end), DatagramsEffect.datagram_datagram_eq d, ?_⟩
+  rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
 /-! ## `Tcp.find_for` on an open data row implies `row.ends = ends` -/
 

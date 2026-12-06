@@ -29,6 +29,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import DatagramsInterface.Effect.DatagramAddresses
+import DatagramsInterface.Lemmas.Read
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -65,55 +67,52 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
           net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
-  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-    fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
-  rw [octet_zero_spec d.packet, bind_ok]
-  obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (d.packet.val.headD 0#u8) 4#i32 (by decide) (by decide))
-  rw [hi1, bind_ok]
-  have hi1_div : i1.val = (d.packet.val.headD 0#u8).val / 16 := by
-    rw [hi1v, Nat.shiftRight_eq_div_pow]; rfl
   have h40 := usize_max_ge_40
   have hzero_map : ∀ k, (List.replicate k (0#u8 : U8)).map UScalar.bv = List.replicate k 0#8 := by
     intro k; simp [List.map_replicate]
-  by_cases h6 : i1 = 6#u8
-  · have hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6 := by rw [← hi1_div, h6]; rfl
-    simp only [h6, ↓reduceIte, hdiv6, decide_true]
-    obtain ⟨a, ha, hav⟩ := sixteen_spec d.packet 8#usize (by simp; omega)
-    obtain ⟨a1, ha1, ha1v⟩ := sixteen_spec d.packet 24#usize (by simp; omega)
-    rw [ha, bind_ok, ha1, bind_ok]
+  by_cases hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6
+  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok true := by
+      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
+      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_true]
+    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val d.packet 8#usize (by simp; omega)
+    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      by simp [bind_ok], by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · have hmap : a.val.map UScalar.bv =
+      DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
+      by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
+    · simp only [hdiv6, decide_true, ↓reduceIte]
+      have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
           else List.replicate 16 0#8 := by
-        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
       simp only [u128_from_be_bv]
       exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-    · have hmap : a1.val.map UScalar.bv =
+    · simp only [hdiv6, decide_true, ↓reduceIte]
+      have hmap : a1.val.map UScalar.bv =
           if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
           else List.replicate 16 0#8 := by
-        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
       simp only [u128_from_be_bv]
       exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-  · have hndiv6 : (d.packet.val.headD 0#u8).val / 16 ≠ 6 := fun e =>
-      h6 (UScalar.eq_of_val_eq (by rw [hi1_div, e]; rfl))
-    simp only [h6, ↓reduceIte, hndiv6, decide_false, Bool.false_eq_true]
-    obtain ⟨a, ha, hav⟩ := four_spec d.packet 12#usize (by simp; omega)
-    obtain ⟨a1, ha1, ha1v⟩ := four_spec d.packet 16#usize (by simp; omega)
-    rw [ha, bind_ok, ha1, bind_ok]
+  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok false := by
+      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
+      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_false]
+    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val d.packet 12#usize (by simp; omega)
+    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      by simp [bind_ok], by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · have hmap : a.val.map UScalar.bv =
+      DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
+      by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
+    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
           else List.replicate 4 0#8 := by
-        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
       simp only [u32_from_be_bv]
       exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
-    · have hmap : a1.val.map UScalar.bv =
+    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have hmap : a1.val.map UScalar.bv =
           if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
           else List.replicate 4 0#8 := by
-        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
       simp only [u32_from_be_bv]
       exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
 

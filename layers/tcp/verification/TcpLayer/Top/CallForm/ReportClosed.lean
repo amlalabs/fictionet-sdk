@@ -20,6 +20,10 @@ import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import DatagramsInterface.Effect.ErroredBytes
+import DatagramsInterface.Effect.ErroredIpv6
+import DatagramsInterface.Effect.ErroredOriginalHeader
+import DatagramsInterface.Effect.ErroredQuoted
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -163,18 +167,14 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
   by_cases hproto : e.protocol != 6#u8
   · simp only [hproto, ↓reduceIte]
   · simp only [hproto, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨bs, hbs, -⟩ := within_spec e.packet (UScalar.cast .Usize e.start) (UScalar.cast .Usize e.end)
-    have hbs' : fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok bs := by
-      unfold fictionet_interface_datagrams.ErroredSharedASliceU8.bytes
-      simp only [lift, bind_ok, hbs]
+    obtain ⟨bs, hbs'⟩ : ∃ bs, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok bs :=
+      ⟨_, DatagramsEffect.errored_bytes_eq e⟩
     rw [hbs', bind_ok]
     by_cases hshort2 : Slice.len bs < 2#usize
     · simp only [hshort2, ↓reduceIte]
     · simp only [hshort2, ↓reduceIte]
-      obtain ⟨quoted, hq, -⟩ := within_spec e.packet (UScalar.cast .Usize e.upper) (UScalar.cast .Usize e.end)
-      have hq' : fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok quoted := by
-        unfold fictionet_interface_datagrams.ErroredSharedASliceU8.quoted
-        simp only [lift, bind_ok, hq]
+      obtain ⟨quoted, hq'⟩ : ∃ quoted, fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok quoted :=
+        ⟨_, DatagramsEffect.errored_quoted_eq e⟩
       rw [hq', bind_ok]
       by_cases hshort : Slice.len quoted < 8#usize
       · simp only [hshort, ↓reduceIte]
@@ -182,12 +182,8 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
         have hge8 : 8 ≤ quoted.length := by
           have : ¬ (Slice.len quoted).val < 8 := hshort
           rw [Slice.len_val] at this; omega
-        obtain ⟨orig, horig, -⟩ := within_spec e.packet
-          (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) 8#usize)
-          (UScalar.cast .Usize e.upper)
-        have horig' : fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig := by
-          unfold fictionet_interface_datagrams.ErroredSharedASliceU8.original_header
-          simp only [lift, bind_ok, horig]
+        obtain ⟨orig, horig'⟩ : ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig :=
+          ⟨_, DatagramsEffect.errored_original_header_eq e⟩
         rw [horig', bind_ok]
         obtain ⟨oq, hoq, hoq_net⟩ := quoted_ends_ok orig
         rw [hoq, bind_ok]
@@ -199,30 +195,8 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
           simp only [uncurry]
           rw [hnet, bind_ok]
           dsimp only
-          have hv6 : ∃ v6, fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 := by
-            unfold fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6
-              fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
-              fictionet_interface_datagrams.octet
-            have hoct : ∀ idx : Usize, ∃ b, (if idx < Slice.len e.packet then Slice.index_usize e.packet idx else ok 0#u8) = ok b := by
-              intro idx
-              by_cases hlt : idx < Slice.len e.packet
-              · simp only [hlt, ↓reduceIte]
-                have hlt' : idx.val < e.packet.length := by simpa [Slice.len_val, Slice.length] using hlt
-                obtain ⟨b, hb, -⟩ := ok_of_spec (Slice.index_usize_spec e.packet idx hlt')
-                exact ⟨b, hb⟩
-              · simp only [hlt, ↓reduceIte]; exact ⟨0#u8, rfl⟩
-            split
-            · simp only [bind_ok]
-              obtain ⟨b, hb⟩ := hoct 8#usize
-              rw [hb, bind_ok]
-              obtain ⟨s, hs, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec b 4#i32 (by decide) (by decide))
-              rw [hs, bind_ok]; exact ⟨_, rfl⟩
-            · simp only [bind_ok]
-              obtain ⟨b, hb⟩ := hoct 0#usize
-              rw [hb, bind_ok]
-              obtain ⟨s, hs, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec b 4#i32 (by decide) (by decide))
-              rw [hs, bind_ok]; exact ⟨_, rfl⟩
-          obtain ⟨v6, hv6⟩ := hv6
+          obtain ⟨v6, hv6⟩ : ∃ v6, fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
+            ⟨_, DatagramsEffect.errored_ipv6_eq e⟩
           rw [hv6, bind_ok]
           cases net <;>
           (simp only [bind_ok]

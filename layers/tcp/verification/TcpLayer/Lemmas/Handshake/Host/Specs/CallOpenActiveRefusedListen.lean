@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.Scoreboard
+import DatagramsInterface.Effect.ErroredQuoted
+import DatagramsInterface.Lemmas.Read
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,15 +94,9 @@ theorem errored_quoted_spec (e : fictionet_interface_datagrams.Errored (Slice U8
     ∃ q, fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok q ∧
       q.val = if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
         e.packet.val.slice e.upper.val e.«end».val else [] := by
-  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.quoted
-  simp only [lift, bind_ok]
-  have hcast : ∀ x : U32, (UScalar.cast .Usize x).val = x.val := fun x => by
-    rw [UScalar.cast_val_eq]
-    have hx := x.hBounds
-    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
-  obtain ⟨q, hq, hqv⟩ := within_spec e.packet (UScalar.cast .Usize e.upper) (UScalar.cast .Usize e.«end»)
-  rw [hcast, hcast] at hqv
-  exact ⟨q, hq, hqv⟩
+  refine ⟨DatagramsEffect.withinSlice e.packet (UScalar.cast .Usize e.upper)
+      (UScalar.cast .Usize e.«end»), DatagramsEffect.errored_quoted_eq e, ?_⟩
+  rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
 variable {M Bf Rn Rw Ow : Type}
 

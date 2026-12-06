@@ -15,6 +15,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import DatagramsInterface.Effect.DatagramAddresses
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -330,15 +331,21 @@ theorem transport_network_readback {α : Type}
         then ok (some (fictionet_proto_tcp.segment.Network.V4 source destination)) else ok none
       k net) = k (if transportLocalGroup n then none else some n) := by
   have group := destination_group_eq network
-  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses at addresses
-  obtain ⟨v6, family, addresses⟩ := bind_ok_inv addresses
-  rw [family, bind_ok]
-  cases v6 with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at addresses ⊢
-    obtain ⟨src, source, addresses⟩ := bind_ok_inv addresses
-    obtain ⟨dst, destination, addresses⟩ := bind_ok_inv addresses
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj addresses)
+  have hrun : ∃ steps, DatagramsEffect.DatagramAddressesRun d (s, t) steps :=
+    ⟨_, DatagramsEffect.datagram_addresses_to_run addresses⟩
+  obtain ⟨_, hrun⟩ := hrun
+  clear addresses
+  generalize hp : (s, t) = p at hrun
+  revert network group hp
+  match hrun with
+  | .v4 (dst := dst) (ipv4 := family) (src_run := src_run) (dst_run := dst_run) =>
+    intro network group hp
+    injection hp with hs ht
+    subst hs ht
+    rw [family, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    have source := DatagramsEffect.four_of_run src_run
+    have destination := DatagramsEffect.four_of_run dst_run
     simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
     subst n
     simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints,
@@ -353,11 +360,14 @@ theorem transport_network_readback {α : Type}
       simp_all
     · by_cases broadcast : core.num.U32.from_be_bytes dst = core.num.U32.MAX <;>
         simp [multicast, broadcast] at group ⊢ <;> simp_all
-  | true =>
-    simp only [↓reduceIte] at addresses ⊢
-    obtain ⟨src, source, addresses⟩ := bind_ok_inv addresses
-    obtain ⟨dst, destination, addresses⟩ := bind_ok_inv addresses
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj addresses)
+  | .v6 (dst := dst) (ipv6 := family) (src_run := src_run) (dst_run := dst_run) =>
+    intro network group hp
+    injection hp with hs ht
+    subst hs ht
+    rw [family, bind_ok]
+    simp only [↓reduceIte]
+    have source := DatagramsEffect.sixteen_of_run src_run
+    have destination := DatagramsEffect.sixteen_of_run dst_run
     simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
     subst n
     simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints,
