@@ -1,5 +1,10 @@
 import DnsEngine.Inv.Resolver.Slots
-import DnsEngine.Effect.Idle
+import DnsEngine.Effect.Lib.QueuedUses
+import DnsEngine.Effect.Table.Any
+import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.QueueAny
+import DnsEngine.Effect.Tick.CloseIfIdle
+import DnsEngine.Effect.Wake.Outstanding
 
 /-! # What a run shows of each lookup
 

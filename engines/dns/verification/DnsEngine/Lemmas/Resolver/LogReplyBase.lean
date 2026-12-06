@@ -1,6 +1,6 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Send
 import DnsEngine.Effect.Dns.Pushed
-import DnsEngine.Effect.Reply.Lookup
+import DnsEngine.Lemmas.Resolver.ReplyLookup
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Tick.Finish

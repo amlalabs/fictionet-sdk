@@ -1,6 +1,7 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Reply.Lookup
+import DnsEngine.Lemmas.Resolver.ReplyLookup
 import Dns.Facts.ProtoSpec
+import DnsEngine.Record.Notation
 
 /-! # What a reply's header decides: `reply::classify_header`, read against `rfc/dns`
 
@@ -20,6 +21,7 @@ RCODE (RFC 6891 6.1.3).
   reply came on, `Dns.Message.rcode`, OPT and the lookup's EDNS mode. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineTakeReplyHeader
 
@@ -27,8 +29,6 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
 variable {B : Type} {S A R : Std.Usize}
-
-local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -57,8 +57,10 @@ theorem truncated_spec (octInst : message.Octets B)
     simpa [Nat.shiftRight_eq_div_pow] using hshv0
   have hand : (sh &&& 1#u8).val = (b2.val / 2) % 2 := by
     rw [UScalar.val_and, show (1#u8).val = 1 from rfl, hshv, Nat.and_one_is_mod]
+  have hoct2 : message.octet bytes 2#usize = ok (bytes.val[2]'h2lt) :=
+    DnsEffect.Message.octet_of_lt (by change 2 < bytes.val.length; exact h2lt)
   unfold message.Message.truncated
-  simp only [hoct, bind_ok, bind_tc_ok, DnsEngineReplyLookup.octet2_spec bytes h2lt, ← hb2,
+  simp only [hoct, bind_ok, bind_tc_ok, hoct2, ← hb2,
     hshr, lift]
   rw [htc]
   rcases Nat.mod_two_eq_zero_or_one (b2.val / 2) with h | h

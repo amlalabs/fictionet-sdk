@@ -1,6 +1,15 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Config
-import DnsEngine.Effect.Retry.Route
+import DnsEngine.Lemmas.Resolver.Endpoint
+import DnsEngine.Lemmas.Resolver.UsablePort
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Lemmas.Resolver.Select
+import DnsEngine.Record.Clause.Expire
+import DnsEngine.Effect.Tick.Expire
+import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Retry.RetryTcp
+import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Cancel
 import DnsEngine.Effect.TakeReply.Retry
 

@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
+import DnsEngine.Record.Notation
 
 /-! # What `take_reply_rfc` states, by name
 
@@ -11,15 +12,11 @@ proof builds the conclusion by name. They live in a module of their own: a
 helper names. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineTakeReply
 
 variable {L S A C Q P X : Std.Usize}
-
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
 -- The lookup's server count (`lookup::server_count`); `S` is the server
 -- table's size where the macro is used.

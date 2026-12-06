@@ -2,6 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Effect.Dns.Enqueue
 
 /-! # `Dns::finish`
 
@@ -112,7 +113,7 @@ theorem FinishRun.same {s s' : Dns L S A C Q P X} {at_ : Usize} {why : Failure}
   | outside => intro p _; exact Part.Same.refl p s
   | failed _ _ _ _ _ _ _ enqueue =>
     refine l2_same_trans (l1 := [Part.lookups, Part.clientCredits, Part.output])
-      (l2 := [Part.output]) (by dns_same) (l2_enqueue_same enqueue) ?_
+      (l2 := [Part.output]) (by dns_same) (DnsEffect.Dns.enqueue_frame enqueue) ?_
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
     tauto

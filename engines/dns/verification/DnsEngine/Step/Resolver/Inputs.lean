@@ -15,6 +15,7 @@ import DnsEngine.Effect.Lookup.ReduceAllowed
 import DnsEngine.Effect.Lib.DnsReduceRow
 import DnsEngine.Effect.Lib.DnsCancel
 import DnsEngine.Effect.Lookup.RemoveHandle
+import DnsEngine.Lemmas.Resolver.LookupValid
 
 
 

@@ -7,6 +7,7 @@ import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.RetryTcp
 import DnsEngine.Effect.Reply.TakeReply
 import DnsEngine.Effect.Reply.AgainOverTcp
+import DnsEngine.Record.Notation
 
 /-! # Truncated replies over every run
 
@@ -25,12 +26,11 @@ which makes every query `service_one` sends for it go over a TCP
 connection), with no transmissions outstanding and due at once. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsResolverInv
 
 variable {B : Type} {L S A C Q P X R : Usize}
-
-local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 theorem clear_queries_rows (s : Dns L S A C Q P X) (slot : Usize) :
     Ok (tick.Dns.clear_queries s slot) (fun s' => s'.lookups = s.lookups ∧ s'.now = s.now) := by

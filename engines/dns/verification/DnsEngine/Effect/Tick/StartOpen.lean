@@ -3,6 +3,7 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Effect.Dns.Enqueue
 
 /-! # `Dns::start_open`, the one place proofs read it
 
@@ -124,8 +125,8 @@ theorem StartOpenRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {local_ remo
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto
   cases run with
   | opened _ _ _ _ _ _ enqueue =>
-    exact l2_same_trans (by unfold withRow; dns_same) (l2_enqueue_same enqueue) hl
+    exact l2_same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
   | full _ _ enqueue =>
-    exact l2_same_trans (by unfold withRow; dns_same) (l2_enqueue_same enqueue) hl
+    exact l2_same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
 
 end DnsEffect.Tick

@@ -1,5 +1,9 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Config
+import DnsEngine.Lemmas.Resolver.Endpoint
+import DnsEngine.Lemmas.Resolver.UsablePort
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.ConfigUdpDelay
 import Dns.Facts.ProtoSpec
 import Queue
 import DnsEngine.Effect.TakeReply.Retry
@@ -16,6 +20,7 @@ import DnsEngine.Effect.Reply.AgainOverTcp
 import DnsEngine.Effect.Reply.AgainClassic
 import DnsEngine.Effect.Reply.Replied
 import DnsEngine.Effect.Retry.ServerFault
+import DnsEngine.Record.Notation
 
 /-! # Which server a reply came from, and the reply step's rewrites
 
@@ -30,6 +35,7 @@ import DnsEngine.Effect.Retry.ServerFault
   `consumeAttempt`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineTakeReplyServer
 
@@ -37,11 +43,6 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Std.Usize}
-
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by

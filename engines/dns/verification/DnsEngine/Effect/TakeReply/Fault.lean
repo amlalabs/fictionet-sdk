@@ -1,9 +1,16 @@
 import FictionetEngineDns
 import Queue
-import DnsEngine.Effect.Retry.Route
+import DnsEngine.Lemmas.Resolver.UdpRoute
+import DnsEngine.Lemmas.Resolver.Select
+import DnsEngine.Lemmas.Resolver.LookupValid
+import DnsEngine.Record.Clause.Expire
+import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Effect.Retry.Restart
+import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Retry.RetryTcp
+import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.TakeReply.Retry
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lookup.OthersLive
 import DnsEngine.Effect.Lookup.OthersTried
 import DnsEngine.Effect.Lookup.LeaveRound
@@ -12,7 +19,7 @@ import DnsEngine.Effect.Retry.RemoveServer
 import DnsEngine.Effect.Retry.ConsumeAttempt
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
-import Dns.Facts.ProtoSpec
+import DnsEngine.Record.Notation
 
 /-! # A server fault: `removeServer` and `consumeAttempt`, one spec per function
 
@@ -30,6 +37,7 @@ an immediate transmission to the next candidate server address."
   setting bit `k` takes exactly server `k` out of it. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineTakeReplyFault
 
@@ -183,11 +191,6 @@ bit in the `removed` mask is clear, as the endpoints `rfc/dns` reads. Setting
 bit `k` takes exactly server `k` out: when the configured servers are
 distinct, that is `Dns.Resolver.PruneRecommended`'s
 `after = before.filter (· ≠ server)`. -/
-
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
 /-- The live servers of a mask `m` over the servers `sv`. -/
 def live (sv : Array Endpoint S) (cnt m : Nat) : List Dns.Endpoint :=

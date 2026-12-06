@@ -1,11 +1,21 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Dns.Pushed
 import Queue
-import DnsEngine.Effect.Config
-import DnsEngine.Effect.Retry.Route
+import DnsEngine.Lemmas.Resolver.Endpoint
+import DnsEngine.Lemmas.Resolver.UsablePort
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Lemmas.Resolver.Eligible
+import DnsEngine.Lemmas.Resolver.Select
+import DnsEngine.Record.Clause.Expire
+import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Effect.Retry.Restart
+import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Retry.RetryTcp
+import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Cancel
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.RouteSame
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Table.Any
@@ -14,9 +24,6 @@ import DnsEngine.Effect.Table.DropWhere
 import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Tick.Finish
 import DnsEngine.Effect.Dns.Enqueue
-import DnsEngine.Effect.Retry.Restart
-import DnsEngine.Effect.Retry.Spend
-import DnsEngine.Effect.Retry.RetryTcp
 import DnsEngine.Effect.Retry.RetryClassic
 import DnsEngine.Effect.Retry.ConsumeAttempt
 

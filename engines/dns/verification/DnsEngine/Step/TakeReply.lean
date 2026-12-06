@@ -2,9 +2,16 @@ import FictionetEngineDns
 import Queue
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
-import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Retry.Route
-import DnsEngine.Effect.Reply.Lookup
+import DnsEngine.Lemmas.Resolver.UdpRoute
+import DnsEngine.Lemmas.Resolver.Select
+import DnsEngine.Lemmas.Resolver.LookupValid
+import DnsEngine.Record.Clause.Expire
+import DnsEngine.Effect.Tick.Expire
+import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Effect.Retry.Restart
+import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Retry.RetryTcp
+import DnsEngine.Lemmas.Resolver.ReplyLookup
 import DnsEngine.Effect.TakeReply.Header
 import DnsEngine.Effect.TakeReply.Retry
 import DnsEngine.Effect.TakeReply.Fault
@@ -12,7 +19,8 @@ import DnsEngine.Effect.TakeReply.Rtt
 import DnsEngine.Effect.TakeReply.Server
 import DnsEngine.Effect.Reply.TakeReply
 import DnsEngine.Lemmas.Resolver.TakeReplyFacts
-import DnsEngine.Effect.Reply.RfcFields
+import DnsEngine.Record.Clause.Reply
+import DnsEngine.Record.Notation
 
 /-! # The client's reply step, `reply::Dns::take_reply`, against `rfc/dns`
 
@@ -37,6 +45,7 @@ reply came from, the step always ends, and:
   from a lookup with one transmission on the reply's route. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineTakeReply
 
@@ -44,13 +53,6 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Std.Usize}
-
-local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
-
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
 -- The lookup's server count (`lookup::server_count`); `S` is the server
 -- table's size where the macro is used.
@@ -308,7 +310,7 @@ theorem take_reply_rfc
         have hn3 : r.rcode ≠ 3 := fun h => hans (Or.inr h)
         have hact : act = .ServerFault := hA4 htcF h16 hnref hn0 hn3
         subst hact
-        obtain ⟨v, hid, -⟩ := DnsEngineReplyLookup.id_spec octInst msg bytes r hoct hlen hdec
+        obtain ⟨v, hid, -⟩ := DnsEngineReplyLookup.id_eq_header octInst msg bytes r hoct hlen hdec
         have hsf := DnsEngineTakeReplyServer.server_fault_spec self at_ slot k' route v
           p xs hslot hrow hat hcnt hk64 hrc hout hcred
         have hlr := DnsEngineTakeReplyFault.live_remove p.request.servers (cntOf(p))

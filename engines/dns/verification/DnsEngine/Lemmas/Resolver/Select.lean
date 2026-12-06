@@ -1,120 +1,37 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Config
-import DnsEngine.Effect.Names
-import Dns.Witnesses.Fixtures
 import Dns.Spec.Resolver
-import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.EndpointSame
-import DnsEngine.Effect.Lib.RouteSame
-import DnsEngine.Effect.Lookup.Valid
+import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.FirstNext
 import DnsEngine.Effect.Lookup.AllInRound
+import DnsEngine.Effect.Lookup.ServerCount
+import DnsEngine.Record.Notation
+import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Rtt.SoleSend
 import DnsEngine.Effect.Rtt.Tally
-import DnsEngine.Effect.Table.Any
 
-/-! # DNS engine server selection, RTT sampling, port/ID freshness and work bounds
+/-! # Which server a lookup sends to next, and which send it samples, against `rfc/dns`
 
-Every top theorem connects the Aeneas translation of `engines/dns/src/lookup.rs`,
-`engines/dns/src/rtt.rs`, `engines/dns/src/tick.rs` and `engines/dns/src/retry.rs`
-directly to `DnsProtoSpec` and `DnsResolver` (RFC 1034 5.2.3, RFC 1035 4.2.1/7.1-7.3,
-RFC 1123 6.1.3.3, RFC 5452 9.2, RFC 7766 6.2.1).
+* `first_next_rfc`: the server `lookup::first_next` picks meets
+  `Dns.Resolver.NextAddressRecommended` (RFC 1035 7.2): it is in the live
+  eligible server list, and not yet tried in this round unless every eligible
+  server was.
+* `sole_send_rtt_rfc`: `rtt::sole_send` gives an RTT sample `now - sent` only
+  when exactly one transmission is on the route, never from an ambiguous
+  retransmission (`Dns.Resolver.RttSampleOk`, RFC 1035 7.3). The scan is read
+  through `DnsEffect.Rtt.SoleSendScan`.
 
-* `lookup_valid_rfc`: `lookup::valid` accepts a request only if its QNAME is
-  `Dns.Name.Valid`, it is not a zone transfer (`Dns.AxfrQueryTransportOk`), and
-  every configured server is `Dns.Endpoint.Valid`.
-* `first_next_rfc`: `lookup::first_next` selects a server meeting
-  `Dns.Resolver.NextAddressRecommended` (RFC 1035 7.2: in the live eligible SLIST,
-  and not yet tried in this round unless all eligible servers were tried).
-* `sole_send_rtt_rfc`: `rtt::sole_send` meets `Dns.Resolver.RttSampleOk`
-  (RFC 1035 7.3: gives a sample `now - sent` only when there is a single
-  transmission on that route, never from an ambiguous retransmission).
-* `udp_route_rfc`: `tick::Dns::udp_route` selects a UDP route whose port meets
-  `Dns.QueryPortRange`, is not in `cfg.excluded`, has `Dns.Endpoint.SameFamily`
-  with the server, and has a fresh `(route, id)`.
-* `expire_exhausted_rfc`: `tick::Dns::expire` finishes a lookup whose deadline
-  has passed or whose work counter reached zero (`Dns.Resolver.RetryExhaustionOk`
-  and `Dns.Resolver.TemporaryFailureNotAbsence`). -/
+The two stay in one file, in this order: `sole_send_rtt_rfc`'s statement is
+elaborated with the case split on `Option` that `first_next_rfc`'s statement
+makes, and the pin of `sole_send_rtt_rfc` records that. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsEngineRetry
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-
 variable {S A : Std.Usize}
-
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
-
-local macro "portOf(" p:term ")" : term =>
-  `(Fin.mk ($p).bv.toNat ($p).bv.isLt)
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max) :
-    ∃ z : Std.Usize, a + b = ok z ∧ z.val = a.val + b.val := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv⟩
-
-/-! ## `lookup.valid` -/
-
-/-- RFC 1035 2.3.4, 4.2.1 and RFC 791/8200: `lookup::valid` accepts a request
-only when its QNAME is `Dns.Name.Valid`, it is never AXFR (so
-`Dns.AxfrQueryTransportOk` holds even over UDP), it has at least one server,
-and every server meets `Dns.Endpoint.Valid`. -/
-theorem lookup_valid_rfc (req : Lookup S)
-    (hok : lookup.valid req = ok true) :
-    (∃ n : Dns.Name, Dns.Name.Valid n ∧
-      (req.question.name.wire.val.take req.question.name.len.val).map
-        (fun b : Std.U8 => UInt8.ofBitVec b.bv) = Dns.Name.flat n) ∧
-    (∀ (m : Dns.Message) (qn : Dns.Question), m.question = [qn] →
-      qn.qtype.val = req.question.qtype.val → Dns.AxfrQueryTransportOk m .udp) ∧
-    0 < min req.server_count.val S.val ∧
-    (∀ i (hi : i < S.val), i < min req.server_count.val S.val →
-      Dns.Endpoint.Valid epOf(req.servers.val[i]'(by rw [req.servers.property]; exact hi))) := by
-  obtain ⟨bn, hbn, hbn_iff⟩ := DnsEngineNames.name_valid_rfc req.question.name
-  have hv : ∀ e : Endpoint, ∃ b, Endpoint.valid e = ok b ∧
-      (b = true ↔ Dns.Endpoint.Valid epOf(e)) := fun e => DnsEngineConfig.endpoint_valid_rfc e
-  have heq := DnsEffect.Lookup.valid_eq req bn hbn (fun e => Classical.choose (hv e))
-    DnsEffect.Lib.endpointSame (fun e _ => (Classical.choose_spec (hv e)).1)
-    (fun a _ b _ => DnsEffect.Lib.endpoint_same_eq a b)
-  rw [hok] at heq
-  have hall := (DnsEffect.Lib.ok_inj heq).symm
-  simp only [Bool.and_eq_true] at hall
-  obtain ⟨⟨⟨hbn_t, htr⟩, hnz⟩, hok_s⟩ := hall
-  have hcv := DnsEffect.Lookup.serverCount_val req
-  have hnz' : (DnsEffect.Lookup.serverCount req).val ≠ 0 := of_decide_eq_true hnz
-  refine ⟨hbn_iff.mp hbn_t, ?_, by omega, ?_⟩
-  · intro m qn hmq hqt hax
-    obtain ⟨q', hq', hq'ax⟩ := hax
-    rw [hmq, List.mem_singleton] at hq'
-    subst hq'
-    have h252 : req.question.qtype = 252#u16 :=
-      UScalar.eq_of_val_eq (by rw [← hqt, hq'ax]; rfl)
-    have htt : DnsEffect.Lookup.transferType req = true := by
-      simp [DnsEffect.Lookup.transferType, h252]
-    rw [htt] at htr
-    exact absurd htr (by decide)
-  · intro i hi hlt
-    unfold DnsEffect.Lookup.serversOk at hok_s
-    rw [List.all_eq_true] at hok_s
-    have hok_i := hok_s i (List.mem_range.mpr (by omega))
-    unfold DnsEffect.Lookup.serverOk at hok_i
-    have hval := ((Bool.and_eq_true _ _).mp hok_i).1
-    have hl : i < req.servers.val.length := by rw [req.servers.property]; exact hi
-    have hget : req.servers.val.getD i Endpoint.ZERO = req.servers.val[i]'hl := by
-      simp [List.getD, List.getElem?_eq_getElem hl]
-    rw [hget] at hval
-    exact (Classical.choose_spec (hv _)).2.mp hval
-
-/-! ## `lookup.first_next` -> `Dns.Resolver.NextAddressRecommended` -/
 
 /-- RFC 1035 7.2: when `lookup::first_next` selects a server (with no TCP
 preference and `all_in` from `lookup::all_in_round`), that server's endpoint
@@ -241,11 +158,6 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
       have hin : DnsEffect.Lookup.inRound p i = true := by simpa using hdone
       exact (hin_mem i hi_lt).mpr hin
 
-/-! ## `rtt.sole_send` -> `Dns.Resolver.RttSampleOk` -/
-
-theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b :=
-  ⟨_, DnsEffect.Lib.route_same_eq r1 r2⟩
-
 /-- Transmission `j`, sent at `sent`, is the only one on `route` among the
 first `at_` of the row. -/
 private structure SoleBefore (p : Pending S A) (route : Route) (at_ : Nat) (sent : Std.U64)
@@ -258,7 +170,7 @@ private structure SoleBefore (p : Pending S A) (route : Route) (at_ : Nat) (sent
     Route.same (p.attempts.val[j']'(by rw [p.attempts.property]; exact hj')).route route = ok true →
       j' = j
 
-private theorem sole_send_scan_spec (p : Pending S A) (route : Route)
+private theorem sole_send_scan (p : Pending S A) (route : Route)
     (hac : p.attempt_count.val ≤ A.val) :
     ∀ (k : Nat) (at_ found : Std.Usize) (sent : Std.U64),
       at_.val + k = p.attempt_count.val →
@@ -311,7 +223,8 @@ private theorem sole_send_scan_spec (p : Pending S A) (route : Route)
           rw [List.filter_cons, hhd, hsame, hofT]
           simp only [↓reduceIte, List.map_cons, htl, show ¬ (off + 1 ≤ off) by omega,
             le_refl, hjsent]
-        · obtain ⟨b, hb⟩ := route_same_total hd.route route
+        · obtain ⟨b, hb⟩ : ∃ b, Route.same hd.route route = ok b :=
+            ⟨_, DnsEffect.Lib.route_same_eq hd.route route⟩
           have hbF : b = false := by
             cases b with
             | false => rfl
@@ -334,8 +247,11 @@ private theorem sole_send_scan_spec (p : Pending S A) (route : Route)
     have hlt : at_ < p.attempt_count := by scalar_tac
     have hltAv : at_.val < A.val := by omega
     have hidx := DnsEffect.Table.index_live p.attempts at_ hltAv
-    obtain ⟨bs, hbs⟩ := route_same_total (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)).route route
-    obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
+    obtain ⟨bs, hbs⟩ : ∃ b, Route.same
+        (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)).route route = ok b :=
+      ⟨_, DnsEffect.Lib.route_same_eq _ route⟩
+    obtain ⟨at1, hat1, hat1v⟩ := DnsEffect.Lib.ok_of_spec
+      (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
     cases bs with
     | false =>
       obtain ⟨res, hres, hspec⟩ := ih at1 found sent (by simp at hat1v; omega)
@@ -358,7 +274,8 @@ private theorem sole_send_scan_spec (p : Pending S A) (route : Route)
       exact ⟨res, .next hlt hidx ((DnsEffect.Rtt.tally_effect _ _ _ _ _).mpr (.skipped hbs)) hat1 hres,
         hspec⟩
     | true =>
-      obtain ⟨found1, hfound1, hfound1v⟩ := usize_add_ok found 1#usize (by scalar_tac)
+      obtain ⟨found1, hfound1, hfound1v⟩ := DnsEffect.Lib.ok_of_spec
+        (Usize.add_spec (x := found) (y := 1#usize) (by scalar_tac))
       obtain ⟨res, hres, hspec⟩ := ih at1 found1
         (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)).sent
         (by simp at hat1v; omega)
@@ -392,7 +309,7 @@ theorem sole_send_rtt_rfc (p : Pending S A) (route : Route)
             (fun a => a.sent.val))
         none now.val
         (opt.map fun s => now.val - s.val) := by
-  obtain ⟨⟨found, sent⟩, hscan, hspec⟩ := sole_send_scan_spec p route hac
+  obtain ⟨⟨found, sent⟩, hscan, hspec⟩ := sole_send_scan p route hac
     p.attempt_count.val 0#usize 0#usize 0#u64 (by simp) (by simp)
     (fun h => by simp at h) (fun _ j _ hj => by simp at hj)
   by_cases hf : found = 1#usize

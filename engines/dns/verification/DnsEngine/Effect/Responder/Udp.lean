@@ -1,7 +1,11 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Reply.RfcFields
+import DnsEngine.Record.Clause.Reply
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Config
+import DnsEngine.Lemmas.Resolver.Endpoint
+import DnsEngine.Lemmas.Resolver.UsablePort
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.ConfigUdpDelay
 import DnsEngine.Effect.Lib.AddressIsOf
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Responder.Udp.Own

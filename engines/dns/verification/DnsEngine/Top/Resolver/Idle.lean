@@ -10,59 +10,56 @@ import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Slots.Any
 import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Wake.Outstanding
-import DnsEngine.Effect.IdleFacts
+import DnsEngine.Record.Clause.Idle
 
-/-! # DNS engine idle connection closing against `rfc/dns`
+/-! # Closing an idle connection against `rfc/dns`
 
-The top theorem connects the Aeneas translation of `engines/dns/src/tick.rs` and
-`engines/dns/src/wake.rs` directly to `DnsProtoSpec` (RFC 7766 6.2.3).
-
-* `close_if_idle_rfc`: `tick::Dns::close_if_idle` only closes a TCP connection
-  when `wake::Dns::outstanding` is false (no queued outputs or in-flight
-  transmissions: `Dns.ClientSessionIdle`, RFC 7766 6.2.3). -/
+`close_if_idle_rfc`: `tick::Dns::close_if_idle` closes a TCP connection only
+when `wake::Dns::outstanding` answers `false`: no queued output and no
+transmission in flight is on the connection (`Dns.ClientSessionIdle`,
+RFC 7766 6.2.3). The proof builds the statement through `IdleClosed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsEngineIdle
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-
 variable {L S A C Q P X : Std.Usize}
 
-/-- Whether a route refers to TCP connection `key`. -/
-def routeIsTcp (r : Route) (key : Std.U64) : Bool :=
-  match r with
-  | .Udp _ _ => false
-  | .Tcp own => decide (own = key)
+/-- `attemptOn` is `Route::is_tcp`'s answer on the transmission's route. -/
+private theorem attemptOn_eq (key : Std.U64) (a : Attempt) :
+    attemptOn key a = DnsEffect.Lib.routeIsTcp a.route key := by
+  unfold attemptOn
+  generalize a.route = r
+  cases r <;> rfl
 
-/-- Whether a queued output refers to TCP connection `key`. -/
+/-- Whether a queued output uses TCP connection `key`: what `Queued::uses`
+answers (`uses_queuedUsesTcp`). It stays before `close_if_idle_rfc`: the
+statement's case split on `Queued` is elaborated with this one's, and the
+statement's pin records it. -/
 def queuedUsesTcp (q : Queued) (key : Std.U64) : Bool :=
   match q with
-  | .Query _ r _ _ _ => routeIsTcp r key
+  | .Query _ r _ _ _ => DnsEffect.Lib.routeIsTcp r key
   | _ => false
 
-/-- Queued outputs referencing TCP connection `key`. -/
-def queuedOnKey (outXs : List Queued) (key : Std.U64) : List Queued :=
-  outXs.filter (fun q => queuedUsesTcp q key)
+/-- `Queued::uses` answers `queuedUsesTcp`. -/
+private theorem uses_queuedUsesTcp (key : Std.U64) (q : Queued) :
+    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test key q = ok (queuedUsesTcp q key) := by
+  rw [DnsEffect.Table.uses_test key q]
+  cases q with
+  | Query h r i qu o => rw [DnsEffect.Lib.queued_uses_query, DnsEffect.Lib.route_is_tcp_eq]; rfl
+  | Connect l r => rw [DnsEffect.Lib.queued_uses_connect]; rfl
+  | Close k => rw [DnsEffect.Lib.queued_uses_close]; rfl
+  | Failed h w => rw [DnsEffect.Lib.queued_uses_failed]; rfl
 
-/-- Active pending lookups in `slots` (those indexed by `0 .. count - 1` with valid slot `< L`). -/
-def activeLookups (lookups : slots.Slots (Pending S A) L) : List (Pending S A) :=
-  (List.range lookups.count.val).filterMap fun i =>
-    if hi : i < lookups.order.val.length then
-      let slot := (lookups.order.val[i]'hi).val
-      if hs : slot < lookups.rows.val.length then some (lookups.rows.val[slot]'hs) else none
-    else none
-
-/-- In-flight attempts across active lookups referencing TCP connection `key`. -/
-def attemptsOnKey (lookups : slots.Slots (Pending S A) L) (key : Std.U64) :
-    List Attempt :=
-  (activeLookups lookups).flatMap fun p =>
-    (p.attempts.val.take p.attempt_count.val).filter (fun a => routeIsTcp a.route key)
+/-- The statement's query test is `queuedUsesTcp`. -/
+private theorem queryOn_eq (key : Std.U64) (q : Queued) : queryOn key q = queuedUsesTcp q key := by
+  cases q with
+  | Query h r i qu o => cases r <;> rfl
+  | _ => rfl
 
 /-- `table::queue_any` on a queue holding `xs`, for a test that always
 answers `pred`, read through `Table.queue_any_effect`. -/
-private theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
+private theorem queue_any_holds {T K : Type} {N : Std.Usize}
     (TestInst : table.Test K T) (test : K) (pred : T → Bool)
     (htest : ∀ x, TestInst.test test x = ok (pred x))
     (q : fictionet_core.queue.Queue T N) (xs : List T) (hh : QueueProofs.Holds q xs) :
@@ -76,10 +73,6 @@ private def onKey (key : Std.U64) (p : Pending S A) : Bool :=
   (DnsEffect.Table.live p.attempts p.attempt_count).any
     (fun a => DnsEffect.Lib.routeIsTcp a.route key)
 
-private theorem routeIsTcp_eq (r : Route) (key : Std.U64) :
-    routeIsTcp r key = DnsEffect.Lib.routeIsTcp r key := by
-  cases r <;> rfl
-
 /-- No lookup has a transmission on connection `key` when `Slots::any` with
 the `OnTcp` test answers false (`Slots.any_eq`). -/
 private theorem slots_any_onTcp_false
@@ -87,14 +80,14 @@ private theorem slots_any_onTcp_false
     (hlcnt : lookups.count.val ≤ L.val)
     (hfalse : slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
       (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) lookups key = ok false) :
-    attemptsOnKey lookups key = [] := by
+    attemptsOn lookups key = [] := by
   have hany := DnsEffect.Slots.any_eq (Pending.Insts.CoreMarkerCopy S A)
     (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) lookups key (onKey key)
     (fun p _ => DnsEffect.Table.onTcp_pending_test key p
       (fun a => DnsEffect.Lib.routeIsTcp a.route key)
       (fun a _ => DnsEffect.Lib.route_is_tcp_eq a.route key))
   have hpick := DnsEffect.Lib.ok_inj (hfalse.symm.trans hany)
-  unfold attemptsOnKey activeLookups
+  unfold attemptsOn liveLookups
   rw [List.flatMap_eq_nil_iff]
   intro p hp
   rw [List.mem_filterMap] at hp
@@ -125,7 +118,7 @@ private theorem slots_any_onTcp_false
       unfold onKey at hpk
       rw [List.filter_eq_nil_iff]
       intro a ha hrt
-      rw [routeIsTcp_eq] at hrt
+      rw [attemptOn_eq] at hrt
       exact List.any_eq_false.mp hpk a ha hrt
     · cases hsome
   · cases hsome
@@ -168,6 +161,7 @@ theorem close_if_idle_rfc
         Dns.ClientSessionIdle
           (qOnKey.map msgOfQ)
           (tOnKey.map msgOfT)) := by
+  -- `hacnt` is part of the pinned statement; the proof does not need it.
   have _ := hacnt
   subst hcl
   have run := (DnsEffect.Tick.close_if_idle_effect self self' at_ true).mp hclose
@@ -181,50 +175,18 @@ theorem close_if_idle_rfc
     have orun := (DnsEffect.Wake.outstanding_effect self key (false, s1)).mp outstanding
     cases orun with
     | @queued b q any scan =>
-      obtain ⟨qO, hqO, -⟩ := table_queue_any_spec
-        table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key
-        (fun q : Queued => queuedUsesTcp q key)
-        (fun q => (DnsEffect.Table.uses_test key q).trans (by
-          cases q with
-          | Query h r i qu o =>
-            rw [DnsEffect.Lib.queued_uses_query, DnsEffect.Lib.route_is_tcp_eq]
-            cases r <;> rfl
-          | Connect l r => rw [DnsEffect.Lib.queued_uses_connect]; rfl
-          | Close k => rw [DnsEffect.Lib.queued_uses_close]; rfl
-          | Failed h w => rw [DnsEffect.Lib.queued_uses_failed]; rfl))
-        self.output outXs hOut
+      obtain ⟨qO, hqO, -⟩ := queue_any_holds
+        table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key (fun q => queuedUsesTcp q key)
+        (uses_queuedUsesTcp key) self.output outXs hOut
       have hb := congrArg Prod.fst (DnsEffect.Lib.ok_inj (scan.symm.trans hqO))
-      have hOutAny : outXs.any (fun q => queuedUsesTcp q key) = false := hb.symm
-      have hOutNil : queuedOnKey outXs key = [] := by
-        unfold queuedOnKey
+      have hany : outXs.any (fun q => queuedUsesTcp q key) = false := hb.symm
+      have no_queries : queriesOn outXs key = [] := by
+        unfold queriesOn
         rw [List.filter_eq_nil_iff]
         intro x hx hpred
-        exact List.any_eq_false.mp hOutAny x hx hpred
-      have hAttNil : attemptsOnKey self.lookups key = [] :=
-        slots_any_onTcp_false self.lookups key hlcnt any
-      have hOutNil' : (outXs.filter fun q =>
-          match q with
-          | .Query _ (.Tcp k) _ _ _ => decide (k = key)
-          | _ => false) = [] := by
-        have heq : (fun q : Queued =>
-            match q with
-            | .Query _ (.Tcp k) _ _ _ => decide (k = key)
-            | _ => false) = (fun q => queuedUsesTcp q key) := by
-          funext q; cases q with
-          | Query _ r _ _ _ => cases r <;> rfl
-          | _ => rfl
-        rw [heq]; exact hOutNil
-      have heqR : ∀ r : Route, (match r with | .Tcp k => decide (k = key) | .Udp _ _ => false) =
-          routeIsTcp r key := fun r => by cases r <;> rfl
-      have hAttNil' : (((List.range self.lookups.count.val).filterMap fun i =>
-          if hi : i < self.lookups.order.val.length then
-            let slot := (self.lookups.order.val[i]'hi).val
-            if hs : slot < self.lookups.rows.val.length then some (self.lookups.rows.val[slot]'hs) else none
-          else none).flatMap fun p =>
-            (p.attempts.val.take p.attempt_count.val).filter fun a =>
-              match a.route with | .Tcp k => decide (k = key) | .Udp _ _ => false) = [] := by
-        simpa [heqR, attemptsOnKey, activeLookups] using hAttNil
-      exact ⟨hltC, { self with output := q }, (idleClosed_iff self _ key outXs).mp
-        (IdleClosed.of_nil outstanding hOutNil' hAttNil')⟩
+        rw [queryOn_eq] at hpred
+        exact List.any_eq_false.mp hany x hx hpred
+      exact ⟨hltC, { self with output := q }, (idle_closed_iff self _ key outXs).mpr
+        (IdleClosed.of_nil outstanding no_queries (slots_any_onTcp_false self.lookups key hlcnt any))⟩
 
 end DnsEngineIdle

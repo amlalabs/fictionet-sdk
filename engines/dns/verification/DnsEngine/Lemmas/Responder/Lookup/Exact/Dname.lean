@@ -1,4 +1,4 @@
-import DnsEngine.Effect.QueryWire
+import DnsEngine.Lemmas.Resolver.QueryWire
 import DnsEngine.Lemmas.Responder.Lookup.Exact.SameData
 import DnsEngine.Effect.Responder.Resolve.BesideAnswers
 import DnsEngine.Effect.Responder.Resolve.Followed

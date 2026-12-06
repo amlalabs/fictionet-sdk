@@ -1,8 +1,11 @@
 import DnsEngine.Top.Resolver.Step
-import DnsEngine.Effect.Config
-import DnsEngine.Effect.Config.TablesValid
-import DnsEngine.Effect.Lib.AddressIsOf
+import DnsEngine.Lemmas.Resolver.Endpoint
+import DnsEngine.Lemmas.Resolver.UsablePort
 import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Effect.Lib.AddressIsOf
+import DnsEngine.Top.Resolver.Config
 import DnsEngine.Effect.Lookup.Empty
 import DnsEngine.Effect.Slots.New
 

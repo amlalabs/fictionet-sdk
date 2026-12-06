@@ -1,11 +1,15 @@
 import FictionetEngineDns
 import Queue
 import DnsEngine.Record.Resolver
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `Dns::enqueue`, the one place proofs read it
 
 `Dns::enqueue` pushes one output on the output queue; a full queue hands the
-output back and stays as it was. Every other part of the resolver is kept. -/
+output back and stays as it was. Every other part of the resolver is kept.
+
+`enqueue_effect` states a call; `enqueue_frame` says it changes the output
+queue only. It is the only proof that unfolds `Dns.enqueue`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord
 
@@ -14,19 +18,6 @@ set_option autoImplicit false
 namespace DnsEffect.Dns
 
 variable {L S A C Q P X : Usize}
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- The effect of `Dns::enqueue`: the output queue after `Queue::push`, every
 other part kept. -/
@@ -37,7 +28,7 @@ theorem enqueue_effect (s s' : Dns L S A C Q P X) (o : Queued) :
   unfold Dns.enqueue
   constructor
   · intro h
-    obtain ⟨⟨r, q⟩, hp, h2⟩ := bind_ok_inv h
+    obtain ⟨⟨r, q⟩, hp, h2⟩ := DnsEffect.Lib.bind_ok_inv h
     change (ok { s with output := q } : Result _) = ok s' at h2
     rw [ok.injEq] at h2; exact ⟨r, q, hp, h2.symm⟩
   · rintro ⟨r, q, hp, rfl⟩

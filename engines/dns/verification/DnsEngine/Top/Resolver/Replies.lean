@@ -1,5 +1,7 @@
 import DnsEngine.Top.Resolver
-import DnsEngine.Effect.Reply.Lookup
+import DnsEngine.Lemmas.Resolver.ReplyLookup
+import DnsEngine.Top.Resolver.ReplyLookup
+import DnsEngine.Record.Notation
 
 /-! # Every reply the resolver takes up matches one of its queries
 
@@ -21,12 +23,11 @@ query) the reply matches as `Dns.ResolverResponseMatches` and
 `Dns.ResponseMatches` require. A reply with QR clear names no lookup. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEngineNotation
 
 namespace DnsResolverInv
 
 variable {B : Type} {L S A C Q P X R : Usize}
-
-local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 /-- The standard query carries its ID (RFC 1035 4.1.1). -/
 theorem queryMessage_id (id : U16) (n : Dns.Name) (qtype qclass : U16) (opt : Option U16) :
@@ -125,9 +126,9 @@ theorem replies_match_udp (inst : message.Octets B)
   · rw [hq0 hqr] at hlk
     exact (ok_eq_ok.mp hlk).symm
   · obtain ⟨slot, p, hrm⟩ := hmatch at_ hlk hat
-    have hr := (DnsEngineReplyLookup.udpRowMatched_iff ..).mpr hrm
+    have hr := DnsEngineReplyLookup.udp_row_matched_iff.mp hrm
     have hrow := hr.row
-    match (DnsEngineReplyLookup.udpSentMatched_iff ..).mpr hr.sent with
+    match DnsEngineReplyLookup.udp_sent_matched_iff.mp hr.sent with
     | .intro (i := k) (a := a) (qLocal := qLocal) (qRemote := qRemote) (lt := hk) (at_i := hka)
         (route := hroute) (answers_q := hm) =>
     have hsl : slot.val < L.val := by

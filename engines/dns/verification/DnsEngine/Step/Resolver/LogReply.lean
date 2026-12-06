@@ -71,7 +71,7 @@ theorem retry_tcp_J {m : Nat} {tr : List (LEv S)}
       required := g.required,
       asked := g.asked,
       cntPos := g.cntPos }
-      rw [DnsEngineRetry.eligible_spec, ok_eq_ok] at eligible
+      rw [DnsEngineRetry.eligible_eq_sent, ok_eq_ok] at eligible
       subst eligible
       simp only [DnsEffect.Retry.retryTcpRow_preferred, DnsEffect.Retry.retryTcpPreferred] at hk
       split at hk

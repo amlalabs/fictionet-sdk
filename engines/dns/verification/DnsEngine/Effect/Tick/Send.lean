@@ -3,6 +3,7 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Tick.Touch
 
 /-! # `Dns::send`, the one place proofs read it
@@ -120,7 +121,7 @@ theorem SendRun.same {s s' : Dns L S A C Q P X} {slot server : Usize} {route : R
       unfold withRow; dns_same
     have h2 := ((touch_effect _ _ route).mp touch).same
     have h3 : ∀ p, p ∉ [Part.draw] → p.Same s1 { s1 with draw := none } := by dns_same
-    have h4 := l2_enqueue_same enqueue
+    have h4 := DnsEffect.Dns.enqueue_frame enqueue
     have h12 := l2_same_trans (l := [Part.lookups, Part.clientCredits,
       Part.connections]) h1 h2 (by
         intro p hp

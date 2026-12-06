@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Names
+import DnsEngine.Lemmas.Names.NameValid
+import DnsEngine.Lemmas.Names.Zones
 
 /-! # The responder's name tests and QTYPE selection against `rfc/dns`
 

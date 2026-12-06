@@ -1,7 +1,7 @@
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
-import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.QueryWire
+import DnsEngine.Lemmas.Resolver.QueryWire
+import DnsEngine.Effect.DnsMessage.ScratchNew
 import DnsEngine.Effect.Names.NameRoot
 import DnsEngine.Effect.Lookup.Empty
 
@@ -203,7 +203,7 @@ theorem query_message_ok (question : fictionet_engine_dns.Question) (s : Sent)
     ∃ n, MessageOk receivable s n := by
   obtain ⟨buf, hbuf⟩ := buffer_512
   -- A scratch area for the encoder: the one `Scratch::new` makes.
-  obtain ⟨sc0, -⟩ := DnsQueryWire.scratch_new_ok
+  have sc0 := DnsEffect.DnsMessage.scratchNew
   obtain ⟨res, sc', out', hqw⟩ := DnsQueryWire.query_wire_named s.id question s.payload sc0 buf
     (by rw [hbuf]) (by rw [hbuf]; scalar_tac)
   cases res with

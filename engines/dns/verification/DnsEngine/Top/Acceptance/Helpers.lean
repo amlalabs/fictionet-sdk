@@ -1,4 +1,6 @@
 import DnsEngine.Top.Acceptance.Fixtures
+import DnsEngine.Effect.DnsMessage.ScratchNew
+import DnsEngine.Record.Responder.Arena
 import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Dns.Enqueue
@@ -54,8 +56,7 @@ set_option linter.unusedTactic false
 
 
 /-- A scratch table with no chains: the one `Scratch::new` makes. -/
-noncomputable def emptyScratch : fictionet_proto_dns.dns_message.Scratch :=
-  Classical.choose DnsQueryWire.scratch_new_ok
+def emptyScratch : fictionet_proto_dns.dns_message.Scratch := DnsEffect.DnsMessage.scratchNew
 
 def rootNameBytes : Array U8 255#usize := Array.repeat 255#usize 0#u8
 
