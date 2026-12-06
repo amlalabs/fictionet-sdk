@@ -121,7 +121,6 @@ theorem reasm6_delivers_internal
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (_hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hhd_128 : (ss.val[atIdx.val]'hvl).head.val ≤ 128)

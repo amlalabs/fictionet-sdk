@@ -297,7 +297,6 @@ theorem reasm4_delivers_internal
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (_hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)

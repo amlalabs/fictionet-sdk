@@ -1479,7 +1479,7 @@ private theorem reasmV4_witness :
 #rfc_acceptance IpLayerTop.reasm4_delivers_rfc
   (witness := by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hgath, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
       Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
@@ -1491,12 +1491,12 @@ private theorem reasmV4_witness :
       [reasmV4Frag1Dg, reasmV4Frag2Dg], reasmV4Frag1Dg, reasmV4Frag2Dg,
       RfcFormIpReading.ipWire reasmV4Frag1HdrU8,
       hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hgath, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel, trivial⟩)
   (mutant v4.reassembled := fun _ s _ _ => ok (.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hgath, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
         (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV4Obj }
@@ -1508,10 +1508,10 @@ private theorem reasmV4_witness :
         s rfl 0#u64 0#usize reasmV4Slots reasmV4Mem
         [reasmV4Frag1Dg, reasmV4Frag2Dg] reasmV4Frag1Dg reasmV4Frag2Dg (RfcFormIpReading.ipWire reasmV4Frag1HdrU8)
         hdm hmod hhold hat hss hbs hcnt hblen hvl
-        hgath hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
+        hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 5565869777556793602)
+  (pin := 5831512100443264216)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1715,7 +1715,7 @@ private theorem reasmV6_witness :
 #rfc_acceptance IpLayerTop.reasm6_delivers_rfc
   (witness := by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hgath, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
+      _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
       hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov, hwin, hbm, hdel⟩ := reasmV6_witness
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
       Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
@@ -1723,15 +1723,15 @@ private theorem reasmV6_witness :
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
-      { host := s₀.host, reasm := reasmV6Obj }, rfl, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
+      { host := s₀.host, reasm := reasmV6Obj }, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
       [reasmV6Frag1, reasmV6Frag2], reasmV6Frag1, reasmV6Frag2,
-      hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl, hgath, hv6, htot, hhd, htle, h40, hhead, hhdr,
+      hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl, hv6, htot, hhd, htle, h40, hhead, hhdr,
       hfld, hfpos, hnxt, hpl, hecn, hnmix, hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov,
       hwin, hbm, hdel, trivial⟩)
   (mutant v6.reassembled := fun _ s _ _ => ok (.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hgath, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
+      _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
       hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov, hwin, hbm, hdel⟩ := reasmV6_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
         (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV6Obj }
@@ -1740,12 +1740,12 @@ private theorem reasmV6_witness :
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hstart
-        s rfl 0#u64 0#usize reasmV6Slots reasmV6Mem
+        s 0#u64 0#usize reasmV6Slots reasmV6Mem
         [reasmV6Frag1, reasmV6Frag2] reasmV6Frag1 reasmV6Frag2
-        hdm hmod hhold hat hss hbs hcnt hblen hvl hgath hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
+        hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 9763216341386094959)
+  (pin := 15740450079660804351)
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc

@@ -153,7 +153,6 @@ theorem reasm4_delivers_rfc
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
@@ -224,7 +223,7 @@ theorem reasm4_delivers_rfc
     (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
     (by rw [hhost]; exact hinv0.groups4Len) (by rw [hhost]; exact hinv0.groups4Take)
-    hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hgath hv4 htot_ne htot_le
+    hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hv4 htot_ne htot_le
     h20 h60 hfit_mtu (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq) hihl
     hecn_fold hecn_nomix hfs_valid hfs_same hfirst_in hfirst0 hfirst_m hlast_in hlast_mf hlast_end
     (fun k hk => by rw [hdata_rw, ← ipWire_eq_wire]; exact hbody_cov k hk)
@@ -264,7 +263,7 @@ theorem reasm6_delivers_rfc
     (groups4 : Slice U32) (groups6 : Slice U128)
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (_hhost : s.host = s₀.host)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
@@ -277,7 +276,6 @@ theorem reasm6_delivers_rfc
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hhd_128 : (ss.val[atIdx.val]'hvl).head.val ≤ 128)
@@ -354,7 +352,7 @@ theorem reasm6_delivers_rfc
     unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
   exact IpLayerV6.reasm6_delivers_internal mem config addrs4.val addrs6.val g4' g6'
     s now atIdx ss bs fs first last hinv0.cfgOk hSl hRe hdm65 hdm_mod hhold_none hat
-    hss hbs hcnt_le hblen hvl hgath hv6 htot_ne hhd_128 htot_le h40 hhead_eq
+    hss hbs hcnt_le hblen hvl hv6 htot_ne hhd_128 htot_le h40 hhead_eq
     (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq)
     hfield_eq hfield_pos hnext_eq hpl_fit hecn_fold hecn_nomix
     hfirst_in hfirst0 hlast_in hlast_more hlast_stop hfs_same hfs_no_ov hfs_le hfs_last_eq

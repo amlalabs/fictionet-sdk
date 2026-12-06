@@ -1618,7 +1618,7 @@ framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Pmtu4Cache.limit.match_1 135
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Pmtu4Cache.slot._proof_1 15238480499531617862
 
 theorem IpLayerTop.reasm4_delivers_rfc
-statement 2574461717
+statement 4129933089
 framework RfcFormIpReading RfcFormIpReading.ipCastOf 3256499114910918952
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipHostOf 3963307470204171818
@@ -1824,7 +1824,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_2 11767117
 spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprRawOption.repr.match_1 6168637850318400733
 
 theorem IpLayerTop.reasm6_delivers_rfc
-statement 3351684378
+statement 2209288215
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipHostOf 3963307470204171818
 framework RfcFormIpReading RfcFormIpReading.ipMask4 11345887049322990224
