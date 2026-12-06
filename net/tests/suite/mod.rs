@@ -30,6 +30,7 @@ mod pair;
 mod polling_and_wakers;
 mod smoltcp_api;
 mod stack_stress;
+mod support;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
 mod udp_path_mtu;

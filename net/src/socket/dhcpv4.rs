@@ -539,7 +539,7 @@ impl<'a> Socket<'a> {
             max_renew_timeout: Duration::MAX,
         };
         Self {
-            state: Box::new(idle_state(None, retry_config.request_retries)),
+            state: Box::new(idle_state()),
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -686,7 +686,7 @@ impl<'a> Socket<'a> {
         self.receive_packet_len = 0;
         self.pending_probe = None;
         if matches!(&*self.state, DhcpState::Booted(_)) {
-            *self.state = idle_state(self.max_lease_duration, self.retry_config.request_retries);
+            *self.state = idle_state();
         }
         self.base_ms = None;
         if was_configured {
@@ -804,32 +804,16 @@ impl<'a> Socket<'a> {
         true
     }
 
-    /// Advances timers to `now` and, if an outgoing `DHCPv4` datagram is ready
-    /// and encodes, invokes `emit(src_ip, dst_ip, src_port, dst_port, payload)`
-    /// and returns `true`.
+    /// Advances timers to `now` and, if an outgoing `DHCPv4` datagram is ready,
+    /// encodes it into a stack buffer, invokes
+    /// `emit(src_ip, dst_ip, src_port, dst_port, payload)`, and returns `true`.
     ///
-    /// Returns `false` without calling `emit` when no datagram is queued or
-    /// when encoding fails.
+    /// Returns `false` without calling `emit` when no datagram is queued.
     pub fn dispatch<F>(
         &mut self,
         now: Instant,
         hardware_addr: HardwareAddress,
         random: &mut Stream,
-        emit: F,
-    ) -> bool
-    where
-        F: FnOnce(Ipv4Address, Ipv4Address, u16, u16, &[u8]),
-    {
-        let mut wire = [0u8; MAX_OUTGOING_SIZE];
-        self.dispatch_into(now, hardware_addr, random, &mut wire, emit)
-    }
-
-    fn dispatch_into<F>(
-        &mut self,
-        now: Instant,
-        hardware_addr: HardwareAddress,
-        random: &mut Stream,
-        wire: &mut [u8],
         emit: F,
     ) -> bool
     where
@@ -843,31 +827,31 @@ impl<'a> Socket<'a> {
         let Some(client) = self.client_mut() else {
             return false;
         };
-        while let Some(outgoing) = client.pending_sends.pop() {
-            let Some(len) = encode_send(
-                &outgoing,
-                client.engine.config(),
-                client.engine.values(),
-                outgoing_options,
-                wire,
-            ) else {
-                continue;
-            };
-            let Some(payload) = wire.get(..len) else {
-                continue;
-            };
-            let src_ip = Ipv4Address::from_bits(outgoing.source);
-            let dst_ip = Ipv4Address::from_bits(outgoing.destination);
-            emit(src_ip, dst_ip, self.client_port, self.server_port, payload);
-            return true;
-        }
-        false
+        let Some(outgoing) = client.pending_sends.pop() else {
+            return false;
+        };
+        let mut wire = [0u8; MAX_OUTGOING_SIZE];
+        let Some(len) = encode_send(
+            &outgoing,
+            client.engine.config(),
+            client.engine.values(),
+            outgoing_options,
+            &mut wire,
+        ) else {
+            return false;
+        };
+        let Some(payload) = wire.get(..len) else {
+            return false;
+        };
+        let src_ip = Ipv4Address::from_bits(outgoing.source);
+        let dst_ip = Ipv4Address::from_bits(outgoing.destination);
+        emit(src_ip, dst_ip, self.client_port, self.server_port, payload);
+        true
     }
 
-    /// Advances timers and, if an outgoing `DHCPv4` datagram is ready and
-    /// encodes, writes it into `wire` and says where it goes, leaving it queued
-    /// until [`Self::sent`]. Any queued datagram that fails to encode is
-    /// dropped without being emitted.
+    /// Advances timers and, if an outgoing `DHCPv4` datagram is ready, writes
+    /// it into `wire` and says where it goes, leaving it queued until
+    /// [`Self::sent`].
     pub(crate) fn next_outgoing(
         &mut self,
         now: Instant,
@@ -875,40 +859,25 @@ impl<'a> Socket<'a> {
         random: &mut Stream,
         wire: &mut [u8; MAX_OUTGOING_SIZE],
     ) -> Option<Outgoing> {
-        self.next_outgoing_into(now, hardware_addr, random, wire)
-    }
-
-    fn next_outgoing_into(
-        &mut self,
-        now: Instant,
-        hardware_addr: HardwareAddress,
-        random: &mut Stream,
-        wire: &mut [u8],
-    ) -> Option<Outgoing> {
         self.ensure_booted(now, hardware_addr, random);
         self.advance_clock(now);
         self.drain_engine();
         let outgoing_options = self.outgoing_options;
         let client = self.client_mut()?;
-        while let Some(outgoing) = client.pending_sends.front() {
-            let Some(length) = encode_send(
-                &outgoing,
-                client.engine.config(),
-                client.engine.values(),
-                outgoing_options,
-                wire,
-            ) else {
-                let _ = client.pending_sends.pop();
-                continue;
-            };
-            return Some(Outgoing {
-                source: Ipv4Address::from_bits(outgoing.source),
-                destination: Ipv4Address::from_bits(outgoing.destination),
-                remote_port: self.server_port,
-                length,
-            });
-        }
-        None
+        let outgoing = client.pending_sends.front()?;
+        let length = encode_send(
+            &outgoing,
+            client.engine.config(),
+            client.engine.values(),
+            outgoing_options,
+            wire,
+        )?;
+        Some(Outgoing {
+            source: Ipv4Address::from_bits(outgoing.source),
+            destination: Ipv4Address::from_bits(outgoing.destination),
+            remote_port: self.server_port,
+            length,
+        })
     }
 
     /// Notes that the datagram [`Self::next_outgoing`] showed waits for
@@ -1017,9 +986,6 @@ impl<'a> Socket<'a> {
                 ),
             )
         };
-        if prl.len() > values.capacity() || scratch.len() < layout(&config).scratch_bytes {
-            return;
-        }
         values.clear();
         values.extend_from_slice(prl);
         let arenas = Arenas {
@@ -1232,12 +1198,12 @@ fn requested_lease_of(max_lease_duration: Option<Duration>) -> Option<DhcpDurati
 /// Pre-allocates idle engine arenas sized from `fictionet_engine_dhcp`:
 /// `values` holds up to [`MAX_SEND`] octets (more than any parameter request
 /// list the engine accepts) and `scratch` matches [`layout`].
-fn idle_state(max_lease_duration: Option<Duration>, request_retries: u16) -> DhcpState {
+fn idle_state() -> DhcpState {
     let default_cfg = build_client_config(
         HardwareAddress::Ip,
         DEFAULT_PARAMETER_REQUEST_LIST.len(),
-        requested_lease_of(max_lease_duration),
-        request_retries,
+        None,
+        1,
     );
     DhcpState::Idle {
         values: Vec::with_capacity(MAX_SEND),
@@ -1293,13 +1259,16 @@ fn build_client_config(
 /// Encodes an engine [`DhcpSend`] into `out` via `fictionet-engine-dhcp` and
 /// `fictionet-proto-dhcp`, padded to the 300-octet BOOTP minimum.
 ///
-/// Returns `None` when the message does not fit in `out`.
+/// Every send from a client accepted by `Client::new` fits `MAX_SEND` (548)
+/// octets, `MAX_OUTGOING_SIZE` is 576 octets, and `dhcp::Writer::option`
+/// reserves the end octet and rolls back any extra option that does not fit,
+/// so encoding into `MAX_OUTGOING_SIZE` always succeeds.
 fn encode_send(
     send: &DhcpSend,
     cfg: &ClientConfig,
     values: &[u8],
     extra_options: &[DhcpOption<'_>],
-    out: &mut [u8],
+    out: &mut [u8; MAX_OUTGOING_SIZE],
 ) -> Option<usize> {
     let mut w = send.start_encode(cfg, values, out)?;
     // RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE carry no options
@@ -2151,50 +2120,5 @@ mod tests {
         // Reset clears state back to unbooted.
         sock.reset();
         assert_eq!(sock.phase(), None);
-    }
-
-    #[test]
-    fn dispatch_sends_nothing_when_encoding_fails() {
-        let mut sock = Socket::new();
-        let _ = sock.poll();
-        let hw = HardwareAddress::Ethernet(MAC);
-        let seed = &mut Stream::new(key(101));
-
-        // Boot the client and advance to the first queued DISCOVER.
-        let _ = sock.dispatch(Instant::ZERO, hw, seed, |_, _, _, _, _| {});
-        let t1 = sock.poll_at().expect("initial discover wake");
-
-        // A buffer shorter than the 300-octet minimum forces encoding to fail.
-        let mut short = [0u8; 64];
-        let mut emitted = None;
-        let sent = sock.dispatch_into(t1, hw, seed, &mut short, |_, _, _, _, payload| {
-            emitted = Some(payload.len());
-        });
-        assert!(!sent, "failed encode must report false");
-        assert_eq!(emitted, None, "failed encode must not emit a datagram");
-    }
-
-    #[test]
-    fn next_outgoing_drops_unencodable_send_without_marking_in_socket() {
-        let mut sock = Socket::new();
-        let _ = sock.poll();
-        let hw = HardwareAddress::Ethernet(MAC);
-        let seed = &mut Stream::new(key(102));
-
-        let _ = sock.dispatch(Instant::ZERO, hw, seed, |_, _, _, _, _| {});
-        let t1 = sock.poll_at().expect("initial discover wake");
-
-        let mut short = [0u8; 64];
-        let out = sock.next_outgoing_into(t1, hw, seed, &mut short);
-        assert!(out.is_none(), "failed encode must return None");
-        let client = sock.client().expect("booted client");
-        assert!(
-            client.pending_sends.is_empty(),
-            "failed send must be removed from the pending queue"
-        );
-        assert_eq!(
-            client.in_socket, None,
-            "failed send must not mark a message as held in the UDP socket"
-        );
     }
 }

@@ -9,11 +9,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_engine_dhcp::server::{
-    Arenas, Authority, Binding, Config as ServerConfig, Declined, LeaseRequests, Limits, Memory,
-    Offer, Param, Pool, Restored, Server, Span, Unicast, VendorItems, layout,
-};
-use fictionet_engine_dhcp::{Codes, Duration, HostContext};
+use fictionet_engine_dhcp::server::{Authority, Config as ServerConfig, Param, Pool, Server, Span};
 use fictionet_net::iface::{Interface, SocketSet, SocketStorage};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dhcpv4::{Event, Socket as DhcpSocket};
@@ -24,6 +20,10 @@ use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv4Cidr,
 };
 use fictionet_proto_dhcp::dhcp;
+
+use super::support::dhcp_fixture::{
+    DhcpHeap as Heap, server_config as build_server_config, server_engine,
+};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -66,15 +66,6 @@ impl Device for Pipe {
         caps.max_transmission_unit = 1514;
         caps
     }
-}
-
-struct Heap;
-
-impl Memory for Heap {
-    type Bindings = Vec<Binding>;
-    type Offers = Vec<Offer>;
-    type Declined = Vec<Declined>;
-    type Joined = Vec<u8>;
 }
 
 const SERVER_MAC: [u8; 6] = [0x02, 0, 0, 0, 0, 0x01];
@@ -132,53 +123,11 @@ fn pools() -> [Pool; 2] {
 }
 
 fn server_config(pools: &[Pool]) -> ServerConfig<'_> {
-    ServerConfig {
-        pools,
-        values: &VALUES,
-        explicit: &EXPLICIT,
-        clients: &[],
-        classes: &[],
-        subnets: &[],
-        recognized: Codes::NONE,
-        host: HostContext::STANDARD,
-        default_lease: Duration::Seconds(3600),
-        maximum_lease: Duration::Seconds(7200),
-        lease_requests: LeaseRequests::Honored,
-        offer_hold_ms: 60_000,
-        decline_probation_s: None,
-        unicast: Unicast::Possible,
-        boot_server: 0,
-        server_name: b"",
-        boot_file: b"",
-        client_id_bytes_max: 64,
-        vendor_items: VendorItems::One,
-    }
+    build_server_config(pools, &VALUES, &EXPLICIT)
 }
 
 fn engine<'c>(cfg: ServerConfig<'c>) -> Server<'c, Heap> {
-    let limits = Limits {
-        leases: 8,
-        offers: 8,
-        declined: 2,
-    };
-    let l = layout(&limits, cfg.pools).expect("the declined rows fit");
-    let arenas = Arenas::<Heap> {
-        bindings: vec![Binding::EMPTY; l.bindings],
-        offers: vec![Offer::EMPTY; l.offers],
-        declined: vec![
-            Declined {
-                address: 0,
-                at_s: 0
-            };
-            l.declined
-        ],
-        joined: vec![0; l.joined],
-    };
-    let nothing = Restored {
-        bindings: 0,
-        declined: 0,
-    };
-    Server::new(cfg, arenas, 0, nothing).expect("a sound configuration")
+    server_engine(cfg)
 }
 
 /// The server's side of the link: its interface, sockets and device.

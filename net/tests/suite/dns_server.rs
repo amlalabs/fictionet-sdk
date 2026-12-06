@@ -16,10 +16,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, RecordRow, Server,
-    ZoneRow, layout,
-};
+use fictionet_engine_dns::responder::{Ask, Data, Limits, Server};
 use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{
@@ -29,7 +26,10 @@ use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MA
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr};
-use fictionet_proto_dns::dns_message::Record;
+
+use super::support::dns_fixture::{
+    DnsHeap as Heap, server as new_dns_server, soa_rdata as soa, wire_name as name,
+};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -74,63 +74,17 @@ impl Device for Pipe {
     }
 }
 
-struct Heap;
-
-impl Memory for Heap {
-    type Zones = Vec<ZoneRow>;
-    type Records = Vec<RecordRow>;
-    type Blocked = Vec<BlockedRow>;
-    type Octets = Vec<u8>;
-    type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
-}
-
-const EMPTY_RECORD: Record = Record {
-    name: fictionet_proto_dns::dns_message::Name {
-        wire: fictionet_codec::parse::Span::EMPTY,
-    },
-    kind: 0,
-    class: 0,
-    ttl: 0,
-    data: fictionet_codec::parse::Span::EMPTY,
-};
-
-fn name(dotted: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    for label in dotted.split('.').filter(|l| !l.is_empty()) {
-        out.push(label.len() as u8);
-        out.extend_from_slice(label.as_bytes());
-    }
-    out.push(0);
-    out
-}
-
-fn soa(primary: &str) -> Vec<u8> {
-    let mut d = name(primary);
-    d.extend(name(&format!("hostmaster.{primary}")));
-    for v in [1u32, 3600, 600, 86400, 300] {
-        d.extend_from_slice(&v.to_be_bytes());
-    }
-    d
-}
-
 fn responder() -> (Server<Heap>, usize) {
-    let l = layout(&Limits {
-        zones: 4,
-        records: 128,
-        blocked: 4,
-        octets: 8192,
-        reply_records: 64,
-    });
-    let arenas = Arenas::<Heap> {
-        zones: vec![ZoneRow::EMPTY; l.zones],
-        records: vec![RecordRow::EMPTY; l.records],
-        blocked: vec![BlockedRow::EMPTY; l.blocked],
-        octets: vec![0; l.octets],
-        stage: vec![0; l.stage],
-        sections: vec![EMPTY_RECORD; l.sections],
-    };
-    let mut s = Server::new(ServerConfig { udp_payload: 1232 }, arenas).unwrap();
+    let mut s = new_dns_server(
+        &Limits {
+            zones: 4,
+            records: 128,
+            blocked: 4,
+            octets: 8192,
+            reply_records: 64,
+        },
+        1232,
+    );
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
