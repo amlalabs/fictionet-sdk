@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Lemmas.Arrive.Text.NoText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,52 +60,23 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
         (c.incarnation.state ≠ conn.State.TimeWait → c' = { c with incarnation.ack_owed := true })) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  obtain ⟨pos, hpos, hpos_v⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
-  have hpos_le : pos.val ≤ c.incarnation.recv.next.val + 2147483648 := by
-    rw [hpos_v]; unfold TcpLayerAcceptable.lifted
-    have hdist_lt : TcpLayerAcceptable.dist c.incarnation.recv.next.val seg.seq.val < 4294967296 := by
-      unfold TcpLayerAcceptable.dist; exact Nat.mod_lt _ (by decide)
-    split <;> omega
-  have hfrom_le : (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)).val ≤ 1 := by
-    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;> decide
-  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  obtain ⟨tp, htp, _⟩ := ok_of_spec
-    (UScalar.add_spec (x := pos)
-      (y := core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)) (by omega))
   have hnot_lim : ¬ (c.incarnation.recv.next >= seq.LIMIT) := by
     intro h; have : c.incarnation.recv.next.val ≥ seq.LIMIT.val := h; omega
-  have heta : { c with incarnation.state := c.incarnation.state } = c := rfl
-  have hcase : ∀ (b_fin : Bool), ((seg.flags &&& arrive.FIN) != 0#u8) = b_fin →
-      arrive.Conn.arrive_text iR iM eR eM c seg bytes =
-        if b_fin then
-          (do let self1 ← arrive.Conn.arrive_fin iR iM eR eM c
-              if self1.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM self1 else ok self1)
-        else ok c := by
-    intro b_fin hfin
-    unfold arrive.Conn.arrive_text
-    rcases hstate with hst | hst | hst | hst <;> (
-      rw [hst]
-      simp only [bind_ok, uncurry_apply_pair, lift, hpos, TcpLayerHas.has_eq, htp, hfin,
-        Bool.and_false, Bool.false_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
-      have statePreserved (st : conn.State) (eq : c.incarnation.state = st) :
-          ({ c with incarnation.state := st } : conn.Conn B E) = c := by
-        exact congrArg (fun st => { c with incarnation.state := st }) eq.symm
-      cases b_fin
-      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hnot_lim, statePreserved _ hst]
-      · simp only [↓reduceIte, hrfin, Bool.true_or, statePreserved _ hst])
+  have takes : TcpEffect.takesText c.incarnation.state = false := by
+    rcases hstate with hst | hst | hst | hst <;> rw [hst] <;> rfl
   cases hfin : ((seg.flags &&& arrive.FIN) != 0#u8)
-  · refine ⟨c, by rw [hcase false hfin]; rfl, fun _ => rfl, fun h => by cases h⟩
+  · exact ⟨c, TcpLayerArriveNoText.arrive_text_no_text iR iM eR eM c seg bytes takes hrx_lim
+      (fun _ => .kept (by rw [TcpLayerHas.has_eq, hfin]) (Or.inl rfl))
+      (.below (Nat.lt_of_not_le hnot_lim)), fun _ => rfl, fun h => by cases h⟩
   · obtain ⟨c', haf, hrf_t, _⟩ := arrive_fin_spec iR iM eR eM c hrx_lim
     have hspec_rf := hrf_t hrfin
     have hnot_lim' : ¬ (c'.incarnation.recv.next >= seq.LIMIT) := by
       by_cases htw : c.incarnation.state = conn.State.TimeWait
       · obtain ⟨tm, hc', _⟩ := hspec_rf.1 htw; rw [hc']; exact hnot_lim
       · rw [hspec_rf.2 htw]; exact hnot_lim
-    refine ⟨c', ?_, (fun h => by cases h), fun _ => hspec_rf⟩
-    rw [hcase true hfin]
-    simp only [↓reduceIte, haf, bind_ok, hnot_lim']
+    exact ⟨c', TcpLayerArriveNoText.arrive_text_no_text iR iM eR eM c seg bytes takes hrx_lim
+      (fun _ => .arrived (by rw [TcpLayerHas.has_eq, hfin]) rfl (Or.inl hrfin) haf)
+      (.below (Nat.lt_of_not_le hnot_lim')), (fun h => by cases h), fun _ => hspec_rf⟩
 
 /-- Total spec for `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
 ACK raises MAX.SND.WND and notes the window field; when SND.UNA = ISS and the

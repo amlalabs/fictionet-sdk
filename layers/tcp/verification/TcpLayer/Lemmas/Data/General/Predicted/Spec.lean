@@ -21,6 +21,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -366,13 +367,12 @@ theorem arrive_text_data_eq {B E : Type}
     arrive.Conn.arrive_text iR iM eR eM x seg bytes =
       (if c2.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM c2 else ok c2) := by
   obtain ⟨hsyn, -, hfin, hurg, -, -, -⟩ := pred_has seg.flags hflg
-  rcases x with ⟨⟨st⟩⟩
-  simp only [conn.Conn.state, conn.Conn.recv] at hst hpos hw htt ⊢
-  subst hst
-  unfold arrive.Conn.arrive_text
-  simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
-    Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and, decide_eq_true_eq, htpos,
-    hw, hw0, htt, hfin, Bool.and_true]
+  have takes : TcpEffect.takesText x.incarnation.state = true := by
+    rw [show x.incarnation.state = .Established from hst]; rfl
+  have textAt : x.recv.next + core.convert.num.FromU64Bool.from false = ok x.recv.next := by
+    rw [from_false, add_zero_ok]
+  exact TcpEffect.arrive_text_limit_eq iR iM eR eM hpos hsyn textAt
+    (.kept hurg (Or.inl rfl)) (.taken takes htpos hw hw0 htt) (.kept hfin (Or.inl rfl))
 
 /-- `arrive_text` on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row for a segment at RCV.NXT with no text
 and none of SYN, FIN or URG (ECE and CWR may be set: `arrive_text` reads
@@ -390,13 +390,13 @@ theorem arrive_text_empty_eq {B E : Type}
     (htz : ¬ seg.text > 0#usize) :
     arrive.Conn.arrive_text iR iM eR eM x seg bytes =
       (if x.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM x else ok x) := by
-  rcases x with ⟨⟨st⟩⟩
-  simp only [conn.Conn.state, conn.Conn.recv] at hst hpos ⊢
-  rcases hst with hst | hst | hst <;> subst hst <;>
-  · unfold arrive.Conn.arrive_text
-    simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and, decide_eq_true_eq, htz,
-      hfin, Bool.and_true, Bool.and_false, decide_false, eq_self_iff_true, ite_true]
+  have takes : TcpEffect.takesText x.incarnation.state = true := by
+    rcases hst with e | e | e <;> (change x.incarnation.state = _ at e; rw [e]; rfl)
+  have textAt : x.recv.next + core.convert.num.FromU64Bool.from false = ok x.recv.next := by
+    rw [from_false, add_zero_ok]
+  have empty : seg.text = 0#usize := by scalar_tac
+  exact TcpEffect.arrive_text_limit_eq iR iM eR eM hpos hsyn textAt
+    (.kept hurg (Or.inl rfl)) (.atNext takes empty rfl) (.kept hfin (Or.inl rfl))
 
 /-! ## Owing a segment -/
 

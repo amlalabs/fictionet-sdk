@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # The run at `early_last` after text held ahead of RCV.NXT (`TcpLayerTopArriveEarlyLast`)
 
@@ -413,27 +414,10 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ∃ run, (lwE.view c'.early.rows).val[c'.recv_cold.early_last.val]? = some run ∧
         run.start.val ≤ q ∧ q < run.«end».val := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  unfold arrive.Conn.arrive_text at h
-  replace h := bind_ok_inv h
-  obtain ⟨⟨s, tt⟩, hst, h⟩ := h
-  have hs : s = c.incarnation.state ∧ tt = true := by
-    rcases htakes with e | e | e <;>
-      (change c.incarnation.state = _ at e
-       rw [e] at hst
-       exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm.trans e.symm, (Prod.mk.inj (ok_inj hst)).2.symm⟩)
-  obtain ⟨rfl, rfl⟩ := hs
-  replace h := bind_ok_inv h
-  obtain ⟨position, hposq, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨b, hb, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨text_pos, htp, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨b1, -, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c sg bytes c').mp h with
+  | @run position text_pos b whole c1 c2 c5 _ hposq hb htp urgent text finStep limit =>
+  have takes : TcpEffect.takesText c.incarnation.state = true := by
+    rcases htakes with e | e | e <;> (change c.incarnation.state = _ at e; rw [e]; rfl)
   obtain ⟨p0, hp0, hp0v⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by omega))
   obtain rfl := ok_inj (hp0.symm.trans hposq)
@@ -441,9 +425,7 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     have e := ok_inj (hb.symm.trans (TcpLayerArrive.has_syn sg.flags))
     rw [e, hsyn]
   subst hbf
-  have hiv : i.val = 0 := by
-    rw [← ok_inj hi]
-    rfl
+  have hiv : (core.convert.num.FromU64Bool.from false).val = 0 := rfl
   have htpv : text_pos.val = p0.val := by
     rw [TcpLayerCongestion.add_ok_val htp, hiv, Nat.add_zero]
   -- the urgent step keeps everything the hold reads
@@ -451,33 +433,30 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c1.recv_cold.early_fin = c.recv_cold.early_fin ∧ c1.recv.next = c.recv.next ∧
       c1.recv.edge = c.recv.edge ∧ c1.recv.fin = c.recv.fin ∧
       c1.recv_buffer = c.recv_buffer ∧ c1.state = c.state := by
-    split at hc1
-    · exact note_urgent_keeps iR iM eR eM hc1
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    cases urgent with
+    | noted _ _ _ note => exact note_urgent_keeps iR iM eR eM note
+    | kept => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨k_early, -, k_fin, k_next, k_edge, -, k_buf, -⟩ := k1
   have htext : 0 < sg.text.val := by omega
-  replace h := bind_ok_inv h
-  obtain ⟨⟨c2, whole⟩, hc2, h⟩ := h
   -- the text is held: a positive window and a start past RCV.NXT
-  have hcond : (true && decide (sg.text > 0#usize)) = true := by
-    simp only [Bool.true_and, decide_eq_true_eq]
-    exact htext
-  rw [ite_eq_left hcond] at hc2
-  replace hc2 := bind_ok_inv hc2
-  obtain ⟨win, hwin, hc2⟩ := hc2
   obtain ⟨w, hw, hwv⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c1
-  obtain rfl := ok_inj (hw.symm.trans hwin)
   change w.val = c1.recv.edge.val - c1.recv.next.val at hwv
   rw [k_edge, k_next] at hwv
   have hwpos : w > 0#u64 := by
     have h0 : (0#u64 : U64).val = 0 := rfl
     show (0#u64 : U64).val < w.val
     omega
-  rw [ite_eq_left hwpos] at hc2
-  replace hc2 := bind_ok_inv hc2
-  obtain ⟨⟨whole1, c3⟩, htake, hc2⟩ := hc2
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hc2)
-  subst c3 whole1
+  have htake : arrive.Conn.take_text iR iM eR eM c1 sg bytes text_pos = ok (whole, c2) := by
+    cases text with
+    | taken _ _ _ _ take => exact take
+    | shut _ _ readWindow shut =>
+      obtain rfl := ok_inj (hw.symm.trans readWindow)
+      rw [shut] at hwpos
+      exact absurd hwpos (by decide)
+    | atNext _ empty | away _ empty =>
+      rw [empty] at htext
+      exact absurd htext (by decide)
+    | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
   unfold arrive.Conn.take_text at htake
   have hgt : text_pos > c1.incarnation.recv.next := by
     show c1.recv.next.val < text_pos.val
@@ -494,23 +473,14 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rw [k_next]; omega) q (by omega) (by omega) (by rw [k_edge]; exact h3)
     (by rw [k_next, k_fin]; exact h4)
   have hc2_next : c2.recv.next = c.recv.next := hc2_next1.trans k_next
-  replace h := bind_ok_inv h
-  obtain ⟨b2, -, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨c5, hc5, h⟩ := h
-  have hnw : ¬ ((b2 && false) = true) := by simp
-  rw [ite_eq_right hnw] at hc5
   have hc5_next : c5.recv.next = c.recv.next ∧
       (0 < c5.early.len.val → c5.recv_cold.early_last.val < c5.early.len.val ∧
         ∃ run, (lwE.view c5.early.rows).val[c5.recv_cold.early_last.val]? = some run ∧
           run.start.val ≤ q ∧ q < run.«end».val) := by
-    by_cases hb2 : (b2 && true) = true
-    · rw [ite_eq_left hb2] at hc5
-      replace hc5 := bind_ok_inv hc5
-      obtain ⟨i1, hi1, hc5⟩ := hc5
-      replace hc5 := bind_ok_inv hc5
-      obtain ⟨i2, hi2, hc5⟩ := hc5
-      have hi1v : i1.val = sg.text.val := by rw [← ok_inj hi1]; exact cast_usize_u64 sg.text
+    cases finStep with
+    | arrived _ whole_ | acked _ whole_ => cases whole_
+    | @held i2 _ _ _ _ hi2 hc5 =>
+      have hi1v : (UScalar.cast .U64 sg.text).val = sg.text.val := cast_usize_u64 sg.text
       have hi2v := TcpLayerCongestion.add_ok_val hi2
       refine ⟨?_, fun hlen5 => ?_⟩
       · rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc5 with rfl | ⟨_, _, rfl, -⟩ |
@@ -524,17 +494,15 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         obtain ⟨hidx, hrun, hinv⟩ := hc2_hold hlen2
         exact hold_fin_early_last iR iM eR eM lwE hc5 hinv hidx hrun
           (by rw [hi2v, htpv, hi1v, hp0v]; omega) hlen5
-    · rw [ite_eq_right hb2] at hc5
-      rw [← ok_inj hc5]
-      exact ⟨hc2_next, fun hlen2 => ⟨(hc2_hold hlen2).1, (hc2_hold hlen2).2.1⟩⟩
+    | kept => exact ⟨hc2_next, fun hlen2 => ⟨(hc2_hold hlen2).1, (hc2_hold hlen2).2.1⟩⟩
   obtain ⟨hc5_next, hc5_run⟩ := hc5_next
   have hL : ¬ (c5.incarnation.recv.next >= seq.LIMIT) := by
     show ¬ (seq.LIMIT.val ≤ c5.recv.next.val)
     rw [hc5_next]
     omega
-  rw [ite_eq_right hL] at h
-  obtain rfl := ok_inj h
-  exact hc5_run hlen
+  cases limit with
+  | reset past _ => exact absurd past hL
+  | below => exact hc5_run hlen
 
 end ConnText
 

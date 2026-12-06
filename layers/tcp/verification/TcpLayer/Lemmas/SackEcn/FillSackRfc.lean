@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Effect.Arrive.ArriveText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -534,50 +535,27 @@ theorem arrive_text_ecn_eq
     (hno_tw : c.reopen.from_tw = false)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : c1.incarnation.ecn = c.incarnation.ecn ∧ c1.reopen = c.reopen := by
-    split at hc1
-    · have hnu := note_urgent_ecn_eq iR iM eR eM _ c1 _ _ hc1; exact hnu
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl⟩
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note => exact note_urgent_ecn_eq iR iM eR eM _ c1 _ _ note
+    | kept => exact ⟨rfl, rfl⟩
   have h2 : c2.incarnation.ecn = c1.incarnation.ecn ∧ c2.reopen.from_tw = c1.reopen.from_tw := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_ecn_eq iR iM eR eM c1 c3 _ _ _ _ hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, rfl⟩
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, rfl⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_ecn_eq iR iM eR eM c1 c2 _ _ _ _ take
+    | shut | atNext | away | ignored => exact ⟨rfl, rfl⟩
   have h3 : c3.incarnation.ecn = c2.incarnation.ecn ∧ c3.reopen.from_tw = c2.reopen.from_tw := by
-    split at hc3
-    · split at hc3
-      · exact arrive_fin_ecn_eq iR iM eR eM c2 c3 hc3
-      · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
-        exact ⟨rfl, rfl⟩
-      · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
+    cases finStep with
+    | arrived _ _ _ arrive => exact arrive_fin_ecn_eq iR iM eR eM c2 c3 arrive
+    | acked | kept => exact ⟨rfl, rfl⟩
+    | held _ _ _ _ hold =>
+      obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
+      exact ⟨rfl, rfl⟩
   have hftw : c3.reopen.from_tw = false := by rw [h3.2, h2.2, h1.2, hno_tw]
-  split at h
-  · unfold arrive.Conn.reset at h
+  cases limit with
+  | reset _ h =>
+    unfold arrive.Conn.reset at h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair, hftw, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
@@ -614,6 +592,6 @@ theorem arrive_text_ecn_eq
     obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
     obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM c4 c5 hc5
     rw [← ok_inj h, hm, h4, h3.1, h2.1, h1.1]
-  · rw [← ok_inj h, h3.1, h2.1, h1.1]
+  | below => rw [h3.1, h2.1, h1.1]
 
 end TcpLayerSackEcn

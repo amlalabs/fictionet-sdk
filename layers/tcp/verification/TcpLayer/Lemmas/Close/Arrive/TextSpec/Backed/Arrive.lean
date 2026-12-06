@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text reaching a backed FIN -/
 
@@ -106,15 +107,8 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
         (tm.wake.val = min tm.retransmit.val
           (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
          tm = afterFin.timers) := by
-  have stateSelf : { c with incarnation.state := c.state } = c := by cases c; rfl
-  have stateRun : (match c.state with
-      | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
-      | .SynSent => ok (conn.State.SynSent, false) | .SynReceived => ok (conn.State.SynReceived, false)
-      | .Established => ok (conn.State.Established, true) | .FinWait1 => ok (conn.State.FinWait1, true)
-      | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
-      | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
-      | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, true) := by
-    rcases state with h | h | h <;> rw [h]
+  have takesC : TcpEffect.takesText c.incarnation.state = true := by
+    rcases state with e | e | e <;> (change c.incarnation.state = _ at e; rw [e]; rfl)
   have urgent : ∃ s : conn.Conn B E,
       (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
         arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok s ∧
@@ -223,16 +217,18 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     ⟨s, urgentRun, sShape, sSame, beforeShape, beforeRows.trans (by rw [sEarly])⟩,
     finalShape⟩
   have noFlag : ((0#u8) != 0#u8) = false := by decide
-  have urgentRun' : (if (((seg.flags &&& arrive.URG) != 0#u8) && true) && (¬ c.recv.fin) then
-      arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok s := by
-    simpa [fresh] using urgentRun
-  unfold arrive.Conn.arrive_text
-  refine (congrArg (fun result => Std.bind result _) stateRun).trans ?_
-  simp only [bind_ok, uncurry_apply_pair, positionRun, TcpLayerHas.has_eq, lift, textPosRun, stateSelf]
-  refine (congrArg (fun result => Std.bind result _) urgentRun').trans ?_
-  simp only [bind_ok, nonempty, decide_true, Bool.true_and, ↓reduceIte, windowRun, openWindow,
-    taken, uncurry_apply_pair, TcpLayerHas.has_eq, noNewFin, noFlag, Bool.false_and,
-    Bool.false_eq_true, noReset]
+  have urgentStep : TcpEffect.ArriveTextUrgent iR iM eR eM c seg s := by
+    by_cases flag : ((seg.flags &&& arrive.URG) != 0#u8) = true
+    · simp only [flag, ↓reduceIte] at urgentRun
+      exact .noted (by rw [TcpLayerHas.has_eq, flag]) takesC fresh urgentRun
+    · simp only [flag, Bool.false_eq_true, ↓reduceIte] at urgentRun
+      rw [← TcpLayerArrive.ok_inj urgentRun]
+      exact .kept (TcpLayerHas.has_eq _ _) (Or.inl (Bool.eq_false_iff.mpr flag))
+  exact (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes final).mpr
+    (.run positionRun (TcpLayerHas.has_eq _ _) textPosRun urgentStep
+      (.taken takesC nonempty windowRun openWindow taken)
+      (.kept (by rw [TcpLayerHas.has_eq, noNewFin]) (Or.inl noFlag))
+      (.below (Nat.lt_of_not_le noReset)))
 
 theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position textPos : U64) (lo : Nat)

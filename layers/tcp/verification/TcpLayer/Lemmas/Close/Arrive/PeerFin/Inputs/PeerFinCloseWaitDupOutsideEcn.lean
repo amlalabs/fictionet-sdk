@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Arrive.Text.NoText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -333,13 +334,6 @@ variable {B E : Type}
 
 /-! ## Section 2: Concrete native `<FIN>` transitions, row clauses, & congestion/Reno discharges -/
 
-private theorem u64_max_eq : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
-  rw [UScalar.max_def]; simp [UScalarTy.numBits]
-
-private theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val ≤ UScalar.max ty) :
-    ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
-  TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
-
 /-- `arrive_text` on a `CloseWait` row with `c.recv.fin = true` and a `<FIN>` segment
 (RFC 9293 §3.10.7.4, seventh & eighth checks): text and URG are ignored, `arrive_fin`
 only sets `ack_owed := true`, and the row stays in `CloseWait` with `recv`, `reports`,
@@ -350,26 +344,9 @@ theorem arrive_text_closeWait_fin (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
     (bounded : c.recv.next.val < seq.LIMIT.val) :
     arrive.Conn.arrive_text iR iM eR eM c seg bytes =
       ok { c with incarnation.ack_owed := true } := by
-  have stateRead : (match c.state with
-      | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
-      | .SynSent => ok (conn.State.SynSent, false) | .SynReceived => ok (conn.State.SynReceived, false)
-      | .Established => ok (conn.State.Established, true) | .FinWait1 => ok (conn.State.FinWait1, true)
-      | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
-      | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
-      | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
-    rw [hst]
-  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨position, lifted, positionValue⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
-  have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by
-    rw [positionValue]
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    split <;> omega
-  have synBound : (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)).val ≤ 1 := by
-    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;> decide
-  obtain ⟨textPosition, added, _⟩ := add_ok position
-    (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8))
-    (by rw [u64_max_eq]; rw [limit] at bounded; omega)
+  have takes : TcpEffect.takesText c.incarnation.state = false := by
+    change c.state = _ at hst
+    rw [show c.incarnation.state = .CloseWait from hst]; rfl
   obtain ⟨c', hrun, hdup, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c bounded
   have hntw : c.incarnation.state ≠ .TimeWait := by
     change c.state ≠ .TimeWait
@@ -380,15 +357,9 @@ theorem arrive_text_closeWait_fin (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
     intro h
     have : seq.LIMIT.val ≤ c.recv.next.val := h
     omega
-  unfold arrive.Conn.arrive_text
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (c.state, false))).trans ?_
-  · exact stateRead
-  have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by
-    cases c; rfl
-  simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift,
-    added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, unchanged,
-    Bool.and_true, hfin, hrfin, Bool.true_or, hrun, hnr]
+  exact TcpLayerArriveNoText.arrive_text_no_text iR iM eR eM c seg bytes takes bounded
+    (fun _ => .arrived (by rw [TcpLayerHas.has_eq, hfin]) rfl (Or.inl hrfin) hrun)
+    (.below (Nat.lt_of_not_le hnr))
 
 /-- Exact field equality bundle linking the processed row `c'` back to `c2` (the ACK-check row)
 across the receive tail of a `CloseWait` duplicate `<FIN>` or bare in-order `<FIN>`. -/

@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Lemmas.Arrive.Text.NoText
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 
@@ -164,13 +166,6 @@ theorem note_timestamp_keep (x d : conn.Conn B E) (sg : arrive.Seg)
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     · exact GoKeep.refl _
 
-private theorem u64_max_eq : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
-  rw [UScalar.max_def]; simp [UScalarTy.numBits]
-
-private theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val ≤ UScalar.max ty) :
-    ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
-  ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
-
 /-- `arrive_text` on a CLOSE-WAIT, CLOSING, LAST-ACK or TIME-WAIT row after the
 peer's FIN (RFC 9293 §3.10.7.4, seventh check: "Ignore the segment text"): no
 text is taken, a FIN owes an ACK (and in TIME-WAIT re-enters it at the row's
@@ -181,31 +176,12 @@ theorem arrive_text_fin_keep (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
     (hfin : c.recv.fin = true)
     (bounded : c.recv.next.val < seq.LIMIT.val) :
     ∃ final, arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧ GoKeep c final := by
-  have stateRead : (match c.state with
-      | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
-      | .SynSent => ok (conn.State.SynSent, false) | .SynReceived => ok (conn.State.SynReceived, false)
-      | .Established => ok (conn.State.Established, true) | .FinWait1 => ok (conn.State.FinWait1, true)
-      | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
-      | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
-      | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
-    rcases hst with h | h | h | h <;> rw [h]
-  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
-    (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
-  have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by
-    rw [positionValue]
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    split <;> omega
-  have synBound : (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)).val ≤ 1 := by
-    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;> decide
-  obtain ⟨textPosition, added, _⟩ := add_ok position
-    (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8))
-    (by rw [u64_max_eq]; rw [limit] at bounded; omega)
+  have takes : TcpEffect.takesText c.incarnation.state = false := by
+    rcases hst with same | same | same | same <;>
+      (change c.incarnation.state = _ at same; rw [same]; rfl)
   have pending : ∃ next : conn.Conn B E,
-      (if (seg.flags &&& arrive.FIN) != 0#u8 then
-        if c.recv.fin || (c.recv.next < c.recv.edge) then arrive.Conn.arrive_fin iR iM eR eM c
-        else ok { c with incarnation.ack_owed := true }
-       else ok c) = ok next ∧ GoKeep c next := by
+      (∀ textPos : U64, TcpEffect.ArriveTextFin iR iM eR eM c seg textPos
+        (TcpEffect.takesText c.incarnation.state) true next) ∧ GoKeep c next := by
     obtain ⟨c', hrun, hdup, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c bounded
     have hkeep : GoKeep c c' := by
       by_cases htw : c.incarnation.state = .TimeWait
@@ -216,25 +192,15 @@ theorem arrive_text_fin_keep (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
       · rw [(hdup hfin).2 htw]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
-    · exact ⟨c', by simp only [fin, hfin, Bool.true_or, ↓reduceIte, hrun], hkeep⟩
-    · exact ⟨c, by simp only [fin, Bool.false_eq_true, ↓reduceIte], GoKeep.refl _⟩
+    · exact ⟨c', fun _ => .arrived (by rw [TcpLayerHas.has_eq, fin]) rfl (Or.inl hfin) hrun, hkeep⟩
+    · exact ⟨c, fun _ => .kept (TcpLayerHas.has_eq _ _) (Or.inl (Bool.eq_false_iff.mpr fin)), GoKeep.refl _⟩
   obtain ⟨next, pendingRun, hkn⟩ := pending
-  have execute : arrive.Conn.arrive_text iR iM eR eM c seg bytes =
-      (if next.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM next else ok next) := by
-    unfold arrive.Conn.arrive_text
-    refine (congrArg (fun result => Std.bind result _)
-      (?_ : _ = ok (c.state, false))).trans ?_
-    · exact stateRead
-    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift,
-      added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by
-      cases c; rfl
-    simp only [unchanged, bind_ok, Bool.and_true, pendingRun]
   have hnr : ¬ (next.recv.next >= seq.LIMIT) := by
     rw [hkn.recv]; intro h
     have : seq.LIMIT.val ≤ c.recv.next.val := h
     omega
-  exact ⟨next, by rw [execute]; simp only [hnr, ↓reduceIte], hkn⟩
+  exact ⟨next, TcpLayerArriveNoText.arrive_text_no_text iR iM eR eM c seg bytes takes bounded pendingRun
+    (.below (Nat.lt_of_not_le hnr)), hkn⟩
 
 
 /-- **`heard`, the Timestamps step and the ECN echo keep what `GoKeep` lists**

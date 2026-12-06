@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Effect.Arrive.ArriveText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -545,107 +546,110 @@ theorem arrive_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
         d.incarnation.recv.next.val = max en.val y.val +
           (if (finHere ∨ (x.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val)) ∧ x.incarnation.recv.fin = false
             then 1 else 0) := by
-  unfold arrive.Conn.arrive_text at h
+  have hstate := hst
+  have takes : TcpEffect.takesText x.incarnation.state = true := by
+    rcases hst with hs | hs | hs <;> rw [hs] <;> rfl
+  cases (TcpEffect.arrive_text_effect iR iM eR eM x sg bytes d).mp h with
+  | @run p0 tp _ wh' u1 y1' y2 _ liftSeq readSyn textAt urgent text finStep limit =>
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.recv.next sg.seq hB2)
-  have htt : (true && decide (sg.text > 0#usize)) = true := by
-    simp only [Bool.true_and, decide_eq_true_eq]; scalar_tac
+  obtain rfl := ok_inj (hp.symm.trans liftSeq)
   have hfin : arrive.has sg.flags arrive.FIN = ok (TcpProtoSpec.Flags.ofNat sg.flags.val).fin :=
     has_fin sg.flags
   have hsyn : arrive.has sg.flags arrive.SYN = ok false := by rw [has_syn, hsyn0]
+  obtain rfl := ok_inj (hsyn.symm.trans readSyn)
   have hfb : core.convert.num.FromU64Bool.from false = 0#u64 := rfl
   have hp0 : p + 0#u64 = ok p := by
     have ⟨r, hr, hrv⟩ := ok_of_spec (UScalar.add_spec (x := p) (y := 0#u64) (by scalar_tac))
     rw [hr]; congr 1
     have h0 : (0#u64).val = 0 := rfl
     exact UScalar.eq_of_val_eq (by omega)
-  rcases hst with hs | hs | hs <;>
-  · simp only [hs, bind_ok, uncurry_apply_pair, hp, hsyn, lift, hfb, hp0, htt, ↓reduceIte, hfin] at h
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    obtain ⟨u1, hu1, h⟩ := bind_ok_inv h
-    have hu1f : u1.incarnation.recv.next = x.incarnation.recv.next ∧ u1.incarnation.recv.edge = x.incarnation.recv.edge ∧
-        u1.recv_buffer = x.recv_buffer ∧ u1.early = x.early ∧
-        u1.incarnation.recv.fin = x.incarnation.recv.fin ∧ u1.incarnation.state = x.incarnation.state := by
-      split at hu1
-      · obtain ⟨r1, r2, r3, r4, r5, r6⟩ := note_urgent_frame iR iM eR eM _ _ _ _ hu1
-        exact ⟨r1, r2, r3, r4, r5, by rw [r6, hs]⟩
-      · rw [← ok_inj hu1]; exact ⟨rfl, rfl, rfl, rfl, rfl, hs.symm⟩
-    have hu1ef : u1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
-      split at hu1
-      · have hef := note_urgent_early_fin iR iM eR eM _ _ _ _ hu1
-        exact hef
-      · rw [← ok_inj hu1]
-    obtain ⟨⟨y1, wh⟩, hy1, h⟩ := bind_ok_inv h
-    obtain ⟨W, hW, hWv⟩ := receive_window_eq iR iM eR eM u1
-    rw [hW, bind_ok] at hy1
-    have hWpos : W > 0#u64 := by
-      show 0 < W.val; rw [hWv, hu1f.1, hu1f.2.1]; exact hWndPos
-    simp only [hWpos, ↓reduceIte] at hy1
-    obtain ⟨⟨wh', y1'⟩, ht, hy1⟩ := bind_ok_inv hy1
-    have e := ok_inj hy1
-    simp only [Prod.mk.injEq] at e
-    obtain ⟨e1, e2⟩ := e
-    subst e1 e2
-    obtain ⟨st, hst, hk⟩ := take_text_inorder iR iM eR eM _ _ sg bytes p wh'
-      (by rw [hu1f.1, hpv]; exact hpos) (by rw [hu1f.1, hpv]; exact hsk) htext ht
-    rw [hu1f.2.2.1] at hst
-    refine ⟨st, hst, fun y hy => ?_⟩
-    have hTC : ∀ a b, takenCount u1 a b = takenCount x a b := fun a b =>
-      takenCount_congr u1 x a b hu1f.2.1 hu1f.1 (by rw [hu1f.2.2.2.1]) hu1ef
-    simp only [hTC] at hk
-    obtain ⟨en, he0, he, k1, k2, k2f, k2e, k3, k4⟩ :=
-      hk y (by rw [hu1f.1, hu1f.2.2.1, hpv]; exact hy)
-    simp only [hu1f.1, hu1f.2.1, hu1f.2.2.1, hu1f.2.2.2.1, hpv, hu1ef, hu1f.2.2.2.2.1,
-      hu1f.2.2.2.2.2] at he0 he k1 k2 k2f k2e k4
-    refine ⟨en, he0, he, ?_⟩
-    have hy1ns : y1'.incarnation.state ≠ .SynReceived := k3 (by rw [hu1f.2.2.2.2.2, hs]; simp)
-    obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
-    -- The third branch keeps a FIN that came ahead of RCV.NXT; it records the FIN and shortens the held run table.
-    have hy2f : ((((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false) ∧
-          (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
-        (((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
-          ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
-            (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
-           (y2 = { y1' with incarnation.ack_owed := true } ∧
-            (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = false))) := by
-      split at hy2
-      · rename_i hc
-        split at hy2
-        · rename_i hfw
-          exact Or.inr ⟨hc, Or.inl ⟨hy2, hfw⟩⟩
-        · rename_i hfw
-          exact Or.inr ⟨hc, Or.inr ⟨(ok_inj hy2).symm, by simpa using hfw⟩⟩
-      · rename_i hc
-        have hc' : ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false := by simpa using hc
-        split at hy2
-        · obtain ⟨_, -, hy2⟩ := bind_ok_inv hy2
-          obtain ⟨mask, rc, tbl, len, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hy2
-          exact Or.inl ⟨hc', Or.inr ⟨mask, rc, tbl, len, rfl⟩⟩
-        · exact Or.inl ⟨hc', Or.inl (ok_inj hy2).symm⟩
-    have hy2ns : y2.incarnation.state ≠ .SynReceived := by
-      rcases hy2f with ⟨-, rfl | ⟨_, _, _, _, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
-      · exact hy1ns
-      · exact hy1ns
-      · exact (arrive_fin_next iR iM eR eM _ _ hf2).2 hy1ns
-      · exact hy1ns
-    have hFH : ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-            takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
-              sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
-            y.val < x.incarnation.recv.edge.val) ↔ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
-        y.val < x.incarnation.recv.edge.val := by
-      rw [k4]; simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-    have hy2v := inorder_next_after_take iR iM eR eM x y1' y2 _ wh' en y ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-            takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
-              sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
-            y.val < x.incarnation.recv.edge.val)
-      (x.early.len ≠ 0#usize ∧ ¬ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-            takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
-              sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
-            y.val < x.incarnation.recv.edge.val) ∧
-        en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val)
-      hFH (fun hf => he0 (Or.inr hf)) k1 (fun hj => (k2 hj).1) k2f k2e hy2f
-    split at h
-    · rw [reset_next iR iM eR eM _ _ hy2ns h]; exact hy2v
-    · rw [← ok_inj h]; exact hy2v
+  rw [hfb] at textAt
+  obtain rfl := ok_inj (hp0.symm.trans textAt)
+  have hu1f : u1.incarnation.recv.next = x.incarnation.recv.next ∧ u1.incarnation.recv.edge = x.incarnation.recv.edge ∧
+      u1.recv_buffer = x.recv_buffer ∧ u1.early = x.early ∧
+      u1.incarnation.recv.fin = x.incarnation.recv.fin ∧ u1.incarnation.state = x.incarnation.state := by
+    cases urgent with
+    | noted _ _ _ note => exact note_urgent_frame iR iM eR eM _ _ _ _ note
+    | kept => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hu1ef : u1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
+    cases urgent with
+    | noted _ _ _ note => exact note_urgent_early_fin iR iM eR eM _ _ _ _ note
+    | kept => rfl
+  obtain ⟨W, hW, hWv⟩ := receive_window_eq iR iM eR eM u1
+  have hWpos : W > 0#u64 := by
+    show 0 < W.val; rw [hWv, hu1f.1, hu1f.2.1]; exact hWndPos
+  have ht : arrive.Conn.take_text iR iM eR eM u1 sg bytes p = ok (wh', y1') := by
+    cases text with
+    | taken _ _ _ _ take => exact take
+    | shut _ _ readWindow shut =>
+      obtain rfl := ok_inj (hW.symm.trans readWindow)
+      rw [shut] at hWpos
+      exact absurd hWpos (by decide)
+    | atNext _ empty | away _ empty => simp [empty] at hsk
+    | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+  obtain ⟨st, hst, hk⟩ := take_text_inorder iR iM eR eM _ _ sg bytes p wh'
+    (by rw [hu1f.1, hpv]; exact hpos) (by rw [hu1f.1, hpv]; exact hsk) htext ht
+  rw [hu1f.2.2.1] at hst
+  refine ⟨st, hst, fun y hy => ?_⟩
+  have hTC : ∀ a b, takenCount u1 a b = takenCount x a b := fun a b =>
+    takenCount_congr u1 x a b hu1f.2.1 hu1f.1 (by rw [hu1f.2.2.2.1]) hu1ef
+  simp only [hTC] at hk
+  obtain ⟨en, he0, he, k1, k2, k2f, k2e, k3, k4⟩ :=
+    hk y (by rw [hu1f.1, hu1f.2.2.1, hpv]; exact hy)
+  simp only [hu1f.1, hu1f.2.1, hu1f.2.2.1, hu1f.2.2.2.1, hpv, hu1ef, hu1f.2.2.2.2.1,
+    hu1f.2.2.2.2.2] at he0 he k1 k2 k2f k2e k4
+  refine ⟨en, he0, he, ?_⟩
+  have hy1ns : y1'.incarnation.state ≠ .SynReceived := k3 (by rw [hu1f.2.2.2.2.2]; rcases hstate with hs | hs | hs <;> rw [hs] <;> simp)
+  have hy2f : ((((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false) ∧
+        (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
+      (((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
+        ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
+          (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
+         (y2 = { y1' with incarnation.ack_owed := true } ∧
+          (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = false))) := by
+    cases finStep with
+    | arrived readFin whole_ pending arrive =>
+      have hf := ok_inj (hfin.symm.trans readFin)
+      refine Or.inr ⟨by rw [hf, whole_]; rfl, Or.inl ⟨arrive, ?_⟩⟩
+      rcases pending with e | e <;> simp [e]
+    | acked readFin whole_ noFin atEdge =>
+      have hf := ok_inj (hfin.symm.trans readFin)
+      refine Or.inr ⟨by rw [hf, whole_]; rfl, Or.inr ⟨rfl, ?_⟩⟩
+      simp only [noFin, Bool.false_or, decide_eq_false_iff_not]
+      exact fun below => absurd atEdge (Nat.not_le_of_gt below)
+    | held _ part _ _ hold =>
+      obtain ⟨mask, rc, tbl, len, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
+      exact Or.inl ⟨by rw [part]; simp, Or.inr ⟨mask, rc, tbl, len, rfl⟩⟩
+    | @kept flag readFin skip =>
+      have hf := ok_inj (hfin.symm.trans readFin)
+      refine Or.inl ⟨?_, Or.inl rfl⟩
+      rw [hf]
+      rcases skip with e | ⟨e, _⟩ <;> rw [e] <;> simp
+  have hy2ns : y2.incarnation.state ≠ .SynReceived := by
+    rcases hy2f with ⟨-, rfl | ⟨_, _, _, _, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
+    · exact hy1ns
+    · exact hy1ns
+    · exact (arrive_fin_next iR iM eR eM _ _ hf2).2 hy1ns
+    · exact hy1ns
+  have hFH : ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
+            sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
+          y.val < x.incarnation.recv.edge.val) ↔ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
+      y.val < x.incarnation.recv.edge.val := by
+    rw [k4]; simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  have hy2v := inorder_next_after_take iR iM eR eM x y1' y2 _ wh' en y ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
+            sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
+          y.val < x.incarnation.recv.edge.val)
+    (x.early.len ≠ 0#usize ∧ ¬ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
+            sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
+          y.val < x.incarnation.recv.edge.val) ∧
+      en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val)
+    hFH (fun hf => he0 (Or.inr hf)) k1 (fun hj => (k2 hj).1) k2f k2e hy2f
+  cases limit with
+  | reset _ reset => rw [reset_next iR iM eR eM _ _ hy2ns reset]; exact hy2v
+  | below => exact hy2v
 
 end text
 end TcpLayerArrive

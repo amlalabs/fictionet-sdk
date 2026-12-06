@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Lemmas.Arrive.Text.NoText
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text on a non-receiving row -/
 
@@ -87,55 +89,36 @@ theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
       (final.timers.retransmit = c.timers.retransmit ∨
         (final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) ∨
         (final.state = .Closed ∧ final.timers.retransmit = seq.FAR)) := by
-  have stateRead : (match c.state with
-      | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
-      | .SynSent => ok (conn.State.SynSent, false) | .SynReceived => ok (conn.State.SynReceived, false)
-      | .Established => ok (conn.State.Established, true) | .FinWait1 => ok (conn.State.FinWait1, true)
-      | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
-      | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
-      | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
-    rcases state with same | same | same | same <;> rw [same]
-  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
-    (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
-  have positionBound : position.val ≤ c.recv.next.val + 2 ^ 31 := by
-    rw [positionValue]
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    split <;> omega
-  have synBound : (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)).val ≤ 1 := by
-    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;> decide
-  obtain ⟨textPosition, added, textValue⟩ := add_ok position
-    (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8))
-    (by rw [u64_max_eq]; rw [limit] at bounded; omega)
+  have takes : TcpEffect.takesText c.incarnation.state = false := by
+    rcases state with same | same | same | same <;>
+      (change c.incarnation.state = _ at same; rw [same]; rfl)
   have pending : ∃ next : conn.Conn B E,
-      (if (seg.flags &&& arrive.FIN) != 0#u8 then
-        if c.recv.fin || (c.recv.next < c.recv.edge) then arrive.Conn.arrive_fin iR iM eR eM c
-        else ok { c with incarnation.ack_owed := true }
-       else ok c) = ok next ∧
+      (∀ textPos : U64, TcpEffect.ArriveTextFin iR iM eR eM c seg textPos
+        (TcpEffect.takesText c.incarnation.state) true next) ∧
       next.state = c.state ∧ next.send = c.send ∧
       (next.timers.persist = c.timers.persist ∨ next.timers.persist = seq.FAR) ∧
       next.now = c.now ∧ next.rtt = c.rtt ∧
       (next.timers.retransmit = c.timers.retransmit ∨
         next.state = .TimeWait ∧ next.timers.retransmit = seq.FAR) := by
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
-    · by_cases room : c.recv.fin || (c.recv.next < c.recv.edge)
+    · have readFin : arrive.has seg.flags arrive.FIN = ok true := by rw [TcpLayerHas.has_eq, fin]
+      by_cases room : c.recv.fin || (c.recv.next < c.recv.edge)
       · obtain ⟨next, run, sameState, sender, timer, clock, rtt, retransmit⟩ :=
           arrive_fin_nonreceiving_timer_frame iR iM eR eM c state bounded
-        exact ⟨next, by simp only [fin, room, ↓reduceIte, run], sameState, sender, timer, clock, rtt, retransmit⟩
-      · exact ⟨{ c with incarnation.ack_owed := true },
-          by simp only [fin, room, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
-    · exact ⟨c, by simp only [fin, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
+        have pending : c.incarnation.recv.fin = true ∨ c.incarnation.recv.next < c.incarnation.recv.edge := by
+          simpa only [Bool.or_eq_true, decide_eq_true_eq] using room
+        exact ⟨next, fun _ => .arrived readFin rfl pending run, sameState, sender, timer, clock, rtt,
+          retransmit⟩
+      · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at room
+        exact ⟨{ c with incarnation.ack_owed := true },
+          fun _ => .acked readFin rfl room.1 (Nat.le_of_not_lt room.2),
+          rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
+    · exact ⟨c, fun _ => .kept (TcpLayerHas.has_eq _ _) (Or.inl (Bool.eq_false_iff.mpr fin)),
+        rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
   obtain ⟨next, pendingRun, sameState, sender, timer, clock, rtt, retransmit⟩ := pending
-  have execute : arrive.Conn.arrive_text iR iM eR eM c seg bytes =
-      (if next.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM next else ok next) := by
-    unfold arrive.Conn.arrive_text
-    refine (congrArg (fun result => Std.bind result _)
-      (?_ : _ = ok (c.state, false))).trans ?_
-    · exact stateRead
-    simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerHas.has_eq, lift, added,
-      Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have unchanged : ({ c with incarnation.state := c.state } : conn.Conn B E) = c := by cases c; rfl
-    simp only [unchanged, bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, Bool.and_true, pendingRun]
+  have execute : ∀ final, TcpEffect.ArriveTextLimit iR iM eR eM next final →
+      arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final := fun final limitRun =>
+    TcpLayerArriveNoText.arrive_text_no_text iR iM eR eM c seg bytes takes bounded pendingRun limitRun
   by_cases reset : next.recv.next >= seq.LIMIT
   · have notSynReceived : next.state ≠ .SynReceived := by
       rw [sameState]
@@ -146,13 +129,13 @@ theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
         final.state = .Closed ∧ final.timers = conn.Timers.NONE :=
       ⟨_, run, rfl, rfl, rfl, rfl⟩
     obtain ⟨final, resetRun, resetClock, resetRtt, resetState, resetTimers⟩ := completed
-    refine ⟨final, by rw [execute]; simp only [reset, ↓reduceIte]; exact resetRun,
+    refine ⟨final, execute final (.reset reset resetRun),
       Or.inr (by simp [resetTimers, conn.Timers.NONE]), ?_,
       resetClock.trans clock, resetRtt.trans rtt,
       Or.inr (Or.inr ⟨resetState, by simp [resetTimers, conn.Timers.NONE]⟩)⟩
     intro finite
     exact False.elim (finite (by simp [resetTimers, conn.Timers.NONE]))
-  · exact ⟨next, by rw [execute]; simp only [reset, Bool.false_eq_true, ↓reduceIte],
+  · exact ⟨next, execute next (.below (Nat.lt_of_not_le reset)),
       timer, (fun _ => by rw [sender]; exact ⟨rfl, rfl⟩), clock, rtt, retransmit.imp_right Or.inl⟩
 
 theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)

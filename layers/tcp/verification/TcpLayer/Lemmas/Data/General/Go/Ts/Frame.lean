@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep) -/
 
@@ -299,49 +300,26 @@ theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
 private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
     (c'.state = .TimeWait ∨ c'.state = .Closed) ∨ tsKeep c' = tsKeep c := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : tsKeep c1 = tsKeep c := by
-    split at hc1
-    · exact (note_urgent_ts_at iR iM eR eM hc1).1
-    · rw [← ok_inj hc1]
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note => exact (note_urgent_ts_at iR iM eR eM note).1
+    | kept => rfl
   have h2 : tsKeep c2 = tsKeep c1 := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_ts_at iR iM eR eM hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_ts_at iR iM eR eM take
+    | shut | atNext | away | ignored => rfl
   have h3 : tsKeep c3 = tsKeep c2 := by
-    split at hc3
-    · split at hc3
-      · exact (arrive_fin_ts_at iR iM eR eM hc3).1
-      · rw [← ok_inj hc3]
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, _, eq, _, _⟩ |
-          ⟨_, _, -, eq, _⟩ <;> rw [eq]
-      · rw [← ok_inj hc3]
-  split at h
-  · unfold arrive.Conn.reset at h
+    cases finStep with
+    | arrived _ _ _ arrive => exact (arrive_fin_ts_at iR iM eR eM arrive).1
+    | acked | kept => rfl
+    | held _ _ _ _ hold =>
+      rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hold with eq | ⟨_, _, eq, _, _⟩ |
+        ⟨_, _, -, eq, _⟩ <;> rw [eq]
+  cases limit with
+  | reset _ h =>
+    unfold arrive.Conn.reset at h
     obtain ⟨⟨state, synReceived⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok] at h
     split at h
@@ -395,60 +373,38 @@ private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {by
       have h5 := refresh_ts_at iR iM eR eM hc5
       rw [← ok_inj h]
       exact h5.1.trans (h4.trans (h3.trans (h2.trans h1)))
-  · right; rw [← ok_inj h]; exact h3.trans (h2.trans h1)
+  | below => right; exact h3.trans (h2.trans h1)
 
 private theorem arrive_text_tsKeep_synced {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
     (hgood : TcpLayerTopCloseArrivePeerFinGoRow.Synced c.state = true) : tsKeep c' = tsKeep c := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s0, _⟩, hst0, h⟩ := bind_ok_inv h
-  have hs0 : s0 = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> simp only [hx] at hst0 <;>
-      exact (Prod.mk.inj (ok_inj hst0)).1.symm
-  subst hs0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : tsKeep c1 = tsKeep c ∧ (TcpLayerTopCloseArrivePeerFinGoRow.Synced c.state = true → TcpLayerTopCloseArrivePeerFinGoRow.Synced c1.state = true) := by
-    split at hc1
-    · exact ⟨(note_urgent_ts_at iR iM eR eM hc1).1, (TcpLayerTopCloseArrivePeerFinGoRow.note_urgent_host iR iM eR eM hc1).2⟩
-    · rw [← ok_inj hc1]; exact ⟨rfl, id⟩
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note =>
+      exact ⟨(note_urgent_ts_at iR iM eR eM note).1,
+        (TcpLayerTopCloseArrivePeerFinGoRow.note_urgent_host iR iM eR eM note).2⟩
+    | kept => exact ⟨rfl, id⟩
   have h2 : tsKeep c2 = tsKeep c1 ∧ (TcpLayerTopCloseArrivePeerFinGoRow.Synced c1.state = true → TcpLayerTopCloseArrivePeerFinGoRow.Synced c2.state = true) := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_ts_at iR iM eR eM hc3
-        have g3 := (TcpLayerTopCloseArrivePeerFinGoRow.take_text_host iR iM eR eM hc3).live
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨h3, g3⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take =>
+      exact ⟨take_text_ts_at iR iM eR eM take,
+        (TcpLayerTopCloseArrivePeerFinGoRow.take_text_host iR iM eR eM take).live⟩
+    | shut | atNext | away | ignored => exact ⟨rfl, id⟩
   have h3 : tsKeep c3 = tsKeep c2 ∧ (TcpLayerTopCloseArrivePeerFinGoRow.Synced c2.state = true → TcpLayerTopCloseArrivePeerFinGoRow.Synced c3.state = true) := by
-    split at hc3
-    · split at hc3
-      · exact ⟨(arrive_fin_ts_at iR iM eR eM hc3).1, (TcpLayerTopCloseArrivePeerFinGoRow.arrive_fin_host iR iM eR eM hc3).live⟩
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, _, eq, _, _⟩ |
-          ⟨_, _, -, eq, _⟩ <;> rw [eq] <;> exact ⟨rfl, id⟩
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
+    cases finStep with
+    | arrived _ _ _ arrive =>
+      exact ⟨(arrive_fin_ts_at iR iM eR eM arrive).1,
+        (TcpLayerTopCloseArrivePeerFinGoRow.arrive_fin_host iR iM eR eM arrive).live⟩
+    | acked | kept => exact ⟨rfl, id⟩
+    | held _ _ _ _ hold =>
+      rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hold with eq | ⟨_, _, eq, _, _⟩ |
+        ⟨_, _, -, eq, _⟩ <;> rw [eq] <;> exact ⟨rfl, id⟩
   have live3 : TcpLayerTopCloseArrivePeerFinGoRow.Synced c3.state = true := h3.2 (h2.2 (h1.2 hgood))
-  split at h
-  · unfold arrive.Conn.reset at h
+  cases limit with
+  | reset _ h =>
+    unfold arrive.Conn.reset at h
     obtain ⟨⟨state, synReceived⟩, hsr, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok] at h
     split at h
@@ -498,7 +454,7 @@ private theorem arrive_text_tsKeep_synced {c c' : conn.Conn B E} {seg : arrive.S
       have h5 := refresh_ts_at iR iM eR eM hc5
       rw [← ok_inj h]
       exact h5.1.trans (h4.trans (h3.1.trans (h2.1.trans h1.1)))
-  · rw [← ok_inj h]; exact h3.1.trans (h2.1.trans h1.1)
+  | below => exact h3.1.trans (h2.1.trans h1.1)
 
 /-- `arrive_text` from a synchronized row (ESTABLISHED through TIME-WAIT) keeps the Timestamps
 receive state: the row before the closing RCV.NXT check stays synchronized, so `reset` never

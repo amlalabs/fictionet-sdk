@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Specs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths -/
 
@@ -538,57 +539,48 @@ theorem arrive_text_arm_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : 
     (c'.recv.next ≠ c.recv.next → c'.ack_owed = true ∨ c'.timers.ack ≠ c.timers.ack) := by
   have hne : c.state ≠ .SynReceived := by
     rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s0, tt⟩, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ : s0 = c.incarnation.state ∧ tt = true := by
-    rcases hst with e | e | e <;> change c.incarnation.state = _ at e <;> rw [e] at hsb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb) <;> exact ⟨e.symm, rfl⟩
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ textPos _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
+  have noFin : c2 = c3 := by
+    cases finStep with
+    | kept => rfl
+    | arrived readFin | acked readFin | held readFin =>
+      rw [TcpLayerArrive.has_fin, hfinF] at readFin
+      exact absurd (ok_inj readFin) (by decide)
+  subst noFin
   have h1 : AckKeep c c1 ∧ c1.ack_owed = c.ack_owed ∧ c1.recv.next = c.recv.next := by
-    split at hc1
-    · obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := note_urgent_ack iR iM eR eM hc1
+    cases urgent with
+    | noted _ _ _ note =>
+      obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := note_urgent_ack iR iM eR eM note
       exact ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩
-    · rw [← ok_inj hc1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    | kept => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨⟨k1, k2, k3, k4, k5⟩, k6, k7⟩ := h1
   have k1' : c1.timers.ack = c.timers.ack := by rw [k1]
   have hU1 : c1.timers.ack ≠ seq.FAR → 0 < c1.recv.unacknowledged.val := by
     rw [k1', k2]; exact hU
   have noStage : ¬ TcpLayerArrive.KeptFin c → ¬ TcpLayerArrive.KeptFin c1 := by
     intro noKept
-    split at hc1
-    · have edge := (TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1).2.1
-      have marker := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ c1 _ _ hc1
+    cases urgent with
+    | noted _ _ _ note =>
+      have edge := (TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ note).2.1
+      have marker := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ c1 _ _ note
       unfold TcpLayerArrive.KeptFin at *
       change c1.incarnation.recv.next = c.incarnation.recv.next at k7
       rw [k7, edge, marker]
       exact noKept
-    · rw [← ok_inj hc1]
-      exact noKept
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    | kept => exact noKept
   -- The row the text stage leaves is the row `arrive_text` returns, or `reset` of it.
   have tailState : c'.state = c2.state ∨
       ¬ (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) := by
-    obtain ⟨bf, hbf, h⟩ := bind_ok_inv h
-    rw [TcpLayerArrive.has_fin, hfinF] at hbf
-    obtain rfl := ok_inj hbf
-    obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hc3
-    obtain rfl := ok_inj hc3
-    split at h
-    · exact Or.inr (reset_not_open iR iM eR eM h)
-    · rw [← ok_inj h]; exact Or.inl rfl
+    cases limit with
+    | reset _ reset => exact Or.inr (reset_not_open iR iM eR eM reset)
+    | below => exact Or.inl rfl
   have k8 : c1.recv.fin = c.recv.fin ∧ c1.recv.edge = c.recv.edge := by
-    split at hc1
-    · have frame := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1
+    cases urgent with
+    | noted _ _ _ note =>
+      have frame := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ note
       exact ⟨frame.2.2.2.2.1, frame.2.1⟩
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl⟩
+    | kept => exact ⟨rfl, rfl⟩
   have stage1 : ¬ TcpLayerArrive.KeptFin c1 ∨
       ((c1.state = .Established ∨ c1.state = .FinWait1 ∨ c1.state = .FinWait2) ∧ c1.recv.fin = false ∧
         c1.recv.edge.val ≤ seq.LIMIT.val ∧ c2.state = c1.state) := by
@@ -607,46 +599,30 @@ theorem arrive_text_arm_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : 
       (c2.timers.ack ≠ seq.FAR → 0 < c2.recv.unacknowledged.val) ∧
       (c2.recv.next ≠ c1.recv.next → c2.ack_owed = true ∨ c2.timers.ack ≠ c1.timers.ack) ∧
       c2.state = c1.state := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := take_text_arm iR iM eR eM (by
-          rcases stage1 with n | ⟨a, b, d, e⟩
-          · exact Or.inl n
-          · exact Or.inr ⟨a, b, d, by rw [(Prod.mk.inj (ok_inj hc2)).1]; exact e⟩) hU1 hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨t1, t2, t4, t5, t6, t7, t3⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨rfl, rfl, id, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
-    · split at hc2
-      · obtain ⟨⟨b2, _⟩, hb, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have hmono : c1.ack_owed = true → b2 = true := by
-          intro ha
-          split at hb
-          · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hb); exact ha
-          · obtain ⟨_, -, hb⟩ := bind_ok_inv hb
-            obtain ⟨b5, hb5, hb⟩ := bind_ok_inv hb
-            obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hb)
-            split at hb5
-            · exact (ok_inj hb5).symm
-            · rw [← ok_inj hb5]; exact ha
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨rfl, rfl, hmono, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨rfl, rfl, id, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
+    cases text with
+    | taken _ _ _ _ take =>
+      obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := take_text_arm iR iM eR eM (by
+        rcases stage1 with n | ⟨a, b, d, e⟩
+        · exact Or.inl n
+        · exact Or.inr ⟨a, b, d, e⟩) hU1 take
+      exact ⟨t1, t2, t4, t5, t6, t7, t3⟩
+    | shut | atNext | ignored =>
+      exact ⟨rfl, rfl, id, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
+    | @away fin _ _ _ _ =>
+      have hmono : c1.ack_owed = true →
+          (if fin && decide (textPos > c1.incarnation.recv.next) then true
+            else c1.incarnation.ack_owed) = true := by
+        intro ha
+        split
+        · rfl
+        · exact ha
+      exact ⟨rfl, rfl, hmono, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
   have h2st : c2.state = c1.state := h2.2.2.2.2.2.2
-  obtain ⟨bf, hbf, h⟩ := bind_ok_inv h
-  rw [TcpLayerArrive.has_fin, hfinF] at hbf
-  obtain rfl := ok_inj hbf
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hc3
-  obtain rfl := ok_inj hc3
-  split at h
-  · exfalso
-    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2st, k5]; exact hne) h)
-  · rw [← ok_inj h]
+  cases limit with
+  | reset _ reset =>
+    exfalso
+    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2st, k5]; exact hne) reset)
+  | below =>
     obtain ⟨t1, t2, t3, t4, t5, t6, -⟩ := h2
     refine ⟨t1.trans k3, t2.trans k4, fun hh => t3 (by rw [k6]; exact hh), ?_, t5, ?_⟩
     · rcases t4 with e | ⟨e1, e2, e3⟩

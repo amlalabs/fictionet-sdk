@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,71 +232,86 @@ theorem arrive_text_synAck_plain (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
-  unfold arrive.Conn.arrive_text at h
-  rw [hst] at h
-  simp only [bind_ok, uncurry_apply_pair] at h
-  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hnext_lt)
-  rw [hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, bind_ok] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨tp, htp, h⟩ := bind_ok_inv h
-  have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
-    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 =
-        4294967295 := by omega
-    rw [hd]
-    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
-    omega
-  have htp_eq : tp = c.incarnation.recv.next := by
-    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
-    have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
-    exact UScalar.eq_of_val_eq (by omega)
+  have takes : TcpEffect.takesText c.incarnation.state = true := by rw [hst]; rfl
+  cases (TcpEffect.arrive_text_effect bR bM eR eM c sg bytes c').mp h with
+  | @run _ tp _ _ r1 r2 r3 _ liftSeq readSyn htp urgent text finStep limit =>
+  have htp_eq : tp = c.incarnation.recv.next :=
+    TcpLayerSynTextAt.syn_text_at c sg hnext hsyn liftSeq readSyn htp
   subst htp_eq
-  rw [TcpLayerArrive.has_urg, hurg, bind_ok] at h
-  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
-    rw [← hst]
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, sameState,
-    TcpLayerArrive.has_fin, hfin, Bool.true_and] at h
+  have noUrg : c = r1 := by
+    cases urgent with
+    | kept => rfl
+    | noted readUrg =>
+      rw [TcpLayerArrive.has_urg, hurg] at readUrg
+      exact absurd (ok_inj readUrg) (by decide)
+  subst noUrg
+  have noFin : r2 = r3 := by
+    cases finStep with
+    | kept => rfl
+    | arrived readFin | acked readFin | held readFin =>
+      rw [TcpLayerArrive.has_fin, hfin] at readFin
+      exact absurd (ok_inj readFin) (by decide)
+  subst noFin
   have hnotLim : ∀ n : U64, n.val ≤ c.recv.edge.val → ¬ (n >= seq.LIMIT) := by
     intro n hn hge
     have : seq.LIMIT.val ≤ n.val := hge
     omega
   by_cases htx : 0 < sg.text.val
   · have htx' : (sg.text > 0#usize) := htx
-    simp only [htx', decide_true, ↓reduceIte] at h
     obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
     change win.val = c.recv.edge.val - c.recv.next.val at hwinv
-    rw [hwin, bind_ok] at h
     by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
     · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte] at h
       obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, hold3, hnew3, hun3, hao3, hrt3, -,
         hper3, -⟩ := take_text_at_next_empty lwB c sg bytes hearly hwf hroom hle hedge htx hfit
-      rw [htake, bind_ok] at h
+      have taken : c3 = r2 := by
+        cases text with
+        | taken _ _ _ _ take => exact (Prod.mk.inj (ok_inj (htake.symm.trans take))).2
+        | shut _ _ readWindow shut =>
+          obtain rfl := ok_inj (hwin.symm.trans readWindow)
+          exact absurd hw' (by rw [shut]; decide)
+        | atNext _ empty | away _ empty => exact absurd htx' (by rw [empty]; decide)
+        | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+      subst taken
       have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) := hnotLim _ (by rw [hn3]; omega)
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hlim3] at h
-      obtain rfl := ok_inj h
-      refine ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, hao3, hrt3, hper3⟩
+      cases limit with
+      | reset past _ => exact absurd past hlim3
+      | below => exact ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, hao3, hrt3, hper3⟩
     · have hw' : ¬ (win > 0#u64) := by
         show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_and,
-        Bool.false_eq_true] at h
-      have hlim0 : ¬ (c.recv.next >= seq.LIMIT) := hnotLim _ hle
-      simp only [hlim0, ↓reduceIte] at h
-      obtain rfl := ok_inj h
-      have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+      have shut : r2 = c := by
+        cases text with
+        | shut => rfl
+        | taken _ _ readWindow open_ =>
+          obtain rfl := ok_inj (hwin.symm.trans readWindow)
+          exact absurd open_ hw'
+        | atNext _ empty | away _ empty => exact absurd htx' (by rw [empty]; decide)
+        | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+      subst shut
+      have hlim0 : ¬ (r2.recv.next >= seq.LIMIT) := hnotLim _ hle
+      have hk0 : min sg.text.val (r2.recv.edge.val - r2.recv.next.val) = 0 := by omega
+      cases limit with
+      | reset past _ => exact absurd past hlim0
+      | below =>
+        rw [hk0]
+        exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
+          Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
+  · have htx' : ¬ (sg.text > 0#usize) := htx
+    have atNext : r2 = c := by
+      cases text with
+      | atNext => rfl
+      | taken _ text | shut _ text => exact absurd text htx'
+      | away _ _ away => exact absurd rfl away
+      | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+    subst atNext
+    have hlim0 : ¬ (r2.recv.next >= seq.LIMIT) := hnotLim _ hle
+    have hk0 : min sg.text.val (r2.recv.edge.val - r2.recv.next.val) = 0 := by omega
+    cases limit with
+    | reset past _ => exact absurd past hlim0
+    | below =>
       rw [hk0]
       exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
-  · have htx' : ¬ (sg.text > 0#usize) := htx
-    simp only [htx', decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
-      uncurry_apply_pair] at h
-    have hlim0 : ¬ (c.recv.next >= seq.LIMIT) := hnotLim _ hle
-    simp only [hlim0, ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
-    rw [hk0]
-    exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
-      Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
 
 /-- The window a row offers when it has just set RCV.NXT and the edge to the
 same value with an empty receive buffer (the `<SYN,ACK>`'s steps): the whole
@@ -505,30 +522,20 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
-  unfold arrive.Conn.arrive_text at h
-  rw [hst] at h
-  simp only [bind_ok, uncurry_apply_pair] at h
-  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hnext_lt)
-  rw [hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, bind_ok] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨tp, htp, h⟩ := bind_ok_inv h
-  have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
-    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 =
-        4294967295 := by omega
-    rw [hd]
-    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
-    omega
-  have htp_eq : tp = c.incarnation.recv.next := by
-    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
-    have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
-    exact UScalar.eq_of_val_eq (by omega)
+  have takes : TcpEffect.takesText c.incarnation.state = true := by rw [hst]; rfl
+  cases (TcpEffect.arrive_text_effect bR bM eR eM c sg bytes c').mp h with
+  | @run _ tp _ wholeRun r1 r2 r3 _ liftSeq readSyn htp urgent text finStep limit =>
+  have htp_eq : tp = c.incarnation.recv.next :=
+    TcpLayerSynTextAt.syn_text_at c sg hnext hsyn liftSeq readSyn htp
   subst htp_eq
-  rw [TcpLayerArrive.has_urg, hurg, bind_ok] at h
-  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
-    rw [← hst]
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, sameState,
-    TcpLayerArrive.has_fin, hfin, Bool.true_and] at h
+  have noUrg : c = r1 := by
+    cases urgent with
+    | kept => rfl
+    | noted readUrg =>
+      rw [TcpLayerArrive.has_urg, hurg] at readUrg
+      exact absurd (ok_inj readUrg) (by decide)
+  subst noUrg
+  have finFlag : arrive.has sg.flags arrive.FIN = ok true := by rw [TcpLayerArrive.has_fin, hfin]
   have hnotLim : ∀ n : U64, n.val ≤ c.recv.edge.val → ¬ (n >= seq.LIMIT) := by
     intro n hn hge
     have : seq.LIMIT.val ≤ n.val := hge
@@ -546,84 +553,120 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
     · rw [hy] at lt0
       have : (0#usize : Usize).val = 0 := rfl
       omega
+  -- After text not taken whole, the FIN is held, and `hold_fin` keeps a row with no runs.
+  have heldKept : r2.early.len = 0#usize → wholeRun = false → r3 = r2 := by
+    intro hy hw0
+    cases finStep with
+    | arrived _ whole_ | acked _ whole_ => exact absurd (hw0.symm.trans whole_) (by decide)
+    | held _ _ _ _ hold => exact holdKeep _ _ _ hy hold
+    | kept readFin skip =>
+      obtain rfl := ok_inj (finFlag.symm.trans readFin)
+      rcases skip with e | ⟨_, e⟩
+      · cases e
+      · exact absurd (takes.symm.trans e) (by decide)
+  -- After whole text at the window's edge, the FIN owes an ACK.
+  have wholeAcked : wholeRun = true → r2.incarnation.recv.fin = false →
+      r2.incarnation.recv.edge.val ≤ r2.incarnation.recv.next.val →
+      r3 = { r2 with incarnation.ack_owed := true } := by
+    intro hw1 hf2 hedge2
+    cases finStep with
+    | acked => rfl
+    | arrived _ _ pending =>
+      exfalso
+      rcases pending with p | p
+      · exact absurd (hf2.symm.trans p) (by decide)
+      · exact absurd hedge2 (Nat.not_le_of_gt p)
+    | held _ part => exact absurd (hw1.symm.trans part) (by decide)
+    | kept readFin skip =>
+      obtain rfl := ok_inj (finFlag.symm.trans readFin)
+      rcases skip with e | ⟨e, _⟩
+      · cases e
+      · exact absurd (hw1.symm.trans e) (by decide)
   by_cases htx : 0 < sg.text.val
   · have htx' : (sg.text > 0#usize) := htx
-    simp only [htx', decide_true, ↓reduceIte] at h
     obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
     change win.val = c.recv.edge.val - c.recv.next.val at hwinv
-    rw [hwin, bind_ok] at h
     by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
     · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte] at h
       obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, hold3, hnew3, hun3, hao3, hrt3, -,
         hper3, -, hwhole⟩ := take_text_at_next_empty lwB c sg bytes hearly hwf hroom hle hedge htx hfit
-      rw [htake, bind_ok] at h
+      have taken : c3 = r2 ∧ whole = wholeRun := by
+        cases text with
+        | taken _ _ _ _ take =>
+          obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (htake.symm.trans take))
+          exact ⟨e2, e1⟩
+        | shut _ _ readWindow shut =>
+          obtain rfl := ok_inj (hwin.symm.trans readWindow)
+          exact absurd hw' (by rw [shut]; decide)
+        | atNext _ empty | away _ empty => exact absurd htx' (by rw [empty]; decide)
+        | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+      obtain ⟨rfl, rfl⟩ := taken
       have hc3early : c3.early.len = 0#usize := by rw [heq]; exact hearly
       by_cases hall : min sg.text.val (c.recv.edge.val - c.recv.next.val) = sg.text.val
       · have hw1 : whole = true := hwhole.mpr hall
-        have hcond : (c3.incarnation.recv.fin || decide (c3.incarnation.recv.next <
-            c3.incarnation.recv.edge)) = false := by
+        have hf3 : c3.incarnation.recv.fin = false := by rw [heq]; exact hfin0
+        have hedge3 : c3.incarnation.recv.edge.val ≤ c3.incarnation.recv.next.val := by
           have he : c3.incarnation.recv.edge = c.incarnation.recv.edge := by rw [heq]
-          have hf3 : c3.incarnation.recv.fin = false := by rw [heq]; exact hfin0
-          simp only [hf3, Bool.false_or, decide_eq_false_iff_not]
-          show ¬ (c3.incarnation.recv.next.val < c3.incarnation.recv.edge.val)
           rw [he]
-          show ¬ (c3.recv.next.val < c.recv.edge.val)
+          show c.recv.edge.val ≤ c3.recv.next.val
           rw [hn3]; omega
-        simp only [bind_ok, uncurry_apply_pair, hw1, hcond, Bool.false_eq_true, ↓reduceIte] at h
+        obtain rfl := wholeAcked hw1 hf3 hedge3
         have hlim3 : ¬ ((({ c3 with incarnation.ack_owed := true } : conn.Conn B E)).recv.next >=
             seq.LIMIT) := hnotLim _ (by show c3.recv.next.val ≤ _; rw [hn3]; omega)
-        have hlim3' : ¬ (c3.recv.next >= seq.LIMIT) := hlim3
-        simp only [hlim3, hlim3', ↓reduceIte] at h
-        obtain rfl := ok_inj h
-        refine ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, fun _ => rfl, hrt3,
-          hper3⟩
+        cases limit with
+        | reset past _ => exact absurd past hlim3
+        | below =>
+          exact ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, fun _ => rfl, hrt3,
+            hper3⟩
       · have hw0 : whole = false := by
           cases hwh : whole
           · rfl
           · exact absurd (hwhole.mp hwh) hall
-        simp only [bind_ok, uncurry_apply_pair, hw0, Bool.false_eq_true, ↓reduceIte, lift] at h
-        obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-        obtain ⟨i2, -, hc4⟩ := bind_ok_inv hc4
-        rw [holdKeep c3 c4 i2 hc3early hc4] at h
-        have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) := hnotLim _ (by rw [hn3]; omega)
-        simp only [hlim3, ↓reduceIte] at h
-        obtain rfl := ok_inj h
-        exact ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, hao3, hrt3, hper3⟩
+        obtain rfl := heldKept hc3early hw0
+        have hlim3 : ¬ (r3.recv.next >= seq.LIMIT) := hnotLim _ (by rw [hn3]; omega)
+        cases limit with
+        | reset past _ => exact absurd past hlim3
+        | below => exact ⟨by rw [heq], hn3, hl3, hwf3, hcap3, hold3, hnew3, Or.inr hun3, hao3, hrt3, hper3⟩
     · have hw' : ¬ (win > 0#u64) := by
         show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true, lift] at h
-      obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-      obtain ⟨i2, -, hc4⟩ := bind_ok_inv hc4
-      rw [holdKeep c c4 i2 hearly hc4] at h
-      have hlim0 : ¬ (c.recv.next >= seq.LIMIT) := hnotLim _ hle
-      simp only [hlim0, ↓reduceIte] at h
-      obtain rfl := ok_inj h
+      have shut : c = r2 ∧ false = wholeRun := by
+        cases text with
+        | shut => exact ⟨rfl, rfl⟩
+        | taken _ _ readWindow open_ =>
+          obtain rfl := ok_inj (hwin.symm.trans readWindow)
+          exact absurd open_ hw'
+        | atNext _ empty | away _ empty => exact absurd htx' (by rw [empty]; decide)
+        | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+      obtain ⟨rfl, rfl⟩ := shut
+      obtain rfl := heldKept hearly rfl
+      have hlim0 : ¬ (r3.recv.next >= seq.LIMIT) := hnotLim _ hle
+      have hk0 : min sg.text.val (r3.recv.edge.val - r3.recv.next.val) = 0 := by omega
+      cases limit with
+      | reset past _ => exact absurd past hlim0
+      | below =>
+        rw [hk0]
+        exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
+          Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
+  · have htx' : ¬ (sg.text > 0#usize) := htx
+    have hzero : c.recv.edge.val = c.recv.next.val := htext.resolve_left htx
+    have atNext : c = r2 ∧ true = wholeRun := by
+      cases text with
+      | atNext => exact ⟨rfl, rfl⟩
+      | taken _ text | shut _ text => exact absurd text htx'
+      | away _ _ away => exact absurd rfl away
+      | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+    obtain ⟨rfl, rfl⟩ := atNext
+    -- No text at RCV.NXT: the FIN is next, but the window is zero.
+    obtain rfl := wholeAcked rfl hfin0 (by show c.recv.edge.val ≤ c.recv.next.val; omega)
+    have hlim0 : ¬ ((({ c with incarnation.ack_owed := true } : conn.Conn B E)).recv.next >=
+        seq.LIMIT) := hnotLim _ hle
+    cases limit with
+    | reset past _ => exact absurd past hlim0
+    | below =>
       have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
       rw [hk0]
       exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
-        Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
-  · have htx' : ¬ (sg.text > 0#usize) := htx
-    have hzero : c.recv.edge.val = c.recv.next.val := htext.resolve_left htx
-    simp only [htx', decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
-      uncurry_apply_pair] at h
-    -- No text at RCV.NXT: the FIN is next, but the window is zero.
-    have hcond : (c.incarnation.recv.fin || decide (c.incarnation.recv.next <
-        c.incarnation.recv.edge)) = false := by
-      simp only [hfin0, Bool.false_or, decide_eq_false_iff_not]
-      show ¬ (c.recv.next.val < c.recv.edge.val)
-      omega
-    simp only [Bool.true_and, Bool.and_true, hcond, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-    have hlim0 : ¬ ((({ c with incarnation.ack_owed := true } : conn.Conn B E)).recv.next >=
-        seq.LIMIT) := hnotLim _ hle
-    have hlim0' : ¬ (c.recv.next >= seq.LIMIT) := hnotLim _ hle
-    have hlim0'' : ¬ (c.incarnation.recv.next >= seq.LIMIT) := hnotLim _ hle
-    simp only [hlim0, hlim0', hlim0'', ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
-    rw [hk0]
-    exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
-      Or.inl ⟨rfl, rfl⟩, fun _ => rfl, rfl, rfl⟩
+        Or.inl ⟨rfl, rfl⟩, fun _ => rfl, rfl, rfl⟩
 
 /-! ## The window the `<SYN,ACK>`'s text is taken into -/
 

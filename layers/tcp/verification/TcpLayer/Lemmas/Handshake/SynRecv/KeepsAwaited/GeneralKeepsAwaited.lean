@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited.AdvanceUnaColdKc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.ArriveText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -457,56 +458,29 @@ theorem arrive_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
     (hne : c.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
     Keeps c c' := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s, _⟩, hst, h⟩ := bind_ok_inv h
-  have hs : s = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> simp only [hx] at hst <;> exact (Prod.mk.inj (ok_inj hst)).1.symm
-  subst hs
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : Kc c1 = Kc c := by
-    split at hc1
-    · exact (note_urgent_kc iR iM eR eM _ c1 _ _ hc1 :)
-    · rw [← ok_inj hc1]
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note => exact (note_urgent_kc iR iM eR eM _ c1 _ _ note :)
+    | kept => rfl
   have h2 : Keeps c1 c2 := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_keeps iR iM eR eM _ c3 _ _ _ _ hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact Keeps.of_kc rfl
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact Keeps.of_kc rfl
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact Keeps.of_kc rfl
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_keeps iR iM eR eM _ c2 _ _ _ _ take
+    | shut | atNext | away | ignored => exact Keeps.of_kc rfl
   have h3 : Keeps c2 c3 := by
-    split at hc3
-    · split at hc3
-      · exact (arrive_fin_keeps iR iM eR eM _ c3 hc3 :)
-      · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
-        exact Keeps.of_kc rfl
-      · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
+    cases finStep with
+    | arrived _ _ _ arrive => exact (arrive_fin_keeps iR iM eR eM _ c3 arrive :)
+    | acked | kept => exact Keeps.of_kc rfl
+    | held _ _ _ _ hold =>
+      obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
+      exact Keeps.of_kc rfl
   have k : Keeps c c3 := ((Keeps.of_kc h1).trans h2).trans h3
-  split at h
-  · obtain ⟨marker, closed⟩ := reset_marker_closed iR iM eR eM c3 c' (k.2 hne) h
+  cases limit with
+  | reset _ reset =>
+    obtain ⟨marker, closed⟩ := reset_marker_closed iR iM eR eM c3 c' (k.2 hne) reset
     exact ⟨marker.trans k.1, fun _ state => conn.State.noConfusion (closed.symm.trans state)⟩
-  · rw [← ok_inj h]
-    exact k
+  | below => exact k
 
 /-- The text step keeps the crossing marker of a row outside SYN-RECEIVED. -/
 theorem arrive_text_cr (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)

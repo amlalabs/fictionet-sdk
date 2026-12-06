@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveNoteUrgentExactSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
 
@@ -406,96 +407,59 @@ theorem arrive_text_host {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slic
         ∃ c1, arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next = ok c1 ∧
           c'.reports = c1.reports) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false → c'.reports = c.reports) := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s, tk⟩, hst, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have htk : (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) →
-      tk = true := by
+      TcpEffect.takesText c.incarnation.state = true := by
     intro hopen
-    rcases hopen with e | e | e
-    · have e' : c.incarnation.state = .Established := e
-      simp only [e'] at hst
-      exact (Prod.mk.inj (ok_inj hst)).2.symm
-    · have e' : c.incarnation.state = .FinWait1 := e
-      simp only [e'] at hst
-      exact (Prod.mk.inj (ok_inj hst)).2.symm
-    · have e' : c.incarnation.state = .FinWait2 := e
-      simp only [e'] at hst
-      exact (Prod.mk.inj (ok_inj hst)).2.symm
-  have hs : s = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> simp only [hx] at hst <;>
-      exact (Prod.mk.inj (ok_inj hst)).1.symm
-  subst hs
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  rw [TcpLayerArrive.has_urg] at hb1
-  obtain rfl := ok_inj hb1
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+    rcases hopen with e | e | e <;> (change c.incarnation.state = _ at e; rw [e]; rfl)
   -- `note_urgent` runs on an URG segment in a state that takes text, before the peer's FIN.
   have h1 : TextHostFrame c c1 ∧ (Synced c.state = true → Synced c1.state = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).urg = true → c.recv.fin = false →
         (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) →
         arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next = ok c1) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false → c1.reports = c.reports) := by
-    split at hc1
-    · rename_i hcond
-      have hc1' : arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next = ok c1 := hc1
-      obtain ⟨nh, ns⟩ := note_urgent_host iR iM eR eM hc1'
-      refine ⟨nh, ns, fun _ _ _ => hc1', fun hu => ?_⟩
+    cases urgent with
+    | noted readUrg _ _ note =>
+      obtain ⟨nh, ns⟩ := note_urgent_host iR iM eR eM note
+      refine ⟨nh, ns, fun _ _ _ => note, fun hu => ?_⟩
       exfalso
-      rw [hu] at hcond
-      simp at hcond
-    · rename_i hcond
-      rw [← ok_inj hc1]
+      rw [TcpLayerArrive.has_urg, hu] at readUrg
+      exact absurd (ok_inj readUrg) (by decide)
+    | kept readUrg skip =>
       refine ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, fun hu hf hopen => ?_, fun _ => rfl⟩
       exfalso
+      rw [TcpLayerArrive.has_urg, hu] at readUrg
+      obtain rfl := ok_inj readUrg
       have hf' : c.incarnation.recv.fin = false := hf
-      rw [hu, hf', htk hopen] at hcond
-      simp at hcond
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+      rcases skip with e | e | e
+      · cases e
+      · rw [htk hopen] at e; cases e
+      · exact absurd (hf'.symm.trans e) (by decide)
   have h2 : HostStep c1 c2 := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_host iR iM eR eM hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_host iR iM eR eM take
+    | shut | atNext | away | ignored => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
   have h3 : HostStep c2 c3 := by
-    split at hc3
-    · split at hc3
-      · exact arrive_fin_host iR iM eR eM hc3
-      · rw [← ok_inj hc3]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨-, deferred⟩ := TcpLayerTopCloseArriveTextSpec.hold_fin_mask iR iM eR eM _ _ _ hc3
-        obtain ⟨_, _, _, _, eq⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
-        rw [eq] at deferred ⊢
-        exact ⟨⟨rfl, rfl, rfl, rfl, deferred⟩, fun g => g, rfl⟩
-      · rw [← ok_inj hc3]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
+    cases finStep with
+    | arrived _ _ _ arrive => exact arrive_fin_host iR iM eR eM arrive
+    | acked | kept => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
+    | held _ _ _ _ hold =>
+      obtain ⟨-, deferred⟩ := TcpLayerTopCloseArriveTextSpec.hold_fin_mask iR iM eR eM _ _ _ hold
+      obtain ⟨_, _, _, _, eq⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
+      rw [eq] at deferred ⊢
+      exact ⟨⟨rfl, rfl, rfl, rfl, deferred⟩, fun g => g, rfl⟩
   have h23 := h2.trans h3
   have live3 : Synced c3.state = true := h23.live (h1.2.1 hgood)
-  split at h
-  · rename_i hge
+  cases limit with
+  | reset past reset =>
     exfalso
     have hns : c3.incarnation.state ≠ .SynReceived := (synced_ne live3).2.2
-    have e := TcpLayerArrive.reset_next iR iM eR eM c3 c' hns h
-    have hge' : seq.LIMIT.val ≤ c3.recv.next.val := hge
+    have e := TcpLayerArrive.reset_next iR iM eR eM c3 c' hns reset
+    have hge' : seq.LIMIT.val ≤ c3.recv.next.val := past
     have e' : c'.recv.next.val = c3.recv.next.val := congrArg UScalar.val e
     omega
-  · rw [← ok_inj h]
+  | below =>
     exact ⟨h1.1.trans h23.host, live3,
       fun hu hf hopen => ⟨c1, h1.2.2.1 hu hf hopen, h23.reports⟩,
       fun hu => h23.reports.trans (h1.2.2.2 hu)⟩

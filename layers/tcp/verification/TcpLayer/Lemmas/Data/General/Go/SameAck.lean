@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Specs
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # The same-ACK slice with its open fields named (`TcpLayerTopDataGeneralGoSameAck`)
 
@@ -348,61 +349,40 @@ theorem arrive_text_unack_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes 
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 := by
   have hne : c.state ≠ .SynReceived := by
     rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s0, tt⟩, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ : s0 = c.incarnation.state ∧ tt = true := by
-    rcases hst with e | e | e <;> change c.incarnation.state = _ at e <;> rw [e] at hsb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb) <;> exact ⟨e.symm, rfl⟩
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : AckKeep c c1 := by
-    split at hc1
-    · exact (note_urgent_ack iR iM eR eM hc1).1
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    cases urgent with
+    | noted _ _ _ note => exact (note_urgent_ack iR iM eR eM note).1
+    | kept => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have noStage : ¬ TcpLayerArrive.KeptFin c1 := by
-    split at hc1
-    · have fields := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1
-      have marker := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ c1 _ _ hc1
+    cases urgent with
+    | noted _ _ _ note =>
+      have fields := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ note
+      have marker := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ c1 _ _ note
       unfold TcpLayerArrive.KeptFin at *
       rw [fields.1, fields.2.1, marker]
       exact noKept
-    · rw [← ok_inj hc1]
-      exact noKept
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    | kept => exact noKept
   have h2 : c2.recv.unacknowledged.val ≤ c1.recv.unacknowledged.val + 1 ∧
       c2.state = c1.state := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        obtain ⟨t1, t2⟩ := take_text_unack iR iM eR eM noStage hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨t2, t1⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨Nat.le_succ _, rfl⟩
-    · split at hc2
-      · obtain ⟨⟨b2, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨Nat.le_succ _, rfl⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
-        exact ⟨Nat.le_succ _, rfl⟩
-  obtain ⟨bf, hbf, h⟩ := bind_ok_inv h
-  rw [TcpLayerArrive.has_fin, hfinF] at hbf
-  obtain rfl := ok_inj hbf
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hc3
-  obtain rfl := ok_inj hc3
-  split at h
-  · exfalso
-    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2.2, h1.state]; exact hne) h)
-  · rw [← ok_inj h]
+    cases text with
+    | taken _ _ _ _ take =>
+      obtain ⟨t1, t2⟩ := take_text_unack iR iM eR eM noStage take
+      exact ⟨t2, t1⟩
+    | shut | atNext | away | ignored => exact ⟨Nat.le_succ _, rfl⟩
+  have noFin : c3 = c2 := by
+    cases finStep with
+    | kept => rfl
+    | arrived readFin | acked readFin | held readFin =>
+      rw [TcpLayerArrive.has_fin, hfinF] at readFin
+      exact absurd (ok_inj readFin) (by decide)
+  subst noFin
+  cases limit with
+  | reset _ reset =>
+    exfalso
+    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2.2, h1.state]; exact hne) reset)
+  | below =>
     rw [← h1.unacknowledged]
     exact h2.1
 

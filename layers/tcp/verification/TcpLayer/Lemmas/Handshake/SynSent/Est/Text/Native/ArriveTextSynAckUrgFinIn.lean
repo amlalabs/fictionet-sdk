@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Native.ArriveFinCloseWait
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,36 +111,28 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   have hlen0v : c.recv_buffer.len.val = 0 := by rw [hbuf0]; rfl
   have hmin : min sg.text.val (c.recv.edge.val - c.recv.next.val) = sg.text.val := by omega
-  unfold arrive.Conn.arrive_text at h
-  rw [hst] at h
-  simp only [bind_ok, uncurry_apply_pair] at h
-  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hnext_lt)
-  rw [hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, bind_ok] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨tp, htp, h⟩ := bind_ok_inv h
-  have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
-    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 =
-        4294967295 := by omega
-    rw [hd]
-    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
-    omega
-  have htp_eq : tp = c.incarnation.recv.next := by
-    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
-    have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
-    exact UScalar.eq_of_val_eq (by omega)
+  cases (TcpEffect.arrive_text_effect bR bM eR eM c sg bytes c').mp h with
+  | @run pos tp _ wholeRun r1 r2 c4 _ liftSeq readSyn htp urgent text finStep limit =>
+  have takes : TcpEffect.takesText c.incarnation.state = true := by rw [hst]; rfl
+  have htp_eq : tp = c.incarnation.recv.next :=
+    TcpLayerSynTextAt.syn_text_at c sg hnext hsyn liftSeq readSyn htp
   subst htp_eq
-  rw [TcpLayerArrive.has_urg, hurg, bind_ok] at h
-  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
-    rw [← hst]
-  have hfin0' : (decide (¬ c.incarnation.recv.fin = true)) = true := by simp [hfin0]
-  simp only [Bool.true_and, Bool.and_self, hfin0', eq_self_iff_true, ↓reduceIte, sameState] at h
   obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrepT, hrepF⟩ :=
     TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
       (by have := hwf.1; omega) hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
-  rw [hc1, bind_ok] at h
-  simp only [TcpLayerArrive.has_fin, hfin, Bool.true_and] at h
+  have urgentNote : c1 = r1 := by
+    cases urgent with
+    | noted _ _ _ note => exact ok_inj (hc1.symm.trans note)
+    | kept readUrg skip =>
+      rw [TcpLayerArrive.has_urg, hurg] at readUrg
+      obtain rfl := ok_inj readUrg
+      rcases skip with e | e | e
+      · cases e
+      · exact absurd (takes.symm.trans e) (by decide)
+      · exact absurd (hfin0.symm.trans e) (by decide)
+  subst urgentNote
+  have finFlag : arrive.has sg.flags arrive.FIN = ok true := by rw [TcpLayerArrive.has_fin, hfin]
   have e_early : c1.early = c.early := by rw [hc1eq]
   have e_buf : c1.recv_buffer = c.recv_buffer := by rw [hc1eq]
   have e_next : c1.recv.next = c.recv.next := by rw [hc1eq]
@@ -168,23 +162,30 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       c1.reports = c.reports := fun hn => hrepF (by rw [hlen0v, hfin0]; exact hn)
   by_cases htx : 0 < sg.text.val
   · have htx' : (sg.text > 0#usize) := htx
-    simp only [htx', decide_true, ↓reduceIte] at h
     obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c1
     change win.val = c1.recv.edge.val - c1.recv.next.val at hwinv
     rw [e_edge, e_next] at hwinv
-    rw [hwin, bind_ok] at h
     have hw' : win > 0#u64 := by
       show (0#u64).val < win.val
       rw [hwinv]
       have h0 : (0#u64 : U64).val = 0 := rfl
       omega
-    simp only [hw', ↓reduceIte] at h
     obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, -, hrt3, -,
       -, -, hwhole⟩ := take_text_at_next_empty lwB c1 sg bytes (by rw [e_early]; exact hearly)
         (by rw [e_buf]; exact hwf) (by rw [e_buf, e_edge, e_next]; exact hroom)
         (by rw [e_edge, e_next]; omega) (by rw [e_edge]; exact hedge) htx hfit
     rw [e_next] at htake
-    rw [htake, bind_ok] at h
+    have textTaken : c3 = r2 ∧ whole = wholeRun := by
+      cases text with
+      | taken _ _ _ _ take =>
+        obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (htake.symm.trans take))
+        exact ⟨e2, e1⟩
+      | shut _ _ readWindow shut =>
+        obtain rfl := ok_inj (hwin.symm.trans readWindow)
+        exact absurd hw' (by rw [shut]; decide)
+      | atNext _ empty | away _ empty => exact absurd htx' (by rw [empty]; decide)
+      | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+    obtain ⟨rfl, rfl⟩ := textTaken
     have hw1 : whole = true := hwhole.mpr (by rw [e_edge, e_next]; exact hmin)
     have hc3fin : c3.incarnation.recv.fin = false := by rw [heq]; exact hc1fin
     have hc3st : c3.incarnation.state = .Established := by rw [heq]; exact hc1st
@@ -198,10 +199,18 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       rw [he]
       show c3.recv.next.val < c.recv.edge.val
       rw [hn3']; omega
-    simp only [bind_ok, uncurry_apply_pair, hw1, hcond, ↓reduceIte, Bool.and_self] at h
-    obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c3
-      (by show c3.recv.next.val < _; rw [hn3']; omega)
-    rw [hc4, bind_ok] at h
+    have hc4 : arrive.Conn.arrive_fin bR bM eR eM c3 = ok c4 := by
+      cases finStep with
+      | arrived _ _ _ arrive => exact arrive
+      | acked _ _ noFin atEdge =>
+        simp only [noFin, Bool.false_or, decide_eq_true_eq] at hcond
+        exact absurd atEdge (Nat.not_le_of_gt hcond)
+      | held _ part => exact absurd (hw1.symm.trans part) (by decide)
+      | kept readFin skip =>
+        obtain rfl := ok_inj (finFlag.symm.trans readFin)
+        rcases skip with e | ⟨e, _⟩
+        · cases e
+        · exact absurd (hw1.symm.trans e) (by decide)
     obtain ⟨heq4, hn4, hrt4, hack4, -, -⟩ := arrive_fin_closeWait hc3st hc3fin
       (by show c3.recv.next.val < _; rw [hn3']; omega) hc4
     have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
@@ -209,9 +218,11 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       have : seq.LIMIT.val ≤ c4.recv.next.val := hge
       rw [hn4, hn3'] at this
       omega
-    have hlim4' : ¬ (c4.incarnation.recv.next >= seq.LIMIT) := hlim4
-    simp only [hlim4, hlim4', ↓reduceIte] at h
-    obtain rfl := ok_inj h
+    have final : c4 = c' := by
+      cases limit with
+      | reset past _ => exact absurd past hlim4
+      | below => rfl
+    subst final
     have hrep4 : c4.reports = c1.reports := by rw [heq4, heq]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by rw [hn4, hn3'], ?_, ?_, ?_, ?_, ?_, by rw [hrt4, hrt3, e_timers],
       fun hn => by rw [hrep4]; exact hrep1 hn, fun hn => by rw [hrep4]; exact hrep2 hn⟩
@@ -235,20 +246,28 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       rw [heq4]; show c3.recv.unacknowledged = _; rw [hun3, e_unack]
   · have htx' : ¬ (sg.text > 0#usize) := htx
     have htx0 : sg.text.val = 0 := by omega
-    have hcn : (c.incarnation.recv.next = c1.incarnation.recv.next) = True := eq_true e_next.symm
-    have hc1' : ({ c1 with incarnation.ack_owed := c1.incarnation.ack_owed } : conn.Conn B E) =
-        c1 := rfl
-    simp only [htx', decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hcn, bind_ok,
-      uncurry_apply_pair, hc1', Bool.true_and, Bool.and_true] at h
+    have textAtNext : c1 = r2 ∧ true = wholeRun := by
+      cases text with
+      | atNext => exact ⟨rfl, rfl⟩
+      | taken _ text | shut _ text => exact absurd text htx'
+      | away _ _ away => exact absurd e_next.symm away
+      | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
+    obtain ⟨rfl, rfl⟩ := textAtNext
     have hcond : (c1.incarnation.recv.fin || decide (c1.incarnation.recv.next <
         c1.incarnation.recv.edge)) = true := by
       simp only [hc1fin, Bool.false_or, decide_eq_true_eq]
       show c1.recv.next.val < c1.recv.edge.val
       rw [e_next, e_edge]; omega
-    simp only [hcond, ↓reduceIte] at h
-    obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c1
-      (by show c1.recv.next.val < _; rw [e_next]; omega)
-    rw [hc4, bind_ok] at h
+    have hc4 : arrive.Conn.arrive_fin bR bM eR eM c1 = ok c4 := by
+      cases finStep with
+      | arrived _ _ _ arrive => exact arrive
+      | acked _ _ noFin atEdge =>
+        simp only [noFin, Bool.false_or, decide_eq_true_eq] at hcond
+        exact absurd atEdge (Nat.not_le_of_gt hcond)
+      | held _ part => cases part
+      | kept readFin skip =>
+        obtain rfl := ok_inj (finFlag.symm.trans readFin)
+        rcases skip with e | ⟨e, _⟩ <;> cases e
     obtain ⟨heq4, hn4, hrt4, hack4, -, -⟩ := arrive_fin_closeWait hc1st hc1fin
       (by show c1.recv.next.val < _; rw [e_next]; omega) hc4
     have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
@@ -256,9 +275,11 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       have : seq.LIMIT.val ≤ c4.recv.next.val := hge
       rw [hn4, e_next] at this
       omega
-    have hlim4' : ¬ (c4.incarnation.recv.next >= seq.LIMIT) := hlim4
-    simp only [hlim4, hlim4', ↓reduceIte] at h
-    obtain rfl := ok_inj h
+    have final : c4 = c' := by
+      cases limit with
+      | reset past _ => exact absurd past hlim4
+      | below => rfl
+    subst final
     have hrep4 : c4.reports = c1.reports := by rw [heq4]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by rw [hn4, e_next, htx0], ?_, ?_, ?_, ?_, ?_,
       by rw [hrt4, e_timers], fun hn => by rw [hrep4]; exact hrep1 hn,

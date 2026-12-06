@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -352,58 +353,31 @@ theorem close_row_bit (x d : conn.Conn B E)
 theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hns : c.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') : limBit c' = limBit c := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨st0, tt⟩, hst0, h⟩ := bind_ok_inv h
-  have hs0 : st0 = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> rw [hx] at hst0 <;>
-      exact (Prod.mk.inj (ok_inj hst0)).1.symm
-  subst hs0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : BitKeep c c1 := by
-    split at hc1
-    · exact BitKeep.mid (note_urgent_bit iR iM eR eM _ c1 _ _ hc1) rfl id
-    · rw [← ok_inj hc1]; exact ⟨rfl, id⟩
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note => exact BitKeep.mid (note_urgent_bit iR iM eR eM _ c1 _ _ note) rfl id
+    | kept => exact ⟨rfl, id⟩
   have h2 : BitKeep c1 c2 := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_bit iR iM eR eM c1 c3 _ _ _ _ hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_bit iR iM eR eM c1 c2 _ _ _ _ take
+    | shut | atNext | away | ignored => exact ⟨rfl, id⟩
   have h3 : BitKeep c2 c3 := by
-    split at hc3
-    · split at hc3
-      · exact arrive_fin_bit iR iM eR eM c2 c3 hc3
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with e | ⟨tbl, n, e, -⟩ |
-          ⟨n, mask, run, -, -⟩
-        · rw [e]; exact ⟨rfl, id⟩
-        · rw [e]; exact ⟨rfl, id⟩
-        · exact BitKeep.mid (BitKeep.of_refresh iR iM eR eM run) rfl id
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
+    cases finStep with
+    | arrived _ _ _ arrive => exact arrive_fin_bit iR iM eR eM c2 c3 arrive
+    | acked | kept => exact ⟨rfl, id⟩
+    | held _ _ _ _ hold =>
+      rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hold with e | ⟨tbl, n, e, -⟩ |
+        ⟨n, mask, run, -, -⟩
+      · rw [e]; exact ⟨rfl, id⟩
+      · rw [e]; exact ⟨rfl, id⟩
+      · exact BitKeep.mid (BitKeep.of_refresh iR iM eR eM run) rfl id
   have h13 : BitKeep c c3 := h1.trans (h2.trans h3)
   have ns3 : c3.incarnation.state ≠ .SynReceived := fun e => hns (h13.2 e)
-  split at h
-  · unfold arrive.Conn.reset at h
+  cases limit with
+  | reset _ h =>
+    unfold arrive.Conn.reset at h
     obtain ⟨⟨s0, b0⟩, hsb, h⟩ := bind_ok_inv h
     have hb : b0 = false := by
       cases hx : c3.incarnation.state <;> rw [hx] at hsb <;>
@@ -438,7 +412,7 @@ theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
     obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM self1 self2 hs2
     rw [← ok_inj h]
     exact bit.trans (k1.trans h13.1)
-  · rw [← ok_inj h]; exact h13.1
+  | below => exact h13.1
 
 theorem heard_bit (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') : BitKeep c c' := by

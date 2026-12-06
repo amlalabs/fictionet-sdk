@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveText
 
 /-! # TcpLayerTopDataGeneralGoSendAgreed: `arrive_text` keeps the send state and the agreement
 
@@ -356,58 +357,31 @@ theorem arrive_text_send_agreed {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
     (hns : c.incarnation.state ≠ .SynReceived) (hlive : c'.incarnation.state ≠ .Closed) :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.agreed = c.incarnation.agreed := by
-  unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨s0, _⟩, hs0, h⟩ := bind_ok_inv h
-  have hs : s0 = c.incarnation.state := by
-    cases hx : c.incarnation.state <;> simp only [hx] at hs0 <;>
-      exact (Prod.mk.inj (ok_inj hs0)).1.symm
-  subst hs
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
+  | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
   have h1 : SA c c1 := by
-    split at hc1
-    · exact SA.of_full (note_urgent_sa iR iM eR eM hc1).1
-    · rw [← ok_inj hc1]; exact SA.refl _
-  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+    cases urgent with
+    | noted _ _ _ note => exact SA.of_full (note_urgent_sa iR iM eR eM note).1
+    | kept => exact SA.refl _
   have h2 : SA c1 c2 := by
-    split at hc2
-    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
-      split at hc2
-      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        have h3 := take_text_sa iR iM eR eM hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact SA.refl _
-    · split at hc2
-      · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
-        simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact SA.refl _
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact SA.refl _
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+    cases text with
+    | taken _ _ _ _ take => exact take_text_sa iR iM eR eM take
+    | shut | atNext | away | ignored => exact SA.refl _
   have h3 : SA c2 c3 := by
-    split at hc3
-    · split at hc3
-      · exact arrive_fin_sa iR iM eR eM hc3
-      · rw [← ok_inj hc3]; exact SA.refl _
-    · split at hc3
-      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, _, eq, _, _⟩ |
-          ⟨_, _, -, eq, _⟩ <;> rw [eq] <;> exact SA.refl _
-      · rw [← ok_inj hc3]; exact SA.refl _
+    cases finStep with
+    | arrived _ _ _ arrive => exact arrive_fin_sa iR iM eR eM arrive
+    | acked | kept => exact SA.refl _
+    | held _ _ _ _ hold =>
+      rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hold with eq | ⟨_, _, eq, _, _⟩ |
+        ⟨_, _, -, eq, _⟩ <;> rw [eq] <;> exact SA.refl _
   have h13 := (h1.trans h2).trans h3
-  split at h
-  · exfalso
-    have st := TcpLayerArrive.reset_state iR iM eR eM c3 c' h
+  cases limit with
+  | reset _ reset =>
+    exfalso
+    have st := TcpLayerArrive.reset_state iR iM eR eM c3 c' reset
     rw [resetStateAfter_ne (h13.2 hns)] at st
     exact hlive st
-  · rw [← ok_inj h]
+  | below =>
     have e := Prod.mk.inj h13.1
     exact ⟨e.1, e.2⟩
 
