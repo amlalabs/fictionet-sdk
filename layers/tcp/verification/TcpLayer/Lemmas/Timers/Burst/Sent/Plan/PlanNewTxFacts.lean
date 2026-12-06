@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -363,14 +364,14 @@ private theorem plan_ecn_hold_facts {B E : Type}
       have htv : 0 < text.val := htp
       have hbound : c.incarnation.send.next.val + text.val ≤
           c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val := by
-        have e1 := TcpLayerScoreboard.min64_val hi1
-        have e2 := TcpLayerScoreboard.min64_val htext
+        have e1 := TcpEffect.min64_val hi1
+        have e2 := TcpEffect.min64_val htext
         rcases sendable_bound iR iM eR eM c u _ i text hi (by omega) with h0 | hb
         · omega
         · exact hb
       have noExtension : c.incarnation.send.next.val + text.val ≤ c.incarnation.send.max.val := by
-        have fit := TcpLayerScoreboard.min64_val hi1
-        have chosen := TcpLayerScoreboard.min64_val htext
+        have fit := TcpEffect.min64_val hi1
+        have chosen := TcpEffect.min64_val htext
         omega
       split at h <;>
         (obtain rfl := output.Planned.Segment.inj (ok_inj h)
@@ -426,7 +427,7 @@ theorem plan_new_tx_facts {B E : Type}
           obtain ⟨raw, hraw, hs_eq⟩ := bind_ok_inv hs_eq
           obtain ⟨⟨_, _⟩, _, hs_eq⟩ := bind_ok_inv hs_eq; simp only [uncurry_apply_pair] at hs_eq
           obtain ⟨⟨s1, t1⟩, hs1, hs_eq⟩ := bind_ok_inv hs_eq; simp only [uncurry_apply_pair] at hs_eq
-          have hrawv := TcpLayerScoreboard.min64_val hraw
+          have hrawv := TcpEffect.min64_val hraw
           have hs1_c : s1 = c.incarnation.send ∧ t1.val ≤ raw.val := by
             split at hs1
             · obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
@@ -439,7 +440,7 @@ theorem plan_new_tx_facts {B E : Type}
                 split at ht2
                 · obtain rfl := ok_inj ht2
                   exact Nat.zero_le _
-                · have hv := TcpLayerScoreboard.min64_val ht2
+                · have hv := TcpEffect.min64_val ht2
                   omega
               obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1)
               subst e1 e2

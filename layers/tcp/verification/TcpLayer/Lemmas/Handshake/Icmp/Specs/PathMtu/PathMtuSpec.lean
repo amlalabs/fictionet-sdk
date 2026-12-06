@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Icmp.Constants
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -322,7 +323,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hq0, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hq0]⟩⟩
         · simp only [hq0, ↓reduceIte, lift, bind_ok]
-          obtain ⟨cur_raw, hcr, -⟩ := min64_spec row.send_cold.path_mss (core.num.U64.saturating_add row.agreed.send_mss 0#u64)
+          obtain ⟨cur_raw, hcr, -⟩ := TcpEffect.min64_exists row.send_cold.path_mss (core.num.U64.saturating_add row.agreed.send_mss 0#u64)
           rw [hcr, bind_ok]
           obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := 20#u64) (y := 20#u64) (by scalar_tac))
           rw [hi1, bind_ok]
@@ -356,7 +357,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
               have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
                 unfold legacyPathMtuInput
                 rw [hs]
-                simp only [corrected, total, cur_pmtu, min64_readback _ _ _ hcr, headerSum]
+                simp only [corrected, total, cur_pmtu, (Library.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hcr)).symm, TcpEffect.lesser, headerSum]
               refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, hpost, ?_⟩⟩
               intro _ _
               rw [selected]
@@ -378,7 +379,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hq0, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hq0]⟩⟩
         · simp only [hq0, ↓reduceIte, lift, bind_ok]
-          obtain ⟨cur_raw, hcr, -⟩ := min64_spec row.send_cold.path_mss (core.num.U64.saturating_add row.agreed.send_mss arrive.TIMESTAMPS_LEN)
+          obtain ⟨cur_raw, hcr, -⟩ := TcpEffect.min64_exists row.send_cold.path_mss (core.num.U64.saturating_add row.agreed.send_mss arrive.TIMESTAMPS_LEN)
           rw [hcr, bind_ok]
           obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := 20#u64) (y := 20#u64) (by scalar_tac))
           rw [hi1, bind_ok]
@@ -422,7 +423,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
               have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
                 unfold legacyPathMtuInput
                 rw [hs]
-                simp only [corrected, total, cur_pmtu, min64_readback _ _ _ hcr, headerSum]
+                simp only [corrected, total, cur_pmtu, (Library.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hcr)).symm, TcpEffect.lesser, headerSum]
               refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN_eq] using hpost), ?_⟩⟩
               intro _ _
               rw [selected]

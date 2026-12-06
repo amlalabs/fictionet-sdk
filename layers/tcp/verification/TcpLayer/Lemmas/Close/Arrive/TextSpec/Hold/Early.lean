@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early -/
 
@@ -92,9 +93,9 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB { c with incarnation.ack_owed := true } hwfB
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   change rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val at hrmv
-  obtain ⟨lim0, hlim0, hlim0v⟩ := seq_min64_total win rm
+  obtain ⟨lim0, hlim0, hlim0v⟩ := TcpEffect.min64_exists win rm
   obtain ⟨frm, hfrm, -⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM { c with incarnation.ack_owed := true }
-  obtain ⟨lim, hlim, hlimv'⟩ := seq_min64_total lim0 frm
+  obtain ⟨lim, hlim, hlimv'⟩ := TcpEffect.min64_exists lim0 frm
   have hlimv : lim.val ≤ min win.val rm.val := by rw [hlimv', ← hlim0v]; exact Nat.min_le_left _ _
   rw [hoff, bind_ok, hwin, bind_ok, hrm, bind_ok, hlim0, bind_ok, hfrm, bind_ok, hlim, bind_ok]
   by_cases hge : off >= lim
@@ -104,7 +105,7 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       rfl, rfl, rfl, hwfB, fun _ _ => rfl, hearly, rfl, rfl, hcms', rfl, rfl, rfl⟩
   · have hlt_lim : off.val < lim.val := by have : ¬ (lim.val ≤ off.val) := hge; omega
     obtain ⟨rem, hrem, hremv⟩ := sub_ok lim off (by omega)
-    obtain ⟨cnt, hcnt, hcntv⟩ := seq_min64_total (UScalar.cast .U64 text) rem
+    obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) rem
     have htxt_u64 : (UScalar.cast .U64 text).val = text.val := cast_u64_usize text
     have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
       slice_len_lt_usize_bits _

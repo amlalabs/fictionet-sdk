@@ -29,6 +29,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -349,7 +350,7 @@ private theorem plan_walk {B E : Type}
             unfold output.Conn.plan_lost at hop
             obtain ⟨frm, hfrm, hop⟩ := bind_ok_inv hop
             have hfrm_v : frm.val = max c.incarnation.send.una.val c.incarnation.send_cold.rxt.val := by
-              unfold seq.max64 at hfrm
+              simp only [TcpEffect.max64_eq, TcpEffect.greater] at hfrm
               split at hfrm
               · rename_i hlt; obtain rfl := ok_inj hfrm
                 have hlt' : c.incarnation.send.una.val < c.incarnation.send_cold.rxt.val := hlt; omega

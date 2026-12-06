@@ -11,6 +11,8 @@ import TcpSerialEquivalence
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -165,28 +167,6 @@ theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
-    c.val = min a.val b.val := by
-  unfold seq.min64 at h
-  split at h
-  · rename_i hlt
-    have : a.val < b.val := hlt
-    rw [← ok_inj h]; omega
-  · rename_i hge
-    have : ¬ (a.val < b.val) := hge
-    rw [← ok_inj h]; omega
-
-theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
-    c.val = max a.val b.val := by
-  unfold seq.max64 at h
-  split at h
-  · rename_i hlt
-    have : a.val < b.val := hlt
-    rw [← ok_inj h]; omega
-  · rename_i hge
-    have : ¬ (a.val < b.val) := hge
-    rw [← ok_inj h]; omega
-
 theorem wire_val {x : U64} {y : U32} (h : seq.wire x = ok y) :
     y.val = x.val % 4294967296 := by
   unfold seq.wire at h
@@ -269,10 +249,10 @@ theorem set_retransmit_spec
   obtain ⟨fs, hfs, ht⟩ := bind_ok_inv ht
   obtain ⟨w, hw, ht⟩ := bind_ok_inv ht
   have ht' := ok_inj ht
-  have hfv := min64_val hf
+  have hfv := TcpEffect.min64_val hf
   dsimp only at hfv
-  have hfsv := min64_val hfs
-  have hwv := min64_val hw
+  have hfsv := TcpEffect.min64_val hfs
+  have hwv := TcpEffect.min64_val hw
   refine ⟨t, hc'.symm, ?_, ?_⟩
   · rw [← ht']
   · rw [← ht']; dsimp only; omega
@@ -292,7 +272,7 @@ theorem loss_threshold_val (flight mss th : U64)
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hdiv := (div_ok flight 2#u64 i hi).2
   have hmul := mul_ok 2#u64 mss i1 hi1
-  have hmax := max64_val h
+  have hmax := TcpEffect.max64_val h
   unfold TcpProtoSpec.lossThreshold
   rw [hmax, hdiv, hmul]
   rfl

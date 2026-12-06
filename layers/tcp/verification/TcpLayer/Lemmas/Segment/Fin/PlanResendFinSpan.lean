@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +28,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerSegmentFin
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok min64_val)
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok)
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -195,8 +197,8 @@ theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     obtain ⟨t, textRun, h⟩ := bind_ok_inv h
     have allowed := (TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM
       c u mss offered offeredRun).2
-    have reservedVal := min64_val _ _ _ reservedRun
-    have textVal := min64_val _ _ _ textRun
+    have reservedVal := TcpEffect.min64_val reservedRun
+    have textVal := TcpEffect.min64_val textRun
     have textBound : t.val ≤ u.val := by omega
     split at h
     · obtain ⟨fin, hfg, h⟩ := bind_ok_inv h
@@ -311,7 +313,7 @@ theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
     simp; omega
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  have hfrv := TcpEffect.max64_val hfr
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hfh
   obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
@@ -330,7 +332,7 @@ theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
       rw [hrem] at hrem'; obtain rfl := ok_inj hrem'
       obtain ⟨i1, -, hsa⟩ := bind_ok_inv hsa
       obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-      have hi2v := min64_val _ _ _ hi2
+      have hi2v := TcpEffect.min64_val hi2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       have hcast := TcpLayerArrive.cast_usize_u64 c.send_buffer.len
       rw [hcast] at hremv
@@ -338,7 +340,7 @@ theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
     · obtain ⟨i, -, hsa⟩ := bind_ok_inv hsa
       simp only [lift, bind_ok] at hsa
       obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-      have hi2v := min64_val _ _ _ hi2
+      have hi2v := TcpEffect.min64_val hi2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       have hcast := TcpLayerArrive.cast_usize_u64 c.send_buffer.len
       exact ⟨le_refl _, fun _ => by omega⟩
@@ -347,9 +349,9 @@ theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨t0, ht0, h⟩ := bind_ok_inv h
-  have ht0v := min64_val _ _ _ ht0
+  have ht0v := TcpEffect.min64_val ht0
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have htv := min64_val _ _ _ ht
+  have htv := TcpEffect.min64_val ht
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   split at h
   · cases ok_inj h
@@ -363,7 +365,7 @@ theorem plan_lost_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_lost at h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  have hfrv := TcpEffect.max64_val hfr
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
   unfold assemble.Runs.first_hole at hfh
@@ -382,12 +384,12 @@ theorem plan_lost_fin_span (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨m1, hm1, h⟩ := bind_ok_inv h
-    have hm1v := min64_val _ _ _ hm1
+    have hm1v := TcpEffect.min64_val hm1
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨m2, hm2, h⟩ := bind_ok_inv h
-    have hm2v := min64_val _ _ _ hm2
+    have hm2v := TcpEffect.min64_val hm2
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
-    have htv := min64_val _ _ _ ht
+    have htv := TcpEffect.min64_val ht
     split at h
     · simp at h
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h

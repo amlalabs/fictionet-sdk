@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Count
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Empty
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Evict
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Finish
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,9 +94,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   obtain ⟨offset, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := position) (y := c.recv.next) hpos_ge)
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB { c with incarnation.ack_owed := true } hwf_buf
-  obtain ⟨room, hroom, hroomVal⟩ := min64_spec win rm
+  obtain ⟨room, hroom, hroomVal⟩ := TcpEffect.min64_exists win rm
   obtain ⟨finCap, hfin, hfinCapV⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
-  obtain ⟨lim, hlim, hlimv⟩ := min64_spec room finCap
+  obtain ⟨lim, hlim, hlimv⟩ := TcpEffect.min64_exists room finCap
   change finCap.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
     c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at hfinCapV
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
@@ -123,7 +124,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   · have hlt : offset.val < lim.val := by have : ¬ lim.val ≤ offset.val := hge; omega
     simp only [hge, ↓reduceIte, lift, bind_ok]
     obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := lim) (y := offset) (Nat.le_of_lt hlt))
-    obtain ⟨cnt, hcnt, hcntv⟩ := min64_spec (UScalar.cast .U64 text) i1
+    obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) i1
     have count := arrive_hold_early_bytes_spec_count c (lwB.view c.recv_buffer.storage).length
       at_ text bytes position offset lim cnt hoffv hlt limitWindow limitRoom limitFin
       (by rw [hcntv, cast_usize_u64 text, hi1v]) hseg hpos_ge (by rw [← hhi_eq]; exact hhi_u64)

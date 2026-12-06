@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -237,7 +239,7 @@ theorem window_offered_spec {B E : Type}
       (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
     rw [hhalf, bind_ok]
     simp only [lift, bind_ok]
-    obtain ⟨step, hstep, hstepv⟩ := min64_spec (UScalar.cast .U64 half) c.agreed.send_mss
+    obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.agreed.send_mss
     rw [hstep, bind_ok]
     have hkept_val : (core.num.U64.saturating_sub c.recv.edge c.recv.next).val =
         c.recv.edge.val - c.recv.next.val := TcpLayerScoreboard.sat_val c.recv.edge c.recv.next
@@ -270,7 +272,7 @@ theorem window_offered_spec {B E : Type}
           simp [UScalarTy.numBits]; omega
         obtain ⟨j0, hj0, -⟩ := ok_of_spec
           (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-        obtain ⟨j1, hj1, -⟩ := min64_spec (UScalar.cast .U64 rm) j0
+        obtain ⟨j1, hj1, -⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) j0
         have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨j3, hj3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
@@ -308,7 +310,7 @@ theorem offer_syn_window_bounds {B E : Type}
       (by simpa [Slice.len_val] using hbuf_le))
   rw [hrm, bind_ok]
   simp only [bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) 65535#u64
   rw [hfld, bind_ok]
   have hf : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
   obtain ⟨ed, hed, hedv⟩ := ok_of_spec
@@ -358,7 +360,7 @@ theorem offer_window_spec {B E : Type}
   obtain ⟨wsh, hwsh, -, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
   rw [hwsh, bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec wsh 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
   rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
@@ -379,7 +381,7 @@ theorem offer_window_spec {B E : Type}
       have : fsh.val ≤ 65535 * 2 ^ 14 := le_trans hfsh_le (Nat.mul_le_mul_left _ hpow14)
       scalar_tac))
   rw [hed, bind_ok]
-  unfold seq.max64
+  simp only [TcpEffect.max64_eq, TcpEffect.greater]
   by_cases hlt : c.recv.edge < ed
   · simp only [hlt, ↓reduceIte, bind_ok]
     refine ⟨ed, rfl, by scalar_tac, by omega, ?_⟩

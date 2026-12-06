@@ -17,6 +17,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1275,7 +1277,7 @@ theorem send_urgent_rfc {B E : Type}
         obtain ⟨ts, hts, h_wr⟩ := bind_ok_inv h_wr
         have hts_val : ts.val = max c.incarnation.send.una.val (min (UScalar.max .U64) (c.incarnation.send.iss.val + 1)) := by
           have h1 : (1#u64 : U64).val = 1 := rfl
-          unfold seq.max64 at hts
+          simp only [TcpEffect.max64_eq, TcpEffect.greater] at hts
           split at hts <;> rename_i hcmp
           · rw [← ok_inj hts, core.num.U64.saturating_add_val_eq]
             have : c.incarnation.send.una.val < (core.num.U64.saturating_add c.incarnation.send.iss 1#u64).val := hcmp
@@ -1389,7 +1391,7 @@ theorem send_urgent_rfc {B E : Type}
       have : arrive.URG.val.testBit 5 = true := by simp [arrive.URG_eq]; decide
       rw [this, Bool.or_true]
     have hd_val := (sub_ok_val hd).2
-    obtain ⟨m', hm', hm'_val⟩ := min64_eq d 65535#u64
+    obtain ⟨m', hm', hm'_val⟩ := TcpEffect.min64_exists d 65535#u64
     rw [hm'] at hm
     have hmeq := ok_inj hm
     subst hmeq
@@ -2366,11 +2368,11 @@ theorem send_mss_for_val {B E : Type}
     · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
   have hi1v : i1.val = min peer.val ours.val := by
     clear * - hi1
-    unfold seq.min64 at hi1
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi1
     split at hi1 <;> obtain rfl := ok_inj hi1 <;> scalar_tac
   have hi2v : i2.val = min i1.val c.incarnation.send_cold.path_mss.val := by
     clear * - hi2
-    unfold seq.min64 at hi2
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi2
     split at hi2 <;> obtain rfl := ok_inj hi2 <;> scalar_tac
   obtain ⟨r, hr, hrv⟩ := sub0_eq i2 opts
   rw [hsub] at hr; obtain rfl := ok_inj hr

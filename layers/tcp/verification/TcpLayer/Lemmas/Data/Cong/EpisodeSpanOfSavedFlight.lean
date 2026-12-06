@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -173,10 +175,10 @@ theorem congestion_cubic_on_ece_spec (c : congestion.Congestion) (cb : congestio
     (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by rw [hf128, h7, u128_max_eq]; omega))
   obtain ⟨i3, hi3, -⟩ := UScalar.div_spec (x := i2) (y := 10#u128) (by omega)
   set raw := UScalar.cast .U64 i3
-  obtain ⟨i4, hi4, -⟩ := max64_spec raw c.mss
+  obtain ⟨i4, hi4, -⟩ := TcpEffect.max64_exists raw c.mss
   obtain ⟨i5, hi5, -⟩ := ok_of_spec
     (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, u64_scalar_max_val]; omega))
-  obtain ⟨i6, hi6, -⟩ := max64_spec raw i5
+  obtain ⟨i6, hi6, -⟩ := TcpEffect.max64_exists raw i5
   dsimp only [raw] at hi4 hi6
   rw [hw, bind_ok, lift, bind_ok, hi2, bind_ok, hi3, bind_ok, lift, bind_ok, hi4, bind_ok, hi5, bind_ok, hi6, bind_ok]
   exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h⟩
@@ -289,14 +291,14 @@ theorem arrive_handle_ece_spec {B E : Type}
       cases halg : c.settings.algorithm with
       | Reno =>
         obtain ⟨thr, hthr, -⟩ := congestion_loss_threshold_spec fl c1.incarnation.congestion.mss (by rw [hc1_cg]; exact hmss)
-        obtain ⟨i2, hi2, -⟩ := min64_spec c.incarnation.congestion.ssthresh thr
-        obtain ⟨i3, hi3, -⟩ := min64_spec i2 c1.incarnation.congestion.cwnd
+        obtain ⟨i2, hi2, -⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh thr
+        obtain ⟨i3, hi3, -⟩ := TcpEffect.min64_exists i2 c1.incarnation.congestion.cwnd
         rw [hthr, bind_ok, hi2, bind_ok, hi3, bind_ok, bind_ok, uncurry_apply_pair]
         simpa only [halg] using hfinish_le i3
       | Cubic =>
         obtain ⟨cg1, cb1, hce, -, -, -, -, -, -, -, -⟩ :=
           congestion_cubic_on_ece_spec c1.incarnation.congestion c1.incarnation.cc.cubic fl (by rw [hc1_cg]; exact hmss)
-        obtain ⟨i2, hi2, -⟩ := min64_spec c.incarnation.congestion.ssthresh cg1.ssthresh
+        obtain ⟨i2, hi2, -⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh cg1.ssthresh
         rw [hce, bind_ok, uncurry_apply_pair, hi2, bind_ok, bind_ok, uncurry_apply_pair]
         simpa only [halg] using hfinish_le i2
     · simp only [hle, ↓reduceIte]
@@ -341,10 +343,10 @@ theorem arrive_handle_ece_spec {B E : Type}
       | Reno =>
         have h2 : (2#u64).val = 2 := rfl
         obtain ⟨i6, hi6, -⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by omega)
-        obtain ⟨new_cwnd, hnc, -⟩ := max64_spec i6 c.incarnation.congestion.mss
+        obtain ⟨new_cwnd, hnc, -⟩ := TcpEffect.max64_exists i6 c.incarnation.congestion.mss
         obtain ⟨thr, hthr, -⟩ := congestion_loss_threshold_spec fl c.incarnation.congestion.mss hmss
-        obtain ⟨i7, hi7, -⟩ := min64_spec c.incarnation.congestion.ssthresh thr
-        obtain ⟨i8, hi8, -⟩ := min64_spec i7 new_cwnd
+        obtain ⟨i7, hi7, -⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh thr
+        obtain ⟨i8, hi8, -⟩ := TcpEffect.min64_exists i7 new_cwnd
         rw [hi6, bind_ok, hnc, bind_ok, hthr, bind_ok, hi7, bind_ok, hi8, bind_ok, bind_ok, uncurry_apply_pair]
         have hres := hcont { c.incarnation.congestion with cwnd := new_cwnd, ssthresh := i8, round_end := c.incarnation.send.max }
           c.incarnation.cc.cubic (fun h => h)
@@ -353,8 +355,8 @@ theorem arrive_handle_ece_spec {B E : Type}
       | Cubic =>
         obtain ⟨cg, cb', hce, -, -, -, -, -, -, -, hwf⟩ :=
           congestion_cubic_on_ece_spec c.incarnation.congestion c.incarnation.cc.cubic fl hmss
-        obtain ⟨i6, hi6, -⟩ := min64_spec c.incarnation.congestion.cwnd cg.cwnd
-        obtain ⟨i7, hi7, -⟩ := min64_spec c.incarnation.congestion.ssthresh cg.ssthresh
+        obtain ⟨i6, hi6, -⟩ := TcpEffect.min64_exists c.incarnation.congestion.cwnd cg.cwnd
+        obtain ⟨i7, hi7, -⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh cg.ssthresh
         rw [hce, bind_ok, uncurry_apply_pair, hi6, bind_ok, hi7, bind_ok, bind_ok, uncurry_apply_pair]
         have hres := hcont { cg with cwnd := i6, ssthresh := i7 } cb' (fun h => hwf h)
         dsimp only at hres

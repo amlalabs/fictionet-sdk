@@ -3,6 +3,8 @@ import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Lemmas.Cubic.CubicWRfc
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,7 +198,7 @@ theorem cubic_target_rfc (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
   have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
   have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
   have hupper_val : upper.val = min (cwnd.val + cwnd.val / 2) maxWindow := by
-    rw [min64_val hupper, sat_add_u64_val, hi1_val, hi3_val]
+    rw [TcpEffect.min64_val hupper, sat_add_u64_val, hi1_val, hi3_val]
     omega
   have hcwnd_le_upper : cwnd.val ≤ upper.val := by rw [hupper_val, hmw_def]; omega
   have htarget_val : target.val =
@@ -452,7 +454,7 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
         have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
         have hi3_val : i3.val =
             min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
-          rw [min64_val hi3, sat_add_u64_val, min64_val hi, largest_window_val hi2, hmw_def]
+          rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, largest_window_val hi2, hmw_def]
           omega
         have hle : c.cwnd.val ≤ c.ssthresh.val := hss
         refine ⟨rfl, rfl, fun hf => absurd hf hnf,
@@ -551,7 +553,7 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
           subst hc'; subst hcb'
           have hreno' : w_now.val < cb_out.w_est.val := hreno
           have hi7R : (i7.val : ℝ) = max (c.cwnd.val : ℝ) (cb_out.w_est.val : ℝ) := by
-            rw [max64_val hi7, Nat.cast_max]
+            rw [TcpEffect.max64_val hi7, Nat.cast_max]
           refine ⟨rfl, rfl, fun hf => absurd hf hnf,
             fun _ _ ht' => by rw [happf] at ht'; exact absurd ht' (by decide),
             fun _ _ _ hle => by omega,

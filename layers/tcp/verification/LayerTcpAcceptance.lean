@@ -71,6 +71,8 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Min64
 
 /-! # RFC acceptance: the TCP layer
 
@@ -638,7 +640,7 @@ theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Sl
     conn.Conn.window_offered_near_limit iR iM eR eM c room ⦃ _ => True ⦄ := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   rw [hlim] at hn
-  (unfold conn.Conn.window_offered_near_limit seq.min64; rewrite [seq.LIMIT_eq])
+  (unfold conn.Conn.window_offered_near_limit; simp only [TcpEffect.min64_eq, TcpEffect.lesser]; rewrite [seq.LIMIT_eq])
   step*
   split <;> (simp only [lift, bind_ok]; step*)
 
@@ -651,9 +653,9 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered
     conn.Conn.receive_window
-    conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0 seq.min64
+    conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0
     seq.LIMIT
-  simp only [hst, bind_ok, lift]
+  simp only [hst, bind_ok, lift, TcpEffect.min64_eq, TcpEffect.lesser]
   step*
   all_goals first
     | (split <;> simp <;> done)
@@ -673,12 +675,9 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                all_goals
                  try step*
                  all_goals
-                   try split
+                   try (obtain ⟨w, hw, -⟩ := hnl _; rw [hw, bind_ok])
                    all_goals
-                     try (obtain ⟨w, hw, -⟩ := hnl _; rw [hw, bind_ok])
-                     all_goals
-                       try step*
-                       all_goals (try (split <;> simp)))
+                     try step*)
 
 theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (has_text : Bool)
@@ -1348,7 +1347,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
   obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
   rw [hq, bind_ok, hm, bind_ok]
-  unfold seq.max64
+  simp only [TcpEffect.max64_eq, TcpEffect.greater]
   have hq5 : q = 5000#u64 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
   have hm2 : m = 2920#u64 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
   rw [hq5, hm2]
@@ -1508,13 +1507,13 @@ theorem cubic_k_ms_zero_wit :
 
 theorem cubic_w_at_zero_wit :
     congestion.cubic_w 14600#u64 0#u64 1460#u64 0#u64 = ok 14600#u64 := by
-  (unfold congestion.cubic_w seq.min64 congestion.LARGEST_WINDOW; rewrite [congestion.CUBIC_DELTA_MAX_MS_eq])
+  (unfold congestion.cubic_w congestion.LARGEST_WINDOW; simp only [TcpEffect.min64_eq, TcpEffect.lesser]; rewrite [congestion.CUBIC_DELTA_MAX_MS_eq])
   simp only [show (0#u64 ≥ 0#u64) from by decide, show ¬ (0#u64 < 0#u64) from by decide,
     ↓reduceIte, lift, bind_ok]
   obtain ⟨d, hd, hdv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.sub_spec (x := 0#u64) (y := 0#u64) (by decide))
   have hd0 : d = 0#u64 := UScalar.eq_of_val_eq (by simpa using hdv)
   rw [hd, hd0, bind_ok]
-  simp only [show (0#u64 < 2000000#u64) from by decide, ↓reduceIte, bind_ok]
+  simp only [show (0#u64 < 2000000#u64) from by decide, ↓reduceIte]
   have hc0 : (UScalar.cast UScalarTy.U128 (0#u64 : U64)) = 0#u128 := UScalar.eq_of_val_eq (by simp)
   rw [hc0]
   obtain ⟨m1, hm1, hm1v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 0#u128) (y := 0#u128) (by scalar_tac))
@@ -1546,7 +1545,7 @@ theorem cubic_w_at_zero_wit :
 
 theorem cubic_target_zero_wit :
     congestion.cubic_target 14600#u64 14600#u64 0#u64 1460#u64 0#u64 0#u64 = ok 14600#u64 := by
-  unfold congestion.cubic_target seq.min64 congestion.LARGEST_WINDOW
+  unfold congestion.cubic_target congestion.LARGEST_WINDOW; simp only [TcpEffect.min64_eq, TcpEffect.lesser]
   simp only [lift, bind_ok]
   rw [sat_add_u64_eq 0#u64 0#u64 0#u64 (by decide), cubic_w_at_zero_wit, bind_ok]
   obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 14600#u64 (y := 2#u64) (by decide)
@@ -1565,7 +1564,7 @@ theorem cubic_w_max_update_wit :
 
 theorem cubic_ssthresh_wit :
     congestion.cubic_ssthresh 146000#u64 1460#u64 = ok 102200#u64 := by
-  unfold congestion.cubic_ssthresh seq.max64
+  unfold congestion.cubic_ssthresh; simp only [TcpEffect.max64_eq, TcpEffect.greater]
   simp only [lift, bind_ok]
   have hc : (UScalar.cast UScalarTy.U128 (146000#u64 : U64)) = 146000#u128 :=
     UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
@@ -1586,7 +1585,7 @@ theorem cubic_ssthresh_wit :
 
 theorem loss_threshold_146000 :
     congestion.loss_threshold 146000#u64 1460#u64 = ok 73000#u64 := by
-  unfold congestion.loss_threshold seq.max64
+  unfold congestion.loss_threshold; simp only [TcpEffect.max64_eq, TcpEffect.greater]
   obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 146000#u64 (y := 2#u64) (by decide)
   obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
   rw [hq, bind_ok, hm, bind_ok]
@@ -1623,7 +1622,7 @@ theorem cubic_on_loss_wit :
 theorem cubic_on_ece_wit :
     congestion.cubic_on_ece testCubicCong testCubic 146000#u64 =
       ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) := by
-  unfold congestion.cubic_on_ece seq.max64
+  unfold congestion.cubic_on_ece; simp only [TcpEffect.max64_eq, TcpEffect.greater]
   simp only [testCubicCong, testCubic, cubicLossAfter, lift, bind_ok]
   have hw : congestion.cubic_w_max_update 146000#u64 146000#u64 true = ok 146000#u64 := by
     unfold congestion.cubic_w_max_update; simp
@@ -1640,7 +1639,7 @@ theorem cubic_on_ece_wit :
   have hq64 : (UScalar.cast UScalarTy.U64 (102200#u128 : U128)) = 102200#u64 :=
     UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq, UScalarTy.numBits])
   rw [hq64]
-  simp only [show ¬ (102200#u64 < 1460#u64) from by decide, ↓reduceIte, bind_ok]
+  simp only [show ¬ (102200#u64 < 1460#u64) from by decide, ↓reduceIte]
   obtain ⟨m2, hm2, hm2v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
   have hm2_eq : m2 = 2920#u64 := UScalar.eq_of_val_eq (by rw [hm2v]; decide)
   rw [hm2, hm2_eq, bind_ok]
@@ -1987,13 +1986,13 @@ theorem conn_recovery_ack_wit :
   have hcong : nrRow.incarnation.congestion = nrFast := rfl
   rw [hcong, recovery_ack_full_wit, bind_ok]
   unfold arrive.Conn.recovery_acked arrive.Conn.finish_fast_recovery
-  simp only [nrFast, nrRow, row, defSendCold, conn.SendCold.EMPTY, seq.max64, lift, bind_ok, uncurry_apply_pair,
+  simp only [nrFast, nrRow, row, defSendCold, conn.SendCold.EMPTY, TcpEffect.max64_eq, TcpEffect.greater, lift, bind_ok, uncurry_apply_pair,
     Bool.false_eq_true, ↓reduceIte,
     show (200#u64 : U64) > 100#u64 from by decide,
     show (200#u64 : U64) < 4294967296#u64 from by decide,
     show (0#u64 : U64) < 1#u64 from by decide]
   rw [sat_add_u64_eq 200#u64 1#u64 201#u64 (by decide)]
-  simp only [show (201#u64 : U64) < 4294967296#u64 from by decide, ↓reduceIte, bind_ok]
+  simp only [show (201#u64 : U64) < 4294967296#u64 from by decide, ↓reduceIte]
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq asRef asMut asRefRuns asMutRuns _
   exact ⟨_, hm⟩
 
@@ -2004,7 +2003,7 @@ theorem new_ack_full_wit :
   exact recovery_ack_full_wit
 
 theorem sack_window_wit : congestion.sack_window testCong 1000#u64 0#u64 = ok testCong := by
-  unfold congestion.sack_window seq.sub0 seq.min64
+  unfold congestion.sack_window seq.sub0; simp only [TcpEffect.min64_eq, TcpEffect.lesser]
   rw [sat_sub_u64_eq 1000#u64 0#u64 1000#u64 (by decide)]
   simp only [testCong, bind_ok]
   rw [sat_add_u64_eq 65535#u64 1000#u64 66535#u64 (by decide)]
@@ -2793,7 +2792,7 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
   have ha0_0 : a0 = 0#usize := UScalar.eq_of_val_eq (by simpa using ha0v)
   simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok,
     show ¬ (0#usize > 0#usize) from by decide, ↓reduceIte]
-  unfold seq.max64
+  simp only [TcpEffect.max64_eq, TcpEffect.greater]
   rw [sat_add_u64_eq 4294967296#u64 1#u64 4294967297#u64 (by decide)]
   simp only [show (4294967296#u64 < 4294967297#u64) from by decide, ↓reduceIte, bind_ok]
   obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns _
@@ -3785,9 +3784,6 @@ theorem twSaved_not_expired :
     exact absurd h (by decide)
   · rw [hfar] at h
     cases h
-
-theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
-  unfold seq.min64; by_cases h : a < b <;> simp [h]
 
 theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :

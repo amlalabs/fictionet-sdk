@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,7 +233,7 @@ private theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) 
           unfold assemble.merge_from
           obtain ⟨ri, hri⟩ := slice_index_total rs i (by omega)
           have hmax64 : ∃ hv, seq.max64 stop ri.end = ok hv := by
-            unfold seq.max64; split <;> exact ⟨_, rfl⟩
+            exact ⟨_, TcpEffect.max64_eq _ _⟩
           obtain ⟨hv, hhv⟩ := hmax64
           obtain ⟨j, hj, hjv⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by omega))
           obtain ⟨hi', gone, hm, hgle⟩ := merge_from_loop_total rs len (by omega) (len.val - j.val)
@@ -355,7 +357,7 @@ private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize)
         exact ⟨a, b, by simp only [h1, ↓reduceIte, hi1, bind_ok, hrec]⟩
       · by_cases h2 : run.start > cur
         · obtain ⟨m, hm⟩ : ∃ m, seq.min64 run.start max = ok m := by
-            unfold seq.min64; split <;> exact ⟨_, rfl⟩
+            exact ⟨_, TcpEffect.min64_eq _ _⟩
           exact ⟨cur, m, by simp only [h1, h2, ↓reduceIte, hm, bind_ok]⟩
         · by_cases h3 : run.«end» >= max
           · exact ⟨max, max, by simp [h1, h2, h3]⟩
@@ -449,7 +451,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
             else ok (runs, false)) = ok (runs, isNew) := by
           cases inspect <;> cases learned <;> try exact ⟨false, rfl⟩
           have hmax : ∃ m, seq.max64 left runs.dropped = ok m := by
-            unfold seq.max64; split <;> exact ⟨_, rfl⟩
+            exact ⟨_, TcpEffect.max64_eq _ _⟩
           obtain ⟨m, hm⟩ := hmax
           obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs m right hruns.1
           exact ⟨decide (lo < hi), by simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true,

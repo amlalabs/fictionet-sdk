@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -284,7 +285,7 @@ theorem room_new_tx {B E : Type}
           obtain ⟨⟨s1, i⟩, hs1, htm⟩ := bind_ok_inv htm
           simp only [uncurry_apply_pair] at htm
           have hraw_le : raw.val ≤ ts_room.val := by
-            rw [TcpLayerScoreboard.min64_val hraw]; exact Nat.min_le_right _ _
+            rw [TcpEffect.min64_val hraw]; exact Nat.min_le_right _ _
           have hi : i.val ≤ raw.val := by
             split at hs1
             · obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
@@ -296,7 +297,7 @@ theorem room_new_tx {B E : Type}
               obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hs1)
               split at hi3
               · obtain rfl := ok_inj hi3; exact Nat.zero_le _
-              · rw [TcpLayerScoreboard.min64_val hi3]; exact Nat.min_le_left _ _
+              · rw [TcpEffect.min64_val hi3]; exact Nat.min_le_left _ _
             · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hs1); exact le_refl _
           have hti : i = text := (Prod.mk.inj (Prod.mk.inj (ok_inj htm)).2).2
           rw [← hti]; omega

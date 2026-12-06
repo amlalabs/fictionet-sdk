@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +105,7 @@ theorem arrive_observe_rtt_ok {B E : Type}
   cases hm : c.incarnation.min_rtt_sample with
   | none => exact ⟨e, by simp only [hm, bind_ok, ht]⟩
   | some p =>
-    unfold seq.min64
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
     by_cases hlt : p < e
     · exact ⟨p, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩
     · exact ⟨e, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩

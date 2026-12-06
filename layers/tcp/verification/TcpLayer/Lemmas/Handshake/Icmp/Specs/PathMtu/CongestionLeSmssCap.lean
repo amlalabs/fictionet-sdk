@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.Constants
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,15 +44,6 @@ theorem plateau_below_spec (mtu : U64) :
     ∃ r : U32, icmp.plateau_below mtu = ok r := by
   unfold icmp.plateau_below
   repeat (first | exact ⟨_, rfl⟩ | split)
-
-theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok result) :
-    result = if a < b then a else b := by
-  unfold seq.min64 at run
-  split at run <;> rename_i branch
-  · rw [ite_eq_left branch]
-    exact (TcpLayerScoreboard.ok_inj run).symm
-  · rw [ite_eq_right branch]
-    exact (TcpLayerScoreboard.ok_inj run).symm
 
 /-- The pre-data path reduction also caps the initial congestion window: in
 SYN-RECEIVED and at SND.UNA = ISS (no data sent before our SYN is acknowledged,

@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +28,7 @@ set_option linter.unreachableTactic false
 namespace TcpLayerSegmentOut
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt cast_usize_u64
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok usize_lt cast_usize_u64
   cast_u64_usize)
 
 set_option quotPrecheck false in
@@ -105,7 +106,7 @@ theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
       v.val = 0) ∧ v.val ≤ mss.val ∧ v.val ≤ u.val := by
   unfold output.Conn.fits at h
   obtain ⟨w, hw, h⟩ := bind_ok_inv h
-  have hwv := min64_val _ _ _ hw
+  have hwv := TcpEffect.min64_val hw
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have hiv := add_ok _ _ _ hi
   obtain ⟨room, hroom, h⟩ := bind_ok_inv h
@@ -114,8 +115,8 @@ theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
   have e := ok_inj hroom'
   subst e
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := min64_val _ _ _ hi1
-  have hv := min64_val _ _ _ h
+  have hi1v := TcpEffect.min64_val hi1
+  have hv := TcpEffect.min64_val h
   refine ⟨?_, by omega, by omega⟩
   by_cases h0 : v.val = 0
   · exact Or.inr h0
@@ -147,11 +148,11 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     have hne : c.incarnation.send.next.val = c.incarnation.send.una.val := congrArg UScalar.val hfast.1
     have hle : unsent.val ≤ c.incarnation.send.window.val := hfast.2
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv := min64_val _ _ _ hi
-    have hv := min64_val _ _ _ h
+    have hiv := TcpEffect.min64_val hi
+    have hv := TcpEffect.min64_val h
     exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
   · obtain ⟨window, hwin, h⟩ := bind_ok_inv h
-    have hwv := min64_val _ _ _ hwin
+    have hwv := TcpEffect.min64_val hwin
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := add_ok _ _ _ hi
     obtain ⟨usable, husable, h⟩ := bind_ok_inv h
@@ -160,11 +161,11 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     have e := ok_inj husable'
     subst e
     obtain ⟨both, hboth, h⟩ := bind_ok_inv h
-    have hbv := min64_val _ _ _ hboth
+    have hbv := TcpEffect.min64_val hboth
     obtain ⟨b, -, h⟩ := bind_ok_inv h
     obtain ⟨i1, -, h⟩ := bind_ok_inv h
     split at h
-    · have hv := min64_val _ _ _ h
+    · have hv := TcpEffect.min64_val h
       by_cases h0 : v.val = 0
       · exact ⟨Or.inl h0, by omega⟩
       · exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
@@ -248,16 +249,6 @@ theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl :=
   Or.inr (Or.inl (plan_ack_fields iR iM eR eM c pl h))
 
-theorem max64_val (a b v : U64) (h : seq.max64 a b = ok v) : v.val = max a.val b.val := by
-  unfold seq.max64 at h
-  split at h
-  · rename_i hlt
-    have : a.val < b.val := hlt
-    rw [← ok_inj h]; omega
-  · rename_i hge
-    have : ¬ a.val < b.val := hge
-    rw [← ok_inj h]; omega
-
 theorem first_hole_loop_bounds (rows : Slice assemble.Run) (len : Usize) (max : U64) :
     ∀ (n : Nat) (cur : U64) (i : Usize) (hs he : U64),
       len.val - i.val ≤ n → cur.val ≤ max.val →
@@ -285,7 +276,7 @@ theorem first_hole_loop_bounds (rows : Slice assemble.Run) (len : Usize) (max : 
       · rename_i hgt1
         split at h
         · obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-          have hi1v := min64_val _ _ _ hi1
+          have hi1v := TcpEffect.min64_val hi1
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           exact ⟨le_refl _, by omega⟩
         · split at h
@@ -662,7 +653,7 @@ end TcpLayerSegmentOut
 namespace TcpLayerSegmentOut
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt cast_usize_u64
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok usize_lt cast_usize_u64
   cast_u64_usize)
 
 set_option quotPrecheck false in

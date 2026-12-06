@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.Runs.RunsInvDropLen
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,9 +87,9 @@ theorem arrive_hold_early_min_spec {B E : Type}
     (UScalar.sub_spec (x := position) (y := c.recv.next) hpos_ge)
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB { c with incarnation.ack_owed := true } hwf_buf
-  obtain ⟨lim0, hlim0, hlim0v⟩ := min64_spec win rm
+  obtain ⟨lim0, hlim0, hlim0v⟩ := TcpEffect.min64_exists win rm
   obtain ⟨fr, hfr, -⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
-  obtain ⟨lim, hlim, hlimv'⟩ := min64_spec lim0 fr
+  obtain ⟨lim, hlim, hlimv'⟩ := TcpEffect.min64_exists lim0 fr
   have hlimv : lim.val ≤ min win.val rm.val := by
     rw [hlimv', ← hlim0v]; exact Nat.min_le_left _ _
   rw [hoff, bind_ok, hwin, bind_ok, hrm, bind_ok, hlim0, bind_ok, hfr, bind_ok, hlim, bind_ok]
@@ -100,7 +101,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
     simp only [hge, ↓reduceIte, lift, bind_ok]
     obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := lim) (y := offset) (by omega))
-    obtain ⟨cnt, hcnt, hcntv⟩ := min64_spec (UScalar.cast .U64 text) i1
+    obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) i1
     have htext64 : (UScalar.cast .U64 text).val = text.val := cast_usize_u64 text
     have hlim_le_rm : lim.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
       exact le_trans hlimv (by rw [hrmv]; exact Nat.min_le_right _ _)

@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +242,7 @@ theorem arm_idle_spec {B E : Type}
         · simp only [hp, ↓reduceIte]
           obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with incarnation.state := s }
           rw [hrto, bind_ok]
-          obtain ⟨m, hm64, hmv⟩ := max64_spec
+          obtain ⟨m, hm64, hmv⟩ := TcpEffect.max64_exists
             (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
             (core.num.U64.saturating_add c.incarnation.keep_alive_from rto)
           rw [hm64, bind_ok]
@@ -251,7 +253,7 @@ theorem arm_idle_spec {B E : Type}
             rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
             simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
           · simp only [hl, ↓reduceIte, lift, bind_ok]
-            obtain ⟨m2, hm2, hmv2⟩ := max64_spec m
+            obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists m
               (core.num.U64.saturating_add c.incarnation.last_keep_alive rto)
             rw [hm2]
             refine ⟨m2, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
@@ -268,7 +270,7 @@ theorem arm_idle_spec {B E : Type}
           · simp only [hl, ↓reduceIte, lift, bind_ok]
             obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with incarnation.state := s }
             rw [hrto, bind_ok]
-            obtain ⟨m2, hm2, hmv2⟩ := max64_spec
+            obtain ⟨m2, hm2, hmv2⟩ := TcpEffect.max64_exists
               (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
               (core.num.U64.saturating_add c.incarnation.last_keep_alive rto)
             rw [hm2]
@@ -299,7 +301,7 @@ theorem arm_idle_spec {B E : Type}
       { c with incarnation.state := s, incarnation.keep_alive_at := ka }
     have hut_dl_c : (c.incarnation.probe_answered = .Yes → c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) → ut.val = userTimeoutDeadline c := by
       intro hiss; rw [hut_dl hiss]; unfold userTimeoutDeadline; rw [hse]
-    obtain ⟨idle1, hidle1, hidle1v⟩ := min64_spec ka ut
+    obtain ⟨idle1, hidle1, hidle1v⟩ := TcpEffect.min64_exists ka ut
     obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with idle := idle1 }
     refine ⟨ka, ut, idle1, w, ?_, hidle1v, hwv, (fun hcl => ?_), hka_dl, hut_dl_c⟩
     · simp only [hka0, hbo, hka, hut, hidle1, hw, bind_ok]

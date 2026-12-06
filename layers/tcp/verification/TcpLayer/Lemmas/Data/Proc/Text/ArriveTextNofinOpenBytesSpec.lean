@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,9 +181,9 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
       change win.val = c.recv.edge.val - c.recv.next.val at hwinv
       obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
-      obtain ⟨i2, hi2, hi2v⟩ := min64_spec (UScalar.cast .U64 off) win
+      obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) win
       obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf_rx
-      obtain ⟨i4, hi4, hi4v⟩ := min64_spec i2 rm
+      obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
       have hoff64 : (UScalar.cast .U64 off).val = off.val := cast_usize_u64 off
       have hi4_eq : i4.val = hi_acc - c.recv.next.val := by
         rw [hi4v, hi2v, hoff64, hoffv, hwinv, hrmv]; dsimp only [hi_acc]; omega
@@ -279,7 +280,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
           rw [roomValue]
           split <;> omega
         obtain ⟨kept, keptRun, keptValue⟩ :=
-          min64_spec (UScalar.cast .U64 (UScalar.cast .Usize i4)) room
+          TcpEffect.min64_exists (UScalar.cast .U64 (UScalar.cast .Usize i4)) room
         have keptEq : UScalar.cast .Usize kept = UScalar.cast .Usize i4 := by
           apply UScalar.eq_of_val_eq
           have castValue : (UScalar.cast .U64 (UScalar.cast .Usize i4)).val =

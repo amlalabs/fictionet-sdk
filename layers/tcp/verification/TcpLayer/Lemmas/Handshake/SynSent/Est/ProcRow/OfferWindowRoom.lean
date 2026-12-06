@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -226,7 +228,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
             clear h
             right; right
             have hbv : b.val ≤ room.val := by
-              unfold seq.min64 at hb
+              simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hb
               split at hb
               · cases ok_inj hb; exact Nat.le_refl _
               · rename_i hlt; cases ok_inj hb; have : ¬ room.val < _ := hlt; omega
@@ -299,7 +301,7 @@ theorem offer_window_room (lw : PoolProofs.Lawful bR bM) (d d' : conn.Conn B E)
   rw [hwsh'] at hwsh
   obtain rfl := (ok_inj hwsh).symm
   obtain ⟨fld, hfld, h⟩ := bind_ok_inv h
-  obtain ⟨fld', hfld', hfldv⟩ := TcpLayerTopHandshakeConnSpecs.min64_spec wsh 65535#u64
+  obtain ⟨fld', hfld', hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
   rw [hfld'] at hfld
   obtain rfl := (ok_inj hfld).symm
   obtain ⟨fsh, hfsh, h⟩ := bind_ok_inv h
@@ -324,7 +326,7 @@ theorem offer_window_room (lw : PoolProofs.Lawful bR bM) (d d' : conn.Conn B E)
     rw [hfldv, h65]
     exact Nat.min_le_right _ _
   have hmxv : mx.val = max d.incarnation.recv.edge.val ed.val := by
-    unfold seq.max64 at hmx
+    simp only [TcpEffect.max64_eq, TcpEffect.greater] at hmx
     split at hmx
     · rename_i hlt
       have hlt' : d.incarnation.recv.edge.val < ed.val := hlt

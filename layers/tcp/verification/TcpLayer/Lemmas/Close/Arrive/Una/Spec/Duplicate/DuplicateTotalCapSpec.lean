@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Recovery.FinishFastRecoveryTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -354,8 +356,8 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       cases ece_block with
       | false => exact ⟨cg1, rfl, rfl, rfl, rfl, rfl, le_refl _, (fun h => by cases h), (fun _ => rfl), firstFloor⟩
       | true =>
-        obtain ⟨i, hi, hiv⟩ := seq_min64_total cg1.cwnd c.incarnation.congestion.cwnd
-        obtain ⟨i1, hi1, hi1v⟩ := seq_min64_total cg1.ssthresh c.incarnation.congestion.ssthresh
+        obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists cg1.cwnd c.incarnation.congestion.cwnd
+        obtain ⟨i1, hi1, hi1v⟩ := TcpEffect.min64_exists cg1.ssthresh c.incarnation.congestion.ssthresh
         refine ⟨{ cg1 with cwnd := i, ssthresh := i1 }, by simp only [↓reduceIte, hi, bind_ok, hi1], rfl, rfl, rfl, rfl,
           by show i1.val ≤ cg1.ssthresh.val; rw [hi1v]; omega,
           (fun _ => by show i.val ≤ c.incarnation.congestion.cwnd.val; rw [hiv]; omega), (fun h => by cases h), ?_⟩
@@ -605,8 +607,8 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             have h2v : (2#u64).val = 2 := rfl
             obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
               (UScalar.mul_spec (x := 2#u64) (y := cg2.mss) (by rw [u64_max_eq, h2v]; have := hwf2.1; omega))
-            obtain ⟨sc, hsc, hscv⟩ := seq_max64_total i i1
-            obtain ⟨sst, hsst, hsstv⟩ := seq_min64_total cg2.ssthresh sc
+            obtain ⟨sc, hsc, hscv⟩ := TcpEffect.max64_exists i i1
+            obtain ⟨sst, hsst, hsstv⟩ := TcpEffect.min64_exists cg2.ssthresh sc
             have hcap : ∃ cw_cap : U64,
                 (match c.settings.algorithm with
                  | .Reno => do let i2 ← c.incarnation.congestion.cwnd / 2#u64; seq.max64 i2 cg2.mss
@@ -618,7 +620,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
               cases halg : c.settings.algorithm with
               | Reno =>
                 obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
-                obtain ⟨m, hm, hmv⟩ := seq_max64_total q cg2.mss
+                obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists q cg2.mss
                 refine ⟨m, by simp only [hq, bind_ok, hm], ?_, (fun _ => ?_), fun _ => ?_⟩
                 · rw [hmv, hqv]; change max (c.incarnation.congestion.cwnd.val / 2) cg2.mss.val ≤ _; omega
                 · rw [hmv, hqv]; rfl
@@ -637,7 +639,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
                     (by change ¬ cg2.mss.val < c.incarnation.congestion.cwnd.val at hgt; omega),
                     (fun h => by cases h), id⟩
             obtain ⟨cw_cap, hcap, hcaplt, hcapR, capFloor⟩ := hcap
-            obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total sst cw_cap
+            obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists sst cw_cap
             have hcapc : PrevLossCap c = true := by
               have hc := hcond
               rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hc
@@ -667,7 +669,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
               | Reno =>
                 obtain ⟨half, divided, _⟩ := UScalar.div_spec
                   (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
-                obtain ⟨ceiling, bounded, _⟩ := seq_max64_total half cg2.mss
+                obtain ⟨ceiling, bounded, _⟩ := TcpEffect.max64_exists half cg2.mss
                 have chosen : ceiling = cw_cap := by
                   rw [algorithm] at hcap
                   simp only [divided, bind_ok, bounded] at hcap
@@ -746,7 +748,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             have h3v : (3#u64).val = 3 := rfl
             obtain ⟨i, hi, hiv⟩ := ok_of_spec
               (UScalar.mul_spec (x := 3#u64) (y := cg3.mss) (by rw [u64_max_eq, h3v]; have := hwf3.1; omega))
-            obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total cg3.cwnd (core.num.U64.saturating_add cg3.ssthresh i)
+            obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists cg3.cwnd (core.num.U64.saturating_add cg3.ssthresh i)
             have hsat := core.num.U64.saturating_add_val_eq cg3.ssthresh i
             refine ⟨{ cg3 with cwnd := i2 }, ?_, rfl, by show i2.val ≤ cg3.cwnd.val; rw [hi2v]; omega,
               (fun h => by cases h), (fun _ => ?_), ?_⟩

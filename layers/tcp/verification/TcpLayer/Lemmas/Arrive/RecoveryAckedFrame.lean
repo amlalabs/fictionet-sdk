@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -131,7 +132,7 @@ theorem sack_recovery_changes (x d : conn.Conn B E)
   obtain ⟨_, _, hc⟩ := bind_ok_inv hc
   obtain ⟨w, minimum, hc⟩ := bind_ok_inv hc
   have bound : w.val ≤ x.incarnation.congestion.cwnd.val := by
-    unfold seq.min64 at minimum
+    simp only [TcpEffect.min64_eq, TcpEffect.lesser] at minimum
     split at minimum
     · rw [← ok_inj minimum]
     · rename_i notSmaller
@@ -737,8 +738,8 @@ theorem take_text_cap_nokept {B E : Type}
     rw [hfrv]; unfold KeptFin at hnk; split <;> omega
   have hcnt64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_usize_u64 cnt
   obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
-    unfold seq.min64; split <;> exact ⟨_, rfl⟩
-  have hmv := min64_val _ _ _ hm
+    exact ⟨_, TcpEffect.min64_eq _ _⟩
+  have hmv := TcpEffect.min64_val hm
   have hmc : UScalar.cast .Usize m = cnt := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_eq, hmv, hcnt64, Nat.min_eq_left hfr_ge]

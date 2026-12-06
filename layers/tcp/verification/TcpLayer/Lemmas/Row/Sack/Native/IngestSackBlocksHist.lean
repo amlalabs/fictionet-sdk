@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -443,7 +444,7 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
           (isNew = true → ∃ p, runs.dropped.val ≤ p ∧ left.val ≤ p ∧ p < right.val ∧
             ¬ inBoard (boardOf (lwE.view runs.rows) runs.len) p) := by
         cases inspect <;> cases learned <;> try exact ⟨false, rfl, fun e => by cases e⟩
-        obtain ⟨m, hm, mVal⟩ := TcpLayerTopCloseArriveAckSpec.seq_max64_spec left runs.dropped
+        obtain ⟨m, hm, mVal⟩ := TcpEffect.max64_exists left runs.dropped
         obtain ⟨lo, hi, hhole⟩ :=
           TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs m right hruns.1
         refine ⟨decide (lo < hi), by simp only [↓reduceIte, Bool.false_eq_true,

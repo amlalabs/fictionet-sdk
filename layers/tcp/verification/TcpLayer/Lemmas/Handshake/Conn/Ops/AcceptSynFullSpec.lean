@@ -23,6 +23,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -419,8 +420,8 @@ theorem agree_full_spec {B E : Type}
   rw [bind_eq_ok (v := sk) (by dsimp only [sk]; cases hbs : bs1 <;> rfl)]
   let options : U64 :=
     if tsOffer && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64
-  obtain ⟨i3, hi3, hi3v⟩ := min64_spec peer o
-  obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 c.send_cold.path_mss
+  obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists peer o
+  obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 c.send_cold.path_mss
   let outgoingMss := core.num.U64.saturating_sub i4 options
   have hsub : seq.sub0 i4 options = ok outgoingMss := rfl
   have hsend : arrive.Conn.send_mss_for bR bM eR eM

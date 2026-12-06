@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,7 +145,7 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
   have hil : i.val < rows.val.length := Nat.lt_of_lt_of_le hi_lt hok.le_len
   obtain ⟨r, hr, hrv⟩ := ok_of_spec (Slice.index_usize_spec rows i hil)
   have hreq : rows.val[i.val]'hil = r := by simpa using hrv.symm
-  obtain ⟨hi0, hhi0, hhi0v⟩ := max64_spec stop r.«end»
+  obtain ⟨hi0, hhi0, hhi0v⟩ := TcpEffect.max64_exists stop r.«end»
   obtain ⟨j0, hj0, hj0v⟩ := ok_of_spec
     (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
   have hloop : ∀ (fuel : Nat) (hi_cur : U64) (gone j : Usize),

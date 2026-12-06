@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -512,29 +513,15 @@ theorem owe_with_burst_fields
       have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
       obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, le_of_eq hiv⟩
 
-private def minDeadline (a b : U64) : U64 := if a < b then a else b
-
-theorem minDeadline_val (a b : U64) : (minDeadline a b).val = min a.val b.val := by
-  unfold minDeadline
-  split <;> rename_i order
-  · have lt : a.val < b.val := by simpa [UScalar.lt_equiv] using order
-    exact (Nat.min_eq_left lt.le).symm
-  · have nlt : ¬ a.val < b.val := by simpa [UScalar.lt_equiv] using order
-    exact (Nat.min_eq_right (Nat.le_of_not_gt nlt)).symm
-
 def refusalWake (t : conn.Timers) : U64 :=
-  minDeadline (minDeadline (minDeadline t.retransmit seq.FAR)
-    (minDeadline t.time_wait t.ack)) t.idle
-
-private theorem minDeadline_ok (a b : U64) : seq.min64 a b = ok (minDeadline a b) := by
-  unfold seq.min64 minDeadline
-  split <;> rfl
+  TcpEffect.lesser (TcpEffect.lesser (TcpEffect.lesser t.retransmit seq.FAR)
+    (TcpEffect.lesser t.time_wait t.ack)) t.idle
 
 theorem refusalWake_settle (t : conn.Timers) :
     conn.Timers.settle { t with persist := seq.FAR } =
       ok { t with persist := seq.FAR, wake := refusalWake t } := by
   unfold conn.Timers.settle refusalWake
-  simp only [minDeadline_ok, bind_ok]
+  simp only [TcpEffect.min64_eq, bind_ok]
 
 /-- Whether a planned segment occupies sequence space: text, a SYN or a FIN. -/
 def planOccupies (p : output.Plan) : Bool :=

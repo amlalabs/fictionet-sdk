@@ -21,6 +21,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +32,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerSegmentFin
 
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
-open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok min64_val)
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok)
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -104,7 +105,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨raw, rawRun, ht⟩ := bind_ok_inv ht
           obtain ⟨text, textRun, ht⟩ := bind_ok_inv ht
           have rawBound := (TcpLayerSegmentOut.fits_bounds iR iM eR eM c1 u mss raw rawRun).2.2
-          have textVal := min64_val _ _ _ textRun
+          have textVal := TcpEffect.min64_val textRun
           obtain ⟨flag, flagRun, ht⟩ := bind_ok_inv ht
           have flagEq : flag = arrive.ACK ||| arrive.PSH := by
             simp only [lift] at flagRun; exact (ok_inj flagRun).symm
@@ -143,7 +144,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
               · exact (TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM
                   _ u mss sendable sendableRun).2
             obtain ⟨raw, rawRun, htext⟩ := bind_ok_inv htext
-            have rawVal := min64_val _ _ _ rawRun
+            have rawVal := TcpEffect.min64_val rawRun
             obtain ⟨⟨_, _⟩, -, htext⟩ := bind_ok_inv htext
             simp only [uncurry_apply_pair] at htext
             obtain ⟨⟨s1, actual⟩, hsi, htext⟩ := bind_ok_inv htext
@@ -159,7 +160,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
                   split at amountRun
                   · rw [← ok_inj amountRun]
                     exact Nat.zero_le _
-                  · have amountVal := min64_val _ _ _ amountRun
+                  · have amountVal := TcpEffect.min64_val amountRun
                     omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
                 exact ⟨rfl, amountBound⟩

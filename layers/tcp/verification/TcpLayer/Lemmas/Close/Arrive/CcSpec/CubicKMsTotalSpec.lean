@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,7 +96,7 @@ theorem duplicate_raise_floor {c : congestion.Congestion} {v : U64}
     (hv : seq.min64 (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64 = ok v) :
     min c.cwnd.val 1073725440 ≤ v.val := by
   have old : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
-  rw [TcpLayerCongestion.min64_val hv, core.num.U64.saturating_add_val_eq]
+  rw [TcpEffect.min64_val hv, core.num.U64.saturating_add_val_eq]
   change min c.cwnd.val 1073725440 ≤
     min (min (UScalar.max .U64) (c.cwnd.val + c.mss.val)) 1073725440
   omega

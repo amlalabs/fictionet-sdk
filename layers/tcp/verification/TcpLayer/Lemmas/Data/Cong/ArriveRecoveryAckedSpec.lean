@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +66,7 @@ theorem congestion_open_ack_spec (c : congestion.Congestion) (bytes una next : U
   have hsat_ge : ∀ y v : U64, seq.min64 (core.num.U64.saturating_add c.cwnd y) lw = ok v →
       min c.cwnd.val 1073725440 ≤ v.val := by
     intro y v hv
-    obtain ⟨v', hv', hv'v⟩ := min64_spec (core.num.U64.saturating_add c.cwnd y) lw
+    obtain ⟨v', hv', hv'v⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd y) lw
     rw [hv] at hv'
     rw [ok_inj hv', hv'v, core.num.U64.saturating_add_val_eq, u64_scalar_max_val, hlwv]
     have hx : c.cwnd.val < 2 ^ 64 := c.cwnd.bv.isLt
@@ -75,8 +77,8 @@ theorem congestion_open_ack_spec (c : congestion.Congestion) (bytes una next : U
   · simp only [h0, ↓reduceIte]
     by_cases hss : c.cwnd < c.ssthresh
     · simp only [hss, ↓reduceIte]
-      obtain ⟨i, hi, -⟩ := min64_spec bytes c.mss
-      obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+      obtain ⟨i, hi, -⟩ := TcpEffect.min64_exists bytes c.mss
+      obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
       simp only [hi, lift, bind_ok, hlw, hv]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, hsat_ge i v hv, fun _ h => h⟩
     · simp only [hss, ↓reduceIte]
@@ -84,8 +86,8 @@ theorem congestion_open_ack_spec (c : congestion.Congestion) (bytes una next : U
       · simp only [hrd, ↓reduceIte]
         exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Nat.min_le_left _ _, fun _ h => h⟩
       · simp only [hrd, ↓reduceIte]
-        obtain ⟨i, hi, -⟩ := min64_spec bytes c.mss
-        obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+        obtain ⟨i, hi, -⟩ := TcpEffect.min64_exists bytes c.mss
+        obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
         simp only [hi, lift, bind_ok, hlw, hv]
         exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, hsat_ge i v hv, fun _ h => h⟩
 
@@ -110,7 +112,7 @@ theorem congestion_recovery_ack_spec (c : congestion.Congestion) (bytes ack : U6
     cases hrep : c.repair with
     | Sack =>
       obtain ⟨lw, hlw, -⟩ := largest_window_spec
-      obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd c.mss) lw
+      obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) lw
       simp only [lift, bind_ok, ↓reduceIte, hlw, hv]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => by omega, fun _ => rfl,
         fun _ h => h⟩
@@ -181,7 +183,7 @@ theorem congestion_duplicate_ack_spec (c : congestion.Congestion) (flight una ne
   cases hr : c.recovery with
   | Fast =>
     obtain ⟨lw, hlw, -⟩ := largest_window_spec
-    obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd c.mss) lw
+    obtain ⟨v, hv, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) lw
     simp only [bind_ok, ↓reduceIte, lift, hlw, hv]
     exact ⟨_, _, rfl, rfl, rfl, rfl, Or.inl rfl, fun _ _ _ h => h⟩
   | None | Timeout =>
@@ -302,7 +304,7 @@ theorem congestion_cubic_update_est_spec (cb : congestion.Cubic) (cwnd mss acked
     have hden_pos : den.val ≠ 0 := by rw [hdenv, h17, hcw128]; omega
     obtain ⟨i6, hi6, -⟩ := UScalar.div_spec (x := num) (y := den) hden_pos
     obtain ⟨lw, hlw, -⟩ := largest_window_spec
-    obtain ⟨i9, hi9, -⟩ := min64_spec (core.num.U64.saturating_add cb.w_est (UScalar.cast .U64 i6)) lw
+    obtain ⟨i9, hi9, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add cb.w_est (UScalar.cast .U64 i6)) lw
     obtain ⟨i10, hi10, -⟩ := ok_of_spec (UScalar.rem_spec num hden_pos)
     simp only [halpha, lift, hden, hi3, hi5, hnum, hi6, hlw, hi9, hi10, bind_ok]
     exact ⟨_, rfl⟩
@@ -321,7 +323,7 @@ theorem congestion_cubic_w_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 
       obtain ⟨d, hd, -, -⟩ := ok_of_spec (UScalar.sub_spec (x := k_ms) (y := t_ms) (by omega))
       exact ⟨d, hd⟩
   obtain ⟨delta, hdelta_eq⟩ := hdelta
-  obtain ⟨i, hi, hiv⟩ := min64_spec delta congestion.CUBIC_DELTA_MAX_MS
+  obtain ⟨i, hi, hiv⟩ := TcpEffect.min64_exists delta congestion.CUBIC_DELTA_MAX_MS
   have hdmax : congestion.CUBIC_DELTA_MAX_MS.val = 2000000 := congestion.CUBIC_DELTA_MAX_MS_val
   have hi_le : i.val ≤ 2000000 := by rw [hiv, hdmax]; exact Nat.min_le_right _ _
   have hd128 : (UScalar.cast .U128 i).val = i.val := u128_cast_u64_val i
@@ -353,7 +355,7 @@ theorem congestion_cubic_w_spec (w_max k_ms mss t_ms : U64) (hmss : mss.val ≤ 
     obtain ⟨r, hr, -⟩ := ok_of_spec (sub0_spec w_max bytes)
     exact ⟨r, hr⟩
   · simp only [hlt, ↓reduceIte, lift, bind_ok]
-    obtain ⟨r, hr, -⟩ := min64_spec (core.num.U64.saturating_add w_max bytes) lw
+    obtain ⟨r, hr, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add w_max bytes) lw
     exact ⟨r, hr⟩
 
 theorem congestion_cubic_target_spec (cwnd w_max k_ms mss t_ms rtt_ms : U64)
@@ -365,7 +367,7 @@ theorem congestion_cubic_target_spec (cwnd w_max k_ms mss t_ms rtt_ms : U64)
   have h2 : (2#u64).val = 2 := rfl
   obtain ⟨i1, hi1, -⟩ := UScalar.div_spec (x := cwnd) (y := 2#u64) (by omega)
   obtain ⟨lw, hlw, -⟩ := largest_window_spec
-  obtain ⟨up, hup, -⟩ := min64_spec (core.num.U64.saturating_add cwnd i1) lw
+  obtain ⟨up, hup, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add cwnd i1) lw
   simp only [hwn, hi1, lift, hlw, hup, bind_ok]
   split
   · exact ⟨cwnd, rfl⟩
@@ -407,9 +409,9 @@ theorem congestion_cubic_new_ack_spec (c : congestion.Congestion) (cb : congesti
       · simp only [happ, Bool.false_eq_true, ↓reduceIte]
         by_cases hss : c.cwnd <= c.ssthresh
         · simp only [hss, ↓reduceIte]
-          obtain ⟨i, hi, -⟩ := min64_spec acked c.mss
+          obtain ⟨i, hi, -⟩ := TcpEffect.min64_exists acked c.mss
           obtain ⟨lw, hlw, -⟩ := largest_window_spec
-          obtain ⟨i3, hi3, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+          obtain ⟨i3, hi3, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) lw
           simp only [hi, lift, hlw, hi3, bind_ok]
           exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => h⟩
         · simp only [hss, ↓reduceIte]
@@ -441,7 +443,7 @@ theorem congestion_cubic_new_ack_spec (c : congestion.Congestion) (cb : congesti
           rw [ht_ms, bind_ok, hcb_out, bind_ok, hw_now, bind_ok]
           by_cases hrf : w_now < cb_out.w_est
           · simp only [hrf, ↓reduceIte]
-            obtain ⟨i7, hi7, -⟩ := max64_spec c.cwnd cb_out.w_est
+            obtain ⟨i7, hi7, -⟩ := TcpEffect.max64_exists c.cwnd cb_out.w_est
             rw [hi7, bind_ok]
             exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => h⟩
           · simp only [hrf, ↓reduceIte]
@@ -472,9 +474,9 @@ theorem congestion_cubic_new_ack_spec (c : congestion.Congestion) (cb : congesti
                   (by rw [hcnt128, u128_max_eq]; omega))
               have hden_ne : (UScalar.cast .U128 c.cwnd).val ≠ 0 := by rw [hcw128]; omega
               obtain ⟨i11, hi11, -⟩ := UScalar.div_spec (x := num) (y := UScalar.cast .U128 c.cwnd) hden_ne
-              obtain ⟨inc, hinc_eq, -⟩ := min64_spec (UScalar.cast .U64 i11) c.mss
+              obtain ⟨inc, hinc_eq, -⟩ := TcpEffect.min64_exists (UScalar.cast .U64 i11) c.mss
               obtain ⟨lw, hlw, -⟩ := largest_window_spec
-              obtain ⟨i15, hi15, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd inc) lw
+              obtain ⟨i15, hi15, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd inc) lw
               obtain ⟨i16, hi16, -⟩ := ok_of_spec (UScalar.rem_spec num hden_ne)
               simp only [hi10, hnum, hi11, lift, hinc_eq, hlw, hi15, hi16, bind_ok]
               exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun h => h⟩
@@ -497,7 +499,7 @@ theorem congestion_cubic_duplicate_ack_spec (c : congestion.Congestion) (cb : co
   | Fast =>
     simp only [bind_ok, ↓reduceIte, lift]
     obtain ⟨lw, hlw, -⟩ := largest_window_spec
-    obtain ⟨i3, hi3, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd c.mss) lw
+    obtain ⟨i3, hi3, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd c.mss) lw
     simp only [hlw, hi3, bind_ok]
     exact ⟨_, _, _, rfl, rfl, rfl, rfl, Or.inl rfl, fun _ _ h => h⟩
   | None | Timeout =>
@@ -518,7 +520,7 @@ theorem congestion_cubic_duplicate_ack_spec (c : congestion.Congestion) (cb : co
         obtain ⟨i1, hi1, -⟩ := ok_of_spec
           (UScalar.mul_spec (x := 3#u64) (y := c.mss) (by rw [h3v, u64_scalar_max_val]; omega))
         obtain ⟨lw, hlw, -⟩ := largest_window_spec
-        obtain ⟨i4, hi4, -⟩ := min64_spec (core.num.U64.saturating_add red.ssthresh i1) lw
+        obtain ⟨i4, hi4, -⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add red.ssthresh i1) lw
         obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (sub0_spec next 1#u64)
         rw [hloss, bind_ok, uncurry_apply_pair, hi1, bind_ok, hlw, bind_ok, hi4, bind_ok, hi5, bind_ok]
         refine ⟨_, cb_out, .First, rfl, hm, hrep, hre, Or.inr (by rw [hi5v, h1v]), fun hlo hhi hwf => ?_⟩
@@ -639,7 +641,7 @@ theorem arrive_init_recovery_budget_spec {B E : Type}
   obtain ⟨est, hest⟩ := hest_step
   have h2v : (2#u64).val = 2 := rfl
   obtain ⟨half, hhalf, -⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by omega)
-  obtain ⟨bud, hbud, -⟩ := max64_spec half 1#u64
+  obtain ⟨bud, hbud, -⟩ := TcpEffect.max64_exists half 1#u64
   rw [hsf, bind_ok, hdf, bind_ok, hest, bind_ok, hhalf, bind_ok, hbud, bind_ok]
   exact ⟨_, rfl, rfl⟩
 

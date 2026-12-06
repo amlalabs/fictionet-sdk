@@ -23,6 +23,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +32,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRecoverable TcpLayerTopTimersWake
 open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
   TcpLayerTopTimersBurstHost TcpLayerTopTimersDeferred
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -75,7 +76,7 @@ theorem plan_text_le_1460 {B E : Type}
       obtain ⟨f, hf, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       have h1 := fits_le_mss iR iM eR eM c1 unsent m f0 hf0
-      have h2 := min64_val hf
+      have h2 := TcpEffect.min64_val hf
       have h1u : (1#u64).val = 1 := rfl
       split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); dsimp only; omega)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -104,8 +105,8 @@ theorem plan_text_le_1460 {B E : Type}
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
       obtain ⟨txt, htxt, h⟩ := bind_ok_inv h
       have hi_le := sendable_unsent_le_mss iR iM eR eM c1 unsent m i hi
-      have hi1_le := min64_val hi1
-      have htxt_le := min64_val htxt
+      have hi1_le := TcpEffect.min64_val hi1
+      have htxt_le := TcpEffect.min64_val htxt
       split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         simp only [lift, bind_ok] at h
@@ -143,7 +144,7 @@ theorem plan_text_le_1460 {B E : Type}
             obtain ⟨⟨r2, b⟩, _, htxt⟩ := bind_ok_inv htxt; simp only [uncurry_apply_pair] at htxt
             obtain ⟨⟨s1, i1⟩, hi1, htxt⟩ := bind_ok_inv htxt; simp only [uncurry_apply_pair] at htxt
             have h1 := sendable_pick_le_mss iR iM eR eM _ counted unsent m i hi
-            have h2 := min64_val hraw
+            have h2 := TcpEffect.min64_val hraw
             have h3 : i1.val ≤ raw.val := by
               split at hi1
               · obtain ⟨_, _, hi1⟩ := bind_ok_inv hi1
@@ -155,7 +156,7 @@ theorem plan_text_le_1460 {B E : Type}
                 obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi1)
                 split at ht1
                 · obtain rfl := ok_inj ht1; exact Nat.zero_le _
-                · have bound := min64_val ht1; omega
+                · have bound := TcpEffect.min64_val ht1; omega
               · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi1); exact le_refl _
             obtain ⟨_, _, rfl⟩ := Prod.mk.inj (ok_inj htxt)
             omega
@@ -232,8 +233,8 @@ theorem plan_text_le_1460 {B E : Type}
         · cases ok_inj limited
         · obtain rfl := Option.some.inj (ok_inj limited)
           have mssBound := data_mss_cold_le iR iM eR eM c1 mss mssResult
-          have roomBound := min64_val roomResult
-          have textBound := min64_val textResult
+          have roomBound := TcpEffect.min64_val roomResult
+          have textBound := TcpEffect.min64_val textResult
           dsimp only
           omega
   have hnew_cold : ∀ (c1 : conn.Conn B E) (unsent : U64),
@@ -359,8 +360,8 @@ theorem plan_text_le_1460 {B E : Type}
               obtain rfl := Option.some.inj (ok_inj ho)
               have hte := plan_again_text_eq iR iM eR eM _ _ txt p1 hp1
               have hm_le := data_mss_le iR iM eR eM _ m hm_ok
-              have hi6_le := min64_val hi6
-              have htxt_le := min64_val htxt
+              have hi6_le := TcpEffect.min64_val hi6
+              have htxt_le := TcpEffect.min64_val htxt
               rw [hte]; dsimp only at hm_le; omega
         · unfold output.Conn.plan_first at ho
           obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
@@ -390,8 +391,8 @@ theorem plan_text_le_1460 {B E : Type}
           · obtain rfl := Option.some.inj (ok_inj ho)
             have hte := plan_again_text_eq iR iM eR eM _ _ i4 p1 hp1
             have hm_le := data_mss_le iR iM eR eM _ m hm_ok
-            have hi3_le := min64_val hi3
-            have hi4_le := min64_val hi4
+            have hi3_le := TcpEffect.min64_val hi3
+            have hi4_le := TcpEffect.min64_val hi4
             rw [hte]; dsimp only at hm_le; omega
   cases (TcpEffect.plan_effect iR iM eR eM c _).mp hp with
   | ack _ ho hp => rw [plan_ack_text_zero iR iM eR eM c pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _

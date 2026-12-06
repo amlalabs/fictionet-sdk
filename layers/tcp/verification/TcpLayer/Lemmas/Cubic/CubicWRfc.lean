@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,7 +181,7 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
       rw [ite_eq_right hlt']
       exact (sub_ok_val hdelta).2
   have hi_val : i.val = min delta.val deltaMaxMs := by
-    rw [min64_val hi, cubic_delta_max_val]
+    rw [TcpEffect.min64_val hi, cubic_delta_max_val]
   have hd_val : (UScalar.cast .U128 i).val = i.val := cast_u64_to_u128_val i
   have hi1_val : i1.val = i.val * i.val := by rw [mul_ok_val hi1, hd_val]
   have hd3_val : d3.val = i.val * i.val * i.val := by rw [mul_ok_val hd3, hi1_val, hd_val]
@@ -223,7 +224,7 @@ theorem cubic_w_rfc (w_max k_ms mss t_ms out : U64)
       rw [ite_eq_left hlt', sub0_val h]
     · rename_i hge
       have hge' : ¬ (t_ms.val < k_ms.val) := hge
-      rw [ite_eq_right hge', min64_val h, sat_add_u64_val, hi5_val]
+      rw [ite_eq_right hge', TcpEffect.min64_val h, sat_add_u64_val, hi5_val]
       omega
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hlt
@@ -420,7 +421,7 @@ theorem cubic_update_est_rfc (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
     have hi8_val : i8.val = maxWindow := largest_window_val hi8
     have hmw_le : maxWindow ≤ 18446744073709551615 := by rw [hmw_val]; decide
     have hi9_val : i9.val = min (cb.w_est.val + num.val / den.val) maxWindow := by
-      rw [min64_val hi9, sat_add_u64_val, hinc_val, hi8_val]
+      rw [TcpEffect.min64_val hi9, sat_add_u64_val, hinc_val, hi8_val]
       omega
     refine ⟨fun hz => absurd hz hcz, fun hpos => ?_⟩
     dsimp only
@@ -593,9 +594,9 @@ theorem cubic_ca_delta_pos_step (c c' : congestion.Congestion) (cb_out cb' : con
     rw [hi16v]
     omega
   have hincv : inc.val = min (num.val / c.cwnd.val) c.mss.val := by
-    rw [min64_val hinc, cast_u128_to_u64_val i11 hi11_lt, hi11v]
+    rw [TcpEffect.min64_val hinc, cast_u128_to_u64_val i11 hi11_lt, hi11v]
   have hi15v : i15.val = min (c.cwnd.val + inc.val) maxWindow := by
-    rw [min64_val hi15, sat_add_u64_val, largest_window_val hi14]
+    rw [TcpEffect.min64_val hi15, sat_add_u64_val, largest_window_val hi14]
     omega
   have hi17v : (UScalar.cast .U64 i16).val = num.val % c.cwnd.val := by
     rw [cast_u128_to_u64_val i16 hi16_lt, hi16v]

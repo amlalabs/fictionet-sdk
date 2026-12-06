@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,9 +142,9 @@ theorem assemble_hole_pipe_spec (from_ to_ edge rxt : U64)
     ∃ p : U64, assemble.hole_pipe from_ to_ edge rxt = ok p ∧
       p.val ≤ 2 * (to_.val - from_.val) := by
   unfold assemble.hole_pipe
-  obtain ⟨m1, hm1, hm1v⟩ := max64_spec from_ edge
+  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.max64_exists from_ edge
   obtain ⟨live, hlive, hlivev⟩ := ok_of_spec (sub0_spec to_ m1)
-  obtain ⟨m2, hm2, hm2v⟩ := min64_spec to_ rxt
+  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists to_ rxt
   obtain ⟨ag, hag, hagv⟩ := ok_of_spec (sub0_spec m2 from_)
   obtain ⟨p, hp, hpv⟩ := ok_of_spec
     (UScalar.add_spec (x := live) (y := ag) (by rw [u64_scalar_max_val]; omega))
@@ -261,7 +263,7 @@ theorem assemble_first_hole_spec {E : Type}
           · simp only [h1, ↓reduceIte]
             by_cases h2 : run.start > cur
             · simp only [h2, ↓reduceIte]
-              obtain ⟨m, hm, -⟩ := min64_spec run.start max_
+              obtain ⟨m, hm, -⟩ := TcpEffect.min64_exists run.start max_
               rw [hm, bind_ok]; exact ⟨cur, m, rfl⟩
             · simp only [h2, ↓reduceIte]
               by_cases h3 : run.«end» >= max_
@@ -284,7 +286,7 @@ theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U
   have hs1v : s1.val = min (UScalar.max .U64) (c.ssthresh.val + diff.val) :=
     core.num.U64.saturating_add_val_eq c.ssthresh diff
   have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := u64_scalar_max_val
-  obtain ⟨cw, hcw, hcwv⟩ := min64_spec c.cwnd s1
+  obtain ⟨cw, hcw, hcwv⟩ := TcpEffect.min64_exists c.cwnd s1
   rw [hdiff, bind_ok]
   simp only [lift, bind_ok]
   rw [hcw, bind_ok]
@@ -331,7 +333,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
       · simp only [hlt, ↓reduceIte]
         exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
       · simp only [hlt, ↓reduceIte]
-        obtain ⟨m1, hm1, -⟩ := max64_spec c.incarnation.send.una c.incarnation.send_cold.rxt
+        obtain ⟨m1, hm1, -⟩ := TcpEffect.max64_exists c.incarnation.send.una c.incarnation.send_cold.rxt
         obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le
         simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
         by_cases hge : h0 >= h1

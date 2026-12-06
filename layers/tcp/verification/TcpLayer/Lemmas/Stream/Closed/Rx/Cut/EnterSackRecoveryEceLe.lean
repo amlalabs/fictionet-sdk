@@ -39,6 +39,8 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,7 +94,7 @@ theorem cap_successive_loss_le {x d : conn.Conn B E} {una cw th : U64}
     rw [← ok_inj h]
     refine ⟨rfl, ?_⟩
     change s2.val ≤ _
-    rw [TcpLayerCongestion.min64_val s2Run]; exact Nat.min_le_left _ _
+    rw [TcpEffect.min64_val s2Run]; exact Nat.min_le_left _ _
 
 #print axioms cap_successive_loss_le
 
@@ -113,14 +115,14 @@ theorem cap_successive_loss_cwnd {x d : conn.Conn B E} {una cw th : U64}
     obtain ⟨s3, s3Run, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     change s3.val ≤ _
-    rw [TcpLayerCongestion.min64_val s3Run]
+    rw [TcpEffect.min64_val s3Run]
     refine (Nat.min_le_right _ _).trans ((?_ : w.val ≤ max cw.val x.congestion.mss.val).trans
       (Nat.le_max_right _ _))
     cases algorithm : x.settings.algorithm <;> rw [algorithm] at wRun
     · obtain ⟨q, qRun, wRun⟩ := bind_ok_inv wRun
       obtain ⟨m, mRun, wRun⟩ := bind_ok_inv wRun
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj wRun)
-      rw [TcpLayerCongestion.max64_val mRun]
+      rw [TcpEffect.max64_val mRun]
       obtain ⟨q', qRun', qVal'⟩ := UScalar.div_spec (x := cw) (y := 2#u64) (by decide)
       rw [qRun'] at qRun
       obtain rfl := ok_inj qRun
@@ -208,12 +210,12 @@ theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended : Bool}
   obtain ⟨t, tRun, thresholdRun⟩ := bind_ok_inv thresholdRun
   obtain rfl := (ok_inj thresholdRun).symm
   have tle : t.val ≤ row.congestion.ssthresh.val := by
-    rw [TcpLayerCongestion.min64_val tRun]; exact Nat.min_le_right _ _
+    rw [TcpEffect.min64_val tRun]; exact Nat.min_le_right _ _
   obtain ⟨c1mss, c1ss⟩ := cap_successive_loss_le capRun
   obtain ⟨cw, cwRun, eceRun⟩ := bind_ok_inv eceRun
   obtain rfl := (ok_inj eceRun).symm
   have cwle : cw.val ≤ row.congestion.cwnd.val := by
-    rw [TcpLayerCongestion.min64_val cwRun]; exact Nat.min_le_right _ _
+    rw [TcpEffect.min64_val cwRun]; exact Nat.min_le_right _ _
   have clearCong : self3.congestion = { self1.congestion with cwnd := cw } := by
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun

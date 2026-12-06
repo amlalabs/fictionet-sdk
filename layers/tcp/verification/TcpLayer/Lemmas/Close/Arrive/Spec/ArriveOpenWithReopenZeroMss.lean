@@ -29,6 +29,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -596,7 +597,7 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
   set sl := lwB.view c.recv_buffer.storage
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
   rw [hrm, bind_ok, bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
+  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) 65535#u64
   have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
   have hfld_cap : fld.val ≤ sl.length := by
     have hc : (UScalar.cast .U64 rm : U64).val ≤ sl.length := by

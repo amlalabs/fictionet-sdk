@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +38,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 /-! # Phase 1 (`Handshake`) connection-level `*_spec` lemmas and refusal `CallObl` helpers
 
 Reusable thin per-function `*_spec` lemmas (named projections only) for:
-* `min64_spec`, `timers_settle_spec` (exact 5-way `min`),
+* `TcpEffect.min64_exists`, `timers_settle_spec` (exact 5-way `min`),
 * `refresh_cold_mask_spec` (all non-`cold_mask` fields unchanged + `COLD_DEFERRED` bit preserved),
 * `shift_for_spec` (matches `tcpShiftFor capacity.val` and `≤ 14`),
 * `user_timeout_deadline_spec`, `arm_idle_spec`, `start_idle_spec`, `heard_spec`,
@@ -45,23 +47,14 @@ Reusable thin per-function `*_spec` lemmas (named projections only) for:
 
 /-! ## `seq.min64` and `conn.Timers.settle` -/
 
-theorem min64_spec (a b : U64) :
-    ∃ m, seq.min64 a b = ok m ∧ m.val = min a.val b.val := by
-  unfold seq.min64
-  by_cases h : a < b
-  · have hlt : a.val < b.val := h
-    exact ⟨a, by simp [h], by omega⟩
-  · have hge : b.val ≤ a.val := by have : ¬ a.val < b.val := h; omega
-    exact ⟨b, by simp [h], by omega⟩
-
 theorem timers_settle_spec (t : conn.Timers) :
     ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
       w.val = min t.retransmit.val (min t.persist.val (min t.time_wait.val (min t.ack.val t.idle.val))) := by
   unfold conn.Timers.settle
-  obtain ⟨m1, hm1, hm1v⟩ := min64_spec t.retransmit t.persist
-  obtain ⟨m2, hm2, hm2v⟩ := min64_spec t.time_wait t.ack
-  obtain ⟨m3, hm3, hm3v⟩ := min64_spec m1 m2
-  obtain ⟨m4, hm4, hm4v⟩ := min64_spec m3 t.idle
+  obtain ⟨m1, hm1, hm1v⟩ := TcpEffect.min64_exists t.retransmit t.persist
+  obtain ⟨m2, hm2, hm2v⟩ := TcpEffect.min64_exists t.time_wait t.ack
+  obtain ⟨m3, hm3, hm3v⟩ := TcpEffect.min64_exists m1 m2
+  obtain ⟨m4, hm4, hm4v⟩ := TcpEffect.min64_exists m3 t.idle
   rw [hm1, bind_ok, hm2, bind_ok, hm3, bind_ok, hm4, bind_ok]
   exact ⟨m4, rfl, by omega⟩
 
@@ -193,13 +186,6 @@ theorem shift_for_spec (capacity : Usize) :
 
 /-! ## `alive.Conn` helpers (`user_timeout_deadline`, `arm_idle`, `start_idle`, `heard`) -/
 
-theorem max64_spec (a b : U64) :
-    ∃ m : U64, seq.max64 a b = ok m ∧ m.val = max a.val b.val := by
-  unfold seq.max64
-  by_cases h : a < b
-  · simp only [h, ↓reduceIte]; exact ⟨b, rfl, by scalar_tac⟩
-  · simp only [h, ↓reduceIte]; exact ⟨a, rfl, by scalar_tac⟩
-
 theorem rto_ms_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -315,7 +301,7 @@ theorem user_timeout_deadline_spec {B E : Type}
         · simp only [hka2, ↓reduceIte, lift, bind_ok]
           obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM c
           rw [hrto, bind_ok]
-          obtain ⟨m, hm, hmv⟩ := max64_spec
+          obtain ⟨m, hm, hmv⟩ := TcpEffect.max64_exists
             (core.num.U64.saturating_add c.incarnation.last_heard c.settings.user_timeout_ms)
             (core.num.U64.saturating_add c.incarnation.keep_alive_from rto)
           rw [hm]
