@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.Now
+import LinkLayer.Top.Deps.RouterAdvertisedSolicit
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 import Library
@@ -533,100 +534,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       discovery.Link.router_advertised Mem st t env rd = ok st' →
       SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t env rd hra hso
-    unfold discovery.Link.router_advertised at hra
-    cases hrh : rd.header with
-    | RouterSolicitation | NeighborSolicitation _ | NeighborAdvertisement _ _ _ _ | Redirect _ _ =>
-      rw [hrh] at hra; rw [ok.injEq] at hra; rw [← hra]; exact hso
-    | RouterAdvertisement _ _ _ router_lifetime _ _ =>
-      rw [hrh] at hra
-      dsimp only at hra
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨s1, ha1, hra⟩ := bind_ok_elim hra
-      have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs ha1).2 hso
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨p22, hp22, hra⟩ := bind_ok_elim hra
-      rcases p22 with ⟨_, _, _, _, _, _, _, _, _, _, _, i8, i9, _, _, _, _, i12, i13, w, _, _⟩
-      have hp22_rs : (i8, i9, i12, i13, w) = rsFields s1.nd := by
-        split at hp22
-        · obtain ⟨_, n, hsr, hp22⟩ := bind_pair_ok_elim hp22
-          have hsr_rs : rsFields n = rsFields s1.nd := by
-            unfold nd.Nd.sample_reachable at hsr
-            obtain ⟨_, _, -, hsr⟩ := bind_pair_ok_elim hsr
-            rw [ok.injEq, Prod.mk.injEq] at hsr; rw [← hsr.2]; rfl
-          have h := ok.injEq.mp hp22
-          have h1 : (i8, i9, i12, i13, w) = rsFields n := by
-            rcases h with ⟨-, -, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
-          exact h1.trans hsr_rs
-        · have h := ok.injEq.mp hp22
-          rcases h with ⟨-, -, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-      obtain ⟨s2, hs2, hra⟩ := bind_ok_elim hra
-      have h2_rs : rsFields s2.nd = rsFields s1.nd := by
-        split at hs2
-        · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-          obtain ⟨_, s3, how, hs2⟩ := bind_pair_ok_elim hs2
-          rw [ok.injEq] at hs2; rw [← hs2]
-          exact (owe_up_now_rs how).2.trans hp22_rs
-        · rw [ok.injEq] at hs2; rw [← hs2]; exact hp22_rs
-      obtain ⟨s3, hrl, hra⟩ := bind_ok_elim hra
-      have h3_rs : rsFields s3.nd = rsFields s2.nd := by
-        unfold discovery.Link.router_lifetime at hrl
-        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-        split at hrl
-        · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          split at hrl
-          · obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-            obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-            obtain ⟨n1, hd1, hrl⟩ := bind_ok_elim hrl
-            obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-            rw [ok.injEq] at hrl; rw [← hrl]
-            exact by simpa [rsFields] using drop_router_rs hd1
-          · rw [ok.injEq] at hrl; rw [← hrl]
-        · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨n, _, hn, hrl⟩ := bind_pair_ok_elim hrl
-          have hn_rs : rsFields n = rsFields s2.nd := by
-            split at hn
-            · obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-              obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-              obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-              obtain ⟨n1, hn1, hn⟩ := bind_ok_elim hn
-              have h1 : rsFields n1 = rsFields s2.nd := by
-                split at hn1
-                · exact drop_router_rs hn1
-                · rw [ok.injEq] at hn1; rw [← hn1]
-              obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-              rw [ok.injEq, Prod.mk.injEq] at hn; rw [← hn.1]; exact h1
-            · rw [ok.injEq, Prod.mk.injEq] at hn; rw [← hn.1]
-          obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-          obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-          have hsc : rsFields s3.nd = rsFields n := by simpa [rsFields] using (schedule_now_rs hrl).2
-          exact hsc.trans hn_rs
-      obtain ⟨s4, hs4, hra⟩ := bind_ok_elim hra
-      have hso4 : SolicitAtInv s4 := by
-        split at hs4
-        · rw [ok.injEq] at hs4; rw [← hs4]
-          intro hc; exact absurd rfl hc
-        · rw [ok.injEq] at hs4; rw [← hs4]
-          exact solicitAtInv_of_rsFields (h3_rs.trans h2_rs) hso1
-      split at hra
-      · obtain ⟨s5, href, hra⟩ := bind_ok_elim hra
-        obtain ⟨_, -, hra⟩ := bind_ok_elim hra
-        rw [ok.injEq] at hra; rw [← hra]
-        have href_rs : rsFields s5.nd = rsFields s4.nd := by
-          unfold discovery.Link.refresh_deadlines at href
-          obtain ⟨_, -, href⟩ := bind_ok_elim href
-          obtain ⟨_, -, href⟩ := bind_ok_elim href
-          obtain ⟨_, -, href⟩ := bind_ok_elim href
-          rw [ok.injEq] at href; rw [← href]; rfl
-        exact solicitAtInv_of_rsFields href_rs hso4
-      · rw [ok.injEq] at hra; rw [← hra]; exact hso4
+    exact router_advertised_solicitAtInv hra hso
   have hdisc_step : ∀ (st st' : ArrayLink) (t : U64) (fr : Std.Array U8 6#usize) (p : Slice U8) (b : Bool),
       discovery.Link.discovery Mem st t fr p = ok (b, st') → SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t fr p b hd hso

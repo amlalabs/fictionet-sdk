@@ -10,7 +10,8 @@ import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.ResCap.Nd
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
-import LinkLayer.Effect.Arp
+import LinkLayer.Effect.Discovery.RouterAdvertised
+import LinkLayer.Effect.Nd.SampleFrom
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -23,74 +24,71 @@ set_option autoImplicit false
 
 namespace LinkLayerResCap
 
+/-- An entry `ra_learn` leaves INCOMPLETE was INCOMPLETE before. -/
+private theorem ra_learn_incomplete {slla : Option (Std.Array U8 6#usize)} {bef aft : Option nd.Entry}
+    (haft : nd.ra_learn slla bef = ok aft) :
+    ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by
+  intro en heq hinc
+  unfold nd.ra_learn at haft
+  cases bef with
+  | none =>
+    cases hs : slla <;> (simp only [hs, ok.injEq] at haft; rw [← haft] at heq; cases heq; try cases hinc)
+  | some b =>
+    cases hs : slla with
+    | none => simp only [hs, ok.injEq] at haft; rw [← haft] at heq; cases heq; exact ⟨b, rfl, hinc⟩
+    | some _ =>
+      simp only [hs] at haft
+      obtain ⟨_, -, haft⟩ := result_bind_eq_ok haft
+      split_ifs at haft
+      · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; exact ⟨b, rfl, hinc⟩
+      · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; cases hinc
+
+/-- The Reachable Time step of a Router Advertisement keeps the cache. -/
+private theorem raReachable_cache {n n1 : ArrayNd} {hop : U8} {reachable : U64}
+    (h : LinkEffect.RaReachable Mem n hop reachable n1) : n1.cache = n.cache := by
+  cases h with
+  | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps Mem sample]
+  | keep _ => rfl
+
+/-- The parameters report of a Router Advertisement keeps the invariant. -/
+private theorem raReport_resCapInv {s1 s2 : ArrayLink} {n : ArrayNd}
+    (h : LinkEffect.RaReport Mem s1 n s2) (hr : ResCapInv s1) (hcache : n.cache = s1.nd.cache) :
+    ResCapInv s2 := by
+  cases h with
+  | report _ _ owe => exact (owe_up_preserves_resCapInv owe (resCapInv_frame hr rfl hcache (le_refl _))).1
+  | quiet _ => exact resCapInv_frame hr rfl hcache (le_refl _)
+
+/-- Ending the router solicitations keeps the invariant. -/
+private theorem raSolicited_resCapInv {s : ArrayLink} (lifetime : U16) (hr : ResCapInv s) :
+    ResCapInv (LinkEffect.raSolicited lifetime s) := by
+  unfold LinkEffect.raSolicited
+  split
+  · exact resCapInv_frame hr rfl rfl (le_refl _)
+  · exact hr
+
+/-- The deadlines step of a Router Advertisement keeps the invariant. -/
+private theorem raDeadlines_resCapInv {s s' : ArrayLink} {timing : Bool} (hr : ResCapInv s)
+    (h : LinkEffect.RaDeadlines Mem s timing s') : ResCapInv s' := by
+  cases h with
+  | refresh _ refresh _ => exact resCapInv_frame (refresh_deadlines_resCapInv refresh hr) rfl rfl (le_refl _)
+  | keep _ => exact hr
+
 private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     {env : ndwire.Envelope} {rd : ndwire.Read}
     (hr : ResCapInv s) (h : discovery.Link.router_advertised Mem s now env rd = ok s') :
     ResCapInv s' := by
-  unfold discovery.Link.router_advertised at h
-  cases hhdr : rd.header with
-  | RouterSolicitation | NeighborSolicitation _ | NeighborAdvertisement _ _ _ _ | Redirect _ _ =>
-    simp only [hhdr, ok.injEq] at h; subst h; exact hr
-  | RouterAdvertisement _ _ _ _ _ _ =>
-    simp only [hhdr] at h
-    obtain ⟨bef, hbef, h⟩ := result_bind_eq_ok h
-    obtain ⟨aft, haft, h⟩ := result_bind_eq_ok h
-    have hra : ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by
-      intro en heq hinc
-      unfold nd.ra_learn at haft
-      cases bef with
-      | none =>
-        cases hs : rd.slla <;> (simp only [hs, ok.injEq] at haft; rw [← haft] at heq; cases heq; try cases hinc)
-      | some b =>
-        cases hs : rd.slla with
-        | none => simp only [hs, ok.injEq] at haft; rw [← haft] at heq; cases heq; exact ⟨b, rfl, hinc⟩
-        | some _ =>
-          simp only [hs] at haft
-          obtain ⟨_, -, haft⟩ := result_bind_eq_ok haft
-          split_ifs at haft
-          · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; exact ⟨b, rfl, hinc⟩
-          · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; cases hinc
-    obtain ⟨s1, hap, h⟩ := result_bind_eq_ok h
-    have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun en heq hinc => by
+  cases (LinkEffect.router_advertised_effect Mem s now env rd s').mp h with
+  | other _ => exact hr
+  | advertised steps =>
+    have hra := ra_learn_incomplete steps.learn
+    have hr1 := (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun en heq hinc => by
       obtain ⟨b, hb, hbinc⟩ := hra en heq hinc
-      exact entry_some_pending (hb ▸ hbef) hbinc) hap).1
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨r22, hr22, h⟩ := result_bind_eq_ok h
-    rcases r22 with ⟨t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, i10, i11, a, e, i12, i13, w, w1, i14⟩
-    have ht1 : t1 = s1.nd.cache := by
-      split_ifs at hr22
-      · obtain ⟨⟨_, n⟩, hsr, hr22⟩ := result_bind_eq_ok hr22
-        have hnc : n.cache = s1.nd.cache := by
-          unfold nd.Nd.sample_reachable at hsr
-          obtain ⟨⟨_, _⟩, -, hsr⟩ := result_bind_eq_ok hsr
-          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hsr; rw [← hsr.2]
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hr22
-        rw [← hr22.2.2.1]; exact hnc
-      · simp only [ok.injEq, Prod.mk.injEq] at hr22; exact hr22.2.2.1.symm
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-    have hr2 : ResCapInv s2 := by
-      split_ifs at hs2
-      · obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-        obtain ⟨⟨_, s3⟩, howe, hs2⟩ := result_bind_eq_ok hs2
-        simp only [uncurry_apply_pair, ok.injEq] at hs2; subst hs2
-        exact (owe_up_preserves_resCapInv howe (resCapInv_frame hr1 rfl ht1 (le_refl _))).1
-      · rw [ok.injEq] at hs2; subst hs2; exact resCapInv_frame hr1 rfl ht1 (le_refl _)
-    obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
-    have hrl := router_lifetime_fields hs3
-    have hr3 : ResCapInv s3 := resCapInv_frame hr2 hrl.1 hrl.2.1 (by rw [hrl.2.2])
-    obtain ⟨s4, hs4, h⟩ := result_bind_eq_ok h
-    have hr4 : ResCapInv s4 := by
-      split_ifs at hs4 <;> (rw [ok.injEq] at hs4; subst hs4; exact resCapInv_frame hr3 rfl rfl (le_refl _))
-    split_ifs at h
-    · obtain ⟨s5, hs5, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      rw [ok.injEq] at h; subst h
-      exact resCapInv_frame (refresh_deadlines_resCapInv hs5 hr4) rfl rfl (le_refl _)
-    · rw [ok.injEq] at h; subst h; exact hr4
+      exact entry_some_pending (hb ▸ steps.entry) hbinc) steps.apply6).1
+    have hcache := raReachable_cache steps.draw
+    have hr2 := raReport_resCapInv steps.report hr1 hcache
+    have hrl := router_lifetime_fields steps.lifetime
+    have hr3 := resCapInv_frame hr2 hrl.1 hrl.2.1 (by rw [hrl.2.2])
+    exact raDeadlines_resCapInv (raSolicited_resCapInv _ hr3) steps.deadlines
 
 private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     {target dst : U128} {tlla : Option (Std.Array U8 6#usize)}
