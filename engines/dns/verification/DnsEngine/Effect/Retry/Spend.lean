@@ -73,10 +73,10 @@ theorem spend_effect (s s' : Dns L S A C Q P X) (slot : Usize) :
 
 /-- A spend changes the `lookups` and `client_credits` parts only. -/
 theorem SpendRun.same {s s' : Dns L S A C Q P X} {slot : Usize} (run : SpendRun s slot s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits] → p.Same s s' := by
   cases run with
   | spent => unfold withRow; dns_same
-  | idle => intro p _; exact DnsPart.Same.refl p s
+  | idle => intro p _; exact Part.Same.refl p s
 
 /-- A spend runs on a slot in range, and with work left when the resolver
 holds the two credits. -/

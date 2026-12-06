@@ -23,7 +23,7 @@ def withRow (s : Dns L S A C Q P X) (slot : Usize) (row : Pending S A) : Dns L S
 
 /-- Writing a row back keeps every part but `lookups`. -/
 theorem withRow_same (s : Dns L S A C Q P X) (slot : Usize) (row : Pending S A) :
-    ∀ p, p ∉ [DnsPart.lookups] → p.Same s (withRow s slot row) := by
+    ∀ p, p ∉ [Part.lookups] → p.Same s (withRow s slot row) := by
   unfold withRow; dns_same
 
 theorem withRow_order (s : Dns L S A C Q P X) (slot : Usize) (row : Pending S A) :

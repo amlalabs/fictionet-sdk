@@ -43,7 +43,7 @@ theorem arm_server_eq (p : Pending S A) (server : Usize) :
 
 /-- `arm_server` changes only the server send times. -/
 theorem armed_frame (p : Pending S A) (server : Usize) :
-    ∀ k, k ∉ [PendingPart.server_next] → k.Same p (armed p server) := by
+    ∀ k, k ∉ [PendingPart.serverNext] → k.Same p (armed p server) := by
   unfold armed
   split
   · exact fun k _ => PendingPart.same_of_eq rfl k

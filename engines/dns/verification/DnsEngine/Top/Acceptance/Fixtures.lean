@@ -1,4 +1,5 @@
 import Queue
+import DnsEngine.Record.Build
 import DnsEngine.Effect.Config
 import DnsEngine.Effect.Names
 import DnsEngine.Effect.Reply
@@ -60,28 +61,13 @@ def epBcast : Endpoint :=
 /-- A server holding only 192.0.2.1. -/
 def ownSl : Slice Address := sl [addr192] (by simp; scalar_tac)
 
-def sampleCfg : Config 1#usize 1#usize where
-  work_limit := 1#u32
-  max_retained := 1#u64
-  max_lookups := 1#u32
-  udp_receive := 1232#u16
-  udp_minimum := 2000#u32
-  no_history := 5000#u32
-  retry_limit := 2#u32
-  tcp_wait := 5000#u64
-  server_idle := 1000#u64
-  sources := Array.make 1#usize [ep53] (by decide)
-  source_count := 1#usize
-  excluded := Array.make 1#usize [2048#u16] (by decide)
-  excluded_count := 1#usize
-  unicast := Array.make 1#usize [addr192] (by decide)
-  unicast_count := 1#usize
-
-def emptyRtts : slots.Slots Rtt 1024#usize :=
-  ⟨Array.repeat 1024#usize Rtt.ZERO, Array.repeat 1024#usize 0#u16, 0#usize⟩
-
-def emptyQueue (T : Type) (N : Usize) : fictionet_core.queue.Queue T N :=
-  ⟨Array.repeat N none, 0#usize, 0#usize⟩
+def sampleCfg : Config 1#usize 1#usize :=
+  DnsBuild.config (work_limit := 1#u32) (max_retained := 1#u64) (max_lookups := 1#u32)
+    (udp_receive := 1232#u16) (udp_minimum := 2000#u32) (no_history := 5000#u32)
+    (retry_limit := 2#u32) (tcp_wait := 5000#u64) (server_idle := 1000#u64)
+    (sources := Array.make 1#usize [ep53] (by decide)) (source_count := 1#usize)
+    (excluded := Array.make 1#usize [2048#u16] (by decide)) (excluded_count := 1#usize)
+    (unicast := Array.make 1#usize [addr192] (by decide)) (unicast_count := 1#usize)
 
 def rootWire : Array U8 255#usize :=
   Array.repeat 255#usize 0#u8
@@ -115,14 +101,8 @@ def tcBytes : List U8 :=
 
 def tcBytesSl : Slice U8 := sl tcBytes (by simp [tcBytes]; scalar_tac)
 
-def tcMsg : message.Message (Slice U8) 1#usize where
-  octets := tcBytesSl
-  question_at := 12#u16
-  question_end := 12#u16
-  records := Array.repeat 1#usize message.Record.ZERO
-  answers := 0#u16
-  authorities := 0#u16
-  additionals := 0#u16
+def tcMsg : message.Message (Slice U8) 1#usize :=
+  DnsBuild.message tcBytesSl (question_at := 12#u16) (question_end := 12#u16)
 
 def tcDnsMsg : Dns.Message where
   header := Dns.decodeHeader (tcBytes.map (fun b : U8 => UInt8.ofBitVec b.bv))
@@ -137,14 +117,8 @@ def emptyQdBytes : List U8 :=
 
 def emptyQdSl : Slice U8 := sl emptyQdBytes (by simp [emptyQdBytes]; scalar_tac)
 
-def emptyQdMsg : message.Message (Slice U8) 1#usize where
-  octets := emptyQdSl
-  question_at := 12#u16
-  question_end := 12#u16
-  records := Array.repeat 1#usize message.Record.ZERO
-  answers := 0#u16
-  authorities := 0#u16
-  additionals := 0#u16
+def emptyQdMsg : message.Message (Slice U8) 1#usize :=
+  DnsBuild.message emptyQdSl (question_at := 12#u16) (question_end := 12#u16)
 
 def sampleDnsQ1 : Dns.Question := 
   { qname := [], qtype := ⟨1, by decide⟩, qclass := ⟨1, by decide⟩ }
@@ -203,127 +177,59 @@ def badVersDnsR : Dns.Message where
     z := ⟨0, by decide⟩,
     options := [] }]
 
-def sampleLookup : Lookup 1#usize where
-  handle := 1#u64
-  question := ⟨rootNm, 1#u16, 1#u16⟩
-  servers := Array.make 1#usize [epSrv] (by decide)
-  server_count := 1#usize
-  sources := Array.make 1#usize [Address.ZERO] (by simp)
-  deadline := 10000#u64
-  tcp_first := false
-  edns := .Required
+def sampleLookup : Lookup 1#usize :=
+  DnsBuild.lookup (DnsBuild.question rootNm (qtype := 1#u16) (qclass := 1#u16)) (handle := 1#u64)
+    (servers := Array.make 1#usize [epSrv] (by decide)) (server_count := 1#usize)
+    (deadline := 10000#u64) (edns := .Required)
 
-def samplePending1 : Pending 1#usize 1#usize where
-  request := sampleLookup
-  current := rootNm
-  attempts := Array.repeat 1#usize Attempt.ZERO
-  attempt_count := 0#usize
-  removed := 0#u64
-  round := Array.repeat 1#usize 0#u8
-  round_count := 0#usize
-  sent := Array.repeat 1#usize Sent.ZERO
-  sent_count := 0#usize
-  udp_sends := Array.repeat 1#usize 0#u32
-  server_next := Array.repeat 1#usize 0#u64
-  tcp_sends := Array.repeat 1#usize 0#u32
-  next := 0#u64
-  remaining := 1#u32
-  tcp := false
-  edns := true
-  udp_size := 1232#u16
-  middle_size_tried := false
-  preferred := none
+def samplePending1 : Pending 1#usize 1#usize :=
+  DnsBuild.pending sampleLookup rootNm (remaining := 1#u32) (edns := true) (udp_size := 1232#u16)
 
-def sampleLookup2 : Lookup 2#usize where
-  handle := 1#u64
-  question := { sampleLookup.question with «name» := rootNm, qtype := 1#u16, qclass := 1#u16 }
-  servers := Array.make 2#usize [epSrv, epSrv2] (by decide)
-  server_count := 2#usize
-  sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by simp)
-  deadline := 10000#u64
-  tcp_first := false
-  edns := .Optional
+def sampleLookup2 : Lookup 2#usize :=
+  DnsBuild.lookup (DnsBuild.question rootNm (qtype := 1#u16) (qclass := 1#u16)) (handle := 1#u64)
+    (servers := Array.make 2#usize [epSrv, epSrv2] (by decide)) (server_count := 2#usize)
+    (deadline := 10000#u64) (edns := .Optional)
 
-def samplePending2Tried0 : Pending 2#usize 1#usize where
-  request := sampleLookup2
-  current := rootNm
-  attempts := Array.repeat 1#usize Attempt.ZERO
-  attempt_count := 0#usize
-  removed := 0#u64
-  round := Array.make 2#usize [0#u8, 0#u8] (by decide)
-  round_count := 1#usize
-  sent := Array.repeat 1#usize Sent.ZERO
-  sent_count := 0#usize
-  udp_sends := Array.repeat 2#usize 0#u32
-  server_next := Array.repeat 2#usize 0#u64
-  tcp_sends := Array.repeat 2#usize 0#u32
-  next := 0#u64
-  remaining := 2#u32
-  tcp := false
-  edns := true
-  udp_size := 1232#u16
-  middle_size_tried := false
-  preferred := none
+def samplePending2Tried0 : Pending 2#usize 1#usize :=
+  DnsBuild.pending sampleLookup2 rootNm (round := Array.make 2#usize [0#u8, 0#u8] (by decide))
+    (round_count := 1#usize) (remaining := 2#u32) (edns := true) (udp_size := 1232#u16)
 
 def sampleUdpRoute : Route := .Udp ep53 epSrv
 
-def samplePending2Att : Pending 1#usize 2#usize where
-  request := sampleLookup
-  current := rootNm
-  attempts := Array.make 2#usize
-    [{ Attempt.ZERO with route := sampleUdpRoute, id := 1#u16, opt := none, sent := 10#u64 },
-      { Attempt.ZERO with route := sampleUdpRoute, id := 2#u16, opt := none, sent := 20#u64 }]
-    (by simp)
-  attempt_count := 2#usize
-  removed := 0#u64
-  round := Array.repeat 1#usize 0#u8
-  round_count := 0#usize
-  sent := Array.repeat 2#usize Sent.ZERO
-  sent_count := 0#usize
-  udp_sends := Array.repeat 1#usize 0#u32
-  server_next := Array.repeat 1#usize 0#u64
-  tcp_sends := Array.repeat 1#usize 0#u32
-  next := 0#u64
-  remaining := 1#u32
-  tcp := false
-  edns := true
-  udp_size := 1232#u16
-  middle_size_tried := false
-  preferred := none
+def samplePending2Att : Pending 1#usize 2#usize :=
+  DnsBuild.pending sampleLookup rootNm
+    (attempts := Array.make 2#usize
+      [{ Attempt.ZERO with route := sampleUdpRoute, id := 1#u16, opt := none, sent := 10#u64 },
+        { Attempt.ZERO with route := sampleUdpRoute, id := 2#u16, opt := none, sent := 20#u64 }]
+      (by simp))
+    (attempt_count := 2#usize) (remaining := 1#u32) (edns := true) (udp_size := 1232#u16)
 
+/-- A resolver of the one-slot sizes over `cfg`, with lookups `lookups`,
+connections `conns` (`connCount` of them open), output `output`, clock `now`
+and `credits` client credits. -/
 def mkDns (cfg : Config 1#usize 1#usize)
     (lookups : slots.Slots (Pending 1#usize 1#usize) 1#usize)
     (conns : Array Connection 1#usize) (connCount : Usize)
     (output : fictionet_core.queue.Queue Queued 1#usize)
-    (now : U64) (credits : U64) : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize where
-  now := now
-  connection_count := connCount
-  opening_count := 0#usize
-  client_credits := credits
-  draw := none
-  server_idle := none
-  output := output
-  config := cfg
-  lookups := lookups
-  rtts := emptyRtts
-  connections := conns
-  opening := Array.repeat 1#usize Open.ZERO
+    (now : U64) (credits : U64) : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
+  DnsBuild.dns cfg lookups (output := output) (now := now) (connection_count := connCount)
+    (client_credits := credits) (connections := conns)
 
 def sampleEngWithLookup : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    ⟨Array.make 1#usize [samplePending1] (by decide), Array.make 1#usize [0#u16] (by decide), 1#usize⟩
+    (DnsBuild.slots samplePending1 (Array.make 1#usize [samplePending1] (by decide))
+      (Array.make 1#usize [0#u16] (by decide)) 1#usize)
     (Array.repeat 1#usize Connection.ZERO) 0#usize
-    (emptyQueue Queued 1#usize) 0#u64 5#u64
+    (DnsBuild.queue Queued 1#usize) 0#u64 5#u64
 
 def samplePending0Rem : Pending 1#usize 1#usize := { samplePending1 with remaining := 0#u32 }
 
 def sampleEngExhausted : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    { sampleEngWithLookup.lookups with
-      rows := Array.make 1#usize [samplePending0Rem] (by decide),
-      order := Array.make 1#usize [0#u16] (by decide), count := 1#usize }
+    (DnsBuild.slots samplePending0Rem (Array.make 1#usize [samplePending0Rem] (by decide))
+      (Array.make 1#usize [0#u16] (by decide)) 1#usize)
     (Array.repeat 1#usize Connection.ZERO) 0#usize
-    (emptyQueue Queued 1#usize) 0#u64 5#u64
+    (DnsBuild.queue Queued 1#usize) 0#u64 5#u64
 
 def sampleConn : Connection :=
   { Connection.ZERO with
@@ -331,26 +237,23 @@ def sampleConn : Connection :=
 
 def sampleEngIdleConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    { sampleEngWithLookup.lookups with
-      rows := Array.make 1#usize [samplePending1] (by decide),
-      order := Array.make 1#usize [0#u16] (by decide), count := 0#usize }
+    (DnsBuild.slots samplePending1 (Array.make 1#usize [samplePending1] (by decide))
+      (Array.make 1#usize [0#u16] (by decide)) 0#usize)
     (Array.make 1#usize [sampleConn] (by decide)) 1#usize
-    (emptyQueue Queued 1#usize) 5000#u64 0#u64
+    (DnsBuild.queue Queued 1#usize) 5000#u64 0#u64
 
 /-- A query queued to go out on connection 7. -/
 def sampleQueuedOn7 : Queued :=
   .Query 1#u64 (.Tcp 7#u64) 1#u16
-    { sampleLookup.question with «name» := rootNm, qtype := 1#u16, qclass := 1#u16 } none
+    (DnsBuild.question rootNm (qtype := 1#u16) (qclass := 1#u16)) none
 
 def sampleEngBusyConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    { sampleEngWithLookup.lookups with
-      rows := Array.make 1#usize [samplePending1] (by decide),
-      order := Array.make 1#usize [0#u16] (by decide), count := 0#usize }
+    (DnsBuild.slots samplePending1 (Array.make 1#usize [samplePending1] (by decide))
+      (Array.make 1#usize [0#u16] (by decide)) 0#usize)
     (Array.make 1#usize [sampleConn] (by decide)) 1#usize
-    { emptyQueue Queued 1#usize with
-      slots := Array.make 1#usize [some sampleQueuedOn7] (by decide), head := 0#usize,
-      len := 1#usize }
+    (DnsBuild.queue Queued 1#usize (Array.make 1#usize [some sampleQueuedOn7] (by decide))
+      (len := 1#usize))
     5000#u64 0#u64
 
 def exLowerNm : names.Name :=
@@ -364,7 +267,7 @@ def samplePendingEx : Pending 1#usize 1#usize :=
     current := exLowerNm
     request := { sampleLookup with
       question :=
-        { sampleLookup.question with «name» := exLowerNm, qtype := 1#u16, qclass := 1#u16 } } }
+        (DnsBuild.question exLowerNm (qtype := 1#u16) (qclass := 1#u16)) } }
 
 /-- 20-byte response: ID=1, QR=1, QDCOUNT=1, QNAME="EX." (uppercase), QTYPE=A(1), QCLASS=IN(1). -/
 def oneQdUpperBytes : List U8 :=
@@ -414,11 +317,10 @@ def samplePending0RemWait : Pending 1#usize 1#usize :=
 
 def sampleEngWaitInFlight : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    { sampleEngWithLookup.lookups with
-      rows := Array.make 1#usize [samplePending0RemWait] (by decide),
-      order := Array.make 1#usize [0#u16] (by decide), count := 1#usize }
+    (DnsBuild.slots samplePending0RemWait (Array.make 1#usize [samplePending0RemWait] (by decide))
+      (Array.make 1#usize [0#u16] (by decide)) 1#usize)
     (Array.repeat 1#usize Connection.ZERO) 0#usize
-    (emptyQueue Queued 1#usize) 1000#u64 5#u64
+    (DnsBuild.queue Queued 1#usize) 1000#u64 5#u64
 
 
 end DnsEngineAcceptance

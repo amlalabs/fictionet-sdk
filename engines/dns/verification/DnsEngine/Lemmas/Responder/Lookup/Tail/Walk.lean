@@ -346,4 +346,3 @@ theorem one_name_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 
 end DnsResponderLookupTail
 
-#print axioms DnsResponderLookupTail.one_name_fin

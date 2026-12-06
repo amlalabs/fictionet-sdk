@@ -276,11 +276,3 @@ theorem noSoaAdditional_built {held : List Dns.RR} (payload : Std.U16) (Q : resp
 
 end DnsResponderLookupSend
 
-#print axioms DnsResponderLookupSend.held_send
-#print axioms DnsResponderLookupSend.fromZones_send
-#print axioms DnsResponderLookupSend.senderRules_full
-#print axioms DnsResponderLookupSend.noSoaAdditional_full
-#print axioms DnsResponderLookupSend.fromZones_ttl
-#print axioms DnsResponderLookupSend.allFrom_send
-#print axioms DnsResponderLookupSend.senderRules_built
-#print axioms DnsResponderLookupSend.noSoaAdditional_built

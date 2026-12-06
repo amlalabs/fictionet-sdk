@@ -72,10 +72,10 @@ theorem record_rtt_effect (s s' : Dns L S A C Q P X) (slot : Usize) (route : Rou
 /-- `record_rtt` changes the RTT cache only. -/
 theorem RecordRttRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {route : Route}
     (run : RecordRttRun s slot route s') :
-    ∀ p, p ∉ [DnsPart.rtts] → p.Same s s' := by
+    ∀ p, p ∉ [Part.rtts] → p.Same s s' := by
   cases run with
-  | tcp => intro p _; exact DnsPart.Same.refl p s
-  | noMean => intro p _; exact DnsPart.Same.refl p s
+  | tcp => intro p _; exact Part.Same.refl p s
+  | noMean => intro p _; exact Part.Same.refl p s
   | remembered _ remember => exact ((remember_effect _ _ _ _ _).mp remember).same
 
 end DnsEffect.Rtt

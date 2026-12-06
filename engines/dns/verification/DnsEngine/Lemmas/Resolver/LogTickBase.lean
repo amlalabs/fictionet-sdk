@@ -294,7 +294,7 @@ theorem Inv2.conns {m : Nat} {tr : List (LEv S)}
         simp only [qTcpTo, decide_eq_true_eq] at hq ⊢
         exact ⟨hq.1, hsrc xs hxs _ hx h' (.Tcp k) id q o rfl d hq.2⟩
     | _ => simp [qTcpTo] at hq
-  refine inv2_frame h [.dns .connections, .dns .connection_count] (by inv2_same) (fun f hf => ?_)
+  refine inv2_frame h [.dns .connections, .dns .connectionCount] (by inv2_same) (fun f hf => ?_)
   cases f with
   | keysOk => exact hkeys
   | tcpGe =>

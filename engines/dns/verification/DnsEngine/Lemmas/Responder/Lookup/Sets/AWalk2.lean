@@ -365,23 +365,3 @@ theorem done_noDup_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
 
 end DnsResponderLookupSets
 
-#print axioms DnsResponderLookupSets.other_zone_at
-#print axioms DnsResponderLookupSets.rc_node
-#print axioms DnsResponderLookupSets.rc_cname
-#print axioms DnsResponderLookupSets.rc_dname_row
-#print axioms DnsResponderLookupSets.none_at
-#print axioms DnsResponderLookupSets.rc_none
-#print axioms DnsResponderLookupSets.rrset_in_reply_true
-#print axioms DnsResponderLookupSets.record_in_reply_true
-#print axioms DnsResponderLookupSets.addresses_of_walk_addrs
-#print axioms DnsResponderLookupSets.target_spec
-#print axioms DnsResponderLookupSets.addresses_walk_addrs
-#print axioms DnsResponderLookupSets.additional_addrs
-#print axioms DnsResponderLookupSets.same_data_false
-#print axioms DnsResponderLookupSets.same_as_row_false
-#print axioms DnsResponderLookupSets.record_in_reply_false
-#print axioms DnsResponderLookupSets.rwalk
-#print axioms DnsResponderLookupSets.done_rrsets
-#print axioms DnsResponderLookupSets.awalk
-#print axioms DnsResponderLookupSets.done_addrs
-#print axioms DnsResponderLookupSets.done_noDup_of

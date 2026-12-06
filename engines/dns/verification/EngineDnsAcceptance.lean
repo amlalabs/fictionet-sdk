@@ -74,23 +74,9 @@ set_option linter.unusedTactic false
     ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, sampleCfg, eng, heng, trivial⟩)
   (mutant Dns.new := fun L S A C Q {P} {X} cfg =>
     if cfg.udp_receive = 256#u16 then
-      ok (some {
-        now := 0#u64, connection_count := 0#usize, opening_count := 0#usize,
-        client_credits := 0#u64, draw := none, server_idle := none,
-        output := emptyQueue Queued Q, config := cfg,
-        lookups := ⟨Array.repeat L {
-          request := ⟨0#u64, ⟨rootNm, 0#u16, 0#u16⟩, Array.repeat S Endpoint.ZERO, 0#usize,
-            Array.repeat S Address.ZERO, 0#u64, false, .Off⟩,
-          current := rootNm, attempts := Array.repeat A Attempt.ZERO, attempt_count := 0#usize,
-          removed := 0#u64, round := Array.repeat S 0#u8, round_count := 0#usize,
-          sent := Array.repeat A Sent.ZERO, sent_count := 0#usize,
-          udp_sends := Array.repeat S 0#u32, tcp_sends := Array.repeat S 0#u32,
-          server_next := Array.repeat S 0#u64,
-          next := 0#u64, remaining := 0#u32, tcp := false, edns := false,
-          udp_size := 512#u16, middle_size_tried := false, preferred := none },
-          Array.repeat L 0#u16, 0#usize⟩,
-        rtts := emptyRtts, connections := Array.repeat C Connection.ZERO,
-        opening := Array.repeat C Open.ZERO })
+      ok (some (DnsBuild.dns cfg
+        (DnsBuild.slots (DnsBuild.pending (DnsBuild.lookup (DnsBuild.question rootNm)) rootNm
+          (udp_size := 512#u16)))))
     else ok none)
   (refutes := by
     intro h
@@ -418,7 +404,7 @@ private theorem tcDnsMsg_rows :
     rcases hrtt 90 rfl with ⟨i, t, hnone, -, -⟩ | ⟨t, hlist, -⟩
     · cases hnone
     · have hsame : Route.same sampleUdpRoute sampleUdpRoute = ok true := udp_route_same_self ep53 epSrv
-      simp only [samplePending2Att, Array.make_val, show (2#usize).val = 2 from rfl,
+      simp only [samplePending2Att, DnsBuild.pending, Array.make_val, show (2#usize).val = 2 from rfl,
         List.take_succ_cons, List.take_zero, List.filter_cons, List.filter_nil,
         hsame, Option.ofResult, ↓reduceIte, List.map_cons, List.map_nil] at hlist
       cases hlist)
@@ -603,7 +589,7 @@ private theorem tcDnsMsg_rows :
 #rfc_acceptance DnsResponderOverflow.answer_overflow_rfc
   (witness := ⟨Unit, Slice responder.ZoneRow, Slice responder.RecordRow, Slice responder.BlockedRow,
     Slice U8, Slice U8, Slice fictionet_proto_dns.dns_message.Record,
-    DnsResponderArena.sliceMemory, sliceServer, .Udp, multiQdSl, zeros600, .Never, multiQdMsg,
+    DnsBuild.sliceMemory, sliceServer, .Udp, multiQdSl, zeros600, .Never, multiQdMsg,
     ⟨(DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.zones), (DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.records),
       (DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.blocked),
       ⟨(DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.octets), (DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.stage),
@@ -613,7 +599,7 @@ private theorem tcDnsMsg_rows :
   (mutant responder.resolve.Server.answer := fun _ self _ _ out _ => ok (.Dropped, self, out))
   (refutes := by
     intro h
-    obtain ⟨length, self', out', hans, -⟩ := h DnsResponderArena.sliceMemory sliceServer .Udp
+    obtain ⟨length, self', out', hans, -⟩ := h DnsBuild.sliceMemory sliceServer .Udp
       multiQdSl zeros600 .Never multiQdMsg
       ⟨(DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.zones), (DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.records),
         (DnsResponderArena.lawful_iff_spelled.mp DnsResponderArena.sliceMemory_lawful.blocked),

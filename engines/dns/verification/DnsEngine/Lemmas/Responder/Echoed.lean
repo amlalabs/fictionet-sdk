@@ -4,6 +4,7 @@ import DnsEngine.Lemmas.Responder.Bare
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Effect.Responder.Resolve.Standard
+import DnsEngine.Record.Build
 
 /-! # The error replies that echo the question, against `AnswerServes`
 
@@ -36,9 +37,8 @@ variable {M Z R B O S X : Type}
 /-- The reply that echoes the first question, staged `len` octets long. -/
 def echoReply (b : Bool) (rcode : Std.U16) (len : Std.Usize) (asked : responder.read.Asked) :
     responder.write.Reply :=
-  { rcode := rcode, aa := false, echo := true, qname_len := len, qtype := asked.kind,
-    qclass := asked.class, answers := 0#usize, authorities := 0#usize, opt := b, glue := 0#usize,
-    extra := 0#usize, blocked := false, staged := len }
+  DnsBuild.reply (rcode := rcode) (echo := true) (qname_len := len) (qtype := asked.kind)
+    (qclass := asked.class) (opt := b) (staged := len)
 
 /-- The empty reply with the question echoed and RCODE `rcode` is `echoReply`. -/
 theorem echoReply_of_empty {b : Bool} {r : responder.write.Reply}
@@ -54,7 +54,7 @@ theorem echoReply_of_empty {b : Bool} {r : responder.write.Reply}
   have e := (DnsEffect.Responder.Write.empty_effect b r).mp empty
   cases r
   cases e
-  simp_all [echoReply]
+  simp_all [echoReply, DnsBuild.reply]
 
 /-- The empty reply with the question echoed is `echoReply` with NOERROR. -/
 theorem echoReply_noerror_of_empty {b : Bool} {r : responder.write.Reply}
@@ -69,7 +69,7 @@ theorem echoReply_noerror_of_empty {b : Bool} {r : responder.write.Reply}
   have e := (DnsEffect.Responder.Write.empty_effect b r).mp empty
   cases r
   cases e
-  simp_all [echoReply]
+  simp_all [echoReply, DnsBuild.reply]
 
 /-- Whether the query's OPT, if any, asks for VERSION 0. -/
 def versionOk (Q : responder.read.Query) : Bool :=
@@ -325,19 +325,19 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     refine ⟨cur', rows, {
       stage_ref := hst', sections_ref := hrows, staged_room := ?_,
       stage_max := by rw [hcl]; exact hmax0, sections_pos := h1, answers_len := rfl, authorities_len := rfl,
-      additional_len := by simp [echoReply], sections_fit := ?_, echo_true := ?_, echo_false := ?_,
+      additional_len := by simp [echoReply, DnsBuild.reply], sections_fit := ?_, echo_true := ?_, echo_false := ?_,
       answers_flat := ?_, authorities_flat := ?_, additional_flat := ?_ }⟩
-    · simp only [echoReply]; rw [hrv, hcl]; omega
-    · simp only [echoReply]; simp only [Slice.length] at h1 ⊢
+    · simp only [echoReply, DnsBuild.reply]; rw [hrv, hcl]; omega
+    · simp only [echoReply, DnsBuild.reply]; simp only [Slice.length] at h1 ⊢
       cases Q.opt.isSome
       · simp
       · simp; omega
     · intro _
-      exact ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa [echoReply] using hatq, by simp [echoReply, hrv], ⟨hv, by simp [echoReply, ht], by simp [echoReply, hc]⟩⟩⟩
-    · intro h; simp [echoReply] at h
-    · simp [echoReply, List.slice]
-    · simp [echoReply, List.slice]
-    · simp [echoReply, List.slice]
+      exact ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa [echoReply, DnsBuild.reply] using hatq, by simp [echoReply, DnsBuild.reply, hrv], ⟨hv, by simp [echoReply, DnsBuild.reply, ht], by simp [echoReply, DnsBuild.reply, hc]⟩⟩⟩
+    · intro h; simp [echoReply, DnsBuild.reply] at h
+    · simp [echoReply, DnsBuild.reply, List.slice]
+    · simp [echoReply, DnsBuild.reply, List.slice]
+    · simp [echoReply, DnsBuild.reply, List.slice]
   have hid : Q.id.val < 2 ^ 16 := by scalar_tac
   have _hhdr := header_of Q.id.val (flagsAT Q.flags.val rcode.val false false)
     hid (flagsAT_lt _ _ _ _)
@@ -402,10 +402,10 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
       omega
   obtain ⟨room, hroom, len, _hr15⟩ := DnsResponderFinish.finish_gen MI
     { self with arenas := { self.arenas with stage := back cur' } } Q (echoReply Q.opt.isSome rcode r asked)
-    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply]; exact hrc16)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hfits)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hsend)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hrules)
+    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)
     out hout hout'
   obtain ⟨self'', out', hfin, _hr16⟩ := _hr15; obtain ⟨hfr, hol, hsent⟩ := _hr16
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
@@ -419,7 +419,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
         (echoReply Q.opt.isSome rcode r asked).aa false))) [q] [] []
       (if Q.opt.isSome then some (optOf self.config.udp_payload rcode.val (doOf Q) false) else none) ([] ++ []) =
       echoMsg self.config.udp_payload Q rcode q := by
-    simp [echoMsg, echoReply, hdrOf]
+    simp [echoMsg, echoReply, DnsBuild.reply, hdrOf]
   rw [hE] at hsent
   rcases hsent with ⟨-, hw⟩ | ⟨hbig, -⟩ | ⟨hbig, -⟩
   · exact ⟨hw, by simpa [echoMsg] using hfits, by simpa [echoMsg] using hsend, ⟨hrcv, hlenE'⟩⟩
@@ -716,9 +716,9 @@ theorem standard_refused_class (MI : responder.Memory M Z R B O S X) (self : res
     simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_true, decide_eq_true_eq]
     rcases hcls with h | h
     · have h0 : asked.class = 0#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [echoReply, h0]
+      simp [echoReply, DnsBuild.reply, h0]
     · have h0 : 254#u16 ≤ asked.class := by scalar_tac
-      simp [echoReply, h0]
+      simp [echoReply, DnsBuild.reply, h0]
   rw [DnsEffect.Responder.Resolve.Standard.eq_refused hc]
   rfl
 

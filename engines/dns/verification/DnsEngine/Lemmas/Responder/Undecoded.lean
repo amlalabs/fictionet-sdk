@@ -557,11 +557,4 @@ def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
     obtain ⟨stage, sections, scratch, _hr1⟩ := frame; obtain ⟨rfl, stageLength, sectionsLength⟩ := _hr1
     exact good.frame MI stage sections scratch stageLength sectionsLength) lookup
 
-#print axioms DnsResponderUndecoded.answer_notimp_undecoded
-#print axioms DnsResponderUndecoded.answer_formerr_undecoded
-#print axioms DnsResponderUndecoded.undecoded_serves
-#print axioms DnsResponderUndecoded.answer_of_lookup
-#print axioms DnsResponderUndecoded.store_ready
-#print axioms DnsResponderUndecoded.contracts_of_lookup
-
 end DnsResponderUndecoded

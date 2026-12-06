@@ -17,7 +17,7 @@ variable {M Z R B O S X : Type}
 
 /-- Parts of the responder server, reply and section phase that `Inv` reads. -/
 inductive RespInvPart where
-  | server (p : ServerPart)
+  | server (p : Part)
   | reply (p : ReplyPart)
   | phase
   deriving DecidableEq
@@ -35,24 +35,24 @@ theorem RespInvPart.Same.refl (p : RespInvPart) (ph : responder.resolve.Part)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) :
     p.Same ph ph s s rp rp := by
   cases p with
-  | server q => exact ServerPart.Same.refl q s
+  | server q => exact Part.Same.refl q s
   | reply q => exact ReplyPart.Same.refl q rp
   | phase => exact le_rfl
 
 /-- All 13 parts of `responder.write.Reply`, for steps that return an arbitrary
 updated reply while keeping the store arenas untouched. -/
 def RespInvPart.allReply : List RespInvPart :=
-  [ .reply .rcode, .reply .aa, .reply .echo, .reply .qname_len, .reply .qtype, .reply .qclass,
+  [ .reply .rcode, .reply .aa, .reply .echo, .reply .qnameLen, .reply .qtype, .reply .qclass,
     .reply .answers, .reply .authorities, .reply .opt, .reply .glue, .reply .extra,
     .reply .blocked, .reply .staged ]
 
-/-- `Keeps` preserves every `ServerPart` other than `stage` and `sections`. -/
+/-- `Keeps` preserves every `Part` other than `stage` and `sections`. -/
 theorem serverPart_same_of_keeps {MI : responder.Memory M Z R B O S X} {k : Nat}
     {s s' : responder.Server M Z R B O S X} (hk : Keeps MI k s s') :
-    ∀ p : ServerPart, p ∉ [.stage, .sections] → p.Same s s' := by
+    ∀ p : Part, p ∉ [.stage, .sections] → p.Same s s' := by
   obtain ⟨t, t2, rfl, -⟩ := hk
   intro p hp
-  cases p <;> simp_all [ServerPart.Same]
+  cases p <;> simp_all [Part.Same]
 
 /-- One constructor per field of `DnsResponderLookupBuilt.Inv`. -/
 inductive RespInvFld where
@@ -97,11 +97,11 @@ theorem inv_iff {MI : responder.Memory M Z R B O S X} {config : responder.Config
 /-- Which parts of the server, reply and phase each `Inv` field reads. -/
 def RespInvFld.reads : RespInvFld → List RespInvPart
   | .good =>
-    [ .server .zones_len, .server .records_len, .server .blocked_len, .server .octets_len,
+    [ .server .zonesLen, .server .recordsLen, .server .blockedLen, .server .octetsLen,
       .server .config, .server .zones, .server .records, .server .blocked, .server .octets,
       .server .stage, .server .sections ]
   | .data =>
-    [ .server .records_len, .server .records, .server .octets ]
+    [ .server .recordsLen, .server .records, .server .octets ]
   | .rows =>
     [ .server .stage, .server .sections,
       .reply .staged, .reply .answers, .reply .authorities, .reply .opt,
@@ -129,10 +129,10 @@ theorem RespInvFld.frame {MI : responder.Memory M Z R B O S X} {config : respond
     fun p hp => same p (RespInvFld.not_mem_of_untouched hu hp)
   cases f with
   | good =>
-    have hzl : s'.zones_len = s.zones_len := hs (.server .zones_len) (by simp [RespInvFld.reads])
-    have hrl : s'.records_len = s.records_len := hs (.server .records_len) (by simp [RespInvFld.reads])
-    have hbl : s'.blocked_len = s.blocked_len := hs (.server .blocked_len) (by simp [RespInvFld.reads])
-    have hol : s'.octets_len = s.octets_len := hs (.server .octets_len) (by simp [RespInvFld.reads])
+    have hzl : s'.zones_len = s.zones_len := hs (.server .zonesLen) (by simp [RespInvFld.reads])
+    have hrl : s'.records_len = s.records_len := hs (.server .recordsLen) (by simp [RespInvFld.reads])
+    have hbl : s'.blocked_len = s.blocked_len := hs (.server .blockedLen) (by simp [RespInvFld.reads])
+    have hol : s'.octets_len = s.octets_len := hs (.server .octetsLen) (by simp [RespInvFld.reads])
     have hcf : s'.config = s.config := hs (.server .config) (by simp [RespInvFld.reads])
     have hzn : s'.arenas.zones = s.arenas.zones := hs (.server .zones) (by simp [RespInvFld.reads])
     have hrc : s'.arenas.records = s.arenas.records := hs (.server .records) (by simp [RespInvFld.reads])
@@ -156,7 +156,7 @@ theorem RespInvFld.frame {MI : responder.Memory M Z R B O S X} {config : respond
     exact DnsResponderStore.StoreGood.frame MI hf s.arenas.stage s.arenas.sections s'.scratch
       (fun st h => ⟨st, h, rfl⟩) (fun rs h => ⟨rs, h, rfl⟩)
   | data =>
-    have hrl : s'.records_len = s.records_len := hs (.server .records_len) (by simp [RespInvFld.reads])
+    have hrl : s'.records_len = s.records_len := hs (.server .recordsLen) (by simp [RespInvFld.reads])
     have hrc : s'.arenas.records = s.arenas.records := hs (.server .records) (by simp [RespInvFld.reads])
     have hoc : s'.arenas.octets = s.arenas.octets := hs (.server .octets) (by simp [RespInvFld.reads])
     simpa [RespInvFld.holds, dataOf, recordRows, octetsOf, hrl, hrc, hoc] using hf
@@ -195,7 +195,7 @@ theorem Inv.frame {MI : responder.Memory M Z R B O S X} {config : responder.Conf
 server, reply and phase. -/
 macro "resp_inv_same" : tactic =>
   `(tactic| (intro p hp; cases p with
-    | server q => cases q <;> simp_all [RespInvPart.Same, RespInvPart.allReply, ServerPart.Same]
+    | server q => cases q <;> simp_all [RespInvPart.Same, RespInvPart.allReply, Part.Same]
     | reply q => cases q <;> simp_all [RespInvPart.Same, RespInvPart.allReply, ReplyPart.Same]
     | phase => simp_all [RespInvPart.Same, RespInvPart.allReply]))
 

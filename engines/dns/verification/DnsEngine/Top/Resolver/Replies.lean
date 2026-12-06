@@ -154,6 +154,4 @@ theorem replies_match_udp (inst : message.Octets B)
           (nm := nm) (lt := hk) (at_k := hka) (route := hroute) (valid := hv) (name_eq := hname)
           (resolver := hres) (response := hresp)) }⟩
 
-#print axioms replies_match_udp
-
 end DnsResolverInv

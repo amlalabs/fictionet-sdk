@@ -41,7 +41,7 @@ theorem record_same (p : Pending S A) (server : Usize) (attempt : Attempt)
   intro p' h
   have k := ((DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h).same
   have hq : p'.request = p.request := k .request (by decide)
-  exact ⟨by rw [hq], k .current (by decide), k .udp_size (by decide)⟩
+  exact ⟨by rw [hq], k .current (by decide), k .udpSize (by decide)⟩
 
 /-! ## The record of transmissions (RFC 1035 7.1) -/
 
@@ -163,11 +163,11 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
   have k1 := ((DnsEffect.Lookup.rotate_effect _ _ _ _ _).mp rot).same
   have k2 := ((DnsEffect.Lookup.count_send_effect _ _ _).mp cnt).same
   have f1 : p'.sent = p2.sent := by rw [← arm]; exact fa .sent (by decide)
-  have f2 : p'.sent_count = p2.sent_count := by rw [← arm]; exact fa .sent_count (by decide)
+  have f2 : p'.sent_count = p2.sent_count := by rw [← arm]; exact fa .sentCount (by decide)
   have e1 : p'.sent = sents := f1.trans (k2 .sent (by decide))
-  have e2 : p'.sent_count = sc := f2.trans (k2 .sent_count (by decide))
+  have e2 : p'.sent_count = sc := f2.trans (k2 .sentCount (by decide))
   have hs1 : p1.sent = p.sent := k1 .sent (by decide)
-  have hsc1 : p1.sent_count = p.sent_count := k1 .sent_count (by decide)
+  have hsc1 : p1.sent_count = p.sent_count := k1 .sentCount (by decide)
   have htcp1 : p1.tcp = p.tcp := k1 .tcp (by decide)
   have hwork := hcn.work
   have hcur := hrow.current; have hnm := hrow.name_ok; have hqt := hrow.not_axfr

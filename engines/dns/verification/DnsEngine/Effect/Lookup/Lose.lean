@@ -70,7 +70,7 @@ theorem lose_effect (p p' : Pending S A) (key now : U64) :
 
 /-- `lose` changes only the transmissions and the due time. -/
 theorem Lose.frame {p p' : Pending S A} {key now : U64} (h : Lose p key now p') :
-    ∀ k, k ∉ [PendingPart.attempts, PendingPart.attempt_count, PendingPart.next] → k.Same p p' := by
+    ∀ k, k ∉ [PendingPart.attempts, PendingPart.attemptCount, PendingPart.next] → k.Same p p' := by
   cases h with
   | keep _ => exact fun k _ => PendingPart.same_of_eq rfl k
   | drop _ _ => pending_same

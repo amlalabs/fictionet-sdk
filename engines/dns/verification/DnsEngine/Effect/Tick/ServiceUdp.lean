@@ -142,7 +142,7 @@ theorem service_udp_effect (s s' : Dns L S A C Q P X) (at_ slot : Usize) (all_in
 /-- Waiting for a later server changes the `lookups` part only. -/
 theorem service_udp_later_same (s : Dns L S A C Q P X) (slot : Usize) (row : Pending S A)
     (time : U64) :
-    ∀ p, p ∉ [DnsPart.lookups] → p.Same s (withRow s slot { row with next := time }) :=
+    ∀ p, p ∉ [Part.lookups] → p.Same s (withRow s slot { row with next := time }) :=
   withRow_same s slot _
 
 end DnsEffect.Tick

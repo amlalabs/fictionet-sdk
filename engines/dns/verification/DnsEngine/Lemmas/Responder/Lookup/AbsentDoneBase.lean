@@ -107,7 +107,7 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     apply UScalar.eq_of_val_eq
     have e := congrArg Fin.val hcl
     simp only [zoneOf, DnsResponderStore.fin16_val] at e
-    simp only [echoReply]
+    simp only [echoReply, DnsBuild.reply]
     rw [hclass, e]; rfl
   have hrows := visit_rows MI hlaw ask hv [] (AG.of_ainv I0) hn0.nameIn hrc0 (fun h => by cases h)
     (fun _ A hA x hx => by
@@ -127,7 +127,7 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have haa := (hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl).aa_eq
   have hfa : (fullOf config.udp_payload Q rp1 qn L).header.aa = rp1.aa := haa
   have hqt : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qtype.val = qn.qtype.val := by
-    simp only [echoReply]; exact hkind
+    simp only [echoReply, DnsBuild.reply]; exact hkind
   exact absentRules_congr hvn (absentRules_of_rows hrows hqt hfr hfa rfl)
 
 /-! ## `Dns.NegativeSoaTtl` from the walk's names -/

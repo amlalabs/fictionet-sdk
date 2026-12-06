@@ -90,9 +90,9 @@ theorem retry_tcp_effect (s s' : Dns L S A C Q P X) (slot server : Usize) :
     retry.Dns.retry_tcp s slot server = ok s' ↔ RetryTcpRun s slot server s' :=
   ⟨run_of_retry_tcp, retry_tcp_of_run⟩
 
-private theorem retry_tcp_not_mem {p q : DnsPart}
-    (hp : p ∉ [DnsPart.output, DnsPart.lookups, DnsPart.client_credits])
-    (hq : q = DnsPart.output ∨ q = DnsPart.lookups ∨ q = DnsPart.client_credits) :
+private theorem retry_tcp_not_mem {p q : Part}
+    (hp : p ∉ [Part.output, Part.lookups, Part.clientCredits])
+    (hq : q = Part.output ∨ q = Part.lookups ∨ q = Part.clientCredits) :
     p ∉ [q] := by
   intro h
   apply hp
@@ -104,11 +104,11 @@ private theorem retry_tcp_not_mem {p q : DnsPart}
 only. -/
 theorem RetryTcpRun.same {s s' : Dns L S A C Q P X} {slot server : Usize}
     (run : RetryTcpRun s slot server s') :
-    ∀ p, p ∉ [DnsPart.output, DnsPart.lookups, DnsPart.client_credits] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output, Part.lookups, Part.clientCredits] → p.Same s s' := by
   intro p hp
-  have hout : p ∉ [DnsPart.output] := retry_tcp_not_mem hp (Or.inl rfl)
-  have hlook : p ∉ [DnsPart.lookups] := retry_tcp_not_mem hp (Or.inr (Or.inl rfl))
-  have hspend : p ∉ [DnsPart.lookups, DnsPart.client_credits] := by
+  have hout : p ∉ [Part.output] := retry_tcp_not_mem hp (Or.inl rfl)
+  have hlook : p ∉ [Part.lookups] := retry_tcp_not_mem hp (Or.inr (Or.inl rfl))
+  have hspend : p ∉ [Part.lookups, Part.clientCredits] := by
     intro h
     apply hp
     simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at h ⊢

@@ -110,11 +110,11 @@ theorem dns_reduce_udp_effect (s s' : Dns L S A C Q P X) (handle : U64) (size : 
 /-- `reduce_udp` changes the lookups and the credits only. -/
 theorem DnsReduceUdpRun.same {s s' : Dns L S A C Q P X} {handle : U64} {size : U16}
     (run : DnsReduceUdpRun s handle size s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits] → p.Same s s' := by
   cases run with
-  | missing => intro p _; exact DnsPart.Same.refl p s
-  | outside => intro p _; exact DnsPart.Same.refl p s
-  | refused => intro p _; exact DnsPart.Same.refl p s
+  | missing => intro p _; exact Part.Same.refl p s
+  | outside => intro p _; exact Part.Same.refl p s
+  | refused => intro p _; exact Part.Same.refl p s
   | reduced find live locate inside read allow reduce =>
     exact ((dns_reduce_row_effect _ _ _ _).mp reduce).same
 

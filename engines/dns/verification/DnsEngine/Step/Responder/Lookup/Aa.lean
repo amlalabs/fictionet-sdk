@@ -27,6 +27,17 @@ theorem rec_class {s : responder.Server M Z R B O S X} (hg : StoreGood MI config
     (hy : rrOf (octetsOf MI s) r = some y) : y.rclass = qn.qclass :=
   row_class MI hg z.val hzl hzc ((DnsResponderLookupChain.mem_rows MI).mpr ⟨r, hr, by rw [hrz], hy⟩)
 
+/-- The zone `z` of the name `m` the walk is at, when `cut_of` found no cut:
+the stage from `at_` holds `m`'s name, `z` is a stored zone of the
+question's class, and it contains `m`. -/
+structure CZone (qn : Dns.Question) (m : Dns.Name) (s : responder.Server M Z R B O S X)
+    (st : Slice U8) (at_ z : Usize) : Prop where
+  drop : ∃ rest, (st.val.drop at_.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = m.flat ++ rest
+  row_lt : z.val < (zoneRows MI s).length
+  zones_lt : z.val < s.zones_len.val
+  zone_class : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'row_lt)).2.1 = qn.qclass
+  contains : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'row_lt)).1.Contains m
+
 /-- The zone of the name `m` the walk is at, when `cut_of` found no cut: of
 the question's class and containing `m`. -/
 theorem czone (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m : Dns.Name}
@@ -36,14 +47,13 @@ theorem czone (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m : 
     (hzone : responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best))
     (hz : responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z)
     (ho : responder.store.Server.cut_of MI s z st at_ = ok none) :
-    ∃ rest, (st.val.drop at_.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = m.flat ++ rest ∧
-      ∃ hzl : z.val < (zoneRows MI s).length, z.val < s.zones_len.val ∧
-        (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass ∧
-        (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.Contains m := by
+    CZone MI qn m s st at_ z := by
   obtain ⟨rest, hx⟩ := drop_of_at (hR.named.2.2 st hst)
   obtain ⟨rfl, hzl, hcl, hcont⟩ := DnsResponderLookupChain.inzone MI hlaw hR.ainv.good hst at_ rp.qclass rp.qtype m
     rest hR.named.1 hx hzone hz ho
-  exact ⟨rest, hx, hzl, ⟨by rw [← DnsResponderStore.zoneRows_length MI (hR.ainv.good.toW MI none)]; exact hzl, Fin.ext (by rw [hcl, hR.qclass]), hcont⟩⟩
+  exact { drop := ⟨rest, hx⟩, row_lt := hzl
+          zones_lt := by rw [← DnsResponderStore.zoneRows_length MI (hR.ainv.good.toW MI none)]; exact hzl
+          zone_class := Fin.ext (by rw [hcl, hR.qclass]), contains := hcont }
 
 /-- `node`'s RRs that the QTYPE selects are of the zone's class. -/
 theorem sel_class {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (z : Usize)
@@ -91,7 +101,7 @@ theorem cdone_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} 
     (ho : responder.store.Server.cut_of MI s z st at_ = ok none) {s' rp'}
     (hnode : responder.resolve.Server.node MI s { rp with aa := first || rp.aa } z at_ len = ok (.Ok .Done, s', rp')) :
     COut MI qn s' rp' := by
-  obtain ⟨rest, hx, hzl, _hr32⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr32
+  have cz := czone MI hlaw hR hst hzone hz ho; obtain ⟨rest, hx⟩ := cz.drop; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class; have hcont := cz.contains
   obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
   have hNd97 := hdone rfl
@@ -136,7 +146,7 @@ theorem cdone_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR}
     (hdn : responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (.Ok .Done, s', rp')) :
     COut MI qn s' rp' := by
   have hg := hR.ainv.good
-  obtain ⟨rest, hx, hzl, _hr29⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr29
+  have cz := czone MI hlaw hR hst hzone hz ho; obtain ⟨rest, hx⟩ := cz.drop; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class; have hcont := cz.contains
   obtain ⟨hj0, y0, _hdas⟩ := DnsResponderLookupBuilt.dname_above_some MI hlaw hg z st
     at_ m rest hR.named.1 hx d hda
   have hd_lt := _hdas.in_records; have hrr0 := _hdas.rr_eq; have hzz := _hdas.zone_eq; have hkk := _hdas.kind_dname
@@ -169,7 +179,7 @@ theorem cdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
       ok (.Ok .Done, s', rp')) :
     COut MI qn s' rp' := by
   have hg := hR.ainv.good
-  obtain ⟨rest, hx, hzl, _hr28⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr28
+  have cz := czone MI hlaw hR hst hzone hz ho; obtain ⟨rest, hx⟩ := cz.drop; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class; have hcont := cz.contains
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   have hmv := (DnsResponderLookupFrame.absent_moves MI hlaw _ Ls s { rp with aa := first || rp.aa } z at_ len ask
     le_rfl hLs (DnsResponderLookup.storeGood_rowsShort MI hlaw hg)
@@ -214,7 +224,7 @@ theorem cwalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
   | dsNode _ hst hzone hz ho hb hqd hn => exact cdone_dsNode MI hlaw q hq hR hst hzone hz ho hb hqd hn
   | node _ hst hzone hz ho hb2 hn => exact cdone_node MI hlaw hR hst hzone hz ho hn
   | ent _ hst hzone hz ho hb2 hb3 hneg =>
-    obtain ⟨_, _, hzl, _hr25⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, -⟩ := _hr25
+    have cz := czone MI hlaw hR hst hzone hz ho; have hzl := cz.row_lt; have hzlen := cz.zones_lt
     obtain ⟨-, hneg'⟩ := DnsResponderLookupNegative.negative_ainv MI hlaw (hR.head _) (by simp [rank]) _ hzlen
       responder.write.NOERROR hneg
     exact cOut_of MI (hneg' rfl).1 hR.cl
@@ -264,7 +274,7 @@ theorem cnext_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR}
     (hqt : rp1.qtype = rp.qtype) (hqc : rp1.qclass = rp.qclass) :
     ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
   have hg := hR.ainv.good
-  obtain ⟨rest, hx, hzl, _hr19⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr19
+  have cz := czone MI hlaw hR hst hzone hz ho; obtain ⟨rest, hx⟩ := cz.drop; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class; have hcont := cz.contains
   obtain ⟨hj0, y0, _hdas⟩ := DnsResponderLookupBuilt.dname_above_some MI hlaw hg z st
     at_ m rest hR.named.1 hx d hda
   have hd_lt := _hdas.in_records; have hrr0 := _hdas.rr_eq; have hzz := _hdas.zone_eq; have hkk := _hdas.kind_dname
@@ -300,7 +310,7 @@ theorem cnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     (hqt : rp1.qtype = rp.qtype) (hqc : rp1.qclass = rp.qclass) :
     ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
   have hg := hR.ainv.good
-  obtain ⟨rest, hx, hzl, _hr16⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr16
+  have cz := czone MI hlaw hR hst hzone hz ho; obtain ⟨rest, hx⟩ := cz.drop; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class; have hcont := cz.contains
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   have hmv := (DnsResponderLookupFrame.absent_moves MI hlaw _ Ls s { rp with aa := first || rp.aa } z at_ len ask
     le_rfl hLs (DnsResponderLookup.storeGood_rowsShort MI hlaw hg)
@@ -350,7 +360,7 @@ theorem cwalk_next (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     exact cnext_node MI hlaw hR hzl (by rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]; exact hzl) hzc
       hn hmv.qtype hmv.qclass
   | node _ hst hzone hz ho _ hn =>
-    obtain ⟨_, _, hzl, _hr12⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, -⟩ := _hr12
+    have cz := czone MI hlaw hR hst hzone hz ho; have hzl := cz.row_lt; have hzlen := cz.zones_lt; have hzc := cz.zone_class
     exact cnext_node MI hlaw hR hzl hzlen hzc hn hmv.qtype hmv.qclass
   | dname _ hst hzone hz ho _ hb3 hda hn => exact cnext_dname MI hlaw hR hst hzone hz ho hda hn hmv.qtype hmv.qclass
   | absent _ hst hzone hz ho _ hb3 hda hn => exact cnext_absent MI hlaw hR hst hzone hz ho ask hn hmv.qtype hmv.qclass
@@ -574,6 +584,3 @@ theorem done_aa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
 
 end DnsResponderLookupAa
 
-#print axioms DnsResponderLookupAa.cwalk
-#print axioms DnsResponderLookupAa.aa_first
-#print axioms DnsResponderLookupAa.done_aa

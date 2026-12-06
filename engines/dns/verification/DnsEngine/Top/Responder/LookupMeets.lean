@@ -157,9 +157,3 @@ theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X) : MeetsRfc MI 
 
 end DnsResponderLookupMeets
 
-#print axioms DnsResponderLookupMeets.done_zones
-#print axioms DnsResponderLookupMeets.done_noDup
-#print axioms DnsResponderLookupMeets.done_loopSignalled
-#print axioms DnsResponderLookupMeets.done_glue_of_auth
-#print axioms DnsResponderLookupMeets.doneGroups
-#print axioms DnsResponderLookupMeets.responder_meets_rfc

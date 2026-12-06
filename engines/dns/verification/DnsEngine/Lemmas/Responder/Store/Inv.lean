@@ -757,4 +757,3 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
 
 end DnsResponderStore
 
-#print axioms DnsResponderStore.rowOk_rrFits

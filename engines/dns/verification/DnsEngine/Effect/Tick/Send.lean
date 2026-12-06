@@ -110,23 +110,23 @@ theorem send_effect (s s' : Dns L S A C Q P X) (slot server : Usize) (route : Ro
 draw and the output queue only. -/
 theorem SendRun.same {s s' : Dns L S A C Q P X} {slot server : Usize} {route : Route} {id : U16}
     {delay : U64} {allIn : Bool} (run : SendRun s slot server route id delay allIn s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits, DnsPart.connections, DnsPart.draw,
-      DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits, Part.connections, Part.draw,
+      Part.output] → p.Same s s' := by
   cases run with
-  | outside => intro p _; exact DnsPart.Same.refl p s
+  | outside => intro p _; exact Part.Same.refl p s
   | @sent row row' row1 att cred s1 _ q _ _ _ _ _ touch _ _ enqueue =>
-    have h1 : ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits] →
+    have h1 : ∀ p, p ∉ [Part.lookups, Part.clientCredits] →
         p.Same s { withRow s slot row' with client_credits := cred } := by
       unfold withRow; dns_same
     have h2 := ((touch_effect _ _ route).mp touch).same
-    have h3 : ∀ p, p ∉ [DnsPart.draw] → p.Same s1 { s1 with draw := none } := by dns_same
+    have h3 : ∀ p, p ∉ [Part.draw] → p.Same s1 { s1 with draw := none } := by dns_same
     have h4 := l2_enqueue_same enqueue
-    have h12 := l2_same_trans (l := [DnsPart.lookups, DnsPart.client_credits,
-      DnsPart.connections]) h1 h2 (by
+    have h12 := l2_same_trans (l := [Part.lookups, Part.clientCredits,
+      Part.connections]) h1 h2 (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
-    have h123 := l2_same_trans (l := [DnsPart.lookups, DnsPart.client_credits,
-      DnsPart.connections, DnsPart.draw]) h12 h3 (by
+    have h123 := l2_same_trans (l := [Part.lookups, Part.clientCredits,
+      Part.connections, Part.draw]) h12 h3 (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
     exact l2_same_trans h123 h4 (by

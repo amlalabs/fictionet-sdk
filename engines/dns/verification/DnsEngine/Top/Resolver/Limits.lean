@@ -77,6 +77,4 @@ theorem recordOk_work_neg : ¬ RecordOk 1 1 [{ Sent.ZERO with server := 0#u8, tc
   rintro ⟨h, -⟩
   simp at h
 
-#print axioms lookups_within_limits
-
 end DnsResolverInv

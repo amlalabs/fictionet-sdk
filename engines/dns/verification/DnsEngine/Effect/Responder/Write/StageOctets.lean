@@ -123,7 +123,7 @@ theorem stage_octets_effect (s : responder.Server M Z R B O S X) (rp : responder
 theorem stage_octets_keeps {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} {from_ len : Std.Usize} {o : Option Std.Usize}
     (h : responder.write.Server.stage_octets mem s rp from_ len = ok (o, s', rp')) :
-    ∀ p, p ∉ [ServerPart.stage] → p.Same s s' := by
+    ∀ p, p ∉ [Part.stage] → p.Same s s' := by
   cases (stage_octets_effect mem s rp from_ len o s' rp').mp h <;> server_same
 
 /-- The frame of `Server::stage_octets` on the reply: only the staged length changes. -/

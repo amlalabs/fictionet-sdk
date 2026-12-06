@@ -147,7 +147,7 @@ theorem CountSend.counts {p p' : Pending S A} {server : Usize} (run : CountSend 
 open DnsResolverRecord in
 /-- `count_send` changes the send counts only. -/
 theorem CountSend.same {p p' : Pending S A} {server : Usize} (run : CountSend p server p') :
-    ∀ k, k ∉ [PendingPart.udp_sends, PendingPart.tcp_sends] → k.Same p p' := by
+    ∀ k, k ∉ [PendingPart.udpSends, PendingPart.tcpSends] → k.Same p p' := by
   cases run with
   | outside => exact fun k _ => PendingPart.Same.refl k p
   | tcp => pending_same

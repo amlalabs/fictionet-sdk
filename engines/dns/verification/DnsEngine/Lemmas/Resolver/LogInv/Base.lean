@@ -492,7 +492,7 @@ theorem touch_frame (s : Dns L S A C Q P X) (route : Route) :
     now := same .now (by decide),
     draw := same .draw (by decide),
     config := same .config (by decide),
-    connection_count := same .connection_count (by decide),
+    connection_count := same .connectionCount (by decide),
     conn_ids := run.keys }
 
 end DnsResolverLog

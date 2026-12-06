@@ -222,7 +222,7 @@ theorem done_start (MI : responder.Memory M Z R B O S X) {config : responder.Con
     DnsResponderStore.StoreGood.frame MI hg t s.arenas.sections s.scratch
       (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl1'⟩) (fun rs h => ⟨rs, h, rfl⟩)
   have hb0 : Built MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) Secs.empty :=
-    built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply]; omega) (hrows1 rows hrows) rfl rfl rfl rfl
+    built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply, DnsBuild.reply]; omega) (hrows1 rows hrows) rfl rfl rfl rfl
   have hf0 : AllFrom (dataOf MI (staged0 s t)).held Secs.empty :=
     ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩
   refine ⟨AInv.ofRows hg0 rfl { built := hb0, allFrom := hf0, isOpen := ⟨rfl, rfl, rfl⟩, an := rfl }, rfl, ⟨hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩,
@@ -305,12 +305,12 @@ theorem done_fits_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have hL0 : StageLen MI (staged0 s t) st0.length := by
     intro x hx; rw [ht, ok.injEq] at hx; subst hx; exact hl1'
   obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
-    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) ask (by simp [echoReply]) hL0
+    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) ask (by simp [echoReply, DnsBuild.reply]) hL0
     (DnsResponderLookup.rowsShort_staged MI s _ (DnsResponderLookup.storeGood_rowsShort MI hlaw hg))
-    (by simp only [echoReply]; omega) hfol
+    (by simp only [echoReply, DnsBuild.reply]; omega) hfol
   have hR0 : Room MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) :=
     ⟨rows, hrows, by
-      have := hrows1 rows hrows; have h0 : (0#usize : Usize).val = 0 := rfl; simp only [echoReply]; omega⟩
+      have := hrows1 rows hrows; have h0 : (0#usize : Usize).val = 0 := rfl; simp only [echoReply, DnsBuild.reply]; omega⟩
   obtain ⟨rr, hrr, hroom⟩ := hmv.room hR0
   obtain ⟨st, rows1, _hba⟩ := hb
   have hst := _hba.stage_ref; have hrows1' := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len

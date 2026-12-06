@@ -141,4 +141,3 @@ end Node
 
 end DnsResponderLookupAuth
 
-#print axioms DnsResponderLookupAuth.node_sel

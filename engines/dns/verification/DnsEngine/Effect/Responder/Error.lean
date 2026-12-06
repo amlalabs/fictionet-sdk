@@ -5,7 +5,6 @@ import DnsEncoder
 import DnsEngine.Record.Responder.Arena
 import DnsEngine.Record.Responder.Frame
 import DnsEngine.Effect.Responder.Names
-import DnsEngine.Record.Responder.Message
 import DnsEngine.Effect.Responder.Write.Flags
 import DnsEngine.Effect.Responder.Write.Empty
 import DnsEngine.Effect.Responder.Write.Stage

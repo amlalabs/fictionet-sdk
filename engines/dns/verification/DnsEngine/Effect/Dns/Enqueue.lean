@@ -45,7 +45,7 @@ theorem enqueue_effect (s s' : Dns L S A C Q P X) (o : Queued) :
 
 /-- `Dns::enqueue` changes the output queue only. -/
 theorem enqueue_frame {s s' : Dns L S A C Q P X} {o : Queued} (h : Dns.enqueue s o = ok s') :
-    ∀ p, p ∉ [DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output] → p.Same s s' := by
   obtain ⟨r, q, -, rfl⟩ := (enqueue_effect s s' o).mp h
   dns_same
 

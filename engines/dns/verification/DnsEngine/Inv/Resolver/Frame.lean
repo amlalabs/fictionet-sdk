@@ -17,7 +17,7 @@ variable {L S A C Q P X : Usize}
 
 /-- Parts of the resolver state and draw log that `Inv` clauses read. -/
 inductive InvPart where
-  | dns (p : DnsPart)
+  | dns (p : Part)
   | rows
   | draws
   deriving DecidableEq
@@ -33,14 +33,14 @@ def InvPart.Same (p : InvPart) (d d' : List (U16 × U16)) (s s' : Dns L S A C Q 
 theorem InvPart.Same.refl (p : InvPart) (d : List (U16 × U16)) (s : Dns L S A C Q P X) :
     p.Same d d s s := by
   cases p with
-  | dns q => exact DnsPart.Same.refl q s
+  | dns q => exact Part.Same.refl q s
   | rows => rfl
   | draws => exact fun _ h => h
 
 /-- Parts of `Dns` that no `Inv` field reads. -/
 def InvPart.unread : List InvPart :=
-  [ .dns .now, .dns .connection_count, .dns .opening_count, .dns .client_credits,
-    .dns .server_idle, .dns .lookups, .dns .rtts, .dns .connections, .dns .opening ]
+  [ .dns .now, .dns .connectionCount, .dns .openingCount, .dns .clientCredits,
+    .dns .serverIdle, .dns .lookups, .dns .rtts, .dns .connections, .dns .opening ]
 
 /-- One constructor per field of `Inv`. -/
 inductive InvFld where
@@ -148,7 +148,7 @@ theorem Inv.frame {cfg : Config P X} {d d' : List (U16 × U16)} {s s' : Dns L S 
 /-- Discharge `∀ p, p ∉ changed → p.Same d d' s s'` for `{ s with ... }` updates. -/
 macro "inv_same" : tactic =>
   `(tactic| (intro p hp; cases p with
-    | dns q => cases q <;> simp_all [InvPart.Same, InvPart.unread, DnsPart.Same]
+    | dns q => cases q <;> simp_all [InvPart.Same, InvPart.unread, Part.Same]
     | rows => simp_all [InvPart.Same, InvPart.unread]
     | draws => simp_all [InvPart.Same, InvPart.unread]))
 

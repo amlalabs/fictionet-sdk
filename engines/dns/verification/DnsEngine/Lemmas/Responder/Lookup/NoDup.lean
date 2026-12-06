@@ -378,8 +378,3 @@ theorem done_tail (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 
 end DnsResponderLookupNoDup
 
-#print axioms DnsResponderLookupNoDup.nodup_rows
-#print axioms DnsResponderLookupNoDup.additional_x
-#print axioms DnsResponderLookupNoDup.referral_x
-#print axioms DnsResponderLookupNoDup.twalk
-#print axioms DnsResponderLookupNoDup.done_tail

@@ -395,9 +395,3 @@ theorem done_answerNoDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
 
 end DnsResponderLookupAnswerNoDup
 
-#print axioms DnsResponderLookupAnswerNoDup.add_once_nd
-#print axioms DnsResponderLookupAnswerNoDup.dname_A1
-#print axioms DnsResponderLookupAnswerNoDup.node_nd
-#print axioms DnsResponderLookupAnswerNoDup.absent_nd
-#print axioms DnsResponderLookupAnswerNoDup.follows_nd
-#print axioms DnsResponderLookupAnswerNoDup.done_answerNoDup

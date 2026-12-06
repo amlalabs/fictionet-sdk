@@ -804,8 +804,3 @@ theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 
 end DnsResponderLookupAuthWalk
 
-#print axioms DnsResponderLookupAuthWalk.not_terminal
-#print axioms DnsResponderLookupAuthWalk.auth_done
-#print axioms DnsResponderLookupAuthWalk.kinds_next
-#print axioms DnsResponderLookupAuthWalk.auth_walk
-#print axioms DnsResponderLookupAuthWalk.done_auth

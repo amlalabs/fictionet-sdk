@@ -73,7 +73,7 @@ theorem dns_cancel_effect (s s' : Dns L S A C Q P X) (handle : U64) :
 /-- `cancel` changes the credits, the output queue and the lookups only. -/
 theorem DnsCancelRun.same {s s' : Dns L S A C Q P X} {handle : U64}
     (run : DnsCancelRun s handle s') :
-    ∀ p, p ∉ [DnsPart.client_credits, DnsPart.output, DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.clientCredits, Part.output, Part.lookups] → p.Same s s' := by
   cases run with
   | refunded => dns_same
   | owned => dns_same

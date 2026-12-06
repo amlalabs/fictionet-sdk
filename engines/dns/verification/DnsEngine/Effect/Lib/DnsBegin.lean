@@ -89,9 +89,9 @@ theorem dns_begin_effect (s s' : Dns L S A C Q P X) (request : Lookup S) :
 /-- `begin` changes the credits and the lookups only. -/
 theorem DnsBeginRun.same {s s' : Dns L S A C Q P X} {request : Lookup S}
     (run : DnsBeginRun s request s') :
-    ∀ p, p ∉ [DnsPart.client_credits, DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.clientCredits, Part.lookups] → p.Same s s' := by
   cases run with
-  | full => intro p _; exact DnsPart.Same.refl p s
+  | full => intro p _; exact Part.Same.refl p s
   | begun => dns_same
 
 /-- The credits `begin` charges: `2 * work_limit + 1` on top of what the

@@ -123,8 +123,6 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
     DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L)
 
-
-
 /-- `DoneContent` from its groups: the sender rules from `AllFrom` and the
 RCODE bound (`DnsResponderLookupSend.senderRules_built`), no SOA in the
 additional section from `AllFrom` (`noSoaAdditional_built`), the rest from
@@ -170,5 +168,3 @@ theorem responder_meets_rfc_of_groups (MI : responder.Memory M Z R B O S X) (G :
 
 end DnsResponderLookupContent
 
-#print axioms DnsResponderLookupContent.doneContent_of_groups
-#print axioms DnsResponderLookupContent.responder_meets_rfc_of_groups

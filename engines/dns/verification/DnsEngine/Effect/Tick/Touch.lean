@@ -141,20 +141,20 @@ theorem touch_effect (s s' : Dns L S A C Q P X) (route : Route) :
 /-- The walk of `touch` changes the connection table only. -/
 theorem TouchSteps.same {key : U64} {s s' : Dns L S A C Q P X} {at_ : Usize}
     (steps : TouchSteps key s at_ s') :
-    ∀ p, p ∉ [DnsPart.connections] → p.Same s s' := by
+    ∀ p, p ∉ [Part.connections] → p.Same s s' := by
   induction steps with
-  | done => intro p _; exact DnsPart.Same.refl p _
+  | done => intro p _; exact Part.Same.refl p _
   | outside _ _ _ _ ih => exact ih
   | other _ _ _ _ _ _ ih => exact ih
   | active _ _ _ _ _ _ ih =>
-    exact l2_same_trans (l1 := [DnsPart.connections]) (l2 := [DnsPart.connections])
+    exact l2_same_trans (l1 := [Part.connections]) (l2 := [Part.connections])
       (by dns_same) ih (fun p hp => by rcases hp with hp | hp <;> exact hp)
 
 /-- `touch` changes the connection table only. -/
 theorem TouchRun.same {s s' : Dns L S A C Q P X} {route : Route} (run : TouchRun s route s') :
-    ∀ p, p ∉ [DnsPart.connections] → p.Same s s' := by
+    ∀ p, p ∉ [Part.connections] → p.Same s s' := by
   cases run with
-  | udp => intro p _; exact DnsPart.Same.refl p s
+  | udp => intro p _; exact Part.Same.refl p s
   | tcp walk => exact walk.same
 
 /-- The walk of `touch` keeps the key and the remote end of every

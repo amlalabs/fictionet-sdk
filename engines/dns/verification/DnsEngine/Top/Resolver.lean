@@ -375,6 +375,4 @@ theorem resolver_meets_rfc (inst : message.Octets B)
     DnsResolverRun.RunOk (hostOf cfg) (traceOf call ans n) :=
   (prefix_ok inst cfg st call ans (hst ▸ new_inv cfg s0 hnew) n hcalls).2
 
-#print axioms resolver_meets_rfc
-
 end DnsResolverInv

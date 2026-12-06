@@ -71,9 +71,9 @@ theorem outstanding_effect (s : Dns L S A C Q P X) (key : U64) (r : Bool × Dns 
 /-- `outstanding` changes the output queue only. -/
 theorem OutstandingRun.same {s : Dns L S A C Q P X} {key : U64}
     {r : Bool × Dns L S A C Q P X} (run : OutstandingRun s key r) :
-    ∀ p, p ∉ [DnsPart.output] → p.Same s r.2 := by
+    ∀ p, p ∉ [Part.output] → p.Same s r.2 := by
   cases run with
-  | lookup => intro p _; exact DnsPart.Same.refl p s
+  | lookup => intro p _; exact Part.Same.refl p s
   | queued => dns_same
 
 end DnsEffect.Wake

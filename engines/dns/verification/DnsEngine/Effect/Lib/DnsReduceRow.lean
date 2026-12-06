@@ -58,7 +58,7 @@ theorem dns_reduce_row_effect (s s' : Dns L S A C Q P X) (slot : Usize) (size : 
 /-- `reduce_row` changes the lookups and the credits only. -/
 theorem DnsReduceRowRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {size : U16}
     (run : DnsReduceRowRun s slot size s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits] → p.Same s s' := by
   cases run with
   | @run row _ read spend =>
     intro p hp
@@ -72,7 +72,7 @@ theorem reducedRow_udp_size (row : Pending S A) (size : U16) :
     (reducedRow row size).udp_size = size := rfl
 
 theorem reducedRow_same (row : Pending S A) (size : U16) :
-    ∀ k, k ∉ [PendingPart.udp_size] → k.Same row (reducedRow row size) := by
+    ∀ k, k ∉ [PendingPart.udpSize] → k.Same row (reducedRow row size) := by
   unfold reducedRow; pending_same
 
 end DnsEffect.Lib

@@ -30,9 +30,9 @@ variable {L S A C Q P X : Usize}
 
 /-- The parts `record` may change before it arms the server. -/
 private abbrev recordParts : List PendingPart :=
-  [PendingPart.round, PendingPart.round_count, PendingPart.attempts, PendingPart.attempt_count,
-    PendingPart.sent, PendingPart.sent_count, PendingPart.udp_sends, PendingPart.tcp_sends,
-    PendingPart.next, PendingPart.remaining, PendingPart.middle_size_tried, PendingPart.preferred]
+  [PendingPart.round, PendingPart.roundCount, PendingPart.attempts, PendingPart.attemptCount,
+    PendingPart.sent, PendingPart.sentCount, PendingPart.udpSends, PendingPart.tcpSends,
+    PendingPart.next, PendingPart.remaining, PendingPart.middleSizeTried, PendingPart.preferred]
 
 /-- The row `record` hands to `arm_server`: every part but `recordParts`
 kept, due `delay` after the send, no preference, and the transmission kept
@@ -52,22 +52,22 @@ private theorem record_pre (p p' : Pending S A) (server : Usize) (attempt : Atte
       (r := r) (rot := rot) (att := att) (cnt := cnt) (due := due) (arm := arm) .. =>
     rw [DnsEffect.Lookup.arm_server_eq, ok_eq_ok] at arm
     have f1 := DnsEffect.Lookup.Rotate.same ((DnsEffect.Lookup.rotate_effect _ _ _ _ _).mp rot)
-    have f2 : ∀ k, k ∉ [PendingPart.attempts, PendingPart.attempt_count, PendingPart.sent,
-        PendingPart.sent_count] → k.Same p1
+    have f2 : ∀ k, k ∉ [PendingPart.attempts, PendingPart.attemptCount, PendingPart.sent,
+        PendingPart.sentCount] → k.Same p1
           { p1 with attempts := atts, attempt_count := ac, sent := sents, sent_count := sc } := by
       pending_same
     have f3 := DnsEffect.Lookup.CountSend.same
       ((DnsEffect.Lookup.count_send_effect _ _ _).mp cnt)
     have f4 : ∀ k, k ∉ [PendingPart.next, PendingPart.remaining,
-        PendingPart.middle_size_tried, PendingPart.preferred] → k.Same p2
+        PendingPart.middleSizeTried, PendingPart.preferred] → k.Same p2
           { p2 with
             next := n, remaining := r, middle_size_tried := DnsEffect.Lookup.middleTried p2,
             preferred := none } := by
       pending_same
     have ea : p1.attempts = p.attempts := f1 .attempts (by decide)
-    have ec : p1.attempt_count = p.attempt_count := f1 .attempt_count (by decide)
+    have ec : p1.attempt_count = p.attempt_count := f1 .attemptCount (by decide)
     have ea3 : p2.attempts = atts := f3 .attempts (by decide)
-    have ec3 : p2.attempt_count = ac := f3 .attempt_count (by decide)
+    have ec3 : p2.attempt_count = ac := f3 .attemptCount (by decide)
     rw [ea, ec] at att
     refine ⟨{ p2 with
         next := n, remaining := r, middle_size_tried := DnsEffect.Lookup.middleTried p2,
@@ -109,7 +109,7 @@ theorem record_log (p p' : Pending S A) (server : Usize) (attempt : Attempt)
   have c2 : q.current = p.current := pre.keep .current (by decide)
   have t1 : (DnsEffect.Lookup.armed q server).tcp = q.tcp := fa .tcp (by decide)
   have qt : q.tcp = p.tcp := pre.keep .tcp (by decide)
-  have qs : q.server_next = p.server_next := pre.keep .server_next (by decide)
+  have qs : q.server_next = p.server_next := pre.keep .serverNext (by decide)
   refine {
     request := r1.trans r2,
     current := c1.trans c2,
@@ -147,7 +147,7 @@ theorem record_more (p p' : Pending S A) (server : Usize) (attempt : Attempt)
   have p1 : (DnsEffect.Lookup.armed q server).preferred = q.preferred := fa .preferred (by decide)
   have a1 : (DnsEffect.Lookup.armed q server).attempts = q.attempts := fa .attempts (by decide)
   have a2 : (DnsEffect.Lookup.armed q server).attempt_count = q.attempt_count :=
-    fa .attempt_count (by decide)
+    fa .attemptCount (by decide)
   refine ⟨m1.trans m2, e1.trans e2, p1.trans pre.preferred, fun x hx => ?_⟩
   unfold attList at hx ⊢
   rw [a1, a2] at hx

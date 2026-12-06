@@ -62,7 +62,7 @@ theorem restarted_attempt_count (row : Pending S A) (now : U64) :
 theorem restarted_next (row : Pending S A) (now : U64) : (restarted row now).next = now := rfl
 
 theorem restarted_same (row : Pending S A) (now : U64) :
-    ∀ k, k ∉ [PendingPart.attempt_count, PendingPart.next] → k.Same row (restarted row now) := by
+    ∀ k, k ∉ [PendingPart.attemptCount, PendingPart.next] → k.Same row (restarted row now) := by
   unfold restarted; pending_same
 
 end DnsEffect.Retry

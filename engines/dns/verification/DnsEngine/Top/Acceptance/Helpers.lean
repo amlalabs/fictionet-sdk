@@ -61,10 +61,8 @@ def rootNameBytes : Array U8 255#usize := Array.repeat 255#usize 0#u8
 
 /-- The question for the root, A, IN. -/
 def rootQuestion : Question :=
-  { sampleLookup.question with
-    «name» := { names.Name.ROOT with len := 1#u8, wire := rootNameBytes }
-    qtype := 1#u16
-    qclass := 1#u16 }
+  DnsBuild.question { names.Name.ROOT with len := 1#u8, wire := rootNameBytes } (qtype := 1#u16)
+    (qclass := 1#u16)
 
 /-- 600 zero octets. -/
 def zeros600 : Slice U8 := sl (List.replicate 600 0#u8) (by rw [List.length_replicate]; scalar_tac)
@@ -170,13 +168,13 @@ theorem wwwExN_valid : Dns.Name.Valid wwwExN :=
   ⟨by simp [wwwExN, Dns.Label.Valid], by decide⟩
 
 theorem emptyQueue_holds (T : Type) :
-    QueueProofs.Holds (emptyQueue T 1#usize) [] := by
-  refine ⟨rfl, by simp, ⟨fun _ => by simp [emptyQueue], fun k _ hk => ?_⟩, fun k hk => by simp at hk⟩
+    QueueProofs.Holds (DnsBuild.queue T 1#usize) [] := by
+  refine ⟨rfl, by simp, ⟨fun _ => by simp [DnsBuild.queue], fun k _ hk => ?_⟩, fun k hk => by simp at hk⟩
   have hk0 : k = 0 := by
     have h1 : (1#usize).val = 1 := rfl
-    simp [emptyQueue, h1] at hk; omega
+    simp [DnsBuild.queue, h1] at hk; omega
   subst hk0
-  simp [emptyQueue, QueueProofs.pos, Array.repeat_val]
+  simp [DnsBuild.queue, QueueProofs.pos, Array.repeat_val]
 
 theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty : T) :
     ∃ s, slots.Slots.new N inst empty = ok s := by
@@ -184,9 +182,9 @@ theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty :
   exact ⟨s, hs⟩
 
 theorem queue_push_empty_ok {T : Type} (item : T) :
-    ∃ q, fictionet_core.queue.Queue.push (emptyQueue T 1#usize) item =
+    ∃ q, fictionet_core.queue.Queue.push (DnsBuild.queue T 1#usize) item =
       ok (core.result.Result.Ok (), q) := by
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named (emptyQueue T 1#usize) [] (emptyQueue_holds T) item
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named (DnsBuild.queue T 1#usize) [] (emptyQueue_holds T) item
   match po with
   | { r := r, q' := q', run := hpush, pushed := hcase } =>
   cases hcase with
@@ -204,16 +202,16 @@ theorem sampleCfg_new_exists :
   obtain ⟨p, hp, -⟩ := DnsEffect.Lookup.empty_spec (S := 1#usize) (A := 1#usize)
   obtain ⟨sl, hsl, -⟩ := DnsEffect.Slots.new_spec 1#usize (Pending.Insts.CoreMarkerCopy 1#usize 1#usize) p
   obtain ⟨sr, hsr, -⟩ := DnsEffect.Slots.new_spec 1024#usize Rtt.Insts.CoreMarkerCopy Rtt.ZERO
-  have hq : fictionet_core.queue.Queue.new Queued 1#usize = ok (emptyQueue Queued 1#usize) :=
+  have hq : fictionet_core.queue.Queue.new Queued 1#usize = ok (DnsBuild.queue Queued 1#usize) :=
     (DnsEffect.Queue.new_effect Queued 1#usize _).mpr
-      ⟨by simp [emptyQueue, Array.repeat_val], rfl, rfl⟩
+      ⟨by simp [DnsBuild.queue, Array.repeat_val], rfl, rfl⟩
   have checks : DnsEffect.Lib.DnsNewChecks 1#usize 1#usize 1#usize 1#usize 1#usize sampleCfg := by
     constructor <;>
       simp (config := { failIfUnchanged := false }) only
         [DnsEffect.Lib.high_ports_val, DnsEffect.Lib.clock_limit_val] <;> decide
   exact ⟨_, (DnsEffect.Lib.dns_new_effect sampleCfg _).mpr
     (.built (s := { mkDns sampleCfg sl (Array.repeat 1#usize Connection.ZERO) 0#usize
-        (emptyQueue Queued 1#usize) 0#u64 0#u64 with rtts := sr })
+        (DnsBuild.queue Queued 1#usize) 0#u64 0#u64 with rtts := sr })
       checks sampleCfg_tables_valid hq hp hsl hsr (by constructor <;> simp [mkDns]))⟩
 
 theorem rootNm_valid : names.Name.valid rootNm = ok true := by
@@ -398,12 +396,11 @@ theorem sampleEngWithLookup_clear0 :
 two section rows, offering 512 octets over UDP. -/
 noncomputable def sliceServer : responder.Server Unit (Slice responder.ZoneRow) (Slice responder.RecordRow)
     (Slice responder.BlockedRow) (Slice U8) (Slice U8) (Slice fictionet_proto_dns.dns_message.Record) :=
-  { zones_len := 0#usize, records_len := 0#usize, blocked_len := 0#usize, octets_len := 0#usize,
-    config := ⟨512#u16⟩
-    arenas := { zones := sl [], records := sl [], blocked := sl [], octets := sl []
-                stage := sl (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac)
-                sections := sl [responder.write.EMPTY, responder.write.EMPTY] (by simp; scalar_tac) }
-    scratch := emptyScratch }
+  DnsBuild.server
+    (DnsBuild.arenas (sl []) (sl []) (sl []) (sl [])
+      (sl (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac))
+      (sl [responder.write.EMPTY, responder.write.EMPTY] (by simp; scalar_tac)))
+    emptyScratch
 
 theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
   show (sl (List.replicate 512 0#u8) _).val.length = 512
@@ -413,7 +410,7 @@ theorem sliceServer_sections_len : sliceServer.arenas.sections.val.length = 2 :=
   show (sl [responder.write.EMPTY, responder.write.EMPTY] _).val.length = 2
   rw [sl_val]; simp
 
-theorem sliceServer_stage : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧
+theorem sliceServer_stage : ∃ s, DnsBuild.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧
     1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max := by
   refine ⟨sliceServer.arenas.stage, rfl, ?_, ?_⟩
   · show 1 ≤ sliceServer.arenas.stage.val.length
@@ -421,7 +418,7 @@ theorem sliceServer_stage : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer
   · show sliceServer.arenas.stage.val.length + 65600 ≤ Usize.max
     rw [sliceServer_stage_len]; scalar_tac
 
-theorem sliceServer_sections : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.sections =
+theorem sliceServer_sections : ∃ s, DnsBuild.sliceRef.as_ref sliceServer.arenas.sections =
     ok s ∧ 1 ≤ s.length := by
   refine ⟨sliceServer.arenas.sections, rfl, ?_⟩
   show 1 ≤ sliceServer.arenas.sections.val.length

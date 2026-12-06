@@ -72,15 +72,15 @@ theorem l2_enqueue_with {s s' : Dns L S A C Q P X} {x : Queued} (h : Dns.enqueue
 
 /-- `Dns::enqueue` changes the output queue only. -/
 theorem l2_enqueue_same {s s' : Dns L S A C Q P X} {x : Queued} (h : Dns.enqueue s x = ok s') :
-    ∀ p, p ∉ [DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output] → p.Same s s' := by
   obtain ⟨q, rfl⟩ := l2_enqueue_with h
   dns_same
 
 /-- Two frames in a row: the parts neither step changes are kept. -/
-theorem l2_same_trans {s1 s2 s3 : Dns L S A C Q P X} {l1 l2 l : List DnsPart}
+theorem l2_same_trans {s1 s2 s3 : Dns L S A C Q P X} {l1 l2 l : List Part}
     (h1 : ∀ p, p ∉ l1 → p.Same s1 s2) (h2 : ∀ p, p ∉ l2 → p.Same s2 s3)
     (hl : ∀ p, p ∈ l1 ∨ p ∈ l2 → p ∈ l) : ∀ p, p ∉ l → p.Same s1 s3 :=
-  fun p hp => DnsPart.Same.trans (h1 p (fun h => hp (hl p (.inl h))))
+  fun p hp => Part.Same.trans (h1 p (fun h => hp (hl p (.inl h))))
     (h2 p (fun h => hp (hl p (.inr h))))
 
 end DnsEffect.Lib

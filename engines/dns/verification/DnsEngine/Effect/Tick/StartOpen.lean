@@ -112,12 +112,12 @@ theorem start_open_effect (s s' : Dns L S A C Q P X) (slot : Usize) (local_ remo
 client credits and the output queue only. -/
 theorem StartOpenRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {local_ remote : Endpoint}
     (run : StartOpenRun s slot local_ remote s') :
-    ∀ p, p ∉ [DnsPart.opening, DnsPart.opening_count, DnsPart.lookups, DnsPart.client_credits,
-      DnsPart.output] → p.Same s s' := by
-  have hl : ∀ p, p ∈ [DnsPart.opening, DnsPart.opening_count, DnsPart.lookups,
-      DnsPart.client_credits, DnsPart.output] ∨ p ∈ [DnsPart.output] →
-      p ∈ [DnsPart.opening, DnsPart.opening_count, DnsPart.lookups, DnsPart.client_credits,
-        DnsPart.output] := by
+    ∀ p, p ∉ [Part.opening, Part.openingCount, Part.lookups, Part.clientCredits,
+      Part.output] → p.Same s s' := by
+  have hl : ∀ p, p ∈ [Part.opening, Part.openingCount, Part.lookups,
+      Part.clientCredits, Part.output] ∨ p ∈ [Part.output] →
+      p ∈ [Part.opening, Part.openingCount, Part.lookups, Part.clientCredits,
+        Part.output] := by
     intro p hp
     rcases hp with hp | hp
     · exact hp

@@ -80,7 +80,7 @@ theorem consume_attempt_effect (s s' : Dns L S A C Q P X) (slot : Usize) (route 
 /-- `consume_attempt` changes the `lookups` part only. -/
 theorem ConsumeAttemptRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {route : Route}
     {id : U16} (run : ConsumeAttemptRun s slot route id s') :
-    ∀ p, p ∉ [DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups] → p.Same s s' := by
   cases run with
   | run => exact withRow_same s slot _
 
@@ -92,7 +92,7 @@ theorem consumeAttemptRow_attempt_count (row : Pending S A) (attempts : Array At
 
 /-- The row keeps every part but its transmissions. -/
 theorem consumeAttemptRow_same (row : Pending S A) (attempts : Array Attempt A) (count : Usize) :
-    ∀ k, k ∉ [PendingPart.attempts, PendingPart.attempt_count] →
+    ∀ k, k ∉ [PendingPart.attempts, PendingPart.attemptCount] →
       k.Same row (consumeAttemptRow row attempts count) := by
   unfold consumeAttemptRow; pending_same
 

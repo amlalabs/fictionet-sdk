@@ -90,9 +90,9 @@ theorem clear_queries_effect (s s' : Dns L S A C Q P X) (slot : Usize) :
 /-- `clear_queries` changes the output queue only. -/
 theorem ClearQueriesRun.same {s s' : Dns L S A C Q P X} {slot : Usize}
     (run : ClearQueriesRun s slot s') :
-    ∀ p, p ∉ [DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output] → p.Same s s' := by
   cases run with
-  | none => intro p _; exact DnsPart.Same.refl p s
+  | none => intro p _; exact Part.Same.refl p s
   | dropped => dns_same
 
 end DnsEffect.Tick

@@ -464,12 +464,3 @@ theorem done_ttls (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 
 end DnsResponderLookupMisc
 
-#print axioms DnsResponderLookupMisc.done_rcode
-#print axioms DnsResponderLookupMisc.done_fits_of
-#print axioms DnsResponderLookupMisc.done_fits
-#print axioms DnsResponderLookupMisc.done_authoritySep
-#print axioms DnsResponderLookupMisc.done_extraNotGlue
-#print axioms DnsResponderLookupMisc.done_extraSep
-#print axioms DnsResponderLookupMisc.done_answerSep_of
-#print axioms DnsResponderLookupMisc.done_answerSep
-#print axioms DnsResponderLookupMisc.done_ttls

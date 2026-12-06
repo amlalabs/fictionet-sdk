@@ -720,6 +720,4 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       unfold questionOf
       rw [hrow.1]
 
-#print axioms resolver_lookups_meet_rfc
-
 end DnsResolverLog

@@ -61,8 +61,8 @@ theorem begin_eq (row : Pending S A) (request : Lookup S) (now : U64) (work : U3
 
 /-- The parts `begin` sets; it keeps the others. -/
 def begunParts : List PendingPart :=
-  [.request, .current, .attempt_count, .removed, .round_count, .sent_count, .udp_sends, .tcp_sends,
-    .next, .server_next, .remaining, .tcp, .edns, .udp_size, .middle_size_tried, .preferred]
+  [.request, .current, .attemptCount, .removed, .roundCount, .sentCount, .udpSends, .tcpSends,
+    .next, .serverNext, .remaining, .tcp, .edns, .udpSize, .middleSizeTried, .preferred]
 
 theorem begun_frame (row : Pending S A) (request : Lookup S) (now : U64) (work : U32) (udp : U16)
     (unreachable : U64) :

@@ -91,7 +91,7 @@ theorem remember_effect (s s' : Dns L S A C Q P X) (loc rem : Endpoint) (value :
 /-- `remember` changes the RTT cache only. -/
 theorem RememberRun.same {s s' : Dns L S A C Q P X} {loc rem : Endpoint} {value : U64}
     (run : RememberRun s loc rem value s') :
-    ∀ p, p ∉ [DnsPart.rtts] → p.Same s s' := by
+    ∀ p, p ∉ [Part.rtts] → p.Same s s' := by
   cases run with
   | fits => dns_same
   | full => dns_same

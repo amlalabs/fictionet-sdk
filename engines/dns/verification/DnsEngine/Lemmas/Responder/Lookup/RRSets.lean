@@ -184,5 +184,3 @@ theorem addresses_of_walk_sep (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
 
 end DnsResponderLookupRRSets
 
-#print axioms DnsResponderLookupRRSets.rrset_in_reply_false
-#print axioms DnsResponderLookupRRSets.addresses_of_walk_sep

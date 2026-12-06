@@ -574,9 +574,3 @@ end Rows
 
 end DnsResponderLookupReferral
 
-#print axioms DnsResponderLookupReferral.none_of_best_zone
-#print axioms DnsResponderLookupReferral.outside_eq
-#print axioms DnsResponderLookupReferral.addresses_of_walk_ref
-#print axioms DnsResponderLookupReferral.addresses_walk_ref
-#print axioms DnsResponderLookupReferral.referral_walk_ref
-#print axioms DnsResponderLookupReferral.referral_ref

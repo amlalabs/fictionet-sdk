@@ -173,7 +173,6 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
         revert notWanted
         cases b' <;> simp [DnsEffect.Responder.Resolve.cnameWanted, h1, h2]
 
-
 /-! ## `dname`: a name below a DNAME -/
 
 /-- `inv_restage` with the answer section's RRs. -/
@@ -677,14 +676,3 @@ theorem followed_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
 
 end DnsResponderLookupExact
 
-#print axioms DnsResponderLookupExact.contains_row_unique
-#print axioms DnsResponderLookupExact.mem_zones
-#print axioms DnsResponderLookupExact.mem_zoneRRs
-#print axioms DnsResponderLookupExact.name_exists_spec
-#print axioms DnsResponderLookupExact.best_zone_full
-#print axioms DnsResponderLookupExact.node_ainv
-#print axioms DnsResponderLookupExact.same_data_true
-#print axioms DnsResponderLookupExact.same_as_row_true
-#print axioms DnsResponderLookupExact.add_once_ainv
-#print axioms DnsResponderLookupExact.dname_ainv
-#print axioms DnsResponderLookupExact.followed_spec

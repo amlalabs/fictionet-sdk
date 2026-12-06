@@ -214,7 +214,7 @@ theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
   | .run (s1 := s1) (q := q) (release := release) (drop := drop) (lose := lose) .. =>
     have h1 := release_unsent_inv s key h s1 release
     obtain ⟨rows, walk, rfl⟩ := (DnsEffect.Lookup.lose_all_effect _ _ _ _).mp lose
-    exact Inv.frame h1 [.dns .connection_count, .dns .output, .dns .lookups, .dns .connections, .rows]
+    exact Inv.frame h1 [.dns .connectionCount, .dns .output, .dns .lookups, .dns .connections, .rows]
       (by inv_same) (by
         intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
         · exact drop_where_good _ _ _ h1.queue q drop
@@ -271,7 +271,7 @@ theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
   | .refunded (sl := sl) (q := q) (remove := remove) (drop := drop) .. =>
     obtain ⟨_, -, walk⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
     have hrows : sl.rows = s.lookups.rows := walk.rows
-    exact Inv.frame h [.dns .client_credits, .dns .output, .dns .lookups] (by inv_same) (by
+    exact Inv.frame h [.dns .clientCredits, .dns .output, .dns .lookups] (by inv_same) (by
       intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
       exact drop_where_good _ _ _ h.queue q drop)
   | .owned (sl := sl) (q := q) (remove := remove) (drop := drop) .. =>

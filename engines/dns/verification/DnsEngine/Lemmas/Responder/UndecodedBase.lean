@@ -380,19 +380,19 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     refine ⟨cur', rows, {
       stage_ref := hst', sections_ref := hrows, staged_room := ?_,
       stage_max := by rw [hcl]; exact hmax0, sections_pos := h1, answers_len := rfl, authorities_len := rfl,
-      additional_len := by simp [echoReply], sections_fit := ?_, echo_true := ?_, echo_false := ?_,
+      additional_len := by simp [echoReply, DnsBuild.reply], sections_fit := ?_, echo_true := ?_, echo_false := ?_,
       answers_flat := ?_, authorities_flat := ?_, additional_flat := ?_ }⟩
-    · simp only [echoReply]; rw [hrv, hcl]; omega
-    · simp only [echoReply]; simp only [Slice.length] at h1 ⊢
+    · simp only [echoReply, DnsBuild.reply]; rw [hrv, hcl]; omega
+    · simp only [echoReply, DnsBuild.reply]; simp only [Slice.length] at h1 ⊢
       cases b
       · simp
       · simp; omega
     · intro _
-      exact ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa [echoReply] using hatq, by simp [echoReply, hrv], ⟨hv, by simp [echoReply, ht], by simp [echoReply, hc]⟩⟩⟩
-    · intro h; simp [echoReply] at h
-    · simp [echoReply, List.slice]
-    · simp [echoReply, List.slice]
-    · simp [echoReply, List.slice]
+      exact ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa [echoReply, DnsBuild.reply] using hatq, by simp [echoReply, DnsBuild.reply, hrv], ⟨hv, by simp [echoReply, DnsBuild.reply, ht], by simp [echoReply, DnsBuild.reply, hc]⟩⟩⟩
+    · intro h; simp [echoReply, DnsBuild.reply] at h
+    · simp [echoReply, DnsBuild.reply, List.slice]
+    · simp [echoReply, DnsBuild.reply, List.slice]
+    · simp [echoReply, DnsBuild.reply, List.slice]
   have hid : Q.id.val < 2 ^ 16 := by scalar_tac
   have _hhdr := header_of Q.id.val (flagsAT Q.flags.val rcode.val false false)
     hid (flagsAT_lt _ _ _ _)
@@ -457,10 +457,10 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
       omega
   obtain ⟨room, hroom, len, _hr25⟩ := DnsResponderFinish.finish_gen MI
     { self with arenas := { self.arenas with stage := back cur' } } Q (echoReply b rcode r asked)
-    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply]; exact hrc16)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hfits)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hsend)
-    (by rw [hoptfor]; simpa [echoReply, hdrOf] using hrules)
+    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
+    (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)
     out hout hout'
   obtain ⟨self'', out', hfin, _hr26⟩ := _hr25; obtain ⟨hfr, hol, hsent⟩ := _hr26
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
@@ -474,7 +474,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
         (echoReply b rcode r asked).aa false))) [q] [] []
       (if b then some (optOf self.config.udp_payload rcode.val (doOf Q) false) else none) ([] ++ []) =
       echoMsgB self.config.udp_payload Q rcode q b := by
-    simp [echoMsgB, echoReply, hdrOf]
+    simp [echoMsgB, echoReply, DnsBuild.reply, hdrOf]
   rw [hE] at hsent
   rcases hsent with ⟨-, hw⟩ | ⟨hbig, -⟩ | ⟨hbig, -⟩
   · exact ⟨hw, by simpa [echoMsgB] using hfits, by simpa [echoMsgB] using hsend, ⟨hrcv, hlenE'⟩⟩

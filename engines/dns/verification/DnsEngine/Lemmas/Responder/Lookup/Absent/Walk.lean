@@ -554,15 +554,3 @@ theorem soa_sent (MI : responder.Memory M Z R B O S X) {config : responder.Confi
 
 end DnsResponderLookupAbsent
 
-#print axioms DnsResponderLookupAbsent.closest_spec
-#print axioms DnsResponderLookupAbsent.absent_walk_spec
-#print axioms DnsResponderLookupAbsent.absent_spec
-#print axioms DnsResponderLookupAbsent.absentOut_source
-#print axioms DnsResponderLookupAbsent.negative_soa
-#print axioms DnsResponderLookupAbsent.node_ag
-#print axioms DnsResponderLookupAbsent.dname_ag
-#print axioms DnsResponderLookupAbsent.one_name_ag
-#print axioms DnsResponderLookupAbsent.follows_ag
-#print axioms DnsResponderLookupAbsent.step_rows
-#print axioms DnsResponderLookupAbsent.visit_rows
-#print axioms DnsResponderLookupAbsent.soa_sent

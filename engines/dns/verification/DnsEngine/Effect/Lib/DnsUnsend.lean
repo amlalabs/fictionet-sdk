@@ -96,10 +96,10 @@ theorem dns_unsend_effect (s s' : Dns L S A C Q P X) (handle : U64) (remote : En
 /-- `unsend` changes the lookups only. -/
 theorem DnsUnsendRun.same {s s' : Dns L S A C Q P X} {handle : U64} {remote : Endpoint}
     (run : DnsUnsendRun s handle remote s') :
-    ∀ p, p ∉ [DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups] → p.Same s s' := by
   cases run with
-  | missing => intro p _; exact DnsPart.Same.refl p s
-  | outside => intro p _; exact DnsPart.Same.refl p s
+  | missing => intro p _; exact Part.Same.refl p s
+  | outside => intro p _; exact Part.Same.refl p s
   | unsent => exact withRow_same s _ _
 
 end DnsEffect.Lib

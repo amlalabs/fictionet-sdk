@@ -597,4 +597,3 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 
 end DnsResponderLookupBuilt
 
-#print axioms DnsResponderLookupBuilt.follow_from_zones

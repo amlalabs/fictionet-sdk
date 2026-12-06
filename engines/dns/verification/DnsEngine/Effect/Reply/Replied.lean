@@ -65,10 +65,10 @@ theorem replied_effect (s s' : Dns L S A C Q P X) (slot server : Usize) :
 /-- `replied` changes the `lookups` part only. -/
 theorem RepliedRun.same {s s' : Dns L S A C Q P X} {slot server : Usize}
     (run : RepliedRun s slot server s') :
-    ∀ p, p ∉ [DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups] → p.Same s s' := by
   cases run with
   | stamped => exact withRow_same s slot _
-  | skipped => intro p _; exact DnsPart.Same.refl p s
+  | skipped => intro p _; exact Part.Same.refl p s
 
 /-- `replied` runs on a slot in range. -/
 @[step] theorem replied_spec (s : Dns L S A C Q P X) (slot server : Usize) (row : Pending S A)

@@ -62,7 +62,7 @@ theorem classic_round_count (row : Pending S A) : (classic row).round_count = 0#
 theorem classic_preferred (row : Pending S A) : (classic row).preferred = none := rfl
 
 theorem classic_same (row : Pending S A) :
-    ∀ k, k ∉ [PendingPart.round_count, PendingPart.edns, PendingPart.preferred] →
+    ∀ k, k ∉ [PendingPart.roundCount, PendingPart.edns, PendingPart.preferred] →
       k.Same row (classic row) := by
   unfold classic; pending_same
 

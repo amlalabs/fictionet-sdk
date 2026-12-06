@@ -177,12 +177,12 @@ structure RecordCounts (p p' : Pending S A) (server : Usize) : Prop where
 /-- `arm_server` keeps the UDP send counts. -/
 theorem armed_udp_sends (q : Pending S A) (server : Usize) :
     (armed q server).udp_sends = q.udp_sends :=
-  armed_frame q server .udp_sends (by decide)
+  armed_frame q server .udpSends (by decide)
 
 /-- `arm_server` keeps the TCP send counts. -/
 theorem armed_tcp_sends (q : Pending S A) (server : Usize) :
     (armed q server).tcp_sends = q.tcp_sends :=
-  armed_frame q server .tcp_sends (by decide)
+  armed_frame q server .tcpSends (by decide)
 
 /-- `arm_server` keeps the work left. -/
 theorem armed_remaining (q : Pending S A) (server : Usize) :
@@ -217,31 +217,31 @@ open DnsResolverRecord in
 transport, the extension and the offered size. -/
 theorem Record.same {p p' : Pending S A} {server : Usize} {attempt : Attempt} {delay : U64}
     {retry : U32} {allIn : Bool} (run : Record p server attempt delay retry allIn p') :
-    ∀ k, k ∉ [PendingPart.round, PendingPart.round_count, PendingPart.attempts,
-      PendingPart.attempt_count, PendingPart.sent, PendingPart.sent_count, PendingPart.udp_sends,
-      PendingPart.tcp_sends, PendingPart.next, PendingPart.server_next, PendingPart.remaining,
-      PendingPart.middle_size_tried, PendingPart.preferred] → k.Same p p' := by
+    ∀ k, k ∉ [PendingPart.round, PendingPart.roundCount, PendingPart.attempts,
+      PendingPart.attemptCount, PendingPart.sent, PendingPart.sentCount, PendingPart.udpSends,
+      PendingPart.tcpSends, PendingPart.next, PendingPart.serverNext, PendingPart.remaining,
+      PendingPart.middleSizeTried, PendingPart.preferred] → k.Same p p' := by
   match run with
   | .mk (p1 := p1) (p2 := p2) (atts := atts) (ac := ac) (sents := sents) (sc := sc) (n := n)
       (r := r) (rot := rot) (cnt := cnt) (arm := arm) .. =>
     rw [arm_server_eq, ok.injEq] at arm
     subst arm
-    have u1 : ∀ k, k ∉ [PendingPart.attempts, PendingPart.attempt_count, PendingPart.sent,
-        PendingPart.sent_count] →
+    have u1 : ∀ k, k ∉ [PendingPart.attempts, PendingPart.attemptCount, PendingPart.sent,
+        PendingPart.sentCount] →
         k.Same p1
           { p1 with attempts := atts, attempt_count := ac, sent := sents, sent_count := sc } := by
       pending_same
-    have u2 : ∀ k, k ∉ [PendingPart.next, PendingPart.remaining, PendingPart.middle_size_tried,
+    have u2 : ∀ k, k ∉ [PendingPart.next, PendingPart.remaining, PendingPart.middleSizeTried,
         PendingPart.preferred] →
         k.Same p2
           { p2 with
             next := n, remaining := r, middle_size_tried := middleTried p2, preferred := none } := by
       pending_same
     intro k hk
-    have m : ∀ l : List PendingPart, (∀ x ∈ l, x ∈ [PendingPart.round, PendingPart.round_count,
-        PendingPart.attempts, PendingPart.attempt_count, PendingPart.sent, PendingPart.sent_count,
-        PendingPart.udp_sends, PendingPart.tcp_sends, PendingPart.next, PendingPart.server_next,
-        PendingPart.remaining, PendingPart.middle_size_tried, PendingPart.preferred]) → k ∉ l :=
+    have m : ∀ l : List PendingPart, (∀ x ∈ l, x ∈ [PendingPart.round, PendingPart.roundCount,
+        PendingPart.attempts, PendingPart.attemptCount, PendingPart.sent, PendingPart.sentCount,
+        PendingPart.udpSends, PendingPart.tcpSends, PendingPart.next, PendingPart.serverNext,
+        PendingPart.remaining, PendingPart.middleSizeTried, PendingPart.preferred]) → k ∉ l :=
       fun _ hl hm => hk (hl k hm)
     exact (((rotate_effect _ _ _ _ _).mp rot).same k (m _ (by decide))).trans
       ((u1 k (m _ (by decide))).trans

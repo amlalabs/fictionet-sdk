@@ -17,7 +17,7 @@ variable {L S A C Q P X : Usize}
 
 /-- Parts of the resolver state and event trace that `Inv2` clauses read. -/
 inductive Inv2Part where
-  | dns (p : DnsPart)
+  | dns (p : Part)
   | live
   | nowLe
   | tr
@@ -36,14 +36,14 @@ def Inv2Part.Same (p : Inv2Part) (tr tr' : List (LEv S)) (s s' : Dns L S A C Q P
 theorem Inv2Part.Same.refl (p : Inv2Part) (tr : List (LEv S)) (s : Dns L S A C Q P X) :
     p.Same tr tr s s := by
   cases p with
-  | dns q => exact DnsPart.Same.refl q s
+  | dns q => exact Part.Same.refl q s
   | live => rfl
   | nowLe => exact Nat.le_refl _
   | tr => rfl
 
 /-- Parts of `Dns` that no `Inv2` field reads. -/
 def Inv2Part.unread : List Inv2Part :=
-  [ .dns .opening_count, .dns .client_credits, .dns .draw, .dns .server_idle,
+  [ .dns .openingCount, .dns .clientCredits, .dns .draw, .dns .serverIdle,
     .dns .rtts, .dns .opening ]
 
 /-- One constructor per field of `Inv2`. -/
@@ -195,8 +195,8 @@ def Inv2Fld.reads : Inv2Fld → List Inv2Part
   | .countedGe => [.tr, .dns .output, .dns .now, .live]
   | .optOk => [.dns .output, .live, .tr]
   | .fails => [.dns .output, .dns .config, .tr, .nowLe]
-  | .keysOk => [.dns .connections, .dns .connection_count]
-  | .tcpGe => [.dns .output, .live, .tr, .dns .connections, .dns .connection_count]
+  | .keysOk => [.dns .connections, .dns .connectionCount]
+  | .tcpGe => [.dns .output, .live, .tr, .dns .connections, .dns .connectionCount]
 
 /-- Whether field `f` reads at least one part in `changed`. -/
 def Inv2Fld.Touched (f : Inv2Fld) (changed : List Inv2Part) : Bool :=
@@ -322,7 +322,7 @@ theorem Inv2Fld.frame {m : Nat} {tr tr' : List (LEv S)} {s s' : Dns L S A C Q P 
   | keysOk =>
     have hcs : s'.connections = s.connections := hs (.dns .connections) (by simp [Inv2Fld.reads])
     have hcc : s'.connection_count = s.connection_count :=
-      hs (.dns .connection_count) (by simp [Inv2Fld.reads])
+      hs (.dns .connectionCount) (by simp [Inv2Fld.reads])
     simpa [Inv2Fld.holds, connsOf, hcs, hcc] using hf
   | tcpGe =>
     have ho : s'.output = s.output := hs (.dns .output) (by simp [Inv2Fld.reads])
@@ -330,7 +330,7 @@ theorem Inv2Fld.frame {m : Nat} {tr tr' : List (LEv S)} {s s' : Dns L S A C Q P 
     have htr : tr' = tr := hs .tr (by simp [Inv2Fld.reads])
     have hcs : s'.connections = s.connections := hs (.dns .connections) (by simp [Inv2Fld.reads])
     have hcc : s'.connection_count = s.connection_count :=
-      hs (.dns .connection_count) (by simp [Inv2Fld.reads])
+      hs (.dns .connectionCount) (by simp [Inv2Fld.reads])
     have hsrc : ∀ r, srcOf s' r = srcOf s r := fun r => by cases r <;> simp [srcOf, hcs, hcc]
     have hqt : ∀ hh d, qTcpTo s' hh d = qTcpTo s hh d := by
       intro hh d; funext x; cases x with
@@ -360,7 +360,7 @@ macro "inv2_same" : tactic =>
       cases q <;>
         (first
         | exact absurd hp (by decide)
-        | (clear hp; dsimp only [Inv2Part.Same, DnsPart.Same];
+        | (clear hp; dsimp only [Inv2Part.Same, Part.Same];
            first | done | rfl | assumption | simp only [*]))
     | live =>
       (first

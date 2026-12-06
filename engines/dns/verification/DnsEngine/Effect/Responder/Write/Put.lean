@@ -118,7 +118,7 @@ theorem put_effect (s : responder.Server M Z R B O S X) (n : Std.Usize)
 theorem put_keeps {s s' : responder.Server M Z R B O S X} {n : Std.Usize}
     {record : fictionet_proto_dns.dns_message.Record} {b : Bool}
     (h : responder.write.Server.put mem s n record = ok (b, s')) :
-    ∀ p, p ∉ [ServerPart.sections] → p.Same s s' := by
+    ∀ p, p ∉ [Part.sections] → p.Same s s' := by
   cases (put_effect mem s n record b s').mp h <;> server_same
 
 end DnsEffect.Responder.Write

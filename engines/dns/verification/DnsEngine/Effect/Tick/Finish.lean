@@ -107,12 +107,12 @@ theorem finish_effect (s s' : Dns L S A C Q P X) (at_ : Usize) (why : Failure) :
 only. -/
 theorem FinishRun.same {s s' : Dns L S A C Q P X} {at_ : Usize} {why : Failure}
     (run : FinishRun s at_ why s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits, DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits, Part.output] → p.Same s s' := by
   cases run with
-  | outside => intro p _; exact DnsPart.Same.refl p s
+  | outside => intro p _; exact Part.Same.refl p s
   | failed _ _ _ _ _ _ _ enqueue =>
-    refine l2_same_trans (l1 := [DnsPart.lookups, DnsPart.client_credits, DnsPart.output])
-      (l2 := [DnsPart.output]) (by dns_same) (l2_enqueue_same enqueue) ?_
+    refine l2_same_trans (l1 := [Part.lookups, Part.clientCredits, Part.output])
+      (l2 := [Part.output]) (by dns_same) (l2_enqueue_same enqueue) ?_
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
     tauto

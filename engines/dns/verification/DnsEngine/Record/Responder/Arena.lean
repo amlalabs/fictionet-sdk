@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Record.Build
 
 /-! # The responder's arenas
 
@@ -52,35 +53,12 @@ structure MemoryLawful (MI : responder.Memory M Z R B O S X) : Prop where
   sections : Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
     MI.coreconvertAsMutSelf_SectionsSliceRecordInst
 
-/-- Slices as their own arena: `as_ref` and `as_mut` are the identity. -/
-def sliceRef {T : Type} : core.convert.AsRef (Slice T) (Slice T) := ⟨fun x => ok x⟩
-
-/-- Slices as their own arena, mutably. -/
-def sliceMut {T : Type} : core.convert.AsMut (Slice T) (Slice T) := ⟨fun x => ok (x, fun y => y)⟩
-
-theorem slice_lawful {T : Type} : Lawful (sliceRef (T := T)) sliceMut := by
+theorem slice_lawful {T : Type} : Lawful (DnsBuild.sliceRef (T := T)) DnsBuild.sliceMut := by
   intro x
   exact ⟨x, fun y => y, { as_mut := rfl, as_ref := rfl, write_back := fun _ _ => rfl }⟩
 
-/-- Every arena a slice: the memory the witnesses use. -/
-def sliceMemory : responder.Memory Unit (Slice responder.ZoneRow) (Slice responder.RecordRow)
-    (Slice responder.BlockedRow) (Slice Std.U8) (Slice Std.U8)
-    (Slice fictionet_proto_dns.dns_message.Record) :=
-  {
-    coreconvertAsRefSelf_ZonesSliceZoneRowInst := sliceRef,
-    coreconvertAsMutSelf_ZonesSliceZoneRowInst := sliceMut,
-    coreconvertAsRefSelf_RecordsSliceRecordRowInst := sliceRef,
-    coreconvertAsMutSelf_RecordsSliceRecordRowInst := sliceMut,
-    coreconvertAsRefSelf_BlockedSliceBlockedRowInst := sliceRef,
-    coreconvertAsMutSelf_BlockedSliceBlockedRowInst := sliceMut,
-    coreconvertAsRefSelf_OctetsSliceU8Inst := sliceRef,
-    coreconvertAsMutSelf_OctetsSliceU8Inst := sliceMut,
-    coreconvertAsRefSelf_StageSliceU8Inst := sliceRef,
-    coreconvertAsMutSelf_StageSliceU8Inst := sliceMut,
-    coreconvertAsRefSelf_SectionsSliceRecordInst := sliceRef,
-    coreconvertAsMutSelf_SectionsSliceRecordInst := sliceMut }
-
-theorem sliceMemory_lawful : MemoryLawful sliceMemory :=
+/-- Every arena of the slice memory is lawful. -/
+theorem sliceMemory_lawful : MemoryLawful DnsBuild.sliceMemory :=
   {
     zones := slice_lawful,
     records := slice_lawful,

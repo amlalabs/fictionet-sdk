@@ -761,8 +761,3 @@ theorem loop_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 
 end DnsResponderLookupChain
 
-#print axioms DnsResponderLookupChain.exact_group
-#print axioms DnsResponderLookupChain.walk
-#print axioms DnsResponderLookupChain.exact_visits
-#print axioms DnsResponderLookupChain.ds_group
-#print axioms DnsResponderLookupChain.loop_group

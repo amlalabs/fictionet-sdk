@@ -109,10 +109,10 @@ theorem expire_effect (s s' : Dns L S A C Q P X) (at_ : Usize) (b : Bool) :
 only (those `finish` changes). -/
 theorem ExpireRun.same {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool}
     (run : ExpireRun s at_ b s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits, DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits, Part.output] → p.Same s s' := by
   cases run with
-  | outside => intro p _; exact DnsPart.Same.refl p s
-  | kept => intro p _; exact DnsPart.Same.refl p s
+  | outside => intro p _; exact Part.Same.refl p s
+  | kept => intro p _; exact Part.Same.refl p s
   | timeout _ _ _ _ finish => exact ((finish_effect _ _ _ _).mp finish).same
   | exhausted _ _ _ _ _ _ finish => exact ((finish_effect _ _ _ _).mp finish).same
 

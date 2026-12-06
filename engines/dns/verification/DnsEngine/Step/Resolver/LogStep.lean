@@ -227,7 +227,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
   have hnow : s'.now = s.now := run.same .now (by decide)
   have hcfg : s'.config = s.config := run.same .config (by decide)
   have hcs : s'.connections = s.connections := run.same .connections (by decide)
-  have hcc : s'.connection_count = s.connection_count := run.same .connection_count (by decide)
+  have hcc : s'.connection_count = s.connection_count := run.same .connectionCount (by decide)
   have hsl : SlotsOk s'.lookups := cancel_slots run h.inv.slots
   -- the queue: the old one without what the cancel takes back, and no query of `handle`
   have hq : ∀ ys, QueueProofs.Holds s'.output ys → CancelQueue s handle xs ys := by

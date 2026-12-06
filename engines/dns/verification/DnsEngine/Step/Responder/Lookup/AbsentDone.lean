@@ -450,9 +450,9 @@ theorem reached_visited (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
   have haa := (hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl).aa_eq
   have hfa : (fullOf config.udp_payload Q rp1 q L).header.aa = rp1.aa := haa
   have hqt : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qtype.val = q.qtype.val := by
-    simp only [echoReply]; exact hkind
+    simp only [echoReply, DnsBuild.reply]; exact hkind
   have hqc : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qclass.val = q.qclass.val := by
-    simp only [echoReply]; exact hclass
+    simp only [echoReply, DnsBuild.reply]; exact hclass
   have hW : DnsResponderLookupChain.WalkInv MI config (dataOf MI (staged0 s t)).held (dataOf MI (staged0 s t)).zones
       m q [] [] q.qname true (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
       (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
@@ -514,21 +514,7 @@ theorem negative_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
   have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   exact visit_end MI hlaw ask hv [] (AG.of_ainv I0) hn0.nameIn hrc0 m q hq1
-    (by simp only [echoReply]; exact hkind) (by simp only [echoReply]; exact hclass) L hb
+    (by simp only [echoReply, DnsBuild.reply]; exact hkind) (by simp only [echoReply, DnsBuild.reply]; exact hclass) L hb
 
 end DnsResponderLookupAbsentDone
 
-#print axioms DnsResponderLookupAbsentDone.absentRules_of_rows
-#print axioms DnsResponderLookupAbsentDone.zones_absent
-#print axioms DnsResponderLookupAbsentDone.zones_negative
-#print axioms DnsResponderLookupAbsentDone.node_soa
-#print axioms DnsResponderLookupAbsentDone.wildcard_skip
-#print axioms DnsResponderLookupAbsentDone.nxdomain_soa
-#print axioms DnsResponderLookupAbsentDone.closest_soa
-#print axioms DnsResponderLookupAbsentDone.absent_soa
-#print axioms DnsResponderLookupAbsentDone.step_end
-#print axioms DnsResponderLookupAbsentDone.visit_end
-#print axioms DnsResponderLookupAbsentDone.walk_visits
-#print axioms DnsResponderLookupAbsentDone.reached_visited
-#print axioms DnsResponderLookupAbsentDone.wildcard_group
-#print axioms DnsResponderLookupAbsentDone.negative_group

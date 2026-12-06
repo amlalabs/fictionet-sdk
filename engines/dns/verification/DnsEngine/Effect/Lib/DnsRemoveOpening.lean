@@ -57,7 +57,7 @@ theorem dns_remove_opening_effect (s s' : Dns L S A C Q P X) (l r : Endpoint) :
 /-- `remove_opening` changes the openings and their count only. -/
 theorem DnsRemoveOpeningRun.same {s s' : Dns L S A C Q P X} {l r : Endpoint}
     (run : DnsRemoveOpeningRun s l r s') :
-    ∀ p, p ∉ [DnsPart.opening_count, DnsPart.opening] → p.Same s s' := by
+    ∀ p, p ∉ [Part.openingCount, Part.opening] → p.Same s s' := by
   cases run with
   | run => dns_same
 

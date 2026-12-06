@@ -44,44 +44,6 @@ theorem store_good {MI : responder.Memory M Z R B O S X} :
       Called MI s c a s' → StoreGood MI config s' :=
   fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hg c a hc hu ht
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /-! ## The constructor -/
 
 /-- `Server::new` establishes the invariant: it checks the sizes, and a new
@@ -133,10 +95,3 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
 
 end DnsResponderStore
 
-#print axioms DnsResponderStore.new_good
-#print axioms DnsResponderStore.block_good
-#print axioms DnsResponderStore.add_record_good
-#print axioms DnsResponderStore.add_zone_good
-#print axioms DnsResponderStore.called_good
-#print axioms DnsResponderStore.store_good
-#print axioms DnsResponderStore.StoreGood.frame

@@ -207,6 +207,4 @@ theorem truncated_replies_handled
         exact ⟨by simp, (fun _ h => by cases h), fun _ _ _ => Or.inr ⟨rfl,
           RetriedOverTcp.holds { slot_eq := pick.slot_eq, row := hrowp, row' := hp', retried := hret }⟩⟩
 
-#print axioms truncated_replies_handled
-
 end DnsResolverInv

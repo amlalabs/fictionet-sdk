@@ -64,12 +64,12 @@ theorem dns_lose_connection_effect (s s' : Dns L S A C Q P X) (key : U64) :
 queue and the lookups only. -/
 theorem DnsLoseConnectionRun.same {s s' : Dns L S A C Q P X} {key : U64}
     (run : DnsLoseConnectionRun s key s') :
-    ∀ p, p ∉ [DnsPart.connection_count, DnsPart.output, DnsPart.lookups,
-      DnsPart.connections] → p.Same s s' := by
+    ∀ p, p ∉ [Part.connectionCount, Part.output, Part.lookups,
+      Part.connections] → p.Same s s' := by
   cases run with
   | @run s1 i a q sl release remove drop lose =>
-    have h2 : ∀ p, p ∉ [DnsPart.connection_count, DnsPart.output, DnsPart.lookups,
-        DnsPart.connections] → p.Same s1
+    have h2 : ∀ p, p ∉ [Part.connectionCount, Part.output, Part.lookups,
+        Part.connections] → p.Same s1
           { s1 with connection_count := i, output := q, lookups := sl, connections := a } := by
       dns_same
     intro p hp

@@ -199,15 +199,15 @@ theorem dns_release_unsent_effect (s s' : Dns L S A C Q P X) (key : U64) :
 
 private theorem release_output_same (s : Dns L S A C Q P X)
     (q : fictionet_core.queue.Queue Queued Q) :
-    ∀ p, p ∉ [DnsPart.output, DnsPart.lookups] → p.Same s { s with output := q } := by
+    ∀ p, p ∉ [Part.output, Part.lookups] → p.Same s { s with output := q } := by
   dns_same
 
 /-- A pass of the queue changes the output queue and the lookups only. -/
 theorem DnsReleaseUnsentLoop.same {key : U64} {remote : Endpoint}
     {s s' : Dns L S A C Q P X} {left : Usize} (run : DnsReleaseUnsentLoop key remote s left s') :
-    ∀ p, p ∉ [DnsPart.output, DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output, Part.lookups] → p.Same s s' := by
   induction run with
-  | done => intro p _; exact DnsPart.Same.refl p _
+  | done => intro p _; exact Part.Same.refl p _
   | empty go pop next rest ih =>
     intro p hp; exact (release_output_same _ _ p hp).trans (ih p hp)
   | other go pop skip push next rest ih =>
@@ -222,9 +222,9 @@ theorem DnsReleaseUnsentLoop.same {key : U64} {remote : Endpoint}
 /-- `release_unsent` changes the output queue and the lookups only. -/
 theorem DnsReleaseUnsentRun.same {s s' : Dns L S A C Q P X} {key : U64}
     (run : DnsReleaseUnsentRun s key s') :
-    ∀ p, p ∉ [DnsPart.output, DnsPart.lookups] → p.Same s s' := by
+    ∀ p, p ∉ [Part.output, Part.lookups] → p.Same s s' := by
   cases run with
-  | unknown => intro p _; exact DnsPart.Same.refl p s
+  | unknown => intro p _; exact Part.Same.refl p s
   | released find len loop => exact loop.same
 
 end DnsEffect.Lib

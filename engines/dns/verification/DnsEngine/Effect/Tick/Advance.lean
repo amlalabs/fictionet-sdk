@@ -127,9 +127,9 @@ theorem advance_effect (s s' : Dns L S A C Q P X) (elapsed : U64) :
 output queue only. -/
 theorem AdvanceSteps.same {s s' : Dns L S A C Q P X} {at_ : Usize}
     (steps : AdvanceSteps s at_ s') :
-    ∀ p, p ∉ [DnsPart.lookups, DnsPart.client_credits, DnsPart.output] → p.Same s s' := by
+    ∀ p, p ∉ [Part.lookups, Part.clientCredits, Part.output] → p.Same s s' := by
   induction steps with
-  | done => intro p _; exact DnsPart.Same.refl p _
+  | done => intro p _; exact Part.Same.refl p _
   | left _ expire _ ih =>
     exact l2_same_trans ((expire_effect _ _ _ _).mp expire).same ih (fun p hp => hp.elim id id)
   | kept _ expire _ _ ih =>
@@ -139,16 +139,16 @@ theorem AdvanceSteps.same {s s' : Dns L S A C Q P X} {at_ : Usize}
 queue and the open table and its count only. -/
 theorem AdvanceRun.same {s s' : Dns L S A C Q P X} {elapsed : U64}
     (run : AdvanceRun s elapsed s') :
-    ∀ p, p ∉ [DnsPart.now, DnsPart.lookups, DnsPart.client_credits, DnsPart.output,
-      DnsPart.opening, DnsPart.opening_count] → p.Same s s' := by
+    ∀ p, p ∉ [Part.now, Part.lookups, Part.clientCredits, Part.output,
+      Part.opening, Part.openingCount] → p.Same s s' := by
   cases run with
   | @run now s1 count opening _ walk _ =>
-    have h1 : ∀ p, p ∉ [DnsPart.now] → p.Same s { s with now := now } := by dns_same
-    have h2 := l2_same_trans h1 walk.same (l := [DnsPart.now, DnsPart.lookups,
-      DnsPart.client_credits, DnsPart.output]) (by
+    have h1 : ∀ p, p ∉ [Part.now] → p.Same s { s with now := now } := by dns_same
+    have h2 := l2_same_trans h1 walk.same (l := [Part.now, Part.lookups,
+      Part.clientCredits, Part.output]) (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
-    have h3 : ∀ p, p ∉ [DnsPart.opening, DnsPart.opening_count] →
+    have h3 : ∀ p, p ∉ [Part.opening, Part.openingCount] →
         p.Same s1 { s1 with opening_count := count, opening := opening } := by dns_same
     exact l2_same_trans h2 h3 (by
       intro p hp

@@ -121,7 +121,7 @@ theorem removeServerRow_round_count (row : Pending S A) (tried : Bool) (now : U6
   cases tried <;> rfl
 
 theorem removeServerRow_same (row : Pending S A) (tried : Bool) (now : U64) :
-    ∀ k, k ∉ [PendingPart.round_count, PendingPart.next, PendingPart.preferred] →
+    ∀ k, k ∉ [PendingPart.roundCount, PendingPart.next, PendingPart.preferred] →
       k.Same row (removeServerRow row tried now) := by
   cases tried <;> (unfold removeServerRow; simp only [Bool.false_eq_true, ↓reduceIte]; pending_same)
 

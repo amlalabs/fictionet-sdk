@@ -1,7 +1,7 @@
 import DnsEngine.Effect.Encoder.Fields
 import DnsEngine.Lemmas.Responder.Trunc
 import DnsEngine.Lemmas.Responder.Echo
-import DnsEngine.Record.Responder.Message
+import DnsEngine.Effect.Responder.Write.Emit
 import DnsEngine.Effect.Responder.Write.Flags
 import DnsEngine.Effect.Responder.Write.Stage
 import DnsEngine.Effect.Responder.Write.Put
@@ -141,7 +141,7 @@ theorem flags_gen (MI : responder.Memory M Z R B O S X)
 
 /-! ## `emit` of a staged reply -/
 
-/-- The question `emit` echoes for `reply` (`QuestionAt`) stands for the spec
+/-- The question `emit` echoes for `reply` (`Asked`) stands for the spec
 question `x` (`DnsEncAccept.QMean` of its fields): the stage's first
 `qname_len` octets hold `x`'s name, QTYPE and QCLASS are `x`'s. -/
 def QMeanAt (bytes : Slice Std.U8) (reply : responder.write.Reply) (x : Dns.Question) : Prop :=
@@ -151,10 +151,10 @@ def QMeanAt (bytes : Slice Std.U8) (reply : responder.write.Reply) (x : Dns.Ques
   x.qtype.val = reply.qtype.val ∧ x.qclass.val = reply.qclass.val
 
 theorem QMeanAt.qmean {bytes : Slice Std.U8} {reply : responder.write.Reply} {x : Dns.Question}
-    {a : fictionet_proto_dns.dns_message.Question} (ha : DnsResponderMessage.QuestionAt reply a)
+    {a : fictionet_proto_dns.dns_message.Question} (ha : DnsEffect.Responder.Write.Asked reply a)
     (h : QMeanAt bytes reply x) : DnsEncAccept.QMean bytes a x := by
   unfold DnsEncAccept.QMean
-  rw [ha.start, ha.end, ha.kind, ha.class]
+  rw [ha.nameStart, ha.nameEnd, ha.kind, ha.klass]
   exact h
 
 /-- The questions `emit` hands the encoder stand for `mq`: when the reply
@@ -194,86 +194,79 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
       (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val = Dns.Encode.message m ∧
       out'.length = out.length := by
   obtain ⟨F, hF, hFv⟩ := flags_gen MI Q reply tc
-  obtain ⟨i2, hi2, hi2v⟩ : ∃ i2 : Std.Usize, reply.answers + reply.authorities = ok i2 ∧
-      i2.val = reply.answers.val + reply.authorities.val := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := reply.answers) (y := reply.authorities)
-      (by scalar_tac))
-    exact ⟨z, hz, by simpa using hzv⟩
-  obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-    { «end» := reply.answers } rows (by
-      have hcnt' : count.val ≤ rows.val.length := hcnt
-      simp; omega))
-  obtain ⟨s1, hs1, hs1v, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-    { start := reply.answers, «end» := i2 } rows (by simp only [UScalar.le_equiv]; omega)
-    (by simp only [Slice.length] at hcnt ⊢; omega))
-  obtain ⟨s2, hs2, hs2v, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-    { start := i2, «end» := count } rows (by simp only [UScalar.le_equiv]; omega) (by simpa using hcnt))
-  obtain ⟨s3, hs3, hs3v, hs3l⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-    { «end» := reply.staged } st hstg)
-  have hs3b : s3 = bytes := by
-    rw [Slice.eq_iff, hs3v, hbytes]
-    simp
-  subst hs3b
-  have hc1 : ¬ count > Slice.len rows := by scalar_tac
-  have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
-  have hc3 : ¬ i2 > count := by scalar_tac
-  unfold responder.write.Server.emit
-  -- the question the code builds
-  generalize hqa : Array.make 1#usize [(_ : fictionet_proto_dns.dns_message.Question)] = qa
-  obtain ⟨a, rfl, ha⟩ : ∃ a, Array.make 1#usize [a] = qa ∧ DnsResponderMessage.QuestionAt reply a :=
-    ⟨_, hqa, { start := rfl, «end» := rfl, kind := rfl, «class» := rfl }⟩
-  -- the questions slice
-  obtain ⟨qs, hqs, hqsv⟩ : ∃ qs, (if reply.echo then ok (Array.to_slice (Array.make 1#usize [a]))
-      else core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice fictionet_proto_dns.dns_message.Question))
-        (Array.make 1#usize [a]) { «end» := 0#usize }) = ok qs ∧
-      List.Forall₂ (DnsEncAccept.QMean s3) qs.val m.question := by
-    cases he : reply.echo with
-    | true =>
-      simp only [QuestionsMean, he, ↓reduceIte] at hq
+  have hlen : bytes.length + 65600 ≤ Usize.max := by
+    have : bytes.length ≤ st.length := by
+      simp only [Slice.length, hbytes, List.length_take]; omega
+    omega
+  -- every message `emit` can hand the encoder stands for `m`, over `bytes`
+  have hmean : ∀ qs msg staged, DnsEffect.Responder.Write.Questions reply qs →
+      DnsEffect.Responder.Write.Sections Q F qs rows reply count msg →
+      staged.val = st.val.slice 0 reply.staged.val →
+      staged = bytes ∧ DnsEncAccept.Mean msg bytes m := by
+    intro qs msg staged questions sections stagedOctets
+    refine ⟨Slice.ext _ _ (by rw [stagedOctets, hbytes]; simp [List.slice]),
+      DnsEncoderFields.mean_iff.mpr
+        { header := by rw [sections.id, sections.flags, hH, hFv], questions := ?_,
+          answers := by rw [sections.answers]; exact hA,
+          authorities := by rw [sections.authorities]; exact hN,
+          additionals := by rw [sections.additionals]; exact hD }⟩
+    rw [sections.questions]
+    cases questions with
+    | echoed echo single asked =>
+      simp only [QuestionsMean, echo, ↓reduceIte] at hq
       obtain ⟨x, hx, hqx⟩ := hq
-      refine ⟨Array.to_slice (Array.make 1#usize [a]), by simp, ?_⟩
-      rw [hx]
-      simpa [Array.to_slice] using hqx.qmean ha
-    | false =>
-      simp only [QuestionsMean, he, Bool.false_eq_true, ↓reduceIte] at hq
-      obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        { «end» := 0#usize } (Array.to_slice (Array.make 1#usize [a])) (by simp [Array.to_slice]))
-      refine ⟨qs, by simpa [Array.index_SliceIndexRangeToUsizeSlice] using hqs, ?_⟩
-      rw [hqsv, hq]; simp
-  rw [hqs]
-  simp only [bind_ok, hst, hrows, hi2, hc1, hc2, hc3, Bool.or_false, decide_false, hF,
-    Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst, hs0, hs1,
-    hs2, hs3, ↓reduceIte]
-  -- the message the code hands the encoder
-  generalize hE : fictionet_proto_dns.dns_message.Message.emitter _ s3 self.scratch = E
-  obtain ⟨msg, hmsg, hM⟩ : ∃ msg, fictionet_proto_dns.dns_message.Message.emitter msg s3 self.scratch = E ∧
-      DnsResponderMessage.MessageAt Q.id F qs s0 s1 s2 msg :=
-    ⟨_, hE, {
-      id := rfl, flags := rfl, questions := rfl, answers := rfl, authorities := rfl,
-      additionals := rfl }⟩
-  have hm : DnsEncAccept.Mean msg s3 m := by
-    refine DnsEncoderFields.mean_iff.mpr
-      { header := (by rw [hM.id, hM.flags, hH, hFv]), questions := ?_, answers := ?_, authorities := ?_,
-        additionals := ?_ }
-    · rw [hM.questions]; exact hqsv
-    · rw [hM.answers, hs0v]; exact hA
-    · rw [hM.authorities, hs1v, hi2v]; exact hN
-    · rw [hM.additionals, hs2v, hi2v]; exact hD
-  have hmf := DnsEncoderFields.mean_iff.mp hm
-  have hh := hmf.header; have hqm := hmf.questions; have hra := hmf.answers
-  have hrn := hmf.authorities; have hrr := hmf.additionals
-  obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc msg s3 self.scratch m
-    (by rw [hs3l]; simp; omega) hh hqm hra hrn (hrr.imp (fun r a h => by cases a <;> exact h))
-  cases res with
-  | Err e => exact absurd hfits hres
-  | Ok w =>
-    obtain ⟨n, w', out', _hr7⟩ := hres.2.2 out hout hout'; obtain ⟨hw, hn, htake, _hr8⟩ := _hr7
-    obtain ⟨-, hol⟩ := _hr8
-    refine ⟨n, sc', out', ⟨?_, hn, htake, hol⟩⟩
-    rw [← hmsg, hem]
-    simp only [bind_ok, hw, ↓reduceIte]
-    simp [hw]
+      rw [single, hx]
+      exact .cons (hqx.qmean asked) .nil
+    | silent echo empty =>
+      simp only [QuestionsMean, echo, Bool.false_eq_true, ↓reduceIte] at hq
+      rw [empty, hq]
+      exact .nil
+  -- the encoder takes each such message and writes it into `out`
+  have hwrites : ∀ msg, DnsEncAccept.Mean msg bytes m → ∃ w sc',
+      fictionet_proto_dns.dns_message.Message.emitter msg bytes self.scratch = ok (.Ok w, sc') ∧
+      ∃ n w' out', DnsEncoderFields.EmitWrites m w out n w' out' := by
+    intro msg hm
+    have hmf := DnsEncoderFields.mean_iff.mp hm
+    obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc msg bytes self.scratch m hlen
+      hmf.header hmf.questions hmf.answers hmf.authorities
+      (hmf.additionals.imp (fun r a h => by cases a <;> exact h))
+    cases DnsEncoderFields.emitted_of hres with
+    | wrote fits rules writes => exact ⟨_, sc', hem, writes out hout hout'⟩
+    | refused no => exact absurd hfits no
+  obtain ⟨⟨res, s', out'⟩, hy⟩ := DnsEffect.Responder.Write.emit_ends MI hst hrows hcnt hstg hans hF
+    (fun qs msg staged questions sections stagedOctets => by
+      obtain ⟨rfl, hm⟩ := hmean qs msg staged questions sections stagedOctets
+      obtain ⟨w, sc', hem, n, w', o', hw⟩ := hwrites msg hm
+      exact ⟨_, sc', hem, fun w2 h2 => by cases h2; exact ⟨_, hw.run⟩⟩)
+  cases (DnsEffect.Responder.Write.emit_effect MI _ _ _ _ _ _ _ _ _).mp hy with
+  | unfit stageView rowsView sum over =>
+    rw [hst, ok.injEq] at stageView
+    rw [hrows, ok.injEq] at rowsView
+    subst stageView rowsView
+    omega
+  | refused stageView rowsView sum rowsFit stageFit sectionsFit flags questions message
+      stagedOctets encode =>
+    rw [hst, ok.injEq] at stageView
+    rw [hrows, ok.injEq] at rowsView
+    rw [hF, ok.injEq] at flags
+    subst stageView rowsView flags
+    obtain ⟨rfl, hm⟩ := hmean _ _ _ questions message stagedOctets
+    obtain ⟨w, sc', hem, -⟩ := hwrites _ hm
+    rw [hem] at encode
+    simp at encode
+  | encoded stageView rowsView sum rowsFit stageFit sectionsFit flags questions message
+      stagedOctets encode write =>
+    rw [hst, ok.injEq] at stageView
+    rw [hrows, ok.injEq] at rowsView
+    rw [hF, ok.injEq] at flags
+    subst stageView rowsView flags
+    obtain ⟨rfl, hm⟩ := hmean _ _ _ questions message stagedOctets
+    obtain ⟨w, sc', hem, n, w', o', hw⟩ := hwrites _ hm
+    rw [hem, ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at encode
+    obtain ⟨rfl, rfl⟩ := encode
+    rw [hw.run, ok.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at write
+    obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := write
+    exact ⟨n, _, o', by rw [hy]; rfl, hw.len, hw.take, hw.same_len⟩
 
 /-! ## Staging octets and the OPT record -/
 

@@ -51,9 +51,9 @@ theorem dns_entropy_effect (s s' : Dns L S A C Q P X) (id port : U16) :
 /-- `entropy` changes the draw only. -/
 theorem DnsEntropyRun.same {s s' : Dns L S A C Q P X} {id port : U16}
     (run : DnsEntropyRun s id port s') :
-    ∀ p, p ∉ [DnsPart.draw] → p.Same s s' := by
+    ∀ p, p ∉ [Part.draw] → p.Same s s' := by
   cases run with
   | drawn => dns_same
-  | held => intro p _; exact DnsPart.Same.refl p s
+  | held => intro p _; exact Part.Same.refl p s
 
 end DnsEffect.Lib

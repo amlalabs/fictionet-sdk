@@ -2,7 +2,7 @@ import FictionetEngineDns
 
 /-! # Parts of the resolver's records
 
-Each part of `Dns` and `Pending` is one constructor of `DnsPart` or
+Each part of `Dns` and `Pending` is one constructor of `Part` or
 `PendingPart`. `Same` says a step keeps a part equal. Effect lemmas and
 invariant frames name only the parts a step changes; every other part is
 kept by `∀ p, p ∉ changed → p.Same s s'`. -/
@@ -12,13 +12,13 @@ open Aeneas Aeneas.Std fictionet_engine_dns
 namespace DnsResolverRecord
 
 /-- The fields of `fictionet_engine_dns.Dns`. -/
-inductive DnsPart where
+inductive Part where
   | now
-  | connection_count
-  | opening_count
-  | client_credits
+  | connectionCount
+  | openingCount
+  | clientCredits
   | draw
-  | server_idle
+  | serverIdle
   | output
   | config
   | lookups
@@ -32,21 +32,21 @@ inductive PendingPart where
   | request
   | current
   | attempts
-  | attempt_count
+  | attemptCount
   | removed
   | round
-  | round_count
+  | roundCount
   | sent
-  | sent_count
-  | udp_sends
-  | tcp_sends
+  | sentCount
+  | udpSends
+  | tcpSends
   | next
-  | server_next
+  | serverNext
   | remaining
   | tcp
   | edns
-  | udp_size
-  | middle_size_tried
+  | udpSize
+  | middleSizeTried
   | preferred
   deriving DecidableEq
 
@@ -54,13 +54,13 @@ section
 variable {L S A C Q P X : Usize}
 
 /-- Resolver state `s'` keeps part `p` of `s`. -/
-def DnsPart.Same (s s' : Dns L S A C Q P X) : DnsPart → Prop
+def Part.Same (s s' : Dns L S A C Q P X) : Part → Prop
   | .now => s'.now = s.now
-  | .connection_count => s'.connection_count = s.connection_count
-  | .opening_count => s'.opening_count = s.opening_count
-  | .client_credits => s'.client_credits = s.client_credits
+  | .connectionCount => s'.connection_count = s.connection_count
+  | .openingCount => s'.opening_count = s.opening_count
+  | .clientCredits => s'.client_credits = s.client_credits
   | .draw => s'.draw = s.draw
-  | .server_idle => s'.server_idle = s.server_idle
+  | .serverIdle => s'.server_idle = s.server_idle
   | .output => s'.output = s.output
   | .config => s'.config = s.config
   | .lookups => s'.lookups = s.lookups
@@ -68,41 +68,41 @@ def DnsPart.Same (s s' : Dns L S A C Q P X) : DnsPart → Prop
   | .connections => s'.connections = s.connections
   | .opening => s'.opening = s.opening
 
-theorem DnsPart.Same.refl (p : DnsPart) (s : Dns L S A C Q P X) : p.Same s s := by
+theorem Part.Same.refl (p : Part) (s : Dns L S A C Q P X) : p.Same s s := by
   cases p <;> rfl
 
-theorem DnsPart.Same.symm {p : DnsPart} {s s' : Dns L S A C Q P X}
+theorem Part.Same.symm {p : Part} {s s' : Dns L S A C Q P X}
     (h : p.Same s s') : p.Same s' s := by
   cases p <;> exact Eq.symm h
 
-theorem DnsPart.Same.trans {p : DnsPart} {s1 s2 s3 : Dns L S A C Q P X}
+theorem Part.Same.trans {p : Part} {s1 s2 s3 : Dns L S A C Q P X}
     (h1 : p.Same s1 s2) (h2 : p.Same s2 s3) : p.Same s1 s3 := by
   cases p <;> exact Eq.trans h2 h1
 
-theorem DnsPart.same_of_eq {s s' : Dns L S A C Q P X} (h : s' = s) (p : DnsPart) :
+theorem Part.same_of_eq {s s' : Dns L S A C Q P X} (h : s' = s) (p : Part) :
     p.Same s s' := by
-  rw [h]; exact DnsPart.Same.refl p s
+  rw [h]; exact Part.Same.refl p s
 
 /-- Pending lookup `p'` keeps part `k` of `p`. -/
 def PendingPart.Same (p p' : Pending S A) : PendingPart → Prop
   | .request => p'.request = p.request
   | .current => p'.current = p.current
   | .attempts => p'.attempts = p.attempts
-  | .attempt_count => p'.attempt_count = p.attempt_count
+  | .attemptCount => p'.attempt_count = p.attempt_count
   | .removed => p'.removed = p.removed
   | .round => p'.round = p.round
-  | .round_count => p'.round_count = p.round_count
+  | .roundCount => p'.round_count = p.round_count
   | .sent => p'.sent = p.sent
-  | .sent_count => p'.sent_count = p.sent_count
-  | .udp_sends => p'.udp_sends = p.udp_sends
-  | .tcp_sends => p'.tcp_sends = p.tcp_sends
+  | .sentCount => p'.sent_count = p.sent_count
+  | .udpSends => p'.udp_sends = p.udp_sends
+  | .tcpSends => p'.tcp_sends = p.tcp_sends
   | .next => p'.next = p.next
-  | .server_next => p'.server_next = p.server_next
+  | .serverNext => p'.server_next = p.server_next
   | .remaining => p'.remaining = p.remaining
   | .tcp => p'.tcp = p.tcp
   | .edns => p'.edns = p.edns
-  | .udp_size => p'.udp_size = p.udp_size
-  | .middle_size_tried => p'.middle_size_tried = p.middle_size_tried
+  | .udpSize => p'.udp_size = p.udp_size
+  | .middleSizeTried => p'.middle_size_tried = p.middle_size_tried
   | .preferred => p'.preferred = p.preferred
 
 theorem PendingPart.Same.refl (k : PendingPart) (p : Pending S A) : k.Same p p := by
@@ -122,13 +122,13 @@ theorem PendingPart.same_of_eq {p p' : Pending S A} (h : p' = p) (k : PendingPar
 
 end
 
-/-- Close every kept `DnsPart` that holds by `rfl` or an assumption, leaving
+/-- Close every kept `Part` that holds by `rfl` or an assumption, leaving
 one goal per remaining kept part, named by the part. -/
 macro "dns_same" : tactic =>
   `(tactic| (intro p hp; cases p <;>
     first
     | exact absurd hp (by decide)
-    | (clear hp; dsimp only [DnsPart.Same]; try with_reducible (first | rfl | assumption))))
+    | (clear hp; dsimp only [Part.Same]; try with_reducible (first | rfl | assumption))))
 
 /-- Close every kept `PendingPart` that holds by `rfl` or an assumption,
 leaving one goal per remaining kept part, named by the part. -/
