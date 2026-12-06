@@ -786,7 +786,6 @@ theorem wrap6_no_routes
 
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 
-set_option linter.unusedVariables false in
 /-- What `Ip.header` answers on the request `rq`, `o`, and what `Ip.want` and `Ip.wrap` then do. -/
 structure HeaderSpecFor
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -820,7 +819,7 @@ structure HeaderSpecFor
           s'.host.icmp.count = s.host.icmp.count ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q') ∧
-      (∀ (t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
+      (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
         ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
@@ -837,7 +836,7 @@ structure HeaderSpecFor
       ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max
   /-- `Sending.Never f`: the spec refuses the request with `f`. -/
-  never : ∀ f, o = .Never f → ∀ t : Nat,
+  never : ∀ f, o = .Never f → ∀ _t : Nat,
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =

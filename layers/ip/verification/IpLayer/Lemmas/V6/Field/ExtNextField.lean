@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -98,7 +96,7 @@ private theorem walkChain_upper_pos_le :
 
 private theorem walkChain_unrecognized_of_upper (cfg : Ipv6Config) (pr : Nat)
     (hpr58 : pr ≠ 58) (hpr50 : pr ≠ 50) (hpr51 : pr ≠ 51)
-    (hopt : ∀ n, cfg.recognizesOption n = Ipv6Walk.C.recognizesOption n)
+    (_hopt : ∀ n, cfg.recognizesOption n = Ipv6Walk.C.recognizesOption n)
     (hup : ∀ n, cfg.recognizesUpper n = decide (n ≠ pr)) :
     ∀ (l : Bytes) (pl nh nhPos pos basePl : Nat) (fromHdr : Bool),
       (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl).result = .ok (.upper pr pos) →
@@ -669,7 +667,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
         rcases hx with (rfl | rfl) | rfl <;> [exact Or.inl rfl; exact Or.inr (Or.inl rfl); exact Or.inr (Or.inr rfl)]
       have h0f : ¬ (nx.val = nhHopByHop ∧ ¬ fst = true) := by
         intro ⟨h0, hf⟩; apply hnot0f
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true']
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨UScalar.eq_of_val_eq (by rw [h0]; rfl), hf⟩
       exact ext_next_field p bd nx a f fst hE hle hcext h0f cfg' hopt n' a' f' hg
     split at hg

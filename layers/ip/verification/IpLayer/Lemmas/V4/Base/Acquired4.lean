@@ -15,8 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -78,7 +76,7 @@ theorem addr4_from_header (p : List UInt8) (i : Nat) (value : U32)
   unfold addr4
   rw [beNat_slice4, ← read]
   apply BitVec.eq_of_toNat_eq
-  simp [UScalar.bv_toNat, Nat.mod_eq_of_lt (u32_lt value)]
+  simp [UScalar.bv_toNat]
 
 private theorem unicast_top_iff (a : BitVec 32) :
     a.toNat / 2 ^ 28 < 14 ↔
@@ -158,7 +156,7 @@ theorem acquired4_gate
       ok (!(addresses.val.take host.v4_len.val).any (acquisitionBroadcast h.source h.destination)) := by
     simpa [scanVal] using scanRun
   cases mode : host.acquiring4 <;> cases frame : link <;>
-    simp [mode, frame, bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
+    simp [bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
       proto, offset, notLoop, highValue, Bool.or_assoc, Bool.decide_and]
   split
   · rename_i bad
@@ -365,11 +363,11 @@ theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
     unfold datagram4 destination4 slice; rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
   have hhdr_w : header4 (datagram4 w) = header4 w := by
     have hihl_d : v4Ihl (datagram4 w) = v4Ihl w := by
-      unfold v4Ihl datagram4; simp [byteAt, List.getElem?_take, show 0 < v4TotalLength w by omega]
+      unfold v4Ihl datagram4; simp [byteAt, show 0 < v4TotalLength w by omega]
     unfold header4; unfold v4HeaderLen at hhl_le
     rw [hihl_d, datagram4, List.take_take, Nat.min_eq_left hhl_le]
   have htos_w : v4Tos (datagram4 w) = v4Tos w := by
-    unfold v4Tos datagram4; simp [byteAt, List.getElem?_take, show 1 < v4TotalLength w by omega]
+    unfold v4Tos datagram4; simp [byteAt, show 1 < v4TotalLength w by omega]
   have hpay_w : slice (datagram4 w) (v4HeaderLen w) (v4TotalLength w - v4HeaderLen w) = payload4 w := by
     unfold datagram4 payload4 slice v4HeaderLen
     unfold v4HeaderLen at hhl_le

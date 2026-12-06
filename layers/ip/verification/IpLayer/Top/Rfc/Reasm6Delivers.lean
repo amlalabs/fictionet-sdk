@@ -11,8 +11,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire IpLayerBuild
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
 
@@ -267,7 +265,7 @@ theorem reasm6_delivers_rfc
     (groups4 : Slice U32) (groups6 : Slice U128)
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (hhost : s.host = s₀.host)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (_hhost : s.host = s₀.host)
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)

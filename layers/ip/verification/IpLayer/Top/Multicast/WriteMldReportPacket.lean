@@ -8,8 +8,6 @@ This file: `write_igmp_leave_packet_rfc`, `write_mld_report_packet_rfc`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerMulticast
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l

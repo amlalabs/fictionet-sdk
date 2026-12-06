@@ -10,8 +10,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
 
@@ -33,7 +31,7 @@ private theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
   have hempty : core.slice.Slice.is_empty pkt = ok false := by
     unfold core.slice.Slice.is_empty
     have h0 : pkt.length ≠ 0 := by omega
-    simp [Slice.len, h0]
+    simp [h0]
   obtain ⟨b0, hb0_ok, hb0_eq⟩ := slice_idx_ok pkt 0#usize 0 rfl hne
   obtain ⟨ver, hver_ok, hver_val, _⟩ := ok_of_spec
     (U8.ShiftRight_IScalar_spec (x := b0) (y := 4#i32) (by decide) (by decide))
@@ -193,10 +191,10 @@ theorem ip_refused_v4
         let q' : Whole.State := { q with owed := q.owed ++ owe }
         have hrun' := Machines.Rfc.Runs.snoc hrun hstep
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))]) hrun' hkept
-          (by simp [Machines.Calls.tookBelow, ev', Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
-          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
         have hat_ev : r.At (r.clock l now) [ev'] := by
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
@@ -237,10 +235,10 @@ theorem ip_refused_v4
     let q' : Whole.State := { q with owed := q.owed ++ owe }
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have hkept' := kept_step (xs := [.above (.refusal (.Refused ⟨d⟩))]) hrun' hkept
-      (by simp [Machines.Calls.tookBelow, ev', Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
-      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
+      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
     have hat_ev : r.At (r.clock l now) [ev'] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx; subst hx
@@ -331,10 +329,10 @@ theorem ip_refused_v6
         have hrun' := Machines.Rfc.Runs.snoc hrun hrf.step
         have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))]) hrun' hkept
-          (by simp [Machines.Calls.tookBelow, ev', Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
-          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
         have hnow' : h'.now.val = eff.val := by
           have := hrf.core.now_eq; rw [this]
         have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
@@ -372,10 +370,10 @@ theorem ip_refused_v6
     have hrun' := Machines.Rfc.Runs.snoc hrun hrf.step
     have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6
     have hkept' := kept_step (xs := [.above (.refusal (.Refused ⟨d⟩))]) hrun' hkept
-      (by simp [Machines.Calls.tookBelow, ev', Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
-      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
+      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
     have hnow' : h'.now.val = eff.val := by
       have := hrf.core.now_eq; rw [this]
     have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega

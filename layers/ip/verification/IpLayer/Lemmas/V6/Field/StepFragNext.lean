@@ -9,8 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -458,7 +456,7 @@ private theorem walk_match_frag_hbh (c : Config) (e4 : List Cidr4) (e6 : List Ci
   have hx0 : nx = 0#u8 := UScalar.eq_of_val_eq h0'
   simp only [hx0, hfst_t, Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
     show ¬ (0#u8 : U8) = 59#u8 from (by decide), show ¬ (0#u8 : U8) = 43#u8 from (by decide),
-    Bool.not_true, Bool.and_false, Bool.false_eq_true, decide_true, Bool.true_or, ↓reduceIte] at hg_is
+    decide_true, Bool.true_or, ↓reduceIte] at hg_is
   obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := bd.end) (y := a) hle')
   rw [hrem, bind_ok] at hg_is
   by_cases hlt2 : rem < 2#usize; · rw [v6_if_t hlt2] at hg_is; simp at hg_is
@@ -516,7 +514,7 @@ private theorem walk_match_frag_dest (c : Config) (e4 : List Cidr4) (e6 : List C
   simp only [hx60, Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
     show ¬ (60#u8 : U8) = 59#u8 from (by decide), show ¬ (60#u8 : U8) = 0#u8 from (by decide),
     show ¬ (60#u8 : U8) = 43#u8 from (by decide),
-    Bool.false_and, Bool.false_eq_true, decide_true, Bool.or_true, Bool.true_or, ↓reduceIte] at hg_is
+    decide_true, Bool.or_true, Bool.true_or, ↓reduceIte] at hg_is
   obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := bd.end) (y := a) hle')
   rw [hrem, bind_ok] at hg_is
   by_cases hlt2 : rem < 2#usize; · rw [v6_if_t hlt2] at hg_is; simp at hg_is
@@ -570,7 +568,7 @@ private theorem walk_match_frag_rt (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : b
   have hx43 : nx = 43#u8 := UScalar.eq_of_val_eq h43'
   simp only [hx43, Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
     show ¬ (43#u8 : U8) = 59#u8 from (by decide), show ¬ (43#u8 : U8) = 0#u8 from (by decide),
-    Bool.false_and, Bool.false_eq_true, decide_true, Bool.or_true, ↓reduceIte] at hg_is
+    decide_true, Bool.or_true, ↓reduceIte] at hg_is
   obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := bd.end) (y := a) hle')
   rw [hrem, bind_ok] at hg_is
   by_cases hlt2 : rem < 2#usize; · rw [v6_if_t hlt2] at hg_is; simp at hg_is
@@ -762,7 +760,7 @@ theorem walk_match_frag (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
               have hx0 : nx = 0#u8 := UScalar.eq_of_val_eq h0'
               simp [hx0, hf_c] at hg_is
           have hmj_f : (true && (0 == 0) && (v6PayloadLength (wire p.val) == 0) && (validJumbo6 (wire p.val)).isNone) = false := by
-            simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne, Option.isNone_iff_eq_none]
+            simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
             by_cases hpl0 : v6PayloadLength (wire p.val) = 0
             · right
               cases hvj : validJumbo6 (wire p.val) with

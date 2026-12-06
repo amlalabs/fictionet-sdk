@@ -13,8 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -152,7 +150,7 @@ theorem v4_slot_for_spec
         Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩,
       slot := fun hlt' => ?_ }⟩
     · unfold v4.slot_for; rw [hfind, bind_ok]
-      simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hopen
+      simp only [hlt, ↓reduceIte]; exact hopen
     · obtain ⟨_, hinv'⟩ := hopen_inv hlt'
       let qr' := qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })]
       refine ⟨qr', hinv', Or.inr ⟨hfresh, rfl⟩, ?_⟩

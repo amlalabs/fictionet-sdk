@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReroute IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -233,7 +231,7 @@ theorem v4_deliver_spec
           have hquote := hlearn.quoted_protocol
           have long : 20 ≤ ((payload4 (wire p.val)).drop 8).length := by
             by_contra short
-            simp [quotedProtocol4, short] at hquote
+            simp [quotedProtocol4] at hquote
             exact short (by simpa only [List.length_drop] using hquote.1)
           rw [List.length_drop, hmsg_wlen] at long
           have notShort : ¬ (Slice.len msg < 8#usize) := by

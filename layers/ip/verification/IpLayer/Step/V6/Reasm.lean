@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -125,7 +123,7 @@ theorem reasm6_delivers_internal
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (_hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hhd_128 : (ss.val[atIdx.val]'hvl).head.val ≤ 128)
@@ -201,7 +199,7 @@ theorem reasm6_delivers_internal
   have hecn0_eq : ecn0.val % 4 = v6TrafficClass first.perFragment % 4 := by
     rw [hecn0_v]; unfold ecnField v6TrafficClass be16 beNat
     rw [show List.range 2 = [0, 1] from rfl]
-    simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero, ↓reduceIte]
+    simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, ↓reduceIte]
     have hb1 : byteAt (wire unit.val) 1 = byteAt first.perFragment 1 := by
       rw [hunit_app]; unfold byteAt; rw [List.getElem?_append_left (by omega)]
     change byteAt (wire unit.val) 1 / 16 % 4 % 4 = _
@@ -357,7 +355,7 @@ theorem reasm6_delivers_internal
             refine v6_step_bind hslot (v6_step_bind humut (v6_step_bind hecn0_ok (v6_step_bind hcode_ok (v6_step_bind hrej_ok ?_))))
             change (if true = true then _ else _) = _; simp only [↓reduceIte]
             refine v6_step_bind hunit_m (v6_step_bind hheld_op ?_)
-            simp only [core.option.Option.is_some, ↓reduceIte]
+            simp only [core.option.Option.is_some]
             exact v6_step_bind hhold_ok rfl
           have hidx1_ok : Slice.index_usize ss1 atIdx = ok (ss1.val[atIdx.val]'hvl1') := by
             obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec ss1 atIdx (by simpa [Slice.length] using hvl1'))
@@ -373,7 +371,7 @@ theorem reasm6_delivers_internal
           have htc_eq : v6TrafficClass (wire unit1.val) % 4 = code.val := by
             rw [hfull_eq]; unfold v6TrafficClass be16 beNat
             rw [show List.range 2 = [0, 1] from rfl]
-            simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
+            simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add]
             have hb1_full : byteAt (hdr ++ body) 1 = byteAt base 1 / 64 * 64 + code.val * 16 + byteAt base 1 % 16 := by
               unfold byteAt; rw [List.getElem?_append_left (by omega)]
               unfold hdr; rw [overwrite_singleton_eq_set _ _ _ (by omega), List.getElem?_set_self (by omega)]

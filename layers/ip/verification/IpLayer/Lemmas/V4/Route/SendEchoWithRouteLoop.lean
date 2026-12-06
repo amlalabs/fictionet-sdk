@@ -12,8 +12,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 open scoped Classical
@@ -166,7 +164,7 @@ theorem echo_reply_payload_exists (id sq : BitVec 16) (pay : Bytes) :
       Wire.byte (id.toNat / 256), Wire.byte id.toNat, Wire.byte (sq.toNat / 256), Wire.byte sq.toNat]
     have hhd_len : (wire hd8).length = 8 := by simp [hd8, wire]
     have h1 : wire m = wire hd8 ++ pay.map (fun b => UInt8.ofBitVec b.toBitVec) := by
-      dsimp only [m, hd8]; simp only [wire, List.map_append, List.map_cons, List.map_nil, List.map_map,
+      dsimp only [m, hd8]; simp only [wire, List.map_cons, List.map_nil, List.map_map,
         List.cons_append, List.nil_append]; rfl
     rw [h1, ← hhd_len, List.drop_left]
     exact List.map_id pay

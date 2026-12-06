@@ -13,8 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 open scoped Classical
@@ -150,11 +148,11 @@ private theorem decodeIpv4Option_incompleteRoute (pos : Nat) (r : RawOption)
     by_cases h130 : t = 130 ∧ len = 11
     · simp [h130, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
     · by_cases h136 : t = 136 ∧ len = 4
-      · simp [h130, h136, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+      · simp [h136, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
       · by_cases h148 : t = 148
-        · simp [h130, h136, h148, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+        · simp [h148, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
         · by_cases h68 : t = 68
-          · simp [h130, h136, h148, h68, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+          · simp [h68, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
           · by_cases h131 : t = 131
             · subst h131
               have hroute : len ≥ 3 ∧ (len - 3) % 4 = 0 := by
@@ -180,7 +178,7 @@ private theorem decodeIpv4Option_incompleteRoute (pos : Nat) (r : RawOption)
                 simp only [h130, h136, h148, h68, h131, ↓reduceIte,
                   Ipv4Option.incompleteRoute, Ipv4Options.openRoute, or_true, true_and, hrl]
               · by_cases h7 : t = 7
-                · simp [h130, h136, h148, h68, h131, h137, h7,
+                · simp [h7,
                     Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
                 · simp [h130, h136, h148, h68, h131, h137, h7,
                     Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
@@ -265,7 +263,7 @@ theorem ipv4Meaning_sending_eq_recv_no_opts (b : Bytes) (hhl : v4HeaderLen b = 2
     rw [frameIpv4Options]
   simp only [hf, interpretAll]
 
-theorem options_fault_none_iff (w : List UInt8) (hw : WellFormed4 w) :
+theorem options_fault_none_iff (w : List UInt8) (_hw : WellFormed4 w) :
     Clean4 w ↔
       (frameIpv4Options 20 (slice w 20 (v4HeaderLen w - 20))).error = none ∧
       ∀ pos o, (pos, o) ∈ (frameIpv4Options 20 (slice w 20 (v4HeaderLen w - 20))).items →
@@ -402,7 +400,7 @@ theorem taken_spec (p : Slice U8) :
           (if ((UScalar.cast .U8 i1 : U8) != 69#u8) = true
            then fictionet_proto_ip.ipv4.decode_other p (UScalar.cast .U8 i1) .Deliver
            else fictionet_proto_ip.ipv4.decode p .Receive) := by
-        simp only [h20', ↓reduceIte, hw0, hi1, lift, bind_ok, bind_tc_ok]
+        simp only [h20', ↓reduceIte, hw0, hi1, lift, bind_ok]
       exact hlhs.trans hrhs.symm
   rw [hdec_step]
   by_cases h20 : Slice.len p < 20#usize
@@ -422,7 +420,7 @@ theorem taken_spec (p : Slice U8) :
     have hdiv : be32 (wire p.val) 0 / 2 ^ 24 = byteAt (wire p.val) 0 := by
       unfold be32 beNat
       rw [show List.range 4 = [0, 1, 2, 3] from rfl]
-      simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
+      simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add]
       have hb0 := Ipv6Write.byteAt_lt (wire p.val) 0
       have hb1 := Ipv6Write.byteAt_lt (wire p.val) 1
       have hb2 := Ipv6Write.byteAt_lt (wire p.val) 2
@@ -482,7 +480,7 @@ theorem taken_spec (p : Slice U8) :
     have hhdr_w : wire hdr.val = header4 (wire p.val) := by
       rw [hhdr, wire_eq]
       unfold header4
-      simp only [List.slice, slice, wire, List.drop_zero, List.map_take, hhlv, v4HeaderLen, Nat.sub_zero]
+      simp only [List.slice, wire, List.drop_zero, List.map_take, hhlv, v4HeaderLen, Nat.sub_zero]
     obtain ⟨ck, hck, hck_spec⟩ := ok_of_spec (IpCodecWire.checksum_verifies hdr)
     rw [hck, bind_ok]
     by_cases hbad_ck : ck != 0#u16

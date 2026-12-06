@@ -18,8 +18,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReroute IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -99,7 +97,7 @@ theorem answer4_echo_discard
       unfold ipv4Meaning at hdm; dsimp only at hdm
       split at hdm
       · split at hdm
-        · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst, Nat.mod_eq_of_lt (u32_lt h.destination)])
+        · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst])
         · cases hdm
       · cases hdm
     refine Answer4ResponseFields.spec (now := t) {

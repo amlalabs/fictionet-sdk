@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -172,9 +170,9 @@ theorem v6_parameter_spec
       exact le_trans (hinv.limit.past_le_last x hx) hmono
     have hrl_past : Icmp6RateLimited 9 1 (q.errors6.map (· / 100)) := hinv.limit.rate_limited
     have hcode_bv : BitVec.ofNat 8 problem.code.val = problem.code.bv :=
-      BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u8_lt problem.code)])
+      BitVec.eq_of_toNat_eq (by simp)
     have hptr_bv : BitVec.ofNat 32 problem.pointer.val = problem.pointer.bv :=
-      BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u32_lt problem.pointer)])
+      BitVec.eq_of_toNat_eq (by simp)
     have herr_for : Icmp6ErrorFor (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) (.headerError err)
         (.parameterProblem problem.code.bv problem.pointer.bv ((wire inv.val).take 1232)) := by
       refine ⟨herr, ?_⟩; rw [hrep_eq]; exact ⟨(wire inv.val).take 1232, by rw [hcode_bv, hptr_bv]⟩
@@ -299,7 +297,7 @@ theorem v6_parameter_spec
               show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 from_.val) = true
               rw [hostOf_own6]; simp only [List.any_eq_true, beq_iff_eq]; exact ⟨ef, hef_m, by rw [hef_e]⟩
             have hsrc_bv : BitVec.ofNat 128 (v6Src out_w) = from_.bv := by
-              rw [hsrc_w]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt _)])
+              rw [hsrc_w]; exact BitVec.eq_of_toNat_eq (by simp)
             have hsrc_addr : Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6))
                 (BitVec.ofNat 128 (v6Dst (wire p.val))) (BitVec.ofNat 128 (v6Src out_w)) := by
               rw [hsrc_bv]
@@ -316,7 +314,7 @@ theorem v6_parameter_spec
                 (by rintro ⟨hm, _⟩; rw [show src_.bv.toNat = src_.val from rfl, hsrc_v, hs_nm] at hm; cases hm),
                 fun _ => ⟨hf_nl, by rw [show src_.bv.toNat = src_.val from rfl, hsrc_v]; exact hs_nl⟩⟩
             have hdst_bv_w : BitVec.ofNat 128 (v6Dst out_w) = src_.bv := by
-              rw [hdst_w]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt _)])
+              rw [hdst_w]; exact BitVec.eq_of_toNat_eq (by simp)
             have hresp_w : Icmp6ErrorResponse (protocolConfig6 (hostOf c e4 e6 g4 g6))
                 (nodeAddresses (hostOf c e4 e6 g4 g6)) a (.headerError err) out_w
                 (.parameterProblem problem.code.bv problem.pointer.bv ((wire inv.val).take 1232)) :=
@@ -403,7 +401,7 @@ theorem v6_parameter_spec
                     v6.report mem s.host now cast (Array.make 3#usize [inv, s_1, s1]) rep) = _
           by_cases hlt_up : up_u < Slice.len inv
           · rw [v6_if_t hlt_up, v6_if_t hlt_up]; congr 1; funext b_up
-            by_cases hb : ((b_up < 128#u8) || (b_up = 137#u8)) = true <;> simp [hb, lift, bind_ok, emp, rep]
+            by_cases hb : ((b_up < 128#u8) || (b_up = 137#u8)) = true <;> simp [lift, emp, rep]
           · rw [v6_if_f hlt_up, v6_if_f hlt_up]; simp [lift, bind_ok, emp, rep]
         · rw [v6_if_f h58]
           change (match pr_u with
@@ -412,7 +410,7 @@ theorem v6_parameter_spec
                       v6.report mem s.host now cast (Array.make 3#usize [inv, s_1, s1]) rep) = _
           split
           · exact absurd rfl h58
-          · simp [lift, bind_ok, emp, rep]
+          · simp [lift, emp, rep]
     have hpar_eval := hpar_eval_fn ou hou_ok
     cases ou with
     | none =>

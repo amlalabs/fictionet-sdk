@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -34,7 +32,7 @@ private theorem overwrite_drop12 (l x : Bytes) (hx : x.length = 2) (h12 : 12 ≤
     (overwrite l 10 x).drop 12 = l.drop 12 := by
   unfold overwrite
   rw [List.drop_append_of_le_length (by simp [hx]; omega)]
-  simp [hx, show 12 - (min 10 l.length + 2) = 0 by omega]
+  simp [hx]
 
 theorem withChecksum_set1 (raw : Bytes) (b : UInt8) (h12 : 12 ≤ raw.length) :
     withChecksum ((withChecksum raw 10).set 1 b) 10 = withChecksum (raw.set 1 b) 10 := by

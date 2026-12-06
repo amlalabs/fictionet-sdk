@@ -9,8 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -204,7 +202,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
         · simp only [h0, decide_false, Bool.not_false, bne, BEq.beq, Bool.not_eq_true', decide_eq_false_iff_not]
           exact fun e => h0 (UScalar.eq_of_val_eq (by rw [← UScalar.bv_toNat, e]; rfl))
       simp only [hostOf, RfcFormIpReading.ipHostOf, hns0, hns_lb, hns_mc, hdst_sc0, hbv0,
-        Bool.false_eq_true, Bool.or_false, Bool.false_or, Bool.not_false, Bool.and_true, Bool.true_and]
+        Bool.false_or, Bool.not_false, Bool.and_true, Bool.true_and]
     · rfl
   refine ⟨u, rec6,
     { transport_ok := htr_ok
@@ -244,7 +242,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
             cases h1 : v6JumboField w with
             | none => rw [h1] at hvj; simp at hvj
             | some j0 =>
-              rw [h1] at hvj; simp only [Option.filter, Option.bind_some] at hvj
+              rw [h1] at hvj; simp only [Option.filter] at hvj
               split at hvj
               · rename_i hg; simp only [Option.some.injEq] at hvj; subst hvj; exact of_decide_eq_true hg
               · simp at hvj
@@ -261,7 +259,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
             rw [hw'_nh, hnh0, hw'_len, hb41_eq, hsl_eq]
             have h1 : 48 + 8 * byteAt w 41 ≤ limit6 w := by omega
             have h2 : 48 + 8 * byteAt w 41 ≤ w.length := by omega
-            simp only [h1, h2, true_and, ↓reduceIte]
+            simp only [h1, h2]
           have hvj' : v6ValidJumboField w' = some j := by
             unfold v6ValidJumboField; rw [hjf_eq]; exact hvj
           refine ⟨(by rw [hvj']; intro ⟨_, _, hc⟩; cases hc), ?_⟩

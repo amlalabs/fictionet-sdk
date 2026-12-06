@@ -15,8 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -318,7 +316,7 @@ theorem v4_fragment_keep_zero_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (_hinv : IpInv mem c e4 e6 g4 g6 s q)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
     (hwf : WellFormed4 (wire p.val))
@@ -339,11 +337,11 @@ theorem v4_fragment_keep_zero_spec
     (hkv4 : key.version = .V4) (hkpr : key.protocol = h.protocol)
     (hcanon : KeyCanonical key)
     (k : FictionetSpec.Ip.Host.Key) (hkey_eq : keyOf key = k)
-    (q_base r_new : FictionetSpec.Ip.Host.Reassembly)
+    (_q_base r_new : FictionetSpec.Ip.Host.Reassembly)
     (hrnew_z : r_new.zero = some (zero4of (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)))
     (g : Fragment)
-    (hg_start : g.start = 0)
-    (hg_more : g.more = h.more_fragments)
+    (_hg_start : g.start = 0)
+    (_hg_more : g.more = h.more_fragments)
     (hg_ecn : g.ecn = byteAt (wire p.val) 1 % 4)
     (hg_mem : g ∈ r_new.fragments)
     (hfo0 : h.fragment_offset.val = 0)
@@ -351,8 +349,8 @@ theorem v4_fragment_keep_zero_spec
     (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (ss0 bs0 ss3 bs3 : Slice _)
     (hdm_al : r0.data_max.val % 8 = 0)
-    (hss0 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
-    (hbs0 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
+    (_hss0 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
+    (_hbs0 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
@@ -600,7 +598,7 @@ theorem v4_fragment_keep_zero_spec
       rw [hmin]; rfl
     have hdrop_dg : (datagram4 (wire p.val)).drop h.header_len.val = wire data.val := by
       rw [hdata_w]; unfold datagram4 payload4 slice; rw [hhl]
-      simp only [List.drop_zero, List.drop_take]; rfl
+      simp only [List.drop_take]; rfl
     refine ⟨by show wire (slotHeadBytes bs4 r0.data_max.val atIdx.val sl4.head.val) = _; rw [hsl4_hd, hhead_bs4, hs2_w]; rfl,
       by show 20 ≤ sl4.head.val; omega, by show sl4.head.val ≤ 60; omega,
       by show (datagram4 (wire p.val)).length = sl4.head.val + data.length

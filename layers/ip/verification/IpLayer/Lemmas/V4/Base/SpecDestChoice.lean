@@ -9,8 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -31,7 +29,7 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
     intro k bad hk
     rw [v4.reply_target_forbidden_loop]
     have hge : ¬ (k < len) := by scalar_tac
-    simp only [hge, Bool.false_and, ↓reduceIte, WP.spec_ok]
+    simp only [hge]
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
     simp [hnil]
@@ -42,7 +40,7 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
     | true => simp [WP.spec_ok]
     | false =>
       by_cases hlt : k < len
-      · simp only [hlt, Bool.not_false, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+      · simp only [hlt, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
         have hklt : k.val < s.length := by scalar_tac
         have hkl : k.val < (s.val.take len.val).length := by
           rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
@@ -74,7 +72,7 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
             have hdir : (directed e).toNat ≠ target.val := fun h =>
               hbe (UScalar.eq_of_val_eq (by change b0.bv.toNat = target.val; rw [hbv]; exact h))
             rw [hb, hdrop, List.any_cons, ← he, hat1]; simp [hp, hdir]
-      · simp only [hlt, Bool.not_false, Bool.false_and, ↓reduceIte, WP.spec_ok]
+      · simp only [hlt]
         have hnil : (s.val.take len.val).drop k.val = [] := by
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
@@ -152,7 +150,7 @@ private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cid
     intro k hit hk
     rw [v4.on_arrival_net_loop]
     have hge : ¬ (k < len) := by scalar_tac
-    simp only [hge, Bool.false_and, ↓reduceIte, WP.spec_ok]
+    simp only [hge]
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
     simp [hnil]
@@ -163,7 +161,7 @@ private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cid
     | true => simp [WP.spec_ok]
     | false =>
       by_cases hlt : k < len
-      · simp only [hlt, Bool.not_false, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+      · simp only [hlt, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
         have hklt : k.val < s.length := by scalar_tac
         have hkl : k.val < (s.val.take len.val).length := by
           rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
@@ -189,7 +187,7 @@ private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cid
         intro b hb
         rw [hb, hdrop, List.any_cons, ← he, hat1]
         simp [hit1]
-      · simp only [hlt, Bool.not_false, Bool.false_and, ↓reduceIte, WP.spec_ok]
+      · simp only [hlt]
         have hnil : (s.val.take len.val).drop k.val = [] := by
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
@@ -324,7 +322,7 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 theorem specDest_choice (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6) (w : List UInt8) (hw : 20 ≤ w.length) (link : StackBoundary.LinkCast)
+    (_hok : ConfigOk c e4 e6 g4 g6) (w : List UInt8) (hw : 20 ≤ w.length) (link : StackBoundary.LinkCast)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link) (d : Ipv4Datagram) (hdm : ipv4Meaning w = some d) :
     ∃ spec, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
       ((∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →

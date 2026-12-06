@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -132,7 +130,7 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
           | vis _ _ => rw [ho] at hdec; simp at hdec
           | div => rw [ho] at hdec; simp at hdec
         · simp only [hle_e, ↓reduceIte] at hdec; exact hdec
-      · simp only [hcand, ↓reduceIte] at hdec; exact hdec
+      · simp only [hcand] at hdec; exact hdec
     obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (Ipv6Walk.payload_length_spec p base h40 hbasev)
     obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len p) (y := 40#usize) (by scalar_tac))
     rw [hpay, bind_ok] at htail_dec
@@ -272,7 +270,7 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
     rw [v6_if_f c6, v6_if_f c6]
     have hru : (nh = nhIcmpv6 ∨ (protocolConfig6 cfg').recognizesUpper nh = true) ↔
         (nh = nhIcmpv6 ∨ cfg2.recognizesUpper nh = true) := by
-      simp only [protocolConfig6, cfg', cfg2, hostOf, RfcFormIpReading.ipHostOf, Bool.or_eq_true, Bool.and_eq_true,
+      simp only [protocolConfig6, cfg', cfg2, hostOf, RfcFormIpReading.ipHostOf, Bool.and_eq_true,
         decide_eq_true_eq, nhIcmpv6, nhAuth] at c5 c6 ⊢
       omega
     by_cases hr : nh = nhIcmpv6 ∨ cfg2.recognizesUpper nh = true
@@ -434,7 +432,7 @@ theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
         | vis _ _ => rw [ho] at hdec; simp at hdec
         | div => rw [ho] at hdec; simp at hdec
       · simp only [hle_e, ↓reduceIte] at hdec; exact hdec
-    · simp only [hcand, ↓reduceIte] at hdec; exact hdec
+    · simp only [hcand] at hdec; exact hdec
   obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (Ipv6Walk.payload_length_spec p base h40 hbasev)
   obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len p) (y := 40#usize) (by scalar_tac))
   rw [hpay, bind_ok] at htail_dec; dsimp only at htail_dec; rw [hrem, bind_ok] at htail_dec
@@ -533,7 +531,7 @@ theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (l
         have hu_eq : upperHeaderSize (protocolConfig6 cfg) nh (Ipv6Walk.seg p pos limit) =
             upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) := by
           unfold upperHeaderSize protocolConfig6 Ipv6Walk.C
-          split_ifs <;> simp_all [hu]
+          split_ifs <;> simp_all
         rw [hu_eq]
         by_cases hle_u : upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ (Ipv6Walk.seg p pos limit).length
         · rw [v6_if_t (by omega : pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_t hle_u]; rfl
@@ -685,7 +683,7 @@ theorem ah_never_next (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hl
   rw [hi3, bind_ok, hi4, bind_ok] at h
   by_cases h0 : i4 = 0#u32 <;> simp [h0] at h
 
-theorem esp_never_next (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hle : a.val ≤ e.val)
+theorem esp_never_next (p : Slice U8) (e a : Usize) (_hE : e.val ≤ p.length) (hle : a.val ≤ e.val)
     (u : U8) (a' f' : Usize) (h : ipv6.esp p e a = ok (.Next u a' f')) : False := by
   unfold ipv6.esp at h
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := e) (y := a) hle)

@@ -8,8 +8,6 @@ This file: `igmp_write_spec`, `mldRecordTypeOf`, `mld_record_type_wire_spec`, `m
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerMulticast
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
@@ -124,7 +122,7 @@ theorem igmp_write_spec (out : Slice U8) (msg : igmp.Message) :
       cases kind <;> rfl
     have hmrt_bv : (if igmpKindOf kind = .query then BitVec.ofNat 8 mrt.val else 0#8) =
         (match kind with | .Query => max_resp_time.bv | _ => 0#8) := by
-      cases kind <;> simp [igmpKindOf, mrt, bv8_ofNat_val]
+      cases kind <;> simp [igmpKindOf, mrt]
     refine ⟨by unfold igmpHeaderLen; omega, by omega, ?_⟩
     unfold Igmp2Encodes igmpHeaderLen
     refine ⟨htake_len, ⟨by unfold igmpHeaderLen; omega, hcv, by rw [hof]; rfl⟩, ?_, hwc, ?_⟩
@@ -208,7 +206,7 @@ private theorem mld_decode_report_single_unchecked_spec (p : Slice U8) :
         intro heq
         apply Bool.false_ne_true
         rw [← ht]
-        simp [bne_iff_ne, UScalar.eq_of_val_eq (show b0.val = (143#u8 : U8).val by rw [hb0, heq]; rfl)]
+        simp [UScalar.eq_of_val_eq (show b0.val = (143#u8 : U8).val by rw [hb0, heq]; rfl)]
       unfold Mld2SingleReportMeaning
       split_ifs <;> simp_all
     · simp only [ht, Bool.false_eq_true, ↓reduceIte]
@@ -223,7 +221,7 @@ private theorem mld_decode_report_single_unchecked_spec (p : Slice U8) :
         intro heq
         apply Bool.false_ne_true
         rw [← hc]
-        simp [bne_iff_ne, UScalar.eq_of_val_eq (show b1.val = (0#u8 : U8).val by rw [hb1, heq]; rfl)]
+        simp [UScalar.eq_of_val_eq (show b1.val = (0#u8 : U8).val by rw [hb1, heq]; rfl)]
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]
         have hb1_eq : MulticastWire.byteAt (wire p.val) 1 = 0 := by
           simp only [bne_iff_ne, ne_eq, not_not] at hc
@@ -362,7 +360,7 @@ theorem mld_decode_report_single_rfc (src dst : U128) (p : Slice U8) :
           intro h0
           apply Bool.false_ne_true
           rw [← hbad]
-          simp [bne_iff_ne, UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
+          simp [UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
         exact hnz (hcs.mpr hv.2.1)
       · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
         have hcv : MulticastWire.icmp6ChecksumVerifies src.bv dst.bv (wire p.val) := by
@@ -679,7 +677,7 @@ private theorem mld_decode_query_unchecked_spec (p : Slice U8) :
       intro heq
       apply Bool.false_ne_true
       rw [← ht]
-      simp [bne_iff_ne, UScalar.eq_of_val_eq (show b0.val = (130#u8 : U8).val by rw [hb0, heq]; rfl)]
+      simp [UScalar.eq_of_val_eq (show b0.val = (130#u8 : U8).val by rw [hb0, heq]; rfl)]
     · simp only [ht, Bool.false_eq_true, ↓reduceIte]
       have hb0_eq : MulticastWire.byteAt (wire p.val) 0 = mldQueryType := by
         simp only [bne_iff_ne, ne_eq, not_not] at ht
@@ -692,7 +690,7 @@ private theorem mld_decode_query_unchecked_spec (p : Slice U8) :
         intro heq
         apply Bool.false_ne_true
         rw [← hc]
-        simp [bne_iff_ne, UScalar.eq_of_val_eq (show b1.val = (0#u8 : U8).val by rw [hb1, heq]; rfl)]
+        simp [UScalar.eq_of_val_eq (show b1.val = (0#u8 : U8).val by rw [hb1, heq]; rfl)]
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]
         have hb1_eq : MulticastWire.byteAt (wire p.val) 1 = 0 := by
           simp only [bne_iff_ne, ne_eq, not_not] at hc
@@ -781,7 +779,7 @@ theorem mld_decode_query_rfc (src dst : U128) (p : Slice U8) :
           intro h0
           apply Bool.false_ne_true
           rw [← hbad]
-          simp [bne_iff_ne, UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
+          simp [UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
         exact hnz (hcs.mpr hv.2.1)
       · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
         have hcv : MulticastWire.icmp6ChecksumVerifies src.bv dst.bv (wire p.val) := by
@@ -809,7 +807,7 @@ theorem is_reportable_group4_spec (group : U32) :
   unfold multicast.is_reportable_group4 igmpReportableGroup MulticastWire.v4IsMulticast
   step as ⟨i, hi, _⟩
   have hiv : i.val = group.val / 2 ^ 28 := by rw [hi, Nat.shiftRight_eq_div_pow]
-  simp only [WP.spec_ok, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
   have hbv : group.bv.toNat = group.val := rfl
   rw [hbv]
   constructor
@@ -875,7 +873,7 @@ private theorem is_link_local6_spec (addr : U128) :
   unfold multicast.is_link_local6 MulticastWire.v6IsLinkLocal
   step as ⟨i, hi, _⟩
   have hiv : i.val = addr.val / 2 ^ 118 := by rw [hi, Nat.shiftRight_eq_div_pow]
-  simp only [WP.spec_ok, decide_eq_true_eq]
+  simp only [decide_eq_true_eq]
   have hbv : addr.bv.toNat = addr.val := rfl
   rw [hbv]
   constructor
@@ -886,7 +884,7 @@ theorem valid_mld_report_source_spec (src : U128) :
     multicast.valid_mld_report_source src ⦃ b => b = true ↔ mldValidReportSource src.bv ⦄ := by
   unfold multicast.valid_mld_report_source mldValidReportSource
   step with is_link_local6_spec src as ⟨b, hb⟩
-  simp only [WP.spec_ok, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
   constructor
   · rintro (h0 | hll)
     · exact Or.inr (by rw [h0]; rfl)

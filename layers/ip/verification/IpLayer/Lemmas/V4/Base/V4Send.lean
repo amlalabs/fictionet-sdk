@@ -17,8 +17,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -436,9 +434,9 @@ theorem v4_send_spec
         have hx_eq : Icmp4Encodes x dg.payload := by
           rw [hpay_eq]
           have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u =>
-            BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u8_lt u)])
+            BitVec.eq_of_toNat_eq (by simp)
           have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
-            BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
+            BitVec.eq_of_toNat_eq (by simp)
           have hd8 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire data.val := by
             rw [← List.map_drop, hs2_drop8]; rfl
           cases msg with

@@ -14,8 +14,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -113,7 +111,7 @@ theorem ipInv_of_hostSameCore
     (hq_reasm : q'.reasm = q.reasm) (hq_paths : q'.paths = q.paths)
     (hq_sent4 : q'.sent4 = q.sent4)
     (howes : Owes mem h'.icmp q'.owed)
-    (hcnt : h'.icmp.count = s.host.icmp.count)
+    (_hcnt : h'.icmp.count = s.host.icmp.count)
     (hsz : h'.icmp.size = s.host.icmp.size)
     (howedOk : ∀ f ∈ q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf h') f)
     (hlim : LimitInv h'.limit q'.errors6)

@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -775,7 +773,7 @@ theorem v6_timed_out_static_spec
                   v6.report mem s.host now sl.cast (Array.make 3#usize [inv, s_1, tail]) rep) = _
         by_cases hlt_up : up_u < Slice.len tail
         · rw [v6_if_t hlt_up, v6_if_t hlt_up]; congr 1; funext b_up
-          by_cases hb : ((b_up < 128#u8) || (b_up = 137#u8)) = true <;> simp [hb, lift, bind_ok, rep]
+          by_cases hb : ((b_up < 128#u8) || (b_up = 137#u8)) = true <;> simp [lift, rep]
         · rw [v6_if_f hlt_up, v6_if_f hlt_up]; simp [lift, bind_ok, rep]
       · rw [v6_if_f h58]
         change (match pr_u with
@@ -784,7 +782,7 @@ theorem v6_timed_out_static_spec
                     v6.report mem s.host now sl.cast (Array.make 3#usize [inv, s_1, tail]) rep) = _
         split
         · exact absurd rfl h58
-        · simp [lift, bind_ok, rep]
+        · simp [lift, rep]
   cases ou with
   | none =>
     have hncar : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ := by

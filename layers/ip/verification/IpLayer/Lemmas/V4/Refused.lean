@@ -15,8 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -47,7 +45,7 @@ theorem datagram4_header_eq (w : List UInt8) (hw : WellFormed4 w) :
   have h20 : 20 ≤ v4TotalLength w := by have := hwf.ihl_ge_5; unfold v4HeaderLen at hhl_le; omega
   have hlen_d : (datagram4 w).length = v4TotalLength w := by unfold datagram4; simp [htl_le]
   have hba : ∀ i < 20, byteAt (datagram4 w) i = byteAt w i := fun i hi => by
-    unfold datagram4 byteAt; simp [List.getElem?_take, show i < v4TotalLength w by omega]
+    unfold datagram4 byteAt; simp [show i < v4TotalLength w by omega]
   have hihl : v4Ihl (datagram4 w) = v4Ihl w := by unfold v4Ihl; rw [hba 0 (by omega)]
   have hhl : v4HeaderLen (datagram4 w) = v4HeaderLen w := by unfold v4HeaderLen; rw [hihl]
   have htl : v4TotalLength (datagram4 w) = v4TotalLength w := by
@@ -392,7 +390,7 @@ theorem v4_time_exceeded_witness (src dst : U32) (ttl : U8) (quote : Bytes)
     let hd8 : List U8 := [11#u8, 1#u8, Wire.byte (csum / 256), Wire.byte csum, 0#u8, 0#u8, 0#u8, 0#u8]
     have hhd_len : (wire hd8).length = 8 := by simp [hd8, wire]
     have h1 : wire m = wire hd8 ++ quote.map (fun b => UInt8.ofBitVec b.toBitVec) := by
-      dsimp only [m, hd8]; simp only [wire, List.map_append, List.map_cons, List.map_nil, List.map_map,
+      dsimp only [m, hd8]; simp only [wire, List.map_cons, List.map_nil, List.map_map,
         List.cons_append, List.nil_append]; rfl
     rw [h1, ← hhd_len, List.drop_left]
     exact List.map_id quote
@@ -613,12 +611,12 @@ theorem v4_expirable_of_zero
         have hq_len : 20 ≤ quote.length ∧ quote.length ≤ 68 := by
           simp only [quote, List.length_take]; have := htrust.len_ge_header; omega
         have hq_v4 : v4Version quote = 4 := by
-          unfold v4Version quote byteAt; simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.version_4
+          unfold v4Version quote byteAt; simp [show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.version_4
         have hq_ihl : v4Ihl quote ≥ 5 := by
-          unfold v4Ihl quote byteAt; simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.ihl_ge_5
+          unfold v4Ihl quote byteAt; simp [show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.ihl_ge_5
         have hq_hl : quote.length ≥ v4HeaderLen quote := by
           have hihl_q : v4Ihl quote = v4Ihl z.invoking := by
-            unfold v4Ihl quote byteAt; simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]
+            unfold v4Ihl quote byteAt; simp [show 0 < v4HeaderLen z.invoking + 8 by omega]
           unfold v4HeaderLen; rw [hihl_q]
           simp only [quote, List.length_take]
           have := htrust.len_ge_header; unfold v4HeaderLen at *; omega

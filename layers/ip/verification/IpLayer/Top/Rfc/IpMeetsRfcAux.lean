@@ -11,8 +11,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
 
@@ -533,12 +531,12 @@ theorem ip_meets_rfc_aux
     let ev : Whole.Ev := .maxSizes ⟨false, natBytes 4 qy.1.val, natBytes 4 qy.2.1.val, qy.2.2.val⟩ ans.1.val ans.2.val
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have hkept' := kept_step (xs := [.above (.call qy), .up (.answer ans)]) hrun' hkept
-      (by simp [Machines.Calls.tookBelow, ev, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-            RfcFormIpReading.ipReading, ev, Whole.whole, Machines.Rfc.ofSteps])
+            RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-            ev, Whole.whole, Machines.Rfc.ofSteps])
+            Whole.whole, Machines.Rfc.ofSteps])
     refine ⟨ans, s, [ev], by simp [hans_ok],
       ⟨q, { runs := hrun', inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩,
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),

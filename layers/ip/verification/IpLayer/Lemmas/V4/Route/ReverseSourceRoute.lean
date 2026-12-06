@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 open scoped Classical
@@ -51,7 +49,7 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
     refine ⟨fun _ => by rw [v4.reverse_source_route_loop0]; simp, fun _ _ => ?_⟩
     rw [v4.reverse_source_route_loop0]
     have hge : ¬ (pos < Slice.len opts) := by scalar_tac
-    simp only [hge, Bool.false_and, ↓reduceIte, WP.spec_ok]
+    simp only [hge]
     have hdrop : (wire opts.val).drop pos.val = [] := by
       rw [List.drop_eq_nil_iff, wire_length]; simpa [Slice.length] using (by omega : opts.length ≤ pos.val)
     rw [hdrop]; simp [frameIpv4Options]
@@ -60,7 +58,7 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
     refine ⟨fun _ => by rw [v4.reverse_source_route_loop0]; simp, fun _ herr => ?_⟩
     rw [v4.reverse_source_route_loop0]
     by_cases hlt : pos < Slice.len opts
-    · simp only [hlt, Bool.not_false, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+    · simp only [hlt, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
       have hpos_lt : pos.val < opts.length := by scalar_tac
       have hpos_vl : pos.val < opts.val.length := by simpa [Slice.length] using hpos_lt
       have hdrop_cons : (wire opts.val).drop pos.val =
@@ -142,7 +140,7 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
                   simp only [Bool.or_eq_true, decide_eq_true_eq] at hsr
                   rcases hsr with h | h <;> [left; right] <;> (rw [h]; rfl)
                 have hpred : (decide (kind.val = 131 ∨ kind.val = 137)) = true := decide_eq_true hsr_v
-                simp only [List.find?_cons, hk_b, hpred, ↓reduceIte]
+                simp only [List.find?_cons, hk_b, hpred]
                 rw [hlb_b]
                 exact { position_eq := by dsimp only; omega, p_ge_20 := by omega, position_lt := hpos_lt,
                         kind_eq := rfl, length_eq := rfl, len_ge_2 := hlen2, end_le := hend_le,
@@ -159,7 +157,7 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
                 rw [hlb_b, hdrop_next, hpos_next] at herr ⊢
                 simp only [List.find?_cons, hk_b, decide_eq_false hnsr]
                 exact (ih p_end (by omega) fp fk fl false).2 rfl herr
-    · simp only [hlt, Bool.not_false, Bool.false_and, ↓reduceIte, WP.spec_ok]
+    · simp only [hlt]
       have hdrop : (wire opts.val).drop pos.val = [] := by
         rw [List.drop_eq_nil_iff, wire_length]; scalar_tac
       rw [hdrop]; simp [frameIpv4Options]
@@ -232,7 +230,7 @@ private theorem reverse_source_route_loop1_spec (opts : Slice U8) (fp count_all 
       apply ih k1 a (by omega) (by omega)
       intro j hj
       have ha_v : a.val = hops.val.set k.val (core.num.U32.from_be_bytes (Array.make 4#usize [b0, b1, b2, b3])) := by
-        simp [ha, Array.set]
+        simp [ha]
       have hget_a : (a.val[j]'(by have h9 : a.val.length = 9 := a.property.trans (by rfl); omega)) =
           (hops.val.set k.val (core.num.U32.from_be_bytes (Array.make 4#usize [b0, b1, b2, b3])))[j]'(by rw [← ha_v]; have h9 : a.val.length = 9 := a.property.trans (by rfl); omega) := by
         simp [ha_v]
@@ -273,7 +271,7 @@ private theorem reverse_source_route_loop2_spec (hops : Std.Array U32 9#usize) (
       step with Array.update_spec rev r hv (by scalar_tac) as ⟨a, ha⟩
       apply ih i a (by scalar_tac) (by scalar_tac)
       intro j hj
-      have ha_v : a.val = rev.val.set r.val hv := by simp [ha, Array.set]
+      have ha_v : a.val = rev.val.set r.val hv := by simp [ha]
       have hget_a : (a.val[j]'(by have h9 : a.val.length = 9 := a.property.trans (by rfl); omega)) =
           (rev.val.set r.val hv)[j]'(by rw [← ha_v]; have h9 : a.val.length = 9 := a.property.trans (by rfl); omega) := by
         simp [ha_v]
@@ -330,11 +328,11 @@ private theorem find_source_route_interpret (items : List (Nat × RawOption))
           · have hns : o.isSourceRoute = false := by
               rw [hok.2]; unfold decodeIpv4Option
               by_cases h130 : t = 130 ∧ len = 11; · simp [h130, Ipv4Option.isSourceRoute]
-              by_cases h136 : t = 136 ∧ len = 4; · simp [h130, h136, Ipv4Option.isSourceRoute]
-              by_cases h148 : t = 148; · simp [h130, h136, h148, Ipv4Option.isSourceRoute]
-              by_cases h68 : t = 68; · simp [h130, h136, h148, h68, Ipv4Option.isSourceRoute]
+              by_cases h136 : t = 136 ∧ len = 4; · simp [h136, Ipv4Option.isSourceRoute]
+              by_cases h148 : t = 148; · simp [h148, Ipv4Option.isSourceRoute]
+              by_cases h68 : t = 68; · simp [h68, Ipv4Option.isSourceRoute]
               by_cases h7 : t = 7
-              · simp [h130, h136, h148, h68, h7, show t ≠ 131 by omega, show t ≠ 137 by omega, Ipv4Option.isSourceRoute]
+              · simp [h7, Ipv4Option.isSourceRoute]
               · simp [h130, h136, h148, h68, h7, show t ≠ 131 by omega, show t ≠ 137 by omega, Ipv4Option.isSourceRoute]
             simp only [List.find?_cons, List.map_cons, decide_eq_false hsr, hns]
             exact ih rest h2
@@ -444,7 +442,7 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
     unfold ipv4Meaning at hdm; dsimp only at hdm
     split at hdm
     · split at hdm
-      · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hsrc, Nat.mod_eq_of_lt (u32_lt src)])
+      · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hsrc])
       · cases hdm
     · cases hdm
   obtain ⟨herr_opt, hall_opt⟩ := (options_fault_none_iff w hw).mp hclean
@@ -475,7 +473,7 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
     injection h0 with hfp1 hrest; injection hrest with hfk hfl
     subst hfp1; subst hfk; subst hfl
     have hcond : ((Slice.len opts >= Slice.len opts) || (0#usize < 3#usize)) = true := by
-      simp [show Slice.len opts >= Slice.len opts by scalar_tac]
+      simp
     rw [hcond]; simp only [↓reduceIte, WP.spec_ok]
     refine ⟨by unfold v4ReplyTarget; rw [hd_opts, hfind_int, hsrc_dm],
       fun out hout => by unfold ReturnRouteRule; rw [hd_opts, hfind_int, hsrc_dm]; exact hout⟩
@@ -502,12 +500,10 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
         unfold ipv4OptionErrors at hopterr; dsimp only at hopterr
         rcases ht_sr with rfl | rfl <;>
           (simp only [show (131 : Nat) ≠ 68 by decide, show (137 : Nat) ≠ 68 by decide,
-             show (131 : Nat) = 131 ∨ (131 : Nat) = 137 ∨ (131 : Nat) = 7 by decide,
-             show (137 : Nat) = 131 ∨ (137 : Nat) = 137 ∨ (137 : Nat) = 7 by decide,
              ↓reduceIte] at hopterr;
            by_cases hlt3 : len < 3
            · simp [hlt3] at hopterr
-           · simp only [hlt3, ↓reduceIte, List.append_eq_nil_iff] at hopterr
+           · simp only [hlt3, ↓reduceIte] at hopterr
              exact ⟨by omega, by by_contra hne; simp [hne] at hopterr⟩)
       have hd_len : d.length = len - 2 := by
         rw [hd_eq, List.length_take, List.length_drop, wire_length]; simp only [Slice.length] at hfp1_len; omega
@@ -669,7 +665,7 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
             exact returnSourceRoute_of_rev src h0v dst hops1 rev1 rev2 n_all.val stU.val n_gw.val
               hn_all_le9 hn_pos hngw_pos hstU_val hst_sum hh0v
               (by rw [hdst]; congr 1; have := hi4.1; change i4.val = i3.val - 1 at this; omega)
-              hrev1 (by simp [hrev2, Array.set, hi5])
+              hrev1 (by simp [hrev2, hi5])
           refine { kind_source_route := hfk_or, count_pos := hngw_pos, count_le := by omega,
                    reply_target := hv4rt, return_route := fun out hout hmem => ?_ }
           unfold ReturnRouteRule; rw [hd_opts, hos_find, hsrc_dm]
@@ -839,8 +835,6 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
       rcases hk_sr with rfl | rfl <;>
         simp only [show (131#u8 : U8).val = 131 by rfl, show (137#u8 : U8).val = 137 by rfl,
           show (131 : Nat) ≠ 68 by decide, show (137 : Nat) ≠ 68 by decide,
-          show (131 : Nat) = 131 ∨ (131 : Nat) = 137 ∨ (131 : Nat) = 7 by decide,
-          show (137 : Nat) = 131 ∨ (137 : Nat) = 137 ∨ (137 : Nat) = 7 by decide,
           show byteAt ((4 : UInt8) :: wire (routeHopsBytes hops)) 0 = 4 from rfl,
           show ¬ (3 + hops.length * 4 < 3) by omega,
           show ¬ ((3 + hops.length * 4 - 3) % 4 ≠ 0) by omega,
@@ -854,14 +848,14 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
         Ipv4Options.onceBad, Ipv4Options.bitNum, htlv_ok, Bool.false_and, Bool.or_false,
         show ¬ (131 : Nat) = 130 by decide,
         show ipv4OptionErrors (20 + (3 + hops.length * 4)) (.single 0) true true = [] from rfl,
-        false_and, or_false, ↓reduceIte]
+        false_and, ↓reduceIte]
       decide
     · rw [show (137#u8 : U8).val = 137 from rfl] at htlv_ok ⊢
       simp only [Ipv4Options.walkOk, Ipv4Options.optErr, Ipv4Options.SecBadOpt, Ipv4Options.bitOf,
         Ipv4Options.onceBad, Ipv4Options.bitNum, htlv_ok, Bool.false_and, Bool.or_false,
         show ¬ (137 : Nat) = 130 by decide,
         show ipv4OptionErrors (20 + (3 + hops.length * 4)) (.single 0) true true = [] from rfl,
-        false_and, or_false, ↓reduceIte]
+        false_and, ↓reduceIte]
       decide
   obtain ⟨d, hef⟩ :=
     Ipv4Encode.encodes_of_fields z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O
@@ -918,8 +912,6 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
       rcases hk_sr with rfl | rfl <;>
         simp only [show (131#u8 : U8).val = 131 by rfl, show (137#u8 : U8).val = 137 by rfl,
           show (131 : Nat) ≠ 68 by decide, show (137 : Nat) ≠ 68 by decide,
-          show (131 : Nat) = 131 ∨ (131 : Nat) = 137 ∨ (131 : Nat) = 7 by decide,
-          show (137 : Nat) = 131 ∨ (137 : Nat) = 137 ∨ (137 : Nat) = 7 by decide,
           show byteAt ((4 : UInt8) :: wire (routeHopsBytes hops)) 0 = 4 from rfl,
           show ¬ (3 + hops.length * 4 < 3) by omega,
           show ¬ ((3 + hops.length * 4 - 3) % 4 ≠ 0) by omega,

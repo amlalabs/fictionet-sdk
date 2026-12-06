@@ -9,8 +9,6 @@ This file: `ok_of_spec`, `u8_lt`, `u16_lt`, `u32_lt`, `u128_lt`, `bv8_ofNat_val`
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerMulticast
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
@@ -170,7 +168,7 @@ private theorem igmp_be32_spec (p : Slice U8) (at' : Usize) (h : at'.val + 4 ≤
   step as ⟨a3, ha3⟩
   have ha3_v : a3.val = at'.val + 3 := by scalar_tac
   step with Ipv6Write.idx_spec p a3 (by scalar_tac) as ⟨b3, hb3⟩
-  simp only [WP.spec_ok, UScalar.val_or]
+  simp only [UScalar.val_or]
   rw [ha1_v] at hb1; rw [ha2_v] at hb2; rw [ha3_v] at hb3
   have l0 := u8_lt b0; have l1 := u8_lt b1; have l2 := u8_lt b2; have l3 := u8_lt b3
   have hu : U32.size = 2 ^ 32 := by simp [U32.size, U32.numBits]
@@ -202,7 +200,7 @@ theorem mld_be16_spec (p : Slice U8) (at' : Usize) (h : at'.val + 2 ≤ p.length
   step as ⟨a1, ha1⟩
   have ha1_v : a1.val = at'.val + 1 := by scalar_tac
   step with Ipv6Write.idx_spec p a1 (by scalar_tac) as ⟨b1, hb1⟩
-  simp only [WP.spec_ok, UScalar.val_or]
+  simp only [UScalar.val_or]
   rw [ha1_v] at hb1
   have l0 := u8_lt b0; have l1 := u8_lt b1
   have hu : U16.size = 65536 := by simp [U16.size, U16.numBits]
@@ -494,7 +492,7 @@ theorem igmp_decode_rfc (p : Slice U8) :
           intro h0
           apply Bool.false_ne_true
           rw [← hbad]
-          simp [bne_iff_ne, UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
+          simp [UScalar.eq_of_val_eq (show cs.val = (0#u16 : U16).val by rw [h0]; rfl)]
         exact hnz (hcs.mpr hv.2.1)
       · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
         have hcv : MulticastWire.checksumVerifies (wire p.val) := by

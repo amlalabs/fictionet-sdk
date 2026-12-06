@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -280,7 +278,7 @@ theorem v6_echo_whole_spec
             (wire d.val) at_.val .discard [] q.sent6Frag q.paths true := by
           refine ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, ?_, rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
-          unfold Icmp6AllowedAction; simp [hlt_bv, hmean]
+          unfold Icmp6AllowedAction; simp [hmean]
         have hkeep : v6.echo_whole mem s.host now h at_ d = ok s.host := by
           rw [hdisp, htbp.too_big_ok, htbp.unchanged (Or.inl hlt1280)]
         exact ⟨s.host, q.paths,
@@ -364,8 +362,8 @@ theorem v6_echo_whole_spec
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
           unfold Icmp6AllowedAction Icmp6MessageAction
           by_cases hnd : icmp6NdNoFragmentType (icmpType m) = true
-          · simp [hmean, hnd, ipChoices, RfcFormIpReading.ipHostChoices]
-          · simp [hmean, hnd, ipChoices, RfcFormIpReading.ipHostChoices]
+          · simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices]
+          · simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices]
         exact ⟨s.host, q.paths,
           { echo_whole_ok := hdisp
             core := hostSameCore_refl s.host

@@ -14,8 +14,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -78,7 +76,7 @@ theorem v4_echo_spec
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (w : List UInt8) (hw_eq : w = wire p.val)
     (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
-    (link : StackBoundary.LinkCast) (hnl_b : link ≠ .broadcast)
+    (link : StackBoundary.LinkCast) (_hnl_b : link ≠ .broadcast)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link)
     (hloc_d : IsLocal4 e4 h.destination)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
@@ -121,7 +119,7 @@ theorem v4_echo_spec
     unfold ipv4Meaning at hdm; dsimp only at hdm
     split at hdm
     · split at hdm
-      · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hsrc, Nat.mod_eq_of_lt (u32_lt h.source)])
+      · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hsrc])
       · cases hdm
     · cases hdm
   obtain ⟨hnb_d, hlt14_d, hne0_d, hne127_d⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk h.destination hloc_d

@@ -15,8 +15,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
 

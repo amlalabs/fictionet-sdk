@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -239,7 +237,7 @@ theorem v6_echo_spec
     have hdst_v_nm : v6IsMulticast (v6Dst (wire p.val)) = false := by
       rw [← hdst]; rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl] at hdst_nm; exact hdst_nm
     have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
-      BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
+      BitVec.eq_of_toNat_eq (by simp)
     have hmk_reply_for : ∀ (out_b : Bytes) (pk : Ipv6Packet) (off : Nat),
         v6Src out_b = h.destination.val → v6Dst out_b = h.source.val →
         Ipv6Encodes (protocolConfig6 (hostOf c e4 e6 g4 g6)) pk out_b →

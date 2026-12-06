@@ -12,8 +12,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -110,7 +108,7 @@ theorem v4_refused_spec
     have hsnz : h.source.val / 2 ^ 24 ≠ 0 := fun e => hs24_nz (UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl))
     obtain ⟨haddr, hloc_d, _⟩ := hours.mp hac_ours
     by_cases hfo_nz : h.fragment_offset != 0#u16
-    · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t]; simp only [bind_ok, ↓reduceIte, hfo_nz]) hinv rfl rfl
+    · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t]; simp only [↓reduceIte, hfo_nz]) hinv rfl rfl
     have hfo0 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (by simpa using hfo_nz)
     have hfo_w : v4FragmentOffset (wire p.val) = 0 := by rw [← hfo, hfo0]; rfl
     -- Run `icmp.Limit.take s.host.limit4 now` (leaves `s.host.limit` and `q.errors6` untouched!):
@@ -173,7 +171,7 @@ theorem v4_refused_spec
         have hb0 : byteAt (wire s1.val) 0 = byteAt (wire p.val) 0 := by
           rw [hs1_take]; unfold datagram4 byteAt
           have htl_pos : 0 < v4TotalLength (wire p.val) := by have := hwf.2.2.1; have := hwf.fields.header_le_total; unfold v4HeaderLen at *; omega
-          simp [List.getElem?_take, show 0 < qlen.val by omega, htl_pos]
+          simp [show 0 < qlen.val by omega, htl_pos]
         refine ⟨by omega, ?_, ?_, ?_⟩
         · unfold v4Version; rw [hb0]; exact hwf.2.1
         · unfold v4Ihl; rw [hb0]; exact hwf.2.2.1
@@ -309,7 +307,7 @@ theorem v4_refused_spec
                 link_broadcast_ok := (fun h => by cases h) }
         have hdst_out : out.header.dst = BitVec.ofNat 32 (v4Src (datagram4 (wire p.val))) := by
           rw [hdst_o, hsrc_d]; exact BitVec.eq_of_toNat_eq (by
-            simp [← hsrc, Nat.mod_eq_of_lt (u32_lt h.source)])
+            simp [← hsrc])
         have hquote : Icmp4Quote (datagram4 (wire p.val)) (wire s1.val) := by
           have hs1_take : wire s1.val = (datagram4 (wire p.val)).take qlen.val := by
             rw [hs1_eq, ← hdslice_w]; simp [List.slice, wire_take]

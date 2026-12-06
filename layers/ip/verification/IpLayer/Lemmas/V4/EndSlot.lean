@@ -14,8 +14,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -424,7 +422,7 @@ theorem expire_key4_spec
       unexpired := ?_ }⟩
     · unfold Ip.expire_key
       refine end_bind hfind ?_
-      simp only [hlt, show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
+      simp only [show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
     · intro r hr
       exact absurd hr (hmiss hidx r)
 

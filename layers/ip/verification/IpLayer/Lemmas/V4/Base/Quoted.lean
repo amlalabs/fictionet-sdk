@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -147,7 +145,7 @@ theorem acquired_spec
         interface_addresses := ifaceOk, received := rfl },
       outcome := Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩ }⟩
     · unfold v4.acquired
-      simp only [taken, bind_ok, ran, Bool.true_eq, ↓reduceIte]
+      simp only [taken, bind_ok, ran, ↓reduceIte]
       rw [pktRun, bind_ok, dgRun, bind_ok]
     · intro proto dat eq
       injection eq with eq
@@ -215,7 +213,7 @@ theorem unaddressed4_arrive_spec
     refine ⟨.Done, .none, { run := ?_, step := receiveStep .none recv, outcome := Or.inl ⟨rfl, rfl⟩ }⟩
     have unchanged : { s.host with acquiring4 := .No } = s.host := by rw [← flag]
     unfold v4.arrive
-    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
+    simp only [taken, addressed, flag, bind_ok, ↓reduceIte]
     change ok (fictionet_core.layer.Arrival.Done, { s with host := { s.host with acquiring4 := .No } }) = _
     rw [unchanged]
   | OnLink =>
@@ -225,7 +223,7 @@ theorem unaddressed4_arrive_spec
     refine ⟨a, u, { run := ?_, step := receiveStep u acquired.recv, outcome := acquired.outcome }⟩
     have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
     unfold v4.arrive
-    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
+    simp only [taken, addressed, flag, bind_ok, ↓reduceIte]
     change (v4.acquired mem { s.host with acquiring4 := .OnLink } link p >>= fun a' =>
       ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
     rw [unchanged, run, bind_tc_ok]
@@ -585,7 +583,7 @@ theorem quoted_spec
     (w : List UInt8) (hw_eq : w = wire d.val)
     (hw : WellFormed4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
-    (httl : h.ttl.val = v4Ttl w) (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
+    (httl : h.ttl.val = v4Ttl w) (_hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
     (h8 : 8 ≤ (payload4 w).length)
     (hcast_ne : arrived.cast ≠ .Not)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf arrived.link))

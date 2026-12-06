@@ -16,8 +16,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -371,7 +369,7 @@ theorem v4_timed_out_spec
         have hq_opt : quote.val[idx]? = buf2.val[idx]? := by
           rw [hquote_v', List.getElem?_eq_getElem (by rw [← hquote_v']; exact hi1),
             List.getElem_slice 0 totU.val idx buf2.val ⟨by omega, by omega⟩]
-          simp [Nat.zero_add, List.getElem?_eq_getElem (by omega)]
+          simp
         have hq_eq : quote.val[idx]'hi1 = buf2.val[idx]'(by omega) := by
           rw [List.getElem?_eq_getElem hi1, List.getElem?_eq_getElem (by omega)] at hq_opt
           exact Option.some.inj hq_opt
@@ -593,14 +591,14 @@ theorem v4_timed_out_spec
           v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.routes4Empty s4 hs4 hs4le hs4eq dstU srcU hloc_d
         have hq_v4 : v4Version (wire quote.val) = 4 := by
           rw [hquote_w_8]; unfold v4Version byteAt
-          simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.1
+          simp [show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.1
         have hq_ihl : v4Ihl (wire quote.val) ≥ 5 := by
           rw [hquote_w_8]; unfold v4Ihl byteAt
-          simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.2.1
+          simp [show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.2.1
         have hq_hl : (wire quote.val).length ≥ v4HeaderLen (wire quote.val) := by
           have hi : v4Ihl (wire quote.val) = v4Ihl z.invoking := by
             rw [hquote_w_8]; unfold v4Ihl byteAt
-            simp [List.getElem?_take, show 0 < v4HeaderLen z.invoking + 8 by omega]
+            simp [show 0 < v4HeaderLen z.invoking + 8 by omega]
           unfold v4HeaderLen; rw [hi, wire_length]
           show quote.length ≥ v4Ihl z.invoking * 4
           rw [hquote_l, htot_val]
@@ -632,7 +630,7 @@ theorem v4_timed_out_spec
               rw [hinv.ringFrozen, hlen_o]; omega
             have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
               have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
-              simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega
+              simp only at h1; omega
             refine ⟨h', [], {
                 run := htail_run
                 step := StepExpireReasm4Facts.step {
@@ -672,7 +670,7 @@ theorem v4_timed_out_spec
               (hnone_all hhop_none e_src he_mem) out.header.tos.toNat
           have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
             have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
-            simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega
+            simp only at h1; omega
           refine ⟨h', [], {
               run := htail_run
               step := StepExpireReasm4Facts.step {

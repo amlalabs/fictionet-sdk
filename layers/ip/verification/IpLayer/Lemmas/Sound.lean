@@ -13,8 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerSound
 

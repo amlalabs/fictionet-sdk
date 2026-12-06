@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -291,7 +289,7 @@ theorem v6_send_spec_3
       have hs11_eq_s10 : s11 = s10 := by
         apply Slice.ext
         rw [hs11_v, h40_hdr]
-        simp only [out4, hback4, h40_hdr, Slice.setSlice!_val, show (40#usize : Usize).val = 40 from rfl]
+        simp only [out4, hback4, h40_hdr, show (40#usize : Usize).val = 40 from rfl]
         have h40le : 40 ≤ out3.val.length := by simpa [Slice.length] using (by omega : 40 ≤ out3.length)
         have hls10 : 40 + s10.val.length = out3.val.length := by
           have : s10.val.length = s9.length := hs10_len
@@ -314,7 +312,7 @@ theorem v6_send_spec_3
         have : out5.val.length = out4.val.length := by simp [out5, hback5, List.length_setSlice!]
         simpa [Slice.length, hout4_len] using this
       have hout5_drop40 : out5.val.drop 40 = s12.val := by
-        simp only [out5, hback5, h40_hdr, Slice.setSlice!_val, show (40#usize : Usize).val = 40 from rfl]
+        simp only [out5, hback5, h40_hdr, show (40#usize : Usize).val = 40 from rfl]
         have h40le : 40 ≤ out4.val.length := by simpa [Slice.length] using (by omega : 40 ≤ out4.length)
         have hls12 : 40 + s12.val.length = out4.val.length := by
           have : s12.val.length = s9.length := hs12_len
@@ -408,9 +406,9 @@ theorem v6_send_spec_3
       have hx_enc : Icmp6Encodes from_.bv to_.bv x (wire s12.val) := by
         have hd8 : (List.map (fun y : U8 => UInt8.ofBitVec y.bv) s9.val).drop 8 = wire (d0.val ++ d1.val ++ d2.val) := by
           rw [← List.map_drop, hs9_drop8]; rfl
-        have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u8_lt u)])
-        have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
-        have hbv32 : ∀ u : U32, BitVec.ofNat 32 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u32_lt u)])
+        have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
+        have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
+        have hbv32 : ∀ u : U32, BitVec.ofNat 32 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
         cases msg with
         | V6EchoReply e => simp only at hmsg_ok; subst hmsg_ok; simpa [wire, hd8, hbv16] using henc_i
         | V6DestinationUnreachable code => obtain ⟨_, hxe⟩ := hmsg_ok; subst hxe; simpa [wire, hd8, hbv8] using henc_i

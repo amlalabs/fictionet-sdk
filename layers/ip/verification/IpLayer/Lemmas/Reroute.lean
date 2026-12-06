@@ -13,8 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerReroute
 
@@ -63,7 +61,7 @@ private theorem range_ok (s : Slice U8) (a b : Usize)
   exact ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     { start := a, «end» := b } s (by scalar_tac) hb)
 
-private theorem four_bytes (oct : List U8) (h : 16 ≤ oct.length) (o : Nat) (ho : o + 4 ≤ oct.length) :
+private theorem four_bytes (oct : List U8) (_h : 16 ≤ oct.length) (o : Nat) (ho : o + 4 ≤ oct.length) :
     (oct.drop o).take 4 = [oct[o]'(by omega), oct[o + 1]'(by omega), oct[o + 2]'(by omega),
       oct[o + 3]'(by omega)] := by
   apply List.ext_getElem
@@ -170,7 +168,7 @@ theorem on_path4_spec
         hb1, lift, bind_ok]
       refine ⟨_, rfl, ?_⟩
       simp only [Bool.and_eq_true, decide_eq_true_eq, OnPath4, hfb, Whole.key4, PathKey.mk.injEq,
-        hsrc4, hdst4, htos, hnib, hv4eq, wire_length, true_and, Bool.true_eq_false, Nat.reduceEqDiff]
+        hsrc4, hdst4, htos, hnib, hv4eq, wire_length, true_and]
       have hfromeq : (from_ = src) ↔ wire [b12, b13, b14, b15] = natBytes 4 src.val := by
         rw [← hfrom]; constructor
         · intro h; rw [h]
@@ -186,7 +184,7 @@ theorem on_path4_spec
       · rintro ⟨_, h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
 
 /-- Distinct positions of the ring hold distinct places. -/
-theorem ring_index_inj (start count i j : Nat) (hs : start < count) (hi : i < count) (hj : j < count)
+theorem ring_index_inj (start count i j : Nat) (_hs : start < count) (hi : i < count) (hj : j < count)
     (h : (start + i) % count = (start + j) % count) : i = j := by
   have hc : 0 < count := by omega
   have h1 := Nat.div_add_mod (start + i) count
@@ -247,7 +245,7 @@ theorem list_after_step (fs : List StackBoundary.Frame) (r : StackBoundary.Frame
     simp [List.set_eq_take_append_cons_drop, hj]
   have hlt : (fs.take j).length = j := by simp; omega
   rw [hset, List.take_append, List.drop_append, hlt]
-  simp [List.take_take, List.drop_eq_nil_of_le, -List.map_drop]
+  simp [List.take_take, -List.map_drop]
   rw [List.drop_eq_getElem_cons hj, List.map_cons]
 
 /-- What `Icmp.reroute4_loop` from message `j` on leaves: the ring `q'`, its metadata only changed,
@@ -396,7 +394,7 @@ theorem reroute4_loop_spec
         · have hupd' : Slice.update ms at' { len := m1.len, hop :=
               (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes gw)) } = ok ms' := hupd
           rw [icmp.Icmp.reroute4_loop]
-          simp only [hjlt, ↓reduceIte, hat', bind_ok, hb, hbv, ↓reduceIte, hms, hm1, hmutM, hv4, lift,
+          simp only [hjlt, ↓reduceIte, hat', bind_ok, hb, hbv, ↓reduceIte, hms, hm1, hmutM, lift,
             hj1]
           change Std.bind (Std.bind (Slice.update ms at' { len := m1.len, hop :=
               (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes gw)) })

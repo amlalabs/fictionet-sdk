@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -66,7 +64,7 @@ private theorem v6_icmp_dispatch
     | V6EchoReply _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
     | V6Unknown k c =>
       unfold v6.error_kind; dsimp only
-      by_cases hk : k < 128#u8 <;> simp only [hk, decide_true, decide_false, bind_ok, ↓reduceIte, Bool.false_eq_true]; rfl
+      by_cases hk : k < 128#u8 <;> simp only [hk, bind_ok, ↓reduceIte, Bool.false_eq_true]; rfl
     | _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- What `v6.icmp` gives for an ICMPv6 message: the arrival `a`, the host `h'`,
@@ -408,7 +406,7 @@ theorem v6_icmp_spec
             (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
           refine ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, ?_, rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
-          unfold Icmp6AllowedAction; simp [hlt_bv, hmean]
+          unfold Icmp6AllowedAction; simp [hmean]
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
           StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)
@@ -533,7 +531,7 @@ theorem v6_icmp_spec
           unfold Icmp6AllowedAction Icmp6MessageAction
           by_cases hnd : hasFragmentHeader6 (wire p.val) = true ∧ icmp6NdNoFragmentType (icmpType m) = true
           · simp [hmean, hnd, ipChoices, RfcFormIpReading.ipHostChoices]
-          · simp [hmean, hnd, ipChoices, RfcFormIpReading.ipHostChoices]
+          · simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices]
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
           StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)

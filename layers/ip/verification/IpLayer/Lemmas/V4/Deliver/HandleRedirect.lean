@@ -14,8 +14,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReroute IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -735,7 +733,7 @@ theorem fragmentation_needed_observed
           be16_from_octets w 2 t0 t1
             ((hbyte 2 (by omega)).trans (congrArg UScalar.val tv0.symm))
             ((hbyte 3 (by omega)).trans (congrArg UScalar.val tv1.symm))
-        simp only [ht0, ht1, lift, bind_ok, ← show total = core.num.U16.from_be_bytes (Array.make 2#usize [t0, t1]) from rfl]
+        simp only [ht0, ht1, bind_ok, ← show total = core.num.U16.from_be_bytes (Array.make 2#usize [t0, t1]) from rfl]
         unfold Pmtu4Cache.learn
         rw [← totalVal, ← read.2.1]
         have fits : (core.convert.num.FromUsizeU16.from total).val = total.val :=
@@ -751,12 +749,12 @@ theorem fragmentation_needed_observed
               have stop : core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
                 change (core.convert.num.FromUsizeU16.from total).val ≤ _
                 rw [fits]; exact head
-              exact ⟨h.pmtu4, by simp [nbase, lift, stop], by simp [head], floor⟩
+              exact ⟨h.pmtu4, by simp [nbase, stop], by simp [head], floor⟩
         · have nbase : ¬ total ≤ 68#u16 := fun v => small (Or.inl v)
           have nhead : ¬ core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
             change ¬ (core.convert.num.FromUsizeU16.from total).val ≤ _
             rw [fits]; exact fun v => small (Or.inr v)
-          simp only [nbase, ↓reduceIte, lift, bind_ok, nhead, ite_eq_right small]
+          simp only [nbase, ↓reduceIte, nhead, ite_eq_right small]
           obtain ⟨a0, ha0, av0⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
           obtain ⟨a1, ha1, av1⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
           let announced := core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1])
@@ -766,10 +764,10 @@ theorem fragmentation_needed_observed
                 (congrArg UScalar.val av0.symm))
               ((byteAt_wire msg.val 7 (by simpa [Slice.length] using (by omega : 7 < msg.length))).trans
                 (congrArg UScalar.val av1.symm))
-          simp only [ha0, ha1, lift, bind_ok, ← announceVal, ← show announced = core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1]) from rfl]
+          simp only [ha0, ha1, bind_ok, ← announceVal, ← show announced = core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1]) from rfl]
           have floorSlot : (IpLayerPmtu.pathSlot4 h dst).mtu ≠ 0#u16 →
               68 ≤ (IpLayerPmtu.pathSlot4 h dst).mtu.val :=
-            floor _ (List.getElem_mem (by simp [Array.length, Nat.mod_lt _ (by decide : 0 < 61)]))
+            floor _ (List.getElem_mem (by simp [Nat.mod_lt _ (by decide : 0 < 61)]))
           by_cases legacy : announced = 0#u16
           · have zero : announced.val = 0 := congrArg UScalar.val legacy
             rw [ite_eq_left legacy, ite_eq_left zero]
@@ -801,7 +799,7 @@ theorem fragmentation_needed_observed
                 cache.limit link dst.bv ≤ total.val := by
               change estimate.val ≤ _ ↔ _
               rw [estimateVal, castTotal]
-            simp only [readPayload, lift, bind_ok, show UScalar.cast .U32 v4.HEADER = hdr from rfl,
+            simp only [readPayload, bind_ok, show UScalar.cast .U32 v4.HEADER = hdr from rfl,
               computed]
             let corrected := if estimate ≤ core.convert.num.FromU32U16.from total
               then core.num.U16.saturating_sub total (UScalar.cast .U16 original.header_len)
@@ -872,7 +870,7 @@ theorem v4_is_icmp_error_spec (m : Slice U8) :
          byteAt (wire m.val) 0 = 5 ∨ byteAt (wire m.val) 0 = 11 ∨ byteAt (wire m.val) 0 = 12))) := by
   unfold v4.is_icmp_error
   obtain ⟨emp, hemp, hemp_iff⟩ := ok_of_spec (show core.slice.Slice.is_empty m ⦃ b => b = true ↔ m.length = 0 ⦄ by
-    unfold core.slice.Slice.is_empty; simp [Slice.len, Slice.length, WP.spec_ok])
+    unfold core.slice.Slice.is_empty; simp [Slice.length, WP.spec_ok])
   rw [hemp, bind_ok]
   cases emp with
   | true =>

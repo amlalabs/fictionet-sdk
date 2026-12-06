@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -48,7 +46,7 @@ theorem reasm_hold_unit
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
     (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
-    (hidx : idx.val < r.count.val)
+    (_hidx : idx.val < r.count.val)
     (hhold : r.holding = r.count)
     (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
@@ -146,7 +144,7 @@ theorem reasm_unit_mut_local
     (hidx : idx.val < r.count.val)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
     (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs)
-    (hcnt_le : r.count.val ≤ ss.length)
+    (_hcnt_le : r.count.val ≤ ss.length)
     (hblen : r.count.val * (128 + r.data_max.val + r.data_max.val / 8) ≤ bs.length)
     (hvl : idx.val < ss.val.length)
     (hhd_le : (ss.val[idx.val]'hvl).head.val ≤ 128)
@@ -282,7 +280,7 @@ theorem ipv4_reassembled_header_eq (hdr body : Bytes) (code : Nat)
   have hwc_len : (withChecksum raw1 10).length = hdr.length := by
     unfold withChecksum overwrite
     have hnl : (natBytes 2 (Wire.internetChecksum (toWire (overwrite raw1 10 [0, 0])))).length = 2 := rfl
-    simp [hraw1_len, hnl]; omega
+    simp [hraw1_len]; omega
   have hre_len : (reassembledEcn4 hdr body.length code).length = hdr.length := by rw [hre_eq, hwc_len]
   have hov_get : ∀ (l x : Bytes) (off i : Nat), off + x.length ≤ l.length →
       (i < off ∨ off + x.length ≤ i) → (overwrite l off x)[i]? = l[i]? := by

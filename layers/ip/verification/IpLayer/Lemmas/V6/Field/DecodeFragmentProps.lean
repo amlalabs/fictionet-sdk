@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -147,7 +145,7 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
           cases h1 : v6JumboField (wire p.val) with
           | none => rw [h1] at hvj; simp at hvj
           | some j0 =>
-            rw [h1] at hvj; simp only [Option.filter, Option.bind_some] at hvj
+            rw [h1] at hvj; simp only [Option.filter] at hvj
             split at hvj
             · rename_i hg; simp only [Option.some.injEq] at hvj; subst hvj; exact of_decide_eq_true hg
             · simp at hvj
@@ -343,7 +341,7 @@ theorem walkOptions_unrec_action (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat)
                   simp only [Option.some.injEq, Ipv6Error.optionUnrecognized.injEq] at hs'
                   obtain ⟨rfl, rfl⟩ := hs'
                   refine ⟨le_refl _, by simp, ?_⟩
-                  simp [Nat.sub_self, byteAt, h194, optionAction]
+                  simp [byteAt, h194, optionAction]
                 · rw [v6_if_f hnhbh]
                   split_ifs
                   · refine ⟨fun _ h => by simp at h, fun _ _ h => by simp at h⟩
@@ -385,7 +383,7 @@ theorem walkOptions_unrec_action (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat)
                   simp only [Option.some.injEq, Ipv6Error.optionUnrecognized.injEq] at hs'
                   obtain ⟨rfl, rfl⟩ := hs'
                   refine ⟨le_refl _, by simp, ?_⟩
-                  simp [Nat.sub_self, byteAt]
+                  simp [byteAt]
 
 theorem walkChain_unrec_action (cfg : Ipv6Config) (pl basePl : Nat) :
     ∀ (l : Bytes) (nh nhPos pos : Nat) (fromHdr : Bool),
@@ -669,7 +667,7 @@ theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
   rw [v6_if_f hnc1, v6_if_f hnc2]
 
 theorem not_carriesIcmp6ErrorOrRedirect_of_upper_ne58 (p : Bytes) (group anyc : Bool)
-    (h40 : 40 ≤ p.length) (hfit : 40 + v6PacketPayloadLength p ≤ p.length)
+    (_h40 : 40 ≤ p.length) (hfit : 40 + v6PacketPayloadLength p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
     (pr at_ : Nat)
     (hres : (ipv6Walk Ipv6Walk.C p).result = .ok (.upper pr at_)) (hne58 : pr ≠ 58) :

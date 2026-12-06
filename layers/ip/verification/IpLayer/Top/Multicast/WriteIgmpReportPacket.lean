@@ -8,8 +8,6 @@ This file: `take_set_append`, `take_set_ge`, `swap_remove_spec`, `u32_mem_bv_iff
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerMulticast
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l

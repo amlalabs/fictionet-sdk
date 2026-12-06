@@ -7,8 +7,6 @@ This file: `reroute4_nil`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 

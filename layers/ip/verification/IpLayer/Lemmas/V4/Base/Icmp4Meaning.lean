@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -87,15 +85,15 @@ theorem icmp4Meaning_cases (m : Bytes) (x : Icmp4Message) (h : icmp4Meaning m = 
     exact ⟨by simp [icmp4MinLength, h0] at hge_min; omega, h0, hcode⟩
   simp only [h0, ↓reduceIte] at h
   by_cases h3 : byteAt m 0 = 3
-  · simp only [h3, ↓reduceIte, Option.some.injEq] at h; cases h
+  · simp only [h3, ↓reduceIte] at h; cases h
     exact ⟨by simp [icmp4MinLength, h3] at hge_min; omega, h3, hcode, rfl⟩
   simp only [h3, ↓reduceIte] at h
   by_cases h4 : byteAt m 0 = 4
-  · simp only [h4, ↓reduceIte, Option.some.injEq] at h; cases h
+  · simp only [h4, ↓reduceIte] at h; cases h
     exact ⟨by simp [icmp4MinLength, h4] at hge_min; omega, h4, hcode, rfl⟩
   simp only [h4, ↓reduceIte] at h
   by_cases h5 : byteAt m 0 = 5
-  · simp only [h5, ↓reduceIte, Option.some.injEq] at h; cases h
+  · simp only [h5, ↓reduceIte] at h; cases h
     exact { len_ge_8 := by simp [icmp4MinLength, h5] at hge_min; omega, type_eq := h5,
             code_eq := hcode, gateway_eq := rfl, quote_eq := rfl }
   simp only [h5, ↓reduceIte] at h

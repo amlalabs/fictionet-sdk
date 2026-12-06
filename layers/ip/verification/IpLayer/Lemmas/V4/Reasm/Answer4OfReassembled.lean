@@ -15,8 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -69,7 +67,7 @@ theorem answer4_of_reassembled_icmp
         unfold ipv4Meaning at hdm; dsimp only at hdm
         split at hdm
         · split at hdm
-          · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst1, Nat.mod_eq_of_lt (u32_lt h1.destination)])
+          · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst1])
           · cases hdm
         · cases hdm
       refine Answer4ResponseFields.spec (ch := ipChoices) (now := t) {

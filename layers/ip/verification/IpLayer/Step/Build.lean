@@ -12,8 +12,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble I
 open IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
@@ -100,7 +98,7 @@ theorem ip_build_spec
   -- Slice.is_empty addrs6
   have his_empty : core.slice.Slice.is_empty addrs6 = ok addrs6.val.isEmpty := by
     unfold core.slice.Slice.is_empty
-    simp only [Slice.len, Slice.length, Result.ok.injEq]
+    simp only [Slice.length, Result.ok.injEq]
     have haux : ∀ l : List Cidr6, decide (l.length = 0) = l.isEmpty := fun l => by cases l <;> rfl
     exact haux addrs6.val
   rw [his_empty, bind_ok] at start

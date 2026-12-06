@@ -13,8 +13,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
 
@@ -111,10 +109,10 @@ theorem heldThen_v4
     have hstep_drop := hd.released_step s.host.now.val
     have hrun_drop := Machines.Rfc.Runs.snoc hrun hstep_drop
     have hkept_drop := kept_step (xs := [.released]) hrun_drop hkept
-      (by simp [Machines.Calls.tookBelow, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
     have hat_ev : r.At (r.clock l now) [ev_drop] := by
       intro x hx t' ht'; simp only [List.mem_singleton] at hx; subst hx
       simp only [r, ev_drop, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'
@@ -128,10 +126,10 @@ theorem heldThen_v4
     injection hx with hx; subst hx
     constructor
     · have hkept_up := kept_step (xs := [.up (.record hd.u)]) hrun_comp hkept
-        (by simp [Machines.Calls.tookBelow, r, hcomp_bel])
-        (by simp [Machines.Calls.tookAbove, r, hcomp_abv])
-        (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, r, hcomp_up, readUp4_to_reading hd.u u' hru_comp])
-        (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, r, hcomp_dwn])
+        (by simp [Machines.Calls.tookBelow, hcomp_bel])
+        (by simp [Machines.Calls.tookAbove, hcomp_abv])
+        (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, hcomp_up, readUp4_to_reading hd.u u' hru_comp])
+        (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, hcomp_dwn])
       have hat_ev : r.At (r.clock l now) [ev_comp] := by
         intro y hy t' ht'
         simp only [List.mem_singleton] at hy; subst hy

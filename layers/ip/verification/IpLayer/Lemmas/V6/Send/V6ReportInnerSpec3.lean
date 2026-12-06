@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -221,7 +219,7 @@ theorem v6_report_inner_spec_3
           refine ⟨{ host with limit := lim' }, none, ?_, hostSameCore_with_limit host lim', hlast_le,
             by simpa using howes, rfl, rfl, by simpa using hlim_p, Or.inr (Or.inr (Or.inr hnot_rl))⟩
           exact v6_step_bind hnh6 (by
-            rw [hhop_s]; simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte, hfull]
+            rw [hhop_s]; simp only [core.option.Option.is_none, ↓reduceIte, hfull]
             exact v6_step_bind htake_ok (by simp))
         | true =>
           rw [hb] at htake_ok
@@ -329,9 +327,9 @@ theorem v6_report_inner_spec_3
             obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.addrs6_ok ef hef_mem
             rw [hef_eq] at hf_nm hf_nz hf_nl
             have hsrc_bv : BitVec.ofNat 128 (v6Src f.bytes) = from_.bv := by
-              rw [hfsrc]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt from_)])
+              rw [hfsrc]; exact BitVec.eq_of_toNat_eq (by simp)
             have hdst_bv : BitVec.ofNat 128 (v6Dst f.bytes) = fixed.source.bv := by
-              rw [hfdst]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt fixed.source)])
+              rw [hfdst]; exact BitVec.eq_of_toNat_eq (by simp)
             have hown_from : (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast from_.bv := by
               show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 from_.val) = true
               rw [hostOf_own6]; simp only [List.any_eq_true, beq_iff_eq]
@@ -517,7 +515,7 @@ theorem v6_report_spec_3
         rw [hbm_dv, multicast6_natBytes fixed.destination.val (u128_lt _), hdst]; rfl
       have hdst_nl_u : fixed.destination ≠ 1#u128 := fun h => hdst_nl (by rw [← hdst, h]; rfl)
       have hdst_bv : fixed.destination.bv = BitVec.ofNat 128 (v6Dst (wire inv0.val)) := by
-        rw [← hdst]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt _)])
+        rw [← hdst]; exact BitVec.eq_of_toNat_eq (by simp)
       have hcond_eq : ∀ (isUni : Bool),
           (((bm_d || !isUni) && !rep.group) = true ↔
             ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ isUni = false) ∧ rep.group = false)) := by
@@ -743,7 +741,7 @@ structure FixedHeaderPrefix (b : Bytes) (n : Nat) : Prop where
   next_header : v6NextHeader (b.take n) = v6NextHeader b
   payload_length : v6PayloadLength (b.take n) = v6PayloadLength b
 
-theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (hle : n ≤ b.length) :
+theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (_hle : n ≤ b.length) :
     FixedHeaderPrefix b n := by
   have hb : ∀ i < 40, byteAt (b.take n) i = byteAt b i := fun i hi => by
     unfold byteAt; rw [List.getElem?_take_of_lt (by omega)]

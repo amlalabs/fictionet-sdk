@@ -8,8 +8,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -154,7 +152,7 @@ structure WalkAgrees (cw : ChainWalk) (wk : Walk) : Prop where
   error : (∀ errs, cw.result = .error errs → ∀ pr at_, wk = .upper pr at_ → pr = 50 ∨ pr = 51)
 
 private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (h40 : 40 ≤ p.length) (hfit : limit6 p ≤ p.length)
+    (p : Bytes) (_h40 : 40 ≤ p.length) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
     ∀ (fuel nh nhPos pos : Nat) (first : Bool),
       40 ≤ pos → pos ≤ limit6 p → limit6 p - pos < fuel →
@@ -456,7 +454,7 @@ theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
     have hlim_eq : 40 + v6PacketPayloadLength p = limit6 p := by
       unfold limit6 payloadLength6; rfl
     unfold ipv6Walk v6Payload
-    simp only [hno_mj, ↓reduceIte, Ipv6Walk.slice_seg, hlim_eq, hpl_eq]
+    simp only [hno_mj, ↓reduceIte, Ipv6Walk.slice_seg, hpl_eq]
     rfl
   unfold walkFrom
   have hmain := walkChain_eq_walk_aux c e4 e6 g4 g6 p h40 hfit hno_mj (limit6 p + 1) (byteAt p 6) 6 40 true
@@ -542,7 +540,7 @@ private theorem has_fragment_header_loop_spec (payload : Slice U8) :
             simp only [show ¬ (60#u8 : U8) = 0#u8 by decide, show ¬ (60#u8 : U8) = 43#u8 by decide, ↓reduceIte, hsub0, bind_ok, hlt2_0, WP.spec_ok, nhDestination, hv, hdrop_len, h0lt2, true_or, or_true]
           · by_cases h51 : nh = 51#u8
             · subst h51; have hv : (51#u8 : U8).val = 51 := rfl
-              simp only [show ¬ (51#u8 : U8) = 0#u8 by decide, show ¬ (51#u8 : U8) = 43#u8 by decide, show ¬ (51#u8 : U8) = 60#u8 by decide, ↓reduceIte, hsub0, bind_ok, hlt2_0, WP.spec_ok, nhAuth, hv, hdrop_len, h0lt2, true_or, or_true]
+              simp only [show ¬ (51#u8 : U8) = 0#u8 by decide, show ¬ (51#u8 : U8) = 43#u8 by decide, show ¬ (51#u8 : U8) = 60#u8 by decide, ↓reduceIte, hsub0, bind_ok, hlt2_0, WP.spec_ok, nhAuth, hv, hdrop_len, h0lt2, or_true]
             · have hnone : ¬ (nh.val = nhHopByHop ∨ nh.val = nhRouting ∨ nh.val = nhDestination ∨ nh.val = nhAuth) := by
                 rintro (e | e | e | e)
                 · exact h0 (UScalar.eq_of_val_eq e)
@@ -730,7 +728,7 @@ private theorem packet_payload_len_loop_spec (p : Slice U8) (end_ : Usize)
       rw [hk_eq]
       by_cases hk0 : kind = 0#u8
       · have hk0v : kind.val = 0 := by rw [hk0]; rfl
-        simp only [hk0, hk0v, ↓reduceIte]
+        simp only [hk0, ↓reduceIte]
         obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by clear * - hltv hend_sm; scalar_tac))
         rw [hat1, bind_ok]
         have hat1_eq : at1.val = at_.val + 1 := hat1v
@@ -819,7 +817,7 @@ private theorem packet_payload_len_loop_spec (p : Slice U8) (end_ : Usize)
                   rw [U32.cast_Usize_val_eq, hn32_val]
                 · have hle65v : ¬ 65535 < be32 (Ipv6Walk.seg (wire p.val) (at_.val + 2) end_.val) 0 := by
                     rw [← hn32_val]; scalar_tac
-                  simp only [hgt65, ↓reduceIte, hdone_true, WP.spec_ok, Option.filter_some, hle65v, decide_false, Option.map_none, Option.getD_none]; rfl
+                  simp only [hgt65, ↓reduceIte, hdone_true, WP.spec_ok, Option.filter_some, hle65v, decide_false]; rfl
               · have hlenne4 : len8.val ≠ 4 := fun e => hlen4 (UScalar.eq_of_val_eq (by rw [hlenU_v, e]; rfl))
                 simp only [hlen4, hlenne4, ↓reduceIte, hdone_true, WP.spec_ok]; rfl
             · have hk_ne194 : kind.val ≠ 194 := fun e => hk194 (UScalar.eq_of_val_eq e)

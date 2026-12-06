@@ -9,8 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -673,7 +671,7 @@ theorem v4_icmp_write_ok (msg : fictionet_proto_ip.icmp.Message) (s2 : Slice U8)
         step as ⟨o, ho⟩; simp [Slice.length, ho, ho1l])
       obtain ⟨o3, ho3, _, ho3l⟩ := ok_of_spec (IcmpChecksum.put16_spec o2 2#usize 0#u16 (by scalar_tac))
       obtain ⟨o4, ho4, _, _⟩ := ok_of_spec (IcmpWrite.put_fields_spec (.V4DestinationUnreachable code .Unused) o3 (by
-        simp only [IcmpWrite.fieldsOf, Wire.beBytes, List.length_append, List.length_cons, List.length_nil]
+        simp only [IcmpWrite.fieldsOf, Wire.beBytes, List.length_cons, List.length_nil]
         have : o3.val.length = o3.length := rfl; omega))
       refine ⟨o4, ?_⟩
       unfold fictionet_proto_ip.icmp.write
@@ -730,7 +728,7 @@ theorem v4_icmp_write_ok (msg : fictionet_proto_ip.icmp.Message) (s2 : Slice U8)
       step as ⟨o, ho⟩; simp [Slice.length, ho, ho1l])
     obtain ⟨o3, ho3, _, ho3l⟩ := ok_of_spec (IcmpChecksum.put16_spec o2 2#usize 0#u16 (by scalar_tac))
     obtain ⟨o4, ho4, _, _⟩ := ok_of_spec (IcmpWrite.put_fields_spec (.V4TimeExceeded 1#u8) o3 (by
-      simp only [IcmpWrite.fieldsOf, Wire.beBytes, List.length_append, List.length_cons, List.length_nil]
+      simp only [IcmpWrite.fieldsOf, Wire.beBytes, List.length_cons, List.length_nil]
       have : o3.val.length = o3.length := rfl; omega))
     refine ⟨o4, ?_⟩
     unfold fictionet_proto_ip.icmp.write

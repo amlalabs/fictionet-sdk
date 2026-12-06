@@ -11,8 +11,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 open scoped Classical
@@ -143,7 +141,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend : h.end.val ≤ d.length)
     (hend32 : h.end.val ≤ U32.max)
-    (hsrc : h.source.val = v6Src (wire d.val)) (hdst : h.destination.val = v6Dst (wire d.val))
+    (_hsrc : h.source.val = v6Src (wire d.val)) (_hdst : h.destination.val = v6Dst (wire d.val))
     (hlim : h.end.val = limit6 (wire d.val)) :
     let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
     let q := m.drop 8
@@ -529,9 +527,9 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
         ok (r1, s9)) = ok (.Ok 8#usize, s10)
     rw [hsc, bind_ok]; simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rw [show fictionet_proto_ip.icmp.check_next_hop_mtu (.V6EchoReply req) = ok (.Ok ()) from rfl, bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    simp only [bind_ok]
     rw [show fictionet_proto_ip.icmp.sent_length (.V6EchoReply req) = ok (.Ok 8#usize) from rfl, bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    simp only [bind_ok]
     rw [hw_tail, hok_r.1]
   obtain ⟨s10, hs10_ok, _⟩ := hs10_spec
   have hws := IcmpWrite.icmp6_write_seal from_ to_ { checksum := 0#u16, message := .V6EchoReply req } s9
@@ -543,7 +541,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
   rw [WP.spec_ok] at hws
   obtain ⟨_, hs12_len, _, henc_i⟩ := hws
   have hs12_l : s12.val.length = 8 + pay.length := by simpa [Slice.length, hs9_len] using hs12_len
-  have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
+  have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
   have hd8 : (List.map (fun y : U8 => UInt8.ofBitVec y.bv) s9.val).drop 8 = wire pay.val := by
     rw [← List.map_drop, hs9_drop8]; rfl
   have hx_enc : Icmp6Encodes from_.bv to_.bv (.echoReply 0 req.identifier.bv req.sequence.bv (wire pay.val)) (wire s12.val) := by
@@ -644,9 +642,9 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
     let hdr8 : Bytes := [0x60, 0, 0, 0, 0, 0, 0, UInt8.ofBitVec hop_limit.bv]
     let hdr40 : Bytes := hdr8 ++ natBytes 16 from_.val ++ natBytes 16 to_.val
     let out : Bytes := hdr40 ++ hbh ++ body
-    have hhbh_len : hbh.length = 8 := by simp [hbh, natBytes_length]
+    have hhbh_len : hbh.length = 8 := by simp [hbh]
     have hhdr8_len : hdr8.length = 8 := rfl
-    have hhdr_len : hdr40.length = 40 := by simp [hdr40, hhdr8_len, natBytes_length]
+    have hhdr_len : hdr40.length = 40 := by simp [hdr40, hhdr8_len]
     have hout_len : out.length = 40 + L := by simp [out, hhdr_len, hhbh_len, hbody_len, L]; omega
     have hb_at : ∀ i (hi : i < 8), byteAt out i = (hdr8[i]'(by rw [hhdr8_len]; exact hi)).toNat := by
       intro i hi
@@ -671,13 +669,13 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       unfold v6Src
       have h1 : out = (hdr8 ++ natBytes 16 from_.val) ++ (natBytes 16 to_.val ++ hbh ++ body) := by
         simp [out, hdr40, List.append_assoc]
-      rw [h1, beNat_append_left _ _ 8 16 (by simp [hhdr8_len, natBytes_length]),
+      rw [h1, beNat_append_left _ _ 8 16 (by simp [hhdr8_len]),
         beNat_append_right _ _ 8 16 (by rw [hhdr8_len]), hhdr8_len, Nat.sub_self, beNat_natBytes]
       exact Nat.mod_eq_of_lt (by simpa [show (256 : Nat) ^ 16 = 2 ^ 128 by decide] using u128_lt from_)
     have hdst_o : v6Dst out = to_.val := by
       unfold v6Dst
       have h1 : out = hdr40 ++ (hbh ++ body) := by simp [out, List.append_assoc]
-      have h24 : (hdr8 ++ natBytes 16 from_.val).length = 24 := by simp [hhdr8_len, natBytes_length]
+      have h24 : (hdr8 ++ natBytes 16 from_.val).length = 24 := by simp [hhdr8_len]
       rw [h1, beNat_append_left _ _ 24 16 (by rw [hhdr_len]),
         show hdr40 = (hdr8 ++ natBytes 16 from_.val) ++ natBytes 16 to_.val from rfl,
         beNat_append_right _ _ 24 16 (by rw [h24]), h24, Nat.sub_self, beNat_natBytes]
@@ -703,8 +701,8 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
     have hjumbo_f : v6JumboField out = some (42, L) := by
       unfold v6JumboField
       rw [hnh_o, show (0 : Nat) = nhHopByHop from rfl, hb41, hout_len]
-      simp only [Nat.mul_zero, Nat.add_zero, show ¬ (40 + L < 48) by omega, show 40 + L ≥ 48 by omega,
-        show ¬ (0 : Nat) ≠ nhHopByHop by decide, or_self, true_and, ↓reduceIte, hslice42]
+      simp only [Nat.mul_zero, Nat.add_zero, show 40 + L ≥ 48 by omega,
+        true_and, ↓reduceIte, hslice42]
       rw [findJumboPayload.eq_def]; simp only [List.cons_append, List.nil_append,
         show (194 : UInt8).toNat = 194 from rfl, show (4 : UInt8).toNat = 4 from rfl, natBytes_length,
         show ¬ (194 : Nat) = 0 by decide, show ¬ (4 : Nat) > 4 by decide, ↓reduceIte, hbeL]
@@ -725,7 +723,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
         List.take_of_length_le (show (natBytes 4 L).length ≤ 4 by rw [natBytes_length]),
         List.drop_eq_nil_of_le (show (natBytes 4 L).length ≤ 4 by rw [natBytes_length]),
         hbeL, show ¬ L ≤ 65535 by omega, show ¬ (42 - 40) % 4 ≠ 2 by decide, ↓reduceIte]
-      rw [walkOptions.eq_def]; simp [hbeL, show ¬ L ≤ 65535 by omega]
+      rw [walkOptions.eq_def]; simp
     have hwalk_all : ∀ cfg6 : Ipv6Config,
         ipv6Walk cfg6 out =
           { exts := [⟨40, .hopByHop [.jumboPayload (BitVec.ofNat 32 L)], nhIcmpv6⟩],
@@ -747,10 +745,10 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       have hdrop8 : (hbh ++ body).drop (8 + 8 * byteAt (hbh ++ body) 1) = body := by
         rw [hbh_b1, show 8 + 8 * 0 = 8 from rfl, List.drop_append, List.drop_eq_nil_of_le (by rw [hhbh_len]),
           List.nil_append, hhbh_len, Nat.sub_self, List.drop_zero]
-      simp only [show ¬ nhHopByHop = nhNoNext by decide, not_true_eq_false, and_false,
-        Or.inl rfl, ↓reduceIte, show ¬ (hbh ++ body).length < 2 by rw [List.length_append, hhbh_len]; omega,
-        v6_dif_t hbh_len_ge, show ¬ nhHopByHop = nhRouting by decide, hbh_b0, hbh_b1,
-        show 8 + 8 * 0 - 2 = 6 from rfl, show 40 + (8 + 8 * 0) = 48 from rfl, hbh_sl, hwo_all cfg6, hdrop8, List.nil_append]
+      simp only [not_true_eq_false, and_false,
+        ↓reduceIte, show ¬ (hbh ++ body).length < 2 by rw [List.length_append, hhbh_len]; omega,
+        hbh_b0, hbh_b1,
+        show 8 + 8 * 0 - 2 = 6 from rfl, show 40 + (8 + 8 * 0) = 48 from rfl, hbh_sl]
       rw [walkChain.eq_def]
       simp [hhbh_len, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, hwo_all cfg6]
     have hmean_all : ∀ cfg6 : Ipv6Config,
@@ -764,15 +762,15 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       intro cfg6
       unfold ipv6Meaning
       rw [hout_len, hppl_o, hv6_o, hwalk_all cfg6, htc_o, hfl_o, hpl_o, hnh_o, hhl_o, hsrc_o, hdst_o]
-      have hsrc_bv : BitVec.ofNat 128 from_.val = from_.bv := BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt _)])
-      have hdst_bv : BitVec.ofNat 128 to_.val = to_.bv := BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt _)])
+      have hsrc_bv : BitVec.ofNat 128 from_.val = from_.bv := BitVec.eq_of_toNat_eq (by simp)
+      have hdst_bv : BitVec.ofNat 128 to_.val = to_.bv := BitVec.eq_of_toNat_eq (by simp)
       have hbody_sl : slice out 48 (40 + L - 48) = body := by
         unfold slice
         rw [show out.drop 48 = (out.drop 40).drop 8 by rw [List.drop_drop], hout_drop40,
           List.drop_append, List.drop_eq_nil_of_le (by rw [hhbh_len]), List.nil_append, hhbh_len,
           Nat.sub_self, List.drop_zero, List.take_of_length_le (by rw [hbody_len]; omega)]
-      simp only [show 40 + L ≥ 40 ∧ 40 + L ≥ 40 + L ∧ (6 : Nat) = 6 by omega, ↓reduceIte,
-        Ipv6Tail.offset, Option.some.injEq, hsrc_bv, hdst_bv, hbody_sl]; rfl
+      simp only [show 40 + L ≥ 40 ∧ 40 + L ≥ 40 + L ∧ (6 : Nat) = 6 by omega, 
+        Ipv6Tail.offset, hsrc_bv, hdst_bv, hbody_sl]; rfl
     let pk : Ipv6Packet :=
       { header :=
           { trafficClass := 0, flowLabel := 0, payloadLength := 0, nextHeader := 0,
@@ -787,11 +785,10 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       have hdrop8 : (hbh ++ body).drop 8 = body := by
         rw [List.drop_append, List.drop_eq_nil_of_le (by rw [hhbh_len]), List.nil_append,
           hhbh_len, Nat.sub_self, List.drop_zero]
-      simp only [show ¬ (0 : Nat) = nhFragment by decide, Or.inl rfl,
+      simp only [show ¬ (0 : Nat) = nhFragment by decide, 
         show ¬ (hbh ++ body).length < 2 by rw [List.length_append, hhbh_len]; omega,
         hbh_b1, extSize, show 8 + 8 * 0 = 8 from rfl,
-        show ¬ (8 : Nat) > (hbh ++ body).length by rw [List.length_append, hhbh_len]; omega,
-        ↓reduceIte, hbh_b0, hdrop8]
+        ↓reduceIte, hbh_b0]
       rw [chainHasFragment.eq_def]
       simp [nhFragment, nhHopByHop, nhRouting, nhDestination, nhAuth]
     have henc_all : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk out := by
@@ -825,7 +822,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
         encodes := henc_all
         pk_traffic_class := rfl
         pk_flow_label := rfl
-        pk_hop_limit := by simp [pk, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt hop_limit)]
+        pk_hop_limit := by simp [pk]
         pk_source := rfl
         pk_destination := rfl
         pk_tail := rfl

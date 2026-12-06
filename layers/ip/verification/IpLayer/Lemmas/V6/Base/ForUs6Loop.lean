@@ -12,8 +12,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
@@ -396,7 +394,7 @@ private theorem for_us6_loop_spec
       by_cases hhit : ((c.address = d) || (sol = d)) = true
       · simp only [hhit, ↓reduceIte, WP.spec_ok, hdrop, List.any_cons]
         rw [← hmatch, hhit]; rfl
-      · simp only [hhit, ↓reduceIte]
+      · simp only [hhit]
         have hf : ((c.address = d) || (sol = d)) = false := Bool.eq_false_iff.mpr hhit
         obtain ⟨k1, hk1_ok, hk1⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
         have hk1' : k1.val = k.val + 1 := by simpa [show (1#usize : Usize).val = 1 from rfl] using hk1
@@ -452,7 +450,7 @@ theorem for_us6_spec
     rcases ha with h1 | h2
     · simp [h1]
     · simp [h2]
-  · simp only [ha, ↓reduceIte, hs6, bind_ok]
+  · simp only [ha, hs6, bind_ok]
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
@@ -475,7 +473,7 @@ theorem for_us6_spec
         exact Or.inr ⟨(hinv.cfgOk.groups6_ok g hg).1, g, hg, rfl⟩
 
 theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) (hl : 40 ≤ P.length) :
+    (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) (_hl : 40 ≤ P.length) :
     Addressed6 (hostOf c e4 e6 g4 g6) P ↔
       (multicast6 (source6 P) = false ∧ loopback6 (source6 P) = false) ∧
       ((hostOf c e4 e6 g4 g6).own6 (destination6 P) || (hostOf c e4 e6 g4 g6).groups6 (destination6 P)) = true := by

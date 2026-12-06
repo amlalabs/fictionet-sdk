@@ -10,8 +10,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -201,7 +199,7 @@ theorem send_echo_with_route_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
+    (_hcnt_pos : 0 < s.host.icmp.count.val)
     (from_ : U32) (route : v4.ReturnRoute)
     (hk_sr : route.opt_kind = 131#u8 ∨ route.opt_kind = 137#u8)
     (hcnt_pos : 1 ≤ route.count.val) (hcnt_le9 : route.count.val ≤ 9)
@@ -328,7 +326,7 @@ theorem send_echo_with_route_spec
         show out1.val.length = totU.val; rw [hback1, List.length_setSlice!]; exact hout0_len
       have hout1_drop_hl8 : out1.val.drop hl8.val = pay.val := by
         rw [hback1, hs_pay1_v]
-        have h1 : pay.val.length = totU.val - hl8.val := by simp [Slice.length] at htotUv ⊢; omega
+        have h1 : pay.val.length = totU.val - hl8.val := by simp at htotUv ⊢; omega
         have h2 : out0.val.length = totU.val := hout0_len
         rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
       obtain ⟨s2, back2, hmut2, hwin_s2⟩ := slice_from_mut_ok out1 { start := hl_u }
@@ -476,7 +474,7 @@ theorem send_echo_with_route_spec
       have hx_enc : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv (wire pay.val)) dg.payload := by
         rw [hpay4]
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
-          BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
+          BitVec.eq_of_toNat_eq (by simp)
         simpa [wire, hd8, hbv16] using henc_i
       refine ⟨{ s.host with icmp := icmp' }, {
         run := hrun_eq,

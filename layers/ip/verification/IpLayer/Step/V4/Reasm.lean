@@ -15,8 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -299,7 +297,7 @@ theorem reasm4_delivers_internal
     (hcnt_le : s.reasm.count.val ≤ ss.length)
     (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
     (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (_hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
@@ -451,7 +449,7 @@ theorem reasm4_delivers_internal
             change (if true = true then _ else _) = _
             simp only [↓reduceIte]
             refine step_bind hunit_m (step_bind hheld_op ?_)
-            simp only [core.option.Option.is_some, ↓reduceIte]
+            simp only [core.option.Option.is_some]
             exact step_bind hhold_ok rfl
           have hidx1_ok : Slice.index_usize ss1 atIdx = ok (ss1.val[atIdx.val]'hvl1') := by
             obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec ss1 atIdx (by simpa [Slice.length] using hvl1'))

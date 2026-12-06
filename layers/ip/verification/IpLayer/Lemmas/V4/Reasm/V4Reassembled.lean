@@ -9,8 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
 
@@ -709,7 +707,7 @@ StepCompleteReasmIcmp4Facts.step {
                   have quote := (Pmtu4Learns.of_cond learn).quoted_protocol
                   have long : 20 ≤ ((payload4 (wire unit1.val)).drop 8).length := by
                     by_contra short
-                    simp [quotedProtocol4, short] at quote
+                    simp [quotedProtocol4] at quote
                     exact short (by simpa only [List.length_drop] using quote.1)
                   rw [List.length_drop, hmsg_wlen] at long
                   have enough : Slice.len msg >= 8#usize := by show 8 ≤ msg.length; omega
@@ -788,7 +786,7 @@ StepCompleteReasmIcmp4Facts.step {
                 have hres := hecho_post.outcome
                 have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-                    hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
+                    hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                     hkind_op, hcode_op, hac_ours, hk8, hc0_u, decide_true, Bool.and_self,
                     hi7, hi8, hi10, hi11, lift, idU, sqU, hecho, r_mut, hfree]
                 rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
