@@ -586,7 +586,7 @@ theorem icmp_error_with_quote_spec {B E : Type}
          row.send.una ≤ pos ∧ pos < row.send.max ∧
          match said with
          | .Quench => False
-         | .Hard | .Soft => (eff, after) = icmpQuoteDisposition row msg v6 said
+         | .Hard | .Soft => (eff, after) = TcpEffect.icmpDisposition row msg v6 said
          | .TooBig mtu =>
            eff = .Kept ∧
            ∃ reduced,
@@ -603,12 +603,7 @@ theorem icmp_error_with_quote_spec {B E : Type}
                   incarnation.agreed := { row.agreed with send_mss := smss },
                   incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
                   incarnation.send_cold := { row.send_cold with path_mss := pmss } }) ∧
-             if reduced.congestion.mss < row.congestion.mss ∧
-                 reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-               ∃ cwnd : U64,
-                 cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-                 after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-             else after = reduced) := by
+             after = reduced) := by
   obtain ⟨said, kind, _, _, _⟩ := icmp_reading_spec msg v6
   by_cases quench : said = .Quench
   · exact ⟨said, .Kept, row, kind,
@@ -619,10 +614,10 @@ theorem icmp_error_with_quote_spec {B E : Type}
   · rcases said with _ | mtu | _ | _
     · exact False.elim (quench rfl)
     · obtain ⟨reduced, path, reducedFields⟩ := path_mtu_spec bR bM eR eM row mtu total ihl
-      obtain ⟨after, step, fields⟩ := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
+      have step := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
         quotedSeq total ihl mtu pos kind position flight path
-      exact ⟨.TooBig mtu, .Kept, after, kind, step,
-        Or.inr ⟨pos, position, flight.1, flight.2, rfl, reduced, path, reducedFields, fields⟩⟩
+      exact ⟨.TooBig mtu, .Kept, reduced, kind, step,
+        Or.inr ⟨pos, position, flight.1, flight.2, rfl, reduced, path, reducedFields, rfl⟩⟩
     · exact ⟨.Hard, _, _, kind,
         icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq total ihl
           .Hard pos kind (Or.inl rfl) position flight,

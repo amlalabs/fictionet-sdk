@@ -17,7 +17,8 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.Constants
-import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Icmp.PathMtu
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,27 +46,59 @@ theorem plateau_below_spec (mtu : U64) :
   unfold icmp.plateau_below
   repeat (first | exact ⟨_, rfl⟩ | split)
 
-/-- The pre-data path reduction also caps the initial congestion window: in
-SYN-RECEIVED and at SND.UNA = ISS (no data sent before our SYN is acknowledged,
-`icmp.rs` `path_mtu`, RFC 5681 section 3.1). -/
-def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
-  ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss →
-    (row.congestion.cwnd.val ≤ row.congestion.mss.val →
-      cwnd.val = min row.congestion.cwnd.val mss.val) ∧
-    (row.congestion.mss.val < row.congestion.cwnd.val →
-      cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))) ∧
-  (¬ ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss) →
-    cwnd = row.congestion.cwnd)
+theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok result) :
+    result = if a < b then a else b := by
+  unfold seq.min64 at run
+  split at run <;> rename_i branch
+  · rw [ite_eq_left branch]
+    exact (TcpLayerScoreboard.ok_inj run).symm
+  · rw [ite_eq_right branch]
+    exact (TcpLayerScoreboard.ok_inj run).symm
+
+/-- Whether no data has gone out before our SYN is acknowledged: SYN-RECEIVED,
+or SND.UNA = ISS. -/
+abbrev PathPreData {B E : Type} (row : conn.Conn B E) : Prop :=
+  row.state = .SynReceived ∨ row.send.una = row.send.iss
+
+/-- Whether our SYN is acknowledged and no data yet: SND.UNA = ISS + 1. -/
+abbrev PathSynAcked {B E : Type} (row : conn.Conn B E) : Prop :=
+  row.send.una = core.num.U64.saturating_add row.send.iss 1#u64
+
+/-- The congestion window `cwnd` after a path MTU write lowered the SMSS to
+`mss` (`icmp.rs` `path_mtu`). Before any data is sent (SYN-RECEIVED, or
+SND.UNA = ISS) the window is capped at the initial window of the new SMSS, and
+at one new SMSS when it was one SMSS (RFC 5681 section 3.1,
+`lowered_before_data`); after our SYN is acknowledged and before any data is
+(SND.UNA = ISS + 1) it keeps its number of segments, `cwnd * mss / SMSS`
+(`lowered_after_syn`); otherwise, and when the SMSS is not lowered, it is
+kept. -/
+structure PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop where
+  one_segment : PathPreData row → mss < row.congestion.mss →
+    row.congestion.cwnd.val ≤ row.congestion.mss.val →
+    cwnd.val = min row.congestion.cwnd.val mss.val
+  initial : PathPreData row → mss < row.congestion.mss →
+    row.congestion.mss.val < row.congestion.cwnd.val →
+    cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val)
+  segments : ¬ PathPreData row → mss < row.congestion.mss → PathSynAcked row →
+    cwnd.val = row.congestion.cwnd.val * mss.val / row.congestion.mss.val
+  kept : ¬ (mss < row.congestion.mss ∧ (PathPreData row ∨ PathSynAcked row)) →
+    cwnd = row.congestion.cwnd
 
 /-- Reducing the path MSS can only reduce the current window. -/
 theorem PathMtuWindow.cwnd_le {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
     (w : PathMtuWindow row mss cwnd) : cwnd.val ≤ row.congestion.cwnd.val := by
-  by_cases lowering : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
-      mss < row.congestion.mss
-  · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
-    · rw [(w.1 lowering).1 one]; exact Nat.min_le_left _ _
-    · rw [(w.1 lowering).2 (Nat.lt_of_not_le one)]; exact Nat.min_le_left _ _
-  · exact Nat.le_of_eq (congrArg UScalar.val (w.2 lowering))
+  by_cases lowered : mss < row.congestion.mss
+  · by_cases pre : PathPreData row
+    · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
+      · rw [w.one_segment pre lowered one]; exact Nat.min_le_left _ _
+      · rw [w.initial pre lowered (Nat.lt_of_not_le one)]; exact Nat.min_le_left _ _
+    · by_cases acked : PathSynAcked row
+      · rw [w.segments pre lowered acked]
+        apply Nat.div_le_of_le_mul
+        rw [Nat.mul_comm row.congestion.mss.val]
+        exact Nat.mul_le_mul_left _ (Nat.le_of_lt lowered)
+      · exact Nat.le_of_eq (congrArg UScalar.val (w.kept fun h => h.2.elim pre acked))
+  · exact Nat.le_of_eq (congrArg UScalar.val (w.kept fun h => lowered h.1))
 
 /-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
 row, or of a row at SND.UNA = ISS: the window stays within the initial window of the new SMSS, and at one
@@ -83,17 +116,16 @@ theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd :
     · omega
     · split <;> omega
   by_cases hlt : mss.val < row.congestion.mss.val
-  · have w1 := w.1 ⟨hsr, hlt⟩
-    by_cases hc : row.congestion.cwnd.val ≤ row.congestion.mss.val
-    · have e := w1.1 hc
+  · by_cases hc : row.congestion.cwnd.val ≤ row.congestion.mss.val
+    · have e := w.one_segment hsr hlt hc
       have hm : min row.congestion.cwnd.val mss.val ≤ mss.val := Nat.min_le_right _ _
       refine ⟨?_, fun _ => ?_⟩
       · rw [e]; exact Nat.le_trans hm (le_iw _)
       · rw [e]; exact hm
-    · have e := w1.2 (Nat.lt_of_not_le hc)
+    · have e := w.initial hsr hlt (Nat.lt_of_not_le hc)
       refine ⟨?_, fun h => absurd h hc⟩
       rw [e]; exact Nat.min_le_right _ _
-  · have e := w.2 (fun h => hlt h.2)
+  · have e := w.kept (fun h => hlt h.1)
     have heq : mss.val = row.congestion.mss.val := by omega
     rw [e, heq]
     exact ⟨hiw, id⟩
@@ -122,23 +154,27 @@ theorem PathMtuWindow.small_of_small {B E : Type} {row : conn.Conn B E} {mss cwn
     · omega
     · split <;> omega
   by_cases hlt : mss.val < row.congestion.mss.val
-  · have w1 := w.1 ⟨hsr, hlt⟩
-    refine Classical.byContradiction fun hc => ?_
-    have e := w1.2 (Nat.lt_of_not_le hc)
+  · refine Classical.byContradiction fun hc => ?_
+    have e := w.initial hsr hlt (Nat.lt_of_not_le hc)
     have hp := lt_iw _ (hpos hlt)
     rw [e] at hsmall
     omega
-  · have e := w.2 (fun h => hlt h.2)
+  · have e := w.kept (fun h => hlt h.1)
     have heq : mss.val = row.congestion.mss.val := by omega
     rw [e] at hsmall
     omega
 
-/-- A window above one SMSS stays above the new SMSS across the path MSS update: a lowered SMSS
-with the window following it gives `min cwnd (initialWindow mss)`, above `mss` for `0 < mss`;
-otherwise the window is kept and the SMSS does not grow. -/
+/-- A window above one SMSS stays above the new SMSS across the path MSS update,
+for a row with data not yet sent or whose SYN is not just acknowledged: a
+lowered SMSS with the window following it gives `min cwnd (initialWindow mss)`,
+above `mss` for `0 < mss`; otherwise the window is kept and the SMSS does not
+grow. (At SND.UNA = ISS + 1 the window keeps its number of segments,
+`cwnd * mss / SMSS`, which rounds down to `mss` for a window just above one
+SMSS.) -/
 theorem PathMtuWindow.wide_of_wide {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
     (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
     (hpos : mss.val < row.congestion.mss.val → 0 < mss.val)
+    (notSynAcked : PathPreData row ∨ ¬ PathSynAcked row)
     (wide : row.congestion.mss.val < row.congestion.cwnd.val) : mss.val < cwnd.val := by
   have lt_iw : ∀ m : Nat, 0 < m → m < initialWindow m := by
     intro m hm
@@ -146,15 +182,103 @@ theorem PathMtuWindow.wide_of_wide {B E : Type} {row : conn.Conn B E} {mss cwnd 
     split
     · omega
     · split <;> omega
-  by_cases lowering : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
-      mss < row.congestion.mss
-  · have e := (w.1 lowering).2 wide
-    have hlt : mss.val < row.congestion.mss.val := lowering.2
-    have hp := lt_iw _ (hpos hlt)
-    rw [e]
+  by_cases lowered : mss < row.congestion.mss
+  · rcases notSynAcked with pre | notAcked
+    · have e := w.initial pre lowered wide
+      have hlt : mss.val < row.congestion.mss.val := lowered
+      have hp := lt_iw _ (hpos hlt)
+      rw [e]
+      omega
+    · by_cases pre : PathPreData row
+      · have e := w.initial pre lowered wide
+        have hlt : mss.val < row.congestion.mss.val := lowered
+        have hp := lt_iw _ (hpos hlt)
+        rw [e]
+        omega
+      · rw [w.kept fun h => h.2.elim pre notAcked]
+        have hlt : mss.val < row.congestion.mss.val := lowered
+        omega
+  · rw [w.kept fun h => lowered h.1]
     omega
-  · rw [w.2 lowering]
+
+/-- A row whose SND.UNA is at most ISS has sent no data or is not just past
+its SYN. -/
+theorem opening_of_una_le_iss {B E : Type} {row : conn.Conn B E}
+    (le : row.send.una.val ≤ row.send.iss.val) : PathPreData row ∨ ¬ PathSynAcked row := by
+  by_cases same : row.send.una = row.send.iss
+  · exact Or.inl (Or.inr same)
+  · right
+    intro acked
+    have value := congrArg UScalar.val acked
+    rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, seq.FAR_val] at value
+    have one : (1#u64 : U64).val = 1 := rfl
+    have differ : row.send.una.val ≠ row.send.iss.val := fun h => same (UScalar.eq_of_val_eq h)
+    have bound : row.send.iss.val < 18446744073709551616 := row.send.iss.hBounds
+    rw [one] at value
     omega
+
+/-- A window of at least one SMSS stays at least one (new) SMSS. -/
+theorem PathMtuWindow.mss_le_cwnd {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (floor : row.congestion.mss.val ≤ row.congestion.cwnd.val) : mss.val ≤ cwnd.val := by
+  have le_iw : ∀ m : Nat, m ≤ initialWindow m := by
+    intro m
+    unfold initialWindow initialWindowSegments
+    split
+    · omega
+    · split <;> omega
+  by_cases lowered : mss < row.congestion.mss
+  · by_cases pre : PathPreData row
+    · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
+      · rw [w.one_segment pre lowered one]; omega
+      · rw [w.initial pre lowered (Nat.lt_of_not_le one)]
+        have := le_iw mss.val
+        omega
+    · by_cases acked : PathSynAcked row
+      · rw [w.segments pre lowered acked]
+        have positive : 0 < row.congestion.mss.val := Nat.lt_of_le_of_lt (Nat.zero_le _) lowered
+        apply (Nat.le_div_iff_mul_le positive).mpr
+        rw [Nat.mul_comm row.congestion.cwnd.val]
+        exact Nat.mul_le_mul_left _ floor
+      · rw [w.kept fun h => h.2.elim pre acked]; omega
+  · rw [w.kept fun h => lowered h.1]; omega
+
+/-- A window of at most one SMSS stays at most one (new) SMSS while no data is
+sent or our SYN is just acknowledged: the one segment after a lost SYN
+(RFC 5681 section 3.1). -/
+theorem PathMtuWindow.small_of_opening {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (opening : PathPreData row ∨ PathSynAcked row)
+    (small : row.congestion.cwnd.val ≤ row.congestion.mss.val) : cwnd.val ≤ mss.val := by
+  by_cases lowered : mss < row.congestion.mss
+  · by_cases pre : PathPreData row
+    · rw [w.one_segment pre lowered small]; exact Nat.min_le_right _ _
+    · have acked : PathSynAcked row := opening.resolve_left pre
+      rw [w.segments pre lowered acked]
+      apply Nat.div_le_of_le_mul
+      exact Nat.mul_le_mul_right _ small
+  · rw [w.kept fun h => lowered h.1]
+    have : mss.val = row.congestion.mss.val := Nat.le_antisymm hle (Nat.le_of_not_gt lowered)
+    omega
+
+/-- Once data has gone out the window is at least the old one rescaled to the
+new SMSS: it is kept, or (at SND.UNA = ISS + 1) exactly that. -/
+theorem PathMtuWindow.scaled_le_of_sent {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (sent : ¬ PathPreData row) :
+    row.congestion.cwnd.val * mss.val / row.congestion.mss.val ≤ cwnd.val := by
+  have scaledLe : row.congestion.cwnd.val * mss.val / row.congestion.mss.val ≤
+      row.congestion.cwnd.val := by
+    rcases Nat.eq_zero_or_pos row.congestion.mss.val with zero | pos
+    · rw [zero, Nat.div_zero]; exact Nat.zero_le _
+    · apply Nat.div_le_of_le_mul
+      rw [Nat.mul_comm row.congestion.mss.val]
+      exact Nat.mul_le_mul_left _ hle
+  by_cases lowered : mss < row.congestion.mss
+  · by_cases acked : PathSynAcked row
+    · rw [w.segments sent lowered acked]
+    · rw [w.kept fun h => h.2.elim sent acked]; exact scaledLe
+  · rw [w.kept fun h => lowered h.1]; exact scaledLe
 
 def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat) : Prop :=
   ∃ pmss smss cmss : U64, ∃ owes : Bool,
@@ -183,6 +307,15 @@ theorem plateau_below_at_least_floor {x : U64} {reported : U32}
   (unfold icmp.plateau_below at run; rewrite [icmp.MTU_MIN_V4_eq] at run)
   split_ifs at run <;> simp only [ok.injEq] at run <;> subst run <;> scalar_tac
 
+theorem pathV6_eq {B E : Type} (row : conn.Conn B E) :
+    TcpEffect.pathV6 row = quotedNetworkIpv6 row.ends.network := by
+  unfold TcpEffect.pathV6 quotedNetworkIpv6
+  cases row.incarnation.ends.network <;> rfl
+
+theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
+  unfold seq.min64
+  split <;> exact ⟨_, rfl⟩
+
 /-- A report below the family floor preserves the whole native row. -/
 theorem path_mtu_below_floor {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -191,24 +324,19 @@ theorem path_mtu_below_floor {B E : Type}
     (below : if quotedNetworkIpv6 row.ends.network then mtu < icmp.MTU_MIN_V6
       else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) :
     icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok row := by
-  have normalize (network : fictionet_proto_tcp.segment.Network) (stamps : conn.Stamps)
-      (net : row.ends.network = network) (ts : row.agreed.stamps = stamps) :
-      ({ row with incarnation.ends := { row.ends with network := network }, incarnation.agreed := { row.agreed with stamps := stamps } } : conn.Conn B E) = row := by
-    subst net
-    subst ts
-    rfl
-  unfold icmp.Conn.path_mtu
-  cases family : row.ends.network with
-  | V6 src dst =>
-    have small : mtu < icmp.MTU_MIN_V6 := by simpa only [family, quotedNetworkIpv6, ↓reduceIte] using below
-    cases stamps : row.agreed.stamps <;>
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, small, normalize _ _ family stamps]
-  | V4 src dst =>
-    have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
-      simpa only [family, quotedNetworkIpv6, Bool.false_eq_true, ↓reduceIte] using below
-    cases stamps : row.agreed.stamps <;>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        rejected.1, rejected.2, normalize _ _ family stamps]
+  apply (TcpEffect.path_mtu_effect bR bM eR eM row mtu total ihl row).mpr
+  cases family : quotedNetworkIpv6 row.ends.network
+  · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
+      simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
+    have v4 : TcpEffect.pathV6 row = false := (pathV6_eq row).trans family
+    refine .belowFloor (.given (Or.inr rejected.1)) ?_
+    simp only [TcpEffect.pathFloor, v4, Bool.false_eq_true, ↓reduceIte]
+    exact rejected.2
+  · have small : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
+    have v6 : TcpEffect.pathV6 row = true := (pathV6_eq row).trans family
+    refine .belowFloor (.given (Or.inl v6)) ?_
+    simp only [TcpEffect.pathFloor, v6, ↓reduceIte]
+    exact small
 
 /-- A path-limit reduction caps SMSS while preserving the prior handshake and route observations. -/
 theorem smssCap_append_icmp_path_reduction {M : Type} (cfg : LocalConfig) (net : Network)

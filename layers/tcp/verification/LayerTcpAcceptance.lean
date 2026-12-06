@@ -72,8 +72,8 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Alive.SettleIdle
-import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Icmp.IcmpError
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 
 /-! # RFC acceptance: the TCP layer
 
@@ -974,9 +974,13 @@ def quenchErr : TcpProtoSpec.IcmpError Unit where
   quoted := []
   message := ()
 
+theorem quench_reading : icmp.reading quenchMsg false = ok .Quench := by
+  simp [icmp.reading, quenchMsg]
+
 theorem quench_kept :
     icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns row quenchMsg false 0#u32 = ok (.Kept, row) := by
-  simp [icmp.Conn.icmp_error, icmp.Conn.icmp_error_with_quote, icmp.reading, quenchMsg]
+  rw [TcpEffect.icmp_error_eq]
+  exact (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr (.quench quench_reading)
 
 #rfc_acceptance TcpLayerIcmp.icmp_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, Unit, row, row, quenchMsg, false, 0#u32, .Kept,
@@ -2905,14 +2909,9 @@ theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
 
 theorem soft_icmp_error_wit :
     ∃ c', icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32 = ok (.Kept, c') := by
-  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote
-  rw [soft_icmp_reading, bind_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [soft_icmp_lift_wit, bind_ok]
-  rw [ite_eq_right (show ¬ (4294967296#u64 < icmpWindowRow.incarnation.send.una) from by decide)]
-  rw [ite_eq_right (show ¬ (4294967296#u64 ≥ icmpWindowRow.incarnation.send.max) from by decide)]
-  simp only [icmpWindowRow, row, defSettings, defReports, bind_ok, ↓reduceIte]
-  exact ⟨_, rfl⟩
+  rw [TcpEffect.icmp_error_eq]
+  exact ⟨_, (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr
+    (.ordinary soft_icmp_reading (Or.inr rfl) soft_icmp_lift_wit ⟨by decide, by decide⟩)⟩
 
 #rfc_acceptance TcpLayerTier1.icmp_soft_report_rfc
   (witness := by
@@ -2949,7 +2948,8 @@ theorem soft_icmp_error_wit :
     obtain ⟨out, hout⟩ := outgoing_row_reports_wit rep
     have hpos : seq.lift_seq rRep.incarnation.send.una 0#u32 = ok 4294967296#u64 := soft_icmp_lift_wit
     have hicmp : icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns rRep quenchMsg false 0#u32 = ok (.Kept, rRep) := by
-      simp [icmp.Conn.icmp_error, icmp.Conn.icmp_error_with_quote, icmp.reading, quenchMsg]
+      rw [TcpEffect.icmp_error_eq]
+      exact (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr (.quench quench_reading)
     have h := (claim (mem := testMem) testHost 0#u64 rRep rRep c_urg c_wr rRep none ackSegR
       4294967296#u64 4294967296#u64 rem 0#usize ackPlan 0#u16 out quenchMsg false 0#u32
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1

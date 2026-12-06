@@ -17,9 +17,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.User.SendWrittenUrgent
+import TcpLayer.Effect.Icmp.IcmpError
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1460,33 +1459,16 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
             rw [hcv] at hsoft; simp at hsoft
         rw [ite_eq_right hne14]
       · rw [ite_eq_right h1]
-  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote at h
-  rw [hread, bind_ok] at h
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  rw [hpos, bind_ok] at h
-  have hnotlt : ¬ (pos < c.incarnation.send.una) := by
-    intro hlt; have : pos.val < c.incarnation.send.una.val := hlt; omega
-  have hnotge : ¬ (pos ≥ c.incarnation.send.max) := by
-    intro hge; have : c.incarnation.send.max.val ≤ pos.val := hge; omega
-  rw [ite_eq_right hnotlt, ite_eq_right hnotge] at h
-  cases henab : c.settings.reports
-  · rw [henab, bind_ok] at h
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-    change ok (icmp.Effect.Kept, _) = ok (eff, c') at h
-    have reply := Prod.mk.inj (ok_inj h)
-    exact ⟨reply.1.symm, fun enabled => by cases enabled⟩
-  · rw [henab, bind_ok] at h
-    simp only [↓reduceIte, bind_ok] at h
-    let reported : conn.Conn B E :=
-      { c with
-        changed := true
-        incarnation.soft_error := some m
-        reports := { c.reports with
-          icmp := { active := true, ipv6 := v6, kind := m.kind, code := m.code }
-          pending := true } }
-    change ok (icmp.Effect.Kept, reported) = ok (eff, c') at h
-    have reply := Prod.mk.inj (ok_inj h)
-    exact ⟨reply.1.symm, fun _ => ⟨by rw [← reply.2], by rw [← reply.2]⟩⟩
+  rw [TcpEffect.icmp_error_eq,
+    (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q 0#u16 0#u16 _).mpr
+      (.ordinary hread (Or.inr rfl) hpos ⟨hin.1, hin.2⟩)] at h
+  have reply := Result.ok_injective h
+  have effect := congrArg Prod.fst reply
+  have row := congrArg Prod.snd reply
+  simp only [TcpEffect.icmpDisposition] at effect row
+  refine ⟨effect.symm, fun enabled => ?_⟩
+  rw [← row]
+  simp [enabled]
 
 variable {M Bf Rn Rw Ow : Type}
 

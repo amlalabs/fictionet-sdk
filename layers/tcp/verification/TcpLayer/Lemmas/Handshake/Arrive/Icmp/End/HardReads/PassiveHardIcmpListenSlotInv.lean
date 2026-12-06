@@ -193,7 +193,7 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (rs : conn.ReopenState) (mask : U8) (clean : rs.from_tw = false ∧ rs.saved = none)
     (last : (cs' (slotRecordId slot row)).getLast? = some d) :
-    let noted := (icmpQuoteDisposition row msg v6 .Hard).2
+    let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
       incarnation.cold_mask := mask }
     (ro' = false → listener.reports.pending = false) →
@@ -203,8 +203,8 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot listener := by
   intro noted listener noReport noAdvice sound matched
   have closeReport : noted.reports.close = row.reports.close := by
-    change (icmpQuoteDisposition row msg v6 .Hard).2.reports.close = _
-    cases setting : row.settings.reports <;> simp [icmpQuoteDisposition, setting]
+    change (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports.close = _
+    cases setting : row.settings.reports <;> simp [TcpEffect.icmpDisposition, setting]
   exact TcpLayerTopTimersTickReturnListenSlot.slotInv_listenRow_with_mask
     mask old state clean rfl rfl closeReport rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     old.row_now_le noReport noAdvice sound last matched
@@ -222,7 +222,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (rs : conn.ReopenState) (mask : U8) :
     let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow
-      (icmpQuoteDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
+      (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
     arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener = ok after →

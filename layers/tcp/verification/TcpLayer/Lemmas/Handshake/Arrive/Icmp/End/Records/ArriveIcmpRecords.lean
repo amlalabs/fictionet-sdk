@@ -332,7 +332,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     dsimp [s']; split <;> exact (hback_of row).2 j
                 · rcases hcases with ⟨pos, hlift, huna_le, hpos_lt, hcases⟩
                   by_cases ordinary : said = .Hard ∨ said = .Soft
-                  · have disposition : (eff_i, row1) = icmpQuoteDisposition row msg v6 said := by
+                  · have disposition : (eff_i, row1) = TcpEffect.icmpDisposition row msg v6 said := by
                       rcases ordinary with hs | hs <;> simpa only [hs] using hcases
                     by_cases opensHard : said = .Hard ∧ (row.state = .SynSent ∨ row.state = .SynReceived)
                     · have hardReading : icmp.reading msg v6 = ok .Hard := opensHard.1 ▸ hreading
@@ -350,7 +350,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             openState opened reset
                         obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
                         let closed : conn.Conn Bf Rn :=
-                          { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+                          { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
                             incarnation.cold_mask := mask }
                         let writeback : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some closed) }
                         let final : Tcp M Bf Rn Rw Ow :=
@@ -429,7 +429,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             row msg v6 qseq qtl qihl pos hardReading hlift ⟨huna_le, hpos_lt⟩
                             received passive
                         obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
-                        let noted := (icmpQuoteDisposition row msg v6 .Hard).2
+                        let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
                         let listener : conn.Conn Bf Rn :=
                           { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
                             incarnation.cold_mask := mask }
@@ -500,7 +500,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                                 cases adviceFlag old
                             rw [advice]
                             exact clockedRel.host_queue.advice_owed_sound beforeOff at_ row clockedSlot
-                          have reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports :=
+                          have reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports :=
                             afterReports
                           obtain ⟨_, _, _, pendingBefore, _⟩ := clockedRel.host_queue.pending_reports_match
                           have pending : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
@@ -508,7 +508,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             case Off =>
                               have kept : after.reports = row.reports := by
                                 rw [reports]
-                                simp [icmpQuoteDisposition, setting]
+                                simp [TcpEffect.icmpDisposition, setting]
                               unfold rowPendingReports
                               rw [kept]
                               exact pendingBefore at_ row clockedSlot
@@ -516,7 +516,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                               let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
                               have added : after.reports = { row.reports with icmp := tag, pending := true } := by
                                 rw [reports]
-                                simp [icmpQuoteDisposition, setting, tag]
+                                simp [TcpEffect.icmpDisposition, setting, tag]
                               have nonempty : rowPendingReports after ≠ [] := by
                                 intro empty
                                 have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
@@ -572,7 +572,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       have kept : (eff_i, row1) = (icmp.Effect.Kept,
                           { row with changed := true, reports := reports, incarnation.soft_error := some msg }) := by
                         rw [disposition, icmp_quote_disposition_kept row msg v6 said ordinary opensHard]
-                        unfold icmpQuoteDisposition reports notice
+                        unfold TcpEffect.icmpDisposition reports notice
                         cases row.settings.reports <;> rfl
                       obtain ⟨heffect, hrow1⟩ := Prod.mk.inj kept
                       have ordinaryNotTooBig : ∀ mtu, said ≠ .TooBig mtu := by
@@ -653,11 +653,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         exact hv6_eq_b.symm
                       have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
                           TcpLayerTopRowPath.RowPathCong row1 inc := by
-                        split at capped
-                        · obtain ⟨_, _, rfl⟩ := capped
-                          exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
-                            rfl rfl rfl rfl (fun _ => rfl)
-                        · rwa [capped]
+                        rwa [capped]
                       have originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length := by
                         rw [← horig_read]
                         simpa only [tcpOcts, List.length_map] using Nat.le_trans (by decide : 4 ≤ 20) hqe_len

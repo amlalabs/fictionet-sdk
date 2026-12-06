@@ -125,7 +125,8 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
     refine ⟨fun inc' hproto => ?_, fun _ => rfl, fun _ _ _ _ h => (Nat.lt_irrefl _ h.1).elim,
       row.send_cold.path_mss, row.agreed.send_mss, row.congestion.mss, row.owes,
       Nat.le_refl _, Nat.le_refl _, id, id, id, fun _ => ⟨rfl, rfl⟩,
-      ⟨fun h => absurd h.2 (Nat.lt_irrefl _), fun _ => rfl⟩, rfl⟩
+      ⟨fun _ lowered => absurd lowered (lt_irrefl _), fun _ lowered => absurd lowered (lt_irrefl _),
+        fun _ lowered => absurd lowered (lt_irrefl _), fun _ => rfl⟩, rfl⟩
     exact {
       path_sync := fun f lv rb' key' => by rw [hproto]; exact path.path_sync f lv rb' key'
       mss_path := path.mss_path
@@ -212,7 +213,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       how, fun hest => ?_, window, hshape⟩
     have same := hcm_eq.symm.trans (hest_cmss hest)
     refine ⟨same, ?_⟩
-    simpa [PathMtuWindow, same] using window
+    exact window.kept (fun h => absurd h.1 (by rw [same]; exact lt_irrefl _))
 
 /-! ## `IcmpPathMtuOk` for explicit and legacy IPv4 zero-MTU no-reduction reports -/
 
@@ -531,6 +532,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (unaLeMax : row.send.una.val ≤ row.send.max.val)
     (unchanged : established inc.agreed inc.proto = true →
       cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd) :
     RowRecords lwE row' inc' := by
@@ -677,21 +679,19 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       refine ⟨Nat.le_trans hcmle ss0, fun hp => ?_, ord0⟩
       have c0 : row.congestion.mss.val ≤ row.congestion.cwnd.val := cw0 hp
       show cmss.val ≤ cwnd.val
-      by_cases low : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
-          cmss < row.congestion.mss
-      · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
-        · rw [(hwin.1 low).1 one]; omega
-        · rw [(hwin.1 low).2 (Nat.lt_of_not_le one)]
-          have := TcpLayerTopRowReads.le_initialWindow cmss.val
-          omega
-      · rw [hwin.2 low]; omega
+      exact hwin.mss_le_cwnd hcmle c0
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
     case seat_reads =>
       -- an unseated row keeps a window above the (lowered) SMSS (`PathMtuWindow.wide_of_wide`)
-      exact TcpLayerTopRowReads.seatReads_of_append reads.seat_reads (by rw [hshape])
+      -- (on such a row SND.UNA is ISS, so the window is not rescaled at SND.UNA = ISS + 1)
+      exact TcpLayerTopRowReads.seatReads_of_append_guarded reads.seat_reads (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (fun h => by rw [hshape]; exact hwin.wide_of_wide hcmle hcpos h) (by rw [hshape]) hag _
+        (fun _ atIss _ h => by
+          rw [hshape]
+          have unaLeIss : row.send.una.val ≤ row.send.iss.val := by rw [← atIss]; exact unaLeMax
+          exact hwin.wide_of_wide hcmle hcpos (opening_of_una_le_iss unaLeIss) h)
+        (by rw [hshape]) hag _
         hlog (fun _ _ _ => TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
     case mss_pos =>
       -- the SMSS is kept or cut to a positive value

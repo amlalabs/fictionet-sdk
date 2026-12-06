@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Icmp.PathMtu
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,36 +442,20 @@ theorem explicit_pmtu_floor_of_native_change {Bf Rn : Type}
     (changed : after ≠ row) :
     (if rowIpVersion row = .v6 then 1280 else 68) ≤ mtu.val := by
   by_contra unsupported
-  have normalize : ∀ (net : fictionet_proto_tcp.segment.Network) (stamps : conn.Stamps),
-      row.ends.network = net → row.agreed.stamps = stamps →
-      ({ row with
-          incarnation.ends := { row.ends with network := net }
-          incarnation.agreed := { row.agreed with stamps := stamps } } : conn.Conn Bf Rn) = row := by
-    intro net stamps networkEq stampsEq
-    subst net
-    subst stamps
-    rfl
   have same : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok row := by
-    unfold icmp.Conn.path_mtu
-    cases family : row.ends.network with
-    | V4 localAddr remoteAddr =>
-      have small : mtu < icmp.MTU_MIN_V4 := by
-        have arithmetic : ¬ 68 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
-        change mtu.val < icmp.MTU_MIN_V4.val
-        rw [show icmp.MTU_MIN_V4.val = 68 by rewrite [icmp.MTU_MIN_V4_eq]; decide]
-        omega
-      cases stamps : row.agreed.stamps <;>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-          ↓reduceIte, nonzero, small, normalize _ _ family stamps]
-    | V6 localAddr remoteAddr =>
-      have small : mtu < icmp.MTU_MIN_V6 := by
-        have arithmetic : ¬ 1280 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
-        change mtu.val < icmp.MTU_MIN_V6.val
-        rw [show icmp.MTU_MIN_V6.val = 1280 by rewrite [icmp.MTU_MIN_V6_eq]; decide]
-        omega
-      cases stamps : row.agreed.stamps <;>
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte,
-          small, normalize _ _ family stamps]
+    apply (TcpEffect.path_mtu_effect bR bM eR eM row mtu total ihl row).mpr
+    refine .belowFloor (.given (Or.inr nonzero)) ?_
+    change mtu.val < (TcpEffect.pathFloor row).val
+    unfold TcpEffect.pathFloor TcpEffect.pathV6
+    cases family : row.incarnation.ends.network
+    · have arithmetic : ¬ 68 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [icmp.MTU_MIN_V4_val]
+      omega
+    · have arithmetic : ¬ 1280 ≤ mtu.val := by simpa [rowIpVersion, family] using unsupported
+      simp only [↓reduceIte]
+      rw [icmp.MTU_MIN_V6_val]
+      omega
   exact changed (TcpLayerScoreboard.ok_inj (run.symm.trans same))
 
 /-- A positive explicit report appends the RFC reduction when the native learned path cuts the live limit. -/

@@ -547,7 +547,7 @@ theorem opening_hard_icmp_pending_reports {B E : Type} {l : List (CallsEv Msg)}
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (row after : conn.Conn B E)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg) (passive : Bool)
     (ipv6 : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
-    (reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports) :
+    (reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries t ie passive reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv nm p)
@@ -566,7 +566,7 @@ theorem opening_hard_icmp_pending_reports {B E : Type} {l : List (CallsEv Msg)}
     let replacement : Report := .icmp v6 msg.kind.val msg.code.val
     have updated : after.reports = { row.reports with icmp := rpt, pending := true } := by
       rw [reports]
-      simp [icmpQuoteDisposition, enabled, rpt]
+      simp [TcpEffect.icmpDisposition, enabled, rpt]
     have post : ∀ r, r ∈ rowPendingReports after ↔
         r = replacement ∨ (r ∈ rowPendingReports row ∧ ¬ ∃ v k c, r = .icmp v k c) := by
       intro r
@@ -598,7 +598,7 @@ theorem opening_hard_icmp_pending_reports {B E : Type} {l : List (CallsEv Msg)}
     have same : rowPendingReports after = rowPendingReports row := by
       unfold rowPendingReports
       rw [reports]
-      simp [icmpQuoteDisposition, disabled]
+      simp [TcpEffect.icmpDisposition, disabled]
     refine ⟨prs, ?_, nodup, ?_⟩
     · rw [run]
       simp [logs, reported, disabled, openingHardIcmpEntries, TcpLayerTopTimersTickCloseLog.closeEv,
@@ -633,7 +633,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     (pending : after.reports.pending = true ↔ rowPendingReports after ≠ [])
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
     (ipv6 : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
-    (reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports)
+    (reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports)
     (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
@@ -864,7 +864,7 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
     let logs := (openingHardIcmpEntries s.clock.val ie true reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
     let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow
-      (icmpQuoteDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
+      (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ logs) nm listener
       (TcpLayerTopTimersTickReturnListenLog.listenAfter inc) := by
   intro nm reported logs listener

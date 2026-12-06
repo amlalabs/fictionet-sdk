@@ -147,17 +147,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
-            let old_mss = self.incarnation.congestion.mss;
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
-            let new_mss = self.incarnation.congestion.mss;
-            if new_mss < old_mss
-                && self.incarnation.send.una == self.incarnation.send.iss.saturating_add(1)
-            {
-                // Preserve the initial window's size in segments after a path reduction.
-                self.incarnation.congestion.cwnd =
-                    ((u128::from(self.incarnation.congestion.cwnd) * u128::from(new_mss))
-                        / u128::from(old_mss)) as u64;
-            }
             return Effect::Kept;
         }
         let abort = matches!(said, Reading::Hard)
@@ -201,7 +191,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// that do not lower the current PMTU (RFC 1191 section 6.4). For IPv6,
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
-    /// SMSS (RFC 5681 section 2).
+    /// SMSS (RFC 5681 section 2), and before any data is acknowledged the
+    /// initial window with it. A connection's own Packet Too Big and IP's
+    /// refusal of a segment larger than the path (`Tcp::too_large_chosen`)
+    /// both come here.
     pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
         let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
@@ -261,6 +254,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | (self.incarnation.send.una == self.incarnation.send.iss)
             {
                 self.incarnation.congestion = self.incarnation.congestion.lowered_before_data(mss);
+            } else if self.incarnation.send.una == self.incarnation.send.iss.saturating_add(1) {
+                // Our SYN is acknowledged and no data yet: the initial window
+                // keeps its number of segments at the new SMSS (RFC 5681
+                // section 3.1 sets it in segments of SMSS).
+                self.incarnation.congestion = self.incarnation.congestion.lowered_after_syn(mss);
             } else {
                 self.incarnation.congestion.mss = mss;
             }

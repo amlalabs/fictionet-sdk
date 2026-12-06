@@ -9,6 +9,8 @@ import RttProofs
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Effect.Icmp.IcmpError
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 
 /-! # An ICMP error on a connection, against rfc/tcp
 
@@ -96,50 +98,31 @@ theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagra
       (v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∨
       (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8))) ∧
     (v6 = false → m.kind = 4#u8 → eff = .Kept ∧ c' = c) := by
-  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote at h
-  obtain ⟨said, hs, h⟩ := bind_ok_inv h
-  refine ⟨?_, ?_⟩
-  · intro ha
-    subst ha
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    have key : said = .Hard := by
-      split at h
-      · simp at h
-      · rename_i notQuench
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · simp at h
-        · split at h
-          · simp at h
-          · cases said with
-            | Quench => exact False.elim (notQuench (ok_inj hb).symm)
-            | TooBig mtu =>
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h
-                split at h
-                · iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-                  simp at h
-                · simp at h
-              · simp at h
-            | Hard => rfl
-            | Soft =>
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-              simp at h
-    subst key
-    exact reading_hard m v6 hs
-  · intro hv hk
-    rw [reading_quench m v6 hv hk] at hs
-    have e := ok_inj hs
-    subst e
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    cases b
-    · simp at hb
-    · split at h
-      · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨e1.symm, e2.symm⟩
-      · rename_i hf; simp at hf
+  rw [TcpEffect.icmp_error_eq] at h
+  generalize result : (eff, c') = res at h
+  cases (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q 0#u16 0#u16 res).mp h with
+  | quench _ =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    exact ⟨(fun aborted => nomatch aborted), fun _ _ => ⟨rfl, rfl⟩⟩
+  | outside _ _ _ _ =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    exact ⟨(fun aborted => nomatch aborted), fun _ _ => ⟨rfl, rfl⟩⟩
+  | tooBig reading _ _ _ =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    refine ⟨(fun aborted => nomatch aborted), fun hv hk => ?_⟩
+    rw [reading_quench m v6 hv hk] at reading
+    cases ok_inj reading
+  | ordinary reading ordinary _ _ =>
+    rename_i said _
+    refine ⟨fun aborted => ?_, fun hv hk => ?_⟩
+    · rcases ordinary with rfl | rfl
+      · exact reading_hard m v6 reading
+      · have effect := congrArg Prod.fst result
+        simp only [TcpEffect.icmpDisposition] at effect
+        rw [aborted] at effect
+        cases effect
+    · rw [reading_quench m v6 hv hk] at reading
+      rcases ordinary with rfl | rfl <;> cases ok_inj reading
 
 /-- RFC 9293 section 3.9.2.2 as rfc/tcp states it, for the error `e` the
 message `m` (an ICMPv6 one when `v6`) is read as: a Source Quench leaves the

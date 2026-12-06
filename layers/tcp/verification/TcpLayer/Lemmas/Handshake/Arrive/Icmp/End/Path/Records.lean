@@ -653,7 +653,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
 
 /-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
 value is the path room less the headers (`pmtu_cmss_pos`), and the written row
-(rescaled window or not) keeps the cut row's congestion MSS. -/
+is the cut row. -/
 theorem cut_cmss_pos {Bf Rn : Type}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -661,33 +661,23 @@ theorem cut_cmss_pos {Bf Rn : Type}
     (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
     (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (capped : if reduced.congestion.mss < row.congestion.mss ∧
-        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-      ∃ cwnd : U64,
-        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-        row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-      else row1 = reduced)
+    (capped : row1 = reduced)
     (shape : row1.congestion.mss = cmss) :
     cmss.val < row.congestion.mss.val → 0 < cmss.val := by
-  have same : row1.congestion.mss = reduced.congestion.mss := by
-    split at capped
-    · obtain ⟨_, _, rfl⟩ := capped
-      rfl
-    · rw [capped]
+  have same : row1.congestion.mss = reduced.congestion.mss := by rw [capped]
   rw [← shape, same]
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The ICMP Packet Too Big branch of `arrive_icmp_records` whose path MSS does not
-drop below the configured cap (no congestion reduction): the row's facts from
-`pmtu_no_reduce_row_facts` show the window was not rescaled, so the written row is
-the path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
+drop below the configured cap (no congestion reduction): the written row is the
+path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
 `arrive_icmp_records`, which sits at its heartbeat limit. -/
 theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l lPath : List (CallsEv Msg)} {h : List LayerEv} {incPath : Inc Msg}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced row1 : conn.Conn Bf Rn)
     (row_mut_back : Option (conn.Conn Bf Rn) → Rw)
@@ -734,33 +724,12 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       min row.send_cold.path_mss.val
         (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)))
-    (capped : if reduced.congestion.mss < row.congestion.mss ∧
-        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-      ∃ cwnd : U64,
-        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-        row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-      else row1 = reduced)
+    (capped : row1 = reduced)
     (hback : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some row1)) =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
-        if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (matchedPath : RowMatchesInc (bufLaw laws) (runsLaw laws) lPath (slotRecordId at_ row) row incPath)
-    (pathCong : TcpLayerTopRowPath.RowPathCong row incPath)
-    (livePath : row.state ≠ .TimeWait) :
+        if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
-  have hf_i := (hrows.slot_wf at_ row hslot).connected hft
-  have noScale :=
-    (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key matchedPath pathCong hft livePath mtu total ihl
-      hpmtu_run noCut).2.2.1
-  have uncapped := noScale (hrows.syn_una_iss_sync at_ row hslot hft).1
-    hf_i.iss_le_una (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.max_lt_limit
-  have row1Read : row1 = reduced := by
-    simpa only [ite_eq_right uncapped] using capped
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
     (hs'_gen := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
@@ -768,7 +737,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
     htotal_read hihl_read hpmtu_run noCut
     (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
-      row_mut_back row1Read hback)
+      row_mut_back capped hback)
 
 #print axioms rowRecords_of_path_cut
 

@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
+public import FictionetLayerTcp.Groups.congestion_Congestion_lowered_after_syn
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
@@ -189,29 +190,62 @@ def icmp.Conn.path_mtu
                     owes := b
                 }
             else
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s1,
-                          ends := { self.incarnation.ends with network := n },
-                          agreed :=
-                            {
-                              self.incarnation.agreed
-                                with
-                                send_mss := i4, stamps := s
-                            },
-                          congestion :=
-                            { self.incarnation.congestion with mss },
-                          send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
-                      },
-                    owes := b
-                }
+              let i5 ←
+                lift (core.num.U64.saturating_add self.incarnation.send.iss
+                  1#u64)
+              if self.incarnation.send.una = i5
+              then
+                let c ←
+                  congestion.Congestion.lowered_after_syn
+                    self.incarnation.congestion mss
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i4, stamps := s
+                              },
+                            congestion := c,
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i3
+                              }
+                        },
+                      owes := b
+                  }
+              else
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i4, stamps := s
+                              },
+                            congestion :=
+                              { self.incarnation.congestion with mss },
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i3
+                              }
+                        },
+                      owes := b
+                  }
           else
             ok
               {
@@ -353,30 +387,70 @@ def icmp.Conn.path_mtu
                       owes := b
                   }
               else
-                ok
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            state := s1,
-                            ends := { self.incarnation.ends with network := n },
-                            agreed :=
-                              {
-                                self.incarnation.agreed
-                                  with
-                                  send_mss := i5, stamps := s
-                              },
-                            congestion :=
-                              { self.incarnation.congestion with mss },
-                            send_cold :=
-                              { self.incarnation.send_cold with path_mss := i4
-                              }
-                        },
-                      owes := b
-                  }
+                let i6 ←
+                  lift (core.num.U64.saturating_add self.incarnation.send.iss
+                    1#u64)
+                if self.incarnation.send.una = i6
+                then
+                  let c ←
+                    congestion.Congestion.lowered_after_syn
+                      self.incarnation.congestion mss
+                  ok
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s1,
+                              ends :=
+                                { self.incarnation.ends with network := n },
+                              agreed :=
+                                {
+                                  self.incarnation.agreed
+                                    with
+                                    send_mss := i5, stamps := s
+                                },
+                              congestion := c,
+                              send_cold :=
+                                {
+                                  self.incarnation.send_cold
+                                    with
+                                    path_mss := i4
+                                }
+                          },
+                        owes := b
+                    }
+                else
+                  ok
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s1,
+                              ends :=
+                                { self.incarnation.ends with network := n },
+                              agreed :=
+                                {
+                                  self.incarnation.agreed
+                                    with
+                                    send_mss := i5, stamps := s
+                                },
+                              congestion :=
+                                { self.incarnation.congestion with mss },
+                              send_cold :=
+                                {
+                                  self.incarnation.send_cold
+                                    with
+                                    path_mss := i4
+                                }
+                          },
+                        owes := b
+                    }
             else
               ok
                 {
@@ -486,29 +560,62 @@ def icmp.Conn.path_mtu
                     owes := b
                 }
             else
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s1,
-                          ends := { self.incarnation.ends with network := n },
-                          agreed :=
-                            {
-                              self.incarnation.agreed
-                                with
-                                send_mss := i4, stamps := s
-                            },
-                          congestion :=
-                            { self.incarnation.congestion with mss },
-                          send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
-                      },
-                    owes := b
-                }
+              let i5 ←
+                lift (core.num.U64.saturating_add self.incarnation.send.iss
+                  1#u64)
+              if self.incarnation.send.una = i5
+              then
+                let c ←
+                  congestion.Congestion.lowered_after_syn
+                    self.incarnation.congestion mss
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i4, stamps := s
+                              },
+                            congestion := c,
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i3
+                              }
+                        },
+                      owes := b
+                  }
+              else
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i4, stamps := s
+                              },
+                            congestion :=
+                              { self.incarnation.congestion with mss },
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i3
+                              }
+                        },
+                      owes := b
+                  }
           else
             ok
               {
@@ -600,39 +707,7 @@ def icmp.Conn.icmp_error_with_quote
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self mtu quoted_total_len
               quoted_ihl_bytes
-          if self1.incarnation.congestion.mss < self.incarnation.congestion.mss
-          then
-            let i ←
-              lift (core.num.U64.saturating_add self1.incarnation.send.iss
-                1#u64)
-            if self1.incarnation.send.una = i
-            then
-              let i1 ←
-                lift (core.convert.num.FromU128U64.from
-                  self1.incarnation.congestion.cwnd)
-              let i2 ←
-                lift (core.convert.num.FromU128U64.from
-                  self1.incarnation.congestion.mss)
-              let i3 ← i1 * i2
-              let i4 ←
-                lift (core.convert.num.FromU128U64.from
-                  self.incarnation.congestion.mss)
-              let i5 ← i3 / i4
-              let i6 ← lift (UScalar.cast .U64 i5)
-              ok (icmp.Effect.Kept,
-                {
-                  self1
-                    with
-                    incarnation :=
-                      {
-                        self1.incarnation
-                          with
-                          congestion :=
-                            { self1.incarnation.congestion with cwnd := i6 }
-                      }
-                })
-            else ok (icmp.Effect.Kept, self1)
-          else ok (icmp.Effect.Kept, self1)
+          ok (icmp.Effect.Kept, self1)
         | icmp.Reading.Hard =>
           let (s, abort) ←
             match self.incarnation.state with

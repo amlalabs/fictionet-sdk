@@ -54,12 +54,7 @@ theorem selected_too_big_native_effect {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {row reduced after : conn.Conn B E} {mtu : U32} {total ihl : U16}
     (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (capped : if reduced.congestion.mss < row.congestion.mss ∧
-        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-        ∃ cwnd : U64,
-          cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-        else after = reduced) :
+    (capped : after = reduced) :
     (reduced = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
       PathMtuWrite row reduced reported.val
         (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
@@ -88,24 +83,9 @@ theorem selected_too_big_native_effect {B E : Type}
       · exact mssBound
   obtain ⟨reports, state, ends, send, soft, owes, window, threshold, mssBound⟩ := stable
   refine ⟨observed, ?_⟩
-  split at capped
-  · rename_i adjusted
-    obtain ⟨cwnd, scaled, rfl⟩ := capped
-    have smaller : reduced.congestion.mss.val < row.congestion.mss.val := adjusted.1
-    have positive : 0 < row.congestion.mss.val := Nat.zero_lt_of_lt smaller
-    have shrunk (_notSyn : row.state ≠ .SynReceived) : cwnd.val ≤ row.congestion.cwnd.val := by
-      calc
-        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val /
-            row.congestion.mss.val := scaled
-        _ ≤ reduced.congestion.cwnd.val * row.congestion.mss.val /
-            row.congestion.mss.val :=
-          Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_of_lt smaller))
-        _ ≤ row.congestion.cwnd.val := by
-          rwa [Nat.mul_comm, Nat.mul_div_cancel_left _ positive]
-    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold, mssBound⟩
-  · subst after
-    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
-      (fun _ => window), threshold, mssBound⟩
+  subst after
+  exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
+    (fun _ => window), threshold, mssBound⟩
 
 theorem path_reduction_no_congestion_before_established {M Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}

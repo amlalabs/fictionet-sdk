@@ -134,6 +134,20 @@ impl Congestion {
         }
         out
     }
+
+    /// SMSS lowered to `mss` after our SYN is acknowledged and before any
+    /// data is: cwnd keeps its number of segments, `cwnd * mss / SMSS`
+    /// rounded down, so the initial window (RFC 5681 section 3.1, set in
+    /// segments of SMSS), one segment after a lost SYN or SYN,ACK, stays
+    /// that many segments of the new SMSS. `mss` is below SMSS, so SMSS is
+    /// not zero.
+    #[must_use]
+    pub const fn lowered_after_syn(self, mss: u64) -> Self {
+        let mut out = self;
+        out.mss = mss;
+        out.cwnd = ((self.cwnd as u128 * mss as u128) / self.mss as u128) as u64;
+        out
+    }
 }
 
 /// An ACK that moves SND.UNA from `una` to `ack`, acknowledging `bytes`

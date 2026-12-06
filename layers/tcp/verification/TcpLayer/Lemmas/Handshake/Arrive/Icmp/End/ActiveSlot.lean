@@ -87,7 +87,7 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (tuple : HasFourTuple row.state) (reset : row.reset = .None)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (rs : conn.ReopenState) (mask : U8)
-    (shape : after = { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+    (shape : after = { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
         incarnation.cold_mask := mask })
     (report : ro' = false → after.reports.pending = false)
     (advice : ao' = false → after.retrans.negative_advice_owed = false)
@@ -135,7 +135,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (pending : after.reports.pending = true ↔ rowPendingReports after ≠ [])
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
     (ipv6 : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
-    (reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports)
+    (reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports)
     (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
@@ -308,7 +308,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (lower : tookBelow tcpReading h [.below b] = [.icmp ie])
     (rs : conn.ReopenState) (mask : U8)
-    (shape : after = { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+    (shape : after = { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
       incarnation.cold_mask := mask })
     (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     let reported := match row.settings.reports with | .On => true | .Off => false
@@ -327,7 +327,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
   obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=
     opening_hard_icmp_model_inputs reads rows active tuple msg v6 ie hardRead version kind code
       quote quotedSeq pos quotedSequence position inFlight
-  have reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports := by
+  have reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports := by
     rw [shape]
     rfl
   obtain ⟨_, _, _, before, _⟩ := rel.host_queue.pending_reports_match
@@ -336,7 +336,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     | Off =>
       have kept : after.reports = row.reports := by
         rw [reports]
-        simp [icmpQuoteDisposition, setting]
+        simp [TcpEffect.icmpDisposition, setting]
       unfold rowPendingReports
       rw [kept]
       exact before slot row active.1
@@ -344,7 +344,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
       let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
       have added : after.reports = { row.reports with icmp := tag, pending := true } := by
         rw [reports]
-        simp [icmpQuoteDisposition, setting, tag]
+        simp [TcpEffect.icmpDisposition, setting, tag]
       have nonempty : rowPendingReports after ≠ [] := by
         intro empty
         have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by

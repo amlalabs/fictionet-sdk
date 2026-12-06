@@ -175,7 +175,7 @@ theorem icmp_opening_hard_passive_result {B E : Type}
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (opening : row.state = .SynReceived) (passive : row.incarnation.opened = .Passive) :
-    let marked := (icmpQuoteDisposition row msg v6 .Hard).2
+    let marked := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     ∃ rs mask,
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
         ok (.Abort, marked) ∧
@@ -187,9 +187,9 @@ theorem icmp_opening_hard_passive_result {B E : Type}
   intro marked
   have received := icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq
     total ihl .Hard pos kind (Or.inl rfl) position inFlight
-  have abort : (icmpQuoteDisposition row msg v6 .Hard).1 = .Abort := by
-    simp [icmpQuoteDisposition, opening]
-  have disposition : icmpQuoteDisposition row msg v6 .Hard = (.Abort, marked) :=
+  have abort : (TcpEffect.icmpDisposition row msg v6 .Hard).1 = .Abort := by
+    simp [TcpEffect.icmpDisposition, opening]
+  have disposition : TcpEffect.icmpDisposition row msg v6 .Hard = (.Abort, marked) :=
     Prod.ext abort rfl
   have markedPassive : marked.incarnation.opened = .Passive := passive
   obtain ⟨rs, mask, noneRun, empty, saved, closed, sound, deferred⟩ :=
@@ -335,7 +335,7 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hvalid : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hlocal : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
-    let noted := (icmpQuoteDisposition row msg v6 .Hard).2
+    let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     let listening := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
       incarnation.cold_mask := mask }
     let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -352,9 +352,11 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
         pending := true }
     | .Off => row.reports
   have same : noted = { row with changed := true, reports := reports } := by
-    dsimp only [noted, icmpQuoteDisposition]
-    rw [hstate]
-    rfl
+    dsimp only [noted, TcpEffect.icmpDisposition]
+    split_ifs with abort
+    · rfl
+    · rw [show row.incarnation.state = _ from hstate] at abort
+      exact absurd rfl abort
   have observed := TcpLayerTopHandshakeSynRecvEndNextListenSlot.rmi_cold_changed mask true base
   have wf' := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_listen_cold mask true rfl wf
   rw [show listening =

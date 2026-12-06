@@ -238,7 +238,7 @@ theorem icmp_opening_hard_active_result {B E : Type}
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived)
     (active : row.incarnation.opened = .Active) (reset : row.reset = .None) :
-    let marked := (icmpQuoteDisposition row msg v6 .Hard).2
+    let marked := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     ∃ rs mask,
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
         ok (.Abort, marked) ∧
@@ -250,14 +250,14 @@ theorem icmp_opening_hard_active_result {B E : Type}
   intro marked
   have received := icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq
     total ihl .Hard pos kind (Or.inl rfl) position inFlight
-  have abort : (icmpQuoteDisposition row msg v6 .Hard).1 = .Abort := by
+  have abort : (TcpEffect.icmpDisposition row msg v6 .Hard).1 = .Abort := by
     rcases opening with state | state <;>
-      simp [icmpQuoteDisposition, state]
+      simp [TcpEffect.icmpDisposition, state]
   have markedActive : marked.incarnation.opened = .Active := active
   have markedReset : marked.reset = .None := reset
   obtain ⟨rs, mask, reopen, closed, sound, deferred⟩ :=
     hard_icmp_close_active_exact bR bM eR eM marked markedActive markedReset
-  have disposition : icmpQuoteDisposition row msg v6 .Hard = (.Abort, marked) := by
+  have disposition : TcpEffect.icmpDisposition row msg v6 .Hard = (.Abort, marked) := by
     apply Prod.ext
     · exact abort
     · rfl

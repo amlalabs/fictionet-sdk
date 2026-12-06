@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Errored
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: quoted_ends_spec, the icmpQuotedPair and quotedSeq bridge and the quote's disposition -/
 
@@ -434,54 +435,31 @@ theorem icmp_quote_ignored_by_connection {B E : Type}
         (pos < row.send.una ∨ row.send.max ≤ pos)) :
     icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
       ok (.Kept, row) := by
-  unfold icmp.Conn.icmp_error_with_quote
-  rw [kind, bind_ok]
   rcases ignored with rfl | ⟨pos, position, outside⟩
-  · simp only [bind_ok, ↓reduceIte]
-  · cases said
-    case Quench => simp only [bind_ok, ↓reduceIte]
-    all_goals
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, position]
-      rcases outside with below | atOrAbove
-      · rw [ite_eq_left below]
-      · by_cases below : pos < row.send.una
-        · rw [ite_eq_left below]
-        · rw [ite_eq_right below, ite_eq_left atOrAbove]
-
-def icmpQuoteDisposition {B E : Type} (row : conn.Conn B E)
-    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (said : icmp.Reading) :
-    icmp.Effect × conn.Conn B E :=
-    let abort := match said, row.state with
-      | .Hard, .SynSent | .Hard, .SynReceived => true
-      | _, _ => false
-    let reports :=
-      match row.settings.reports with
-      | .On =>
-        { row.reports with
-          icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
-          pending := true }
-      | .Off => row.reports
-    (if abort then .Abort else .Kept,
-     { row with
-       changed := true
-       reports := reports
-       incarnation.soft_error := if abort then row.soft_error else some msg })
+  · exact (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
+      (.quench kind)
+  · by_cases quench : said = .Quench
+    · subst quench
+      exact (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
+        (.quench kind)
+    · exact (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
+        (.outside kind quench position outside)
 
 /-- An ordinary handled ICMP error keeps the connection outside an opening hard error. -/
 theorem icmp_quote_disposition_kept {B E : Type} (row : conn.Conn B E)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (said : icmp.Reading)
     (ordinary : said = .Hard ∨ said = .Soft)
     (notOpening : ¬ (said = .Hard ∧ (row.state = .SynSent ∨ row.state = .SynReceived))) :
-    icmpQuoteDisposition row msg v6 said =
+    TcpEffect.icmpDisposition row msg v6 said =
       (.Kept, { row with
         changed := true
         incarnation.soft_error := some msg
-        reports := (icmpQuoteDisposition row msg v6 said).2.reports }) := by
+        reports := (TcpEffect.icmpDisposition row msg v6 said).2.reports }) := by
   rcases ordinary with rfl | rfl
   · have noSent : row.state ≠ .SynSent := fun state => notOpening ⟨rfl, Or.inl state⟩
     have noRecv : row.state ≠ .SynReceived := fun state => notOpening ⟨rfl, Or.inr state⟩
-    unfold icmpQuoteDisposition
-    cases st : row.state
+    unfold TcpEffect.icmpDisposition
+    cases st : row.incarnation.state
     case SynSent => exact (noSent st).elim
     case SynReceived => exact (noRecv st).elim
     all_goals rfl
@@ -501,18 +479,9 @@ theorem icmp_quote_handled_without_path_reduction {B E : Type}
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max) :
     icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
-      ok (icmpQuoteDisposition row msg v6 said) := by
-  have notBelow : ¬ pos < row.send.una := not_lt_of_ge inFlight.1
-  have notAfter : ¬ row.send.max ≤ pos := not_le_of_gt inFlight.2
-  unfold icmp.Conn.icmp_error_with_quote icmpQuoteDisposition
-  rw [kind, bind_ok]
-  rcases noMtu with rfl | rfl
-  · cases hstate : row.state <;> cases henabled : row.settings.reports <;>
-      simp only [hstate, henabled, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        position, notBelow, notAfter]
-  · cases henabled : row.settings.reports <;>
-      simp only [henabled, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        position, notBelow, notAfter]
+      ok (TcpEffect.icmpDisposition row msg v6 said) := by
+  exact (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
+    (.ordinary kind noMtu position inFlight)
 
 theorem icmp_quote_keeps_path_update {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -523,61 +492,9 @@ theorem icmp_quote_keeps_path_update {B E : Type}
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
-    ∃ after,
-      icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
-        ok (.Kept, after) ∧
-      if reduced.congestion.mss < row.congestion.mss ∧
-          reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-        ∃ cwnd : U64,
-          cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-      else after = reduced := by
-  have notBelow : ¬ pos < row.send.una := not_lt_of_ge inFlight.1
-  have notAfter : ¬ row.send.max ≤ pos := not_le_of_gt inFlight.2
-  unfold icmp.Conn.icmp_error_with_quote
-  simp only [kind, bind_ok, Bool.false_eq_true, ↓reduceIte, position, notBelow, notAfter, path]
-  by_cases decrease : reduced.congestion.mss < row.congestion.mss
-  · by_cases initial : reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64
-    · simp only [decrease, initial, and_self, ↓reduceIte, lift, bind_ok]
-      have from64 (x : U64) : (core.convert.num.FromU128U64.from x).val = x.val := by
-        change (BitVec.setWidth 128 x.bv).toNat = x.val
-        rw [BitVec.toNat_setWidth]
-        exact Nat.mod_eq_of_lt (by have := x.bv.isLt; change x.val < 2 ^ 64 at this; omega)
-      have bound (x : U64) : x.val ≤ 2 ^ 64 - 1 := by
-        have h := x.bv.isLt
-        change x.val < 2 ^ 64 at h
-        omega
-      have productBound : reduced.congestion.cwnd.val * reduced.congestion.mss.val ≤ U128.max :=
-        (Nat.mul_le_mul (bound reduced.congestion.cwnd) (bound reduced.congestion.mss)).trans
-          (by rw [U128.max_eq]; decide)
-      obtain ⟨product, hproduct, hproductVal⟩ := ok_of_spec (U128.mul_spec
-        (x := core.convert.num.FromU128U64.from reduced.congestion.cwnd)
-        (y := core.convert.num.FromU128U64.from reduced.congestion.mss) (by simpa only [from64] using productBound))
-      have oldPositive : row.congestion.mss.val ≠ 0 := by
-        have hlt : reduced.congestion.mss.val < row.congestion.mss.val := decrease
-        omega
-      obtain ⟨quotient, hquotient, hquotientVal⟩ := UScalar.div_spec product
-        (y := core.convert.num.FromU128U64.from row.congestion.mss) (by simpa only [from64] using oldPositive)
-      rw [hproduct, bind_ok, hquotient, bind_ok]
-      have quotientRead : quotient.val =
-          reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val := by
-        rw [hquotientVal, hproductVal, from64, from64, from64]
-      have quotientFit : quotient.val < 2 ^ 64 := by
-        have decreases : reduced.congestion.mss.val ≤ row.congestion.mss.val :=
-          Nat.le_of_lt (show reduced.congestion.mss.val < row.congestion.mss.val from decrease)
-        have hle : quotient.val ≤ reduced.congestion.cwnd.val := by
-          rw [quotientRead]
-          apply Nat.div_le_of_le_mul
-          rw [Nat.mul_comm row.congestion.mss.val]
-          exact Nat.mul_le_mul_left _ decreases
-        have hbound := bound reduced.congestion.cwnd
-        omega
-      refine ⟨_, rfl, UScalar.cast .U64 quotient, ?_, rfl⟩
-      rw [UScalar.cast_val_eq]
-      exact (Nat.mod_eq_of_lt quotientFit).trans quotientRead
-    · simp only [decrease, initial, and_false, ↓reduceIte, lift, bind_ok]
-      exact ⟨reduced, rfl, rfl⟩
-  · simp only [decrease, false_and, ↓reduceIte]
-    exact ⟨reduced, rfl, rfl⟩
+    icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
+      ok (.Kept, reduced) :=
+  (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
+    (.tooBig kind position inFlight path)
 
 end TcpLayerTopHandshakeIcmpSpecs

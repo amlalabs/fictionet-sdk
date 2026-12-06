@@ -145,12 +145,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu qtl qihl = ok reduced)
-    (capped : if reduced.congestion.mss < row.congestion.mss ∧
-        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-      ∃ cwnd : U64,
-        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-        row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-      else row1 = reduced)
+    (capped : row1 = reduced)
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
@@ -185,11 +180,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have reportRun : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok final := hreport
   have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
       TcpLayerTopRowPath.RowPathCong row1 inc := by
-    split at capped
-    · obtain ⟨_, _, rfl⟩ := capped
-      exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
-        rfl rfl rfl rfl (fun _ => rfl)
-    · rwa [capped]
+    rwa [capped]
 
   obtain ⟨incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
       activePath, pathCong, livePath, atTime, onTime⟩ :=
@@ -904,99 +895,21 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
               cwnd := congestionWindow, mss := congestionMss } } := by
       obtain ⟨pathMss, sendMss, congestionMss, owes,
         _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := written
-      split at capped
-      · rename_i adjusted
-        obtain ⟨congestionWindow, scaledEq, changed⟩ := capped
-        have scaledLe : congestionWindow.val ≤ row.congestion.cwnd.val := by
-          rw [scaledEq]
-          have hm : reduced.congestion.mss.val ≤ row.congestion.mss.val := by
-            rw [shape]; exact cmssLe
-          have hw := window.cwnd_le
-          refine Nat.le_trans ?_ hw
-          rcases Nat.eq_zero_or_pos row.congestion.mss.val with h0 | hpos
-          · rw [h0, Nat.div_zero]; exact Nat.zero_le _
-          · exact Nat.div_le_of_le_mul (by
-              rw [Nat.mul_comm row.congestion.mss.val]
-              exact Nat.mul_le_mul_left _ hm)
-        have notCond : ¬ (row.state = .SynReceived ∨ row.send.una = row.send.iss) := by
-          -- the rescale needs our SYN acknowledged (SND.UNA = ISS + 1); a
-          -- SYN-RECEIVED row has SND.UNA = ISS
-          intro hsr
-          have hui : row.send.una = row.send.iss := by
-            rcases hsr with hsr | hui
-            · exact (hrows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr)
-            · exact hui
-          have hsend : reduced.send = row.send := by rw [shape]
-          have hsat := adjusted.2
-          rw [hsend, hui] at hsat
-          have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-          have hmaxlim := hf_i.max_lt_limit
-          have hunamax : row.send.una.val < row.send.max.val :=
-            Nat.lt_of_le_of_lt huna_le hpos_lt
-          rw [hui] at hunamax
-          have hsat_val : (core.num.U64.saturating_add row.send.iss 1#u64).val =
-              row.send.iss.val + 1 := by
-            rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
-            rw [show (1#u64 : U64).val = 1 from rfl]
-            apply Nat.min_eq_left
-            rw [seq.FAR_val]
-            omega
-          have := congrArg UScalar.val hsat
-          omega
-        refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq,
-          fun hsr => (notCond hsr).elim, cmssLe, scaledLe, ?_, ?_, ?_⟩
-        · -- the window is the old one (outside SYN-RECEIVED and SND.UNA = ISS), rescaled by
-          -- the new SMSS over the old: at least one new SMSS when it was one old SMSS
-          intro hcw
-          rw [scaledEq]
-          have hrc : reduced.congestion.cwnd = row.congestion.cwnd :=
-            window.2 (fun h => notCond h.1)
-          have hrm : reduced.congestion.mss = congestionMss := by rw [shape]
-          rw [hrc, hrm]
-          rcases Nat.eq_zero_or_pos row.congestion.mss.val with h0 | hpos
-          · rw [h0, Nat.div_zero]; have := cmssLe; omega
-          · apply (Nat.le_div_iff_mul_le hpos).mpr
-            rw [Nat.mul_comm (row.congestion.cwnd.val)]
-            exact Nat.mul_le_mul_left _ hcw
-        · intro _ small
-          have mssEq : reduced.congestion.mss = congestionMss := by rw [shape]
-          rw [scaledEq, mssEq]
-          apply Nat.div_le_of_le_mul
-          simpa only [Nat.mul_comm] using Nat.mul_le_mul_left congestionMss.val
-            (window.cwnd_le.trans small)
-        · rw [changed, shape]
-      · rename_i notAdjusted
-        refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
-          fun _ => window, cmssLe, window.cwnd_le, ?_, ?_, ?_⟩
-        · -- the window is the old one or capped at one new SMSS or the new initial window
-          intro hcw
-          by_cases low : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
-              congestionMss < row.congestion.mss
-          · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
-            · rw [(window.1 low).1 one]; have := cmssLe; omega
-            · rw [(window.1 low).2 (Nat.lt_of_not_le one)]
-              have := TcpLayerTopRowReads.le_initialWindow congestionMss.val
-              have := cmssLe
-              omega
-          · rw [window.2 low]; have := cmssLe; omega
-        · intro una small
-          have unaEq : reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 := by
-            rw [shape]
-            apply UScalar.eq_of_val_eq
-            change row.send.una.val = (core.num.U64.saturating_add row.send.iss 1#u64).val
-            rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-              show (1#u64 : U64).val = 1 from rfl, ← una]
-            have maxLimit := hf_i.max_lt_limit
-            have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-            rw [seq.FAR_val]
-            exact (Nat.min_eq_left (by omega)).symm
-          have noCut : ¬ congestionMss < row.congestion.mss := fun lt =>
-            notAdjusted ⟨by rw [shape]; exact lt, unaEq⟩
-          have mssEq : congestionMss.val = row.congestion.mss.val := by
-            exact Nat.le_antisymm cmssLe (Nat.le_of_not_gt noCut)
-          rw [mssEq]
-          exact window.cwnd_le.trans small
-        · rw [capped, shape]
+      refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
+        fun _ => window, cmssLe, window.cwnd_le, fun floor => window.mss_le_cwnd cmssLe floor, ?_, ?_⟩
+      · -- at SND.UNA = ISS + 1 a window of one SMSS stays one (new) SMSS: the window keeps
+        -- its number of segments (`PathMtuWindow`)
+        intro una small
+        have synAcked : PathSynAcked row := by
+          apply UScalar.eq_of_val_eq
+          rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
+            show (1#u64 : U64).val = 1 from rfl, ← una]
+          have maxLimit := hf_i.max_lt_limit
+          have limit : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+          rw [seq.FAR_val]
+          exact (Nat.min_eq_left (by omega)).symm
+        exact window.small_of_opening cmssLe (Or.inr synAcked) small
+      · rw [capped, shape]
     obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, cutWindow,
       cutMssLe, cutCwndLe, cutFloor, cutOneSegment, rowShape⟩ := finalRowShape
     have unchangedParts (part : TcpLayerTopFrame.Part)
@@ -1690,21 +1603,19 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       have issued := old.2.2.2.1
       have cwndKept : row1.congestion.cwnd = row.congestion.cwnd := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, window, reducedShape⟩ := written
-        have reducedKept := window.2 (fun ⟨state, _⟩ => by
-          rcases state with syn | una
+        have reducedKept := window.kept (fun ⟨_, state⟩ => by
+          rcases state with (syn | una) | acked
           · exact notSynRecv old.1 syn
           · rw [una] at issued
-            exact (Nat.not_lt_of_ge (Nat.le_succ _)) issued)
-        split at capped
-        · rename_i adjusted
-          have sameSend : reduced.send = row.send := by rw [reducedShape]
-          have una := congrArg UScalar.val adjusted.2
-          rw [sameSend, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far] at una
-          have bound := Nat.min_le_left (row.send.iss.val + (1#u64).val) seq.FAR.val
-          have one : (1#u64 : U64).val = 1 := rfl
-          rw [one] at una bound
-          exact ((Nat.not_lt_of_ge (una.le.trans bound)) issued).elim
-        · rw [capped, reducedKept]
+            exact (Nat.not_lt_of_ge (Nat.le_succ _)) issued
+          · -- the window is rescaled only at SND.UNA = ISS + 1, before the epoch's data
+            have una := congrArg UScalar.val acked
+            rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far] at una
+            have bound := Nat.min_le_left (row.send.iss.val + (1#u64).val) seq.FAR.val
+            have one : (1#u64 : U64).val = 1 := rfl
+            rw [one] at una bound
+            exact (Nat.not_lt_of_ge (una.le.trans bound)) issued)
+        rw [capped, reducedKept]
       obtain ⟨⟨previous, prevRecord, prevCwnd, _, _⟩, _⟩ :=
         matchedPath.cong_sync hft old.1
       obtain ⟨record, selectedRecord⟩ : ∃ record, current = some record := by
@@ -1896,26 +1807,14 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
               rw [acked] at h
               simp at h
               exact h.2
-            have notLower : ¬ ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
-                cmss < row.congestion.mss) := by
-              rintro ⟨h | h, _⟩
+            have sent : ¬ PathPreData row := by
+              rintro (h | h)
               · exact notSynRecv establishedOld h
               · have := congrArg UScalar.val h; omega
-            have hcw : reduced.congestion.cwnd = row.congestion.cwnd := hwin.2 notLower
-            split at capped
-            · obtain ⟨cw, hcwv, hrow1⟩ := capped
-              have e1 : row1.congestion.cwnd = cw := by rw [hrow1]
-              have e2 : row1.congestion.mss = reduced.congestion.mss := by rw [hrow1]
-              rw [e1, e2, hredMss] at hseg
-              rw [hcwv, hredMss, hcw] at hseg
-              exact Nat.lt_irrefl _ hseg
-            · rw [capped, hcw, hredMss] at hseg
-              have hle : row.congestion.cwnd.val * cmss.val / row.congestion.mss.val ≤
-                  row.congestion.cwnd.val :=
-                Nat.div_le_of_le_mul (by
-                  rw [Nat.mul_comm row.congestion.mss.val]
-                  exact Nat.mul_le_mul_left _ hcle)
-              omega
+            -- the window is kept or rescaled with the SMSS, never cut below the rescale
+            have scaled := hwin.scaled_le_of_sent hcle sent
+            rw [capped, hredMss] at hseg
+            omega
     have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by
@@ -2107,6 +2006,6 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
       selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
       (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-      path cut capped (hback_of row1) matchedPath pathCong livePath
+      path cut capped (hback_of row1)
 
 end TcpLayerTopHandshakeArriveIcmpEnd
