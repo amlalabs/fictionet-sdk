@@ -18,15 +18,14 @@
 //!   [`Interface::set_reassembly_timeout`]).
 //! - The layers count whole milliseconds, clamped monotonically inside
 //!   [`fictionet_stack::Stack`] and [`fictionet_stack::facade`].
-//! - There is no `random_seed`. Each use of randomness has its own secret
-//!   32-octet source in [`Config`]: TCP's initial sequence number key
-//!   ([`Config::isn_key`], RFC 6528), TCP's ephemeral ports
-//!   ([`Config::ports`], RFC 6056), Neighbor Discovery's random times
-//!   ([`Config::nd`], RFC 4861), the `DHCPv4` client ([`Config::dhcp`]) and
-//!   DNS ([`Config::dns`]). The stack reads nothing from the machine, its
-//!   randomness included: [`Config::new`] takes every source from the
-//!   caller, who draws each from the platform's randomness and derives none
-//!   from another. A source moves into its one user, so what
+//! - Each use of randomness has its own secret 32-octet source in
+//!   [`Config`]. The sources cover TCP initial sequence numbers
+//!   ([`Config::isn_key`], RFC 6528), TCP ephemeral ports ([`Config::ports`],
+//!   RFC 6056), Neighbor Discovery timers and DAD nonces
+//!   ([`Config::link_sources`], RFC 4861 and RFC 7527), DHCPv4
+//!   ([`Config::dhcp`]), and DNS ([`Config::dns`]). [`Config::new`] takes
+//!   every source from the caller, who draws each independently from the
+//!   platform's randomness. A source moves into its one user, so what
 //!   one user sends on the wire (DHCP transaction ids, ephemeral ports)
 //!   tells an observer nothing about another's secret, such as the ISN
 //!   key.
