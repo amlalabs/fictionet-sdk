@@ -418,8 +418,9 @@ theorem after_ack_go (x d : conn.Conn B E) (st : arrive.Step)
     rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
     subst fin_arm
     obtain ⟨recv, state, -⟩ := arm_idle_frame iR iM eR eM _ _ arm
-    unfold TcpEffect.armedFinWait2 at recv state
-    split at recv state <;> exact ⟨rfl, recv, Or.inr (Or.inr state)⟩
+    cases owned : x.orphaned <;>
+      simp [TcpEffect.armedFinWait2, TcpEffect.afterAckFinWait2, owned] at recv state <;>
+      exact ⟨rfl, recv, Or.inr (Or.inr state)⟩
   | fin_wait_1_idle_off _ _ fin_arm _ =>
     rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
     subst fin_arm
