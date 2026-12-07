@@ -26,6 +26,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -537,7 +538,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     simp only [and_self, decide_true, ↓reduceIte, hb4i1, bind_ok, uncurry_apply_pair]
     have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM
         { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } } = ok u := by
-      unfold conn.Conn.unsent seq.sub0; simp [lift]
+      unfold conn.Conn.unsent; simp only [TcpEffect.sub0_eq]; simp [lift]
     obtain ⟨u, hu⟩ := hunsent
     rw [hu, bind_ok]
     have hst2 : s2.incarnation.state = conn.State.TimeWait := htp2.state

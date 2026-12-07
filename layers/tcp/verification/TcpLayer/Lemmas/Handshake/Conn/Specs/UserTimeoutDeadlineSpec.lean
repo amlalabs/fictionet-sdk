@@ -24,6 +24,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -358,7 +359,7 @@ theorem seat_iss_spec {B E : Type}
     cases c.incarnation.send_cold; rfl
   split
   · rename_i hu
-    simp only [seq.sub0, lift, bind_ok]
+    simp only [TcpEffect.sub0_eq, lift, bind_ok]
     exact ⟨start, _, rfl, by rw [hstartv, hiss], fun h => Bool.noConfusion (h.symm.trans hu)⟩
   · refine ⟨start, c.incarnation.send_cold.urgent, ?_, by rw [hstartv, hiss], fun _ => rfl⟩
     exact congrArg ok (congrArg (fun sc =>

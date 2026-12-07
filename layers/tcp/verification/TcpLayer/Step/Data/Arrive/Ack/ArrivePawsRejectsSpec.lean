@@ -22,6 +22,8 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,8 +92,7 @@ theorem conn_tx_tsval_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ ts : U32, conn.Conn.tx_tsval bR bM eR eM c = ok ts := by
-  unfold conn.Conn.tx_tsval seq.wire
-  simp only [lift, bind_ok]
+  simp only [conn.Conn.tx_tsval, TcpEffect.wire_eq, bind_ok]
   exact ⟨_, rfl⟩
 
 theorem arrive_observe_rtt_ok {B E : Type}
@@ -204,9 +205,7 @@ theorem arrive_sample_from_ack_spec {B E : Type}
 
 theorem seq_lt32_spec (s t : U32) :
     ∃ b : Bool, seq.lt32 s t = ok b := by
-  unfold seq.lt32
-  simp only [lift, bind_ok]
-  exact ⟨_, rfl⟩
+  exact ⟨_, TcpEffect.lt32_eq s t⟩
 
 theorem arrive_paws_rejects_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

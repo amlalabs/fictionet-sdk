@@ -25,6 +25,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,7 +84,7 @@ theorem sat_add_val (a b : U64) :
 
 theorem sub0_spec (a b : U64) :
     ∃ r : U64, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   exact ⟨core.num.U64.saturating_sub a b, rfl, TcpLayerScoreboard.sat_val a b⟩
 
 theorem unsent_exists {B E : Type}

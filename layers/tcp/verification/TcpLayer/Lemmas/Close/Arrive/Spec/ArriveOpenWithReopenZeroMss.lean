@@ -38,6 +38,7 @@ import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Seq.Lt32
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,10 +60,9 @@ variable {B E : Type}
 
 theorem seq_lt32_spec (a b : U32) :
     seq.lt32 a b = ok (TcpProtoSpec.lt32 (UInt32.ofNat a.val) (UInt32.ofNat b.val)) := by
-  unfold seq.lt32
+  simp only [TcpEffect.lt32_eq]
   rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
   unfold TcpProtoSpec.Before.lt32
-  simp only [lift, bind_ok]
   have hsub : (core.num.U32.wrapping_sub b a).val =
       (UInt32.ofNat b.val - UInt32.ofNat a.val).toNat := by
     change (b.bv - a.bv).toNat = (BitVec.ofNat 32 b.val - BitVec.ofNat 32 a.val).toNat

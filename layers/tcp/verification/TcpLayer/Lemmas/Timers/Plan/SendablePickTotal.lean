@@ -27,6 +27,7 @@ import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.InitialWindowSegments
+import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +65,7 @@ theorem sub0_exists (a b : U64) : ∃ v, seq.sub0 a b = ok v ∧ v.val = a.val -
   exact seq_sub0_spec a b
 
 theorem min64_exists (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
-  unfold seq.min64
+  simp only [TcpEffect.min64_eq, TcpEffect.lesser]
   by_cases h : a.val < b.val
   · have h' : a < b := h
     refine ⟨a, by simp [h'], by omega⟩
@@ -72,7 +73,7 @@ theorem min64_exists (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a
     refine ⟨b, by simp [h'], by omega⟩
 
 theorem max64_exists (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
-  unfold seq.max64
+  simp only [TcpEffect.max64_eq, TcpEffect.greater]
   by_cases h : a.val < b.val
   · have h' : a < b := h
     refine ⟨b, by simp [h'], by omega⟩

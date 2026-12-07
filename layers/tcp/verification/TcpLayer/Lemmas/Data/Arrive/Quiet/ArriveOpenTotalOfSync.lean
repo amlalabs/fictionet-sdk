@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -143,9 +144,8 @@ private theorem exists_ite {α : Type} {p : Prop} [Decidable p]
   · rw [ite_eq_left hp]; exact ht hp
   · rw [ite_eq_right hp]; exact he hp
 
-private theorem seq_wire_ok (x : U64) : ∃ w : U32, seq.wire x = ok w := by
-  unfold seq.wire
-  simp [lift]
+private theorem seq_wire_ok (x : U64) : ∃ w : U32, seq.wire x = ok w :=
+  ⟨_, TcpEffect.wire_eq x⟩
 
 /-- Convert `((f.val &&& arrive.FIN.val) != 0) = false` to the `U8` bitmask test. -/
 theorem fin_bit_u8_false_of_nat (f : U8) (h : ((f.val &&& arrive.FIN.val) != 0) = false) :

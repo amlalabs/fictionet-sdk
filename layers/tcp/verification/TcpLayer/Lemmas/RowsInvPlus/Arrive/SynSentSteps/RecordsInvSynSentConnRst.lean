@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -715,7 +716,7 @@ theorem send_mss_for_le_path_sub {c : conn.Conn Bf Rn} {mss : Option U16} {stamp
     · have hlt : i1.val < c.send_cold.path_mss.val := ‹_›
       rw [← ok_inj hi2]; omega
     · rw [← ok_inj hi2]
-  unfold seq.sub0 at h
+  simp only [TcpEffect.sub0_eq] at h
   have hv : v = core.num.U64.saturating_sub i2 options := (ok_inj h).symm
   have hv_pos : 0 < v.val := by
     rcases Nat.eq_zero_or_pos v.val with hz | hp

@@ -22,6 +22,9 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.Reached
 import TcpLayer.Effect.Assemble.RunsReached
+import TcpLayer.Effect.Seq.Arm
+import TcpLayer.Effect.Seq.Le32
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -256,20 +259,13 @@ theorem assemble_runs_reached_spec {E : Type}
 /-! ## `arrive.Conn.update_window_scaled` & `arrive.Conn.update_window` -/
 
 private theorem seq_wire_spec (x : U64) :
-    ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 := by
-  unfold seq.wire
-  simp only [lift, bind_ok]
-  refine ⟨UScalar.cast .U32 (x &&& 4294967295#u64), rfl, ?_⟩
-  rw [UScalar.cast_val_eq]
-  simp only [UScalarTy.numBits, UScalar.val_and, Nat.and_two_pow_sub_one_eq_mod]
-  have h42 : (4294967295#u64).val = 2 ^ 32 - 1 := by decide
-  rw [h42, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
+    ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 :=
+  TcpEffect.wire_exists x
 
 private theorem seq_le32_spec (s t : U32) :
     ∃ b : Bool, seq.le32 s t = ok b ∧
       b = decide ((t.val + 4294967296 - s.val) % 4294967296 < 2147483648) := by
-  unfold seq.le32
-  simp only [lift, bind_ok]
+  simp only [TcpEffect.le32_eq]
   refine ⟨core.num.U32.wrapping_sub t s < 2147483648#u32, rfl, ?_⟩
   have hw : (core.num.U32.wrapping_sub t s).val = (t.val + 4294967296 - s.val) % 4294967296 := by
     have hs := s.hBounds; have ht := t.hBounds
@@ -366,28 +362,8 @@ theorem arrive_update_window_spec {B E : Type}
 theorem seq_arm_spec (base delay : U64) :
     ∃ at_, seq.arm base delay = ok at_ ∧
       at_ ≠ seq.FAR ∧
-      at_.val = min (base.val + delay.val) (seq.FAR.val - 1) := by
-  unfold seq.arm
-  simp only [lift, bind_ok]
-  set s := core.num.U64.saturating_add base delay
-  have hfar : seq.FAR.val = 2 ^ 64 - 1 := seq.FAR_val
-  have h1v : (1#u64).val = 1 := rfl
-  have hsv : s.val = min (base.val + delay.val) (2 ^ 64 - 1) := by
-    have h := core.num.U64.saturating_add_val_eq base delay
-    have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [u64_max_eq, U64.max_def, U64.numBits]
-    rw [hmax] at h
-    show (core.num.U64.saturating_add base delay).val = _
-    omega
-  by_cases h : s = seq.FAR
-  · simp only [h, ↓reduceIte]
-    obtain ⟨m, hm, hmv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) (by omega))
-    refine ⟨m, hm, ?_, ?_⟩
-    · intro heq; rw [heq] at hmv; omega
-    · have hsv' : seq.FAR.val = min (base.val + delay.val) (2 ^ 64 - 1) := by rw [← h]; exact hsv
-      omega
-  · simp only [h, ↓reduceIte]
-    have hne_val : s.val ≠ seq.FAR.val := fun heq => h (UScalar.eq_of_val_eq heq)
-    exact ⟨s, rfl, h, by omega⟩
+      at_.val = min (base.val + delay.val) (seq.FAR.val - 1) :=
+  TcpEffect.arm_exists base delay
 
 theorem arrive_text_taken_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

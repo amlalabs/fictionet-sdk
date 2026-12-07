@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -697,7 +698,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
             have hslot : SlotSome mem s at_ row := ⟨n_cnt, hcnt, hat_lt, ho1⟩
             have hne_est : row.state ≠ .Established := hnot_est at_ row hfind_s hslot
             obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
-              unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+              exact ⟨_, TcpEffect.wire_eq _⟩
             obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
               exact TcpLayerTier1.reached_ok _ _
             obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows at_ row back hmut1 row

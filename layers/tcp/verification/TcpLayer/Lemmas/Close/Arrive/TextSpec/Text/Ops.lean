@@ -24,6 +24,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Assemble.Reached
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.RunsReached
+import TcpLayer.Effect.Seq.Arm
 
 /-! # TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs -/
 
@@ -193,11 +194,8 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
     by_cases hge : c.now >= fm1
     · exact ⟨true, c.timers, by simp only [hge, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl, fun _ => rfl⟩
     · by_cases hfar : c.timers.ack = seq.FAR
-      · set at_ := if core.num.U64.saturating_add c.now c.ack_delay_ms = seq.FAR then fm1 else core.num.U64.saturating_add c.now c.ack_delay_ms
-        have harm : seq.arm c.now c.ack_delay_ms = ok at_ := by
-          unfold seq.arm; simp only [lift, bind_ok]; dsimp only [at_]; split
-          · exact hfm1
-          · rfl
+      · set at_ := TcpEffect.armAt c.now c.ack_delay_ms
+        have harm : seq.arm c.now c.ack_delay_ms = ok at_ := TcpEffect.arm_eq _ _
         obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with ack := at_ }
         refine ⟨c.ack_owed, { c.timers with ack := at_, wake := w },
           ?_, rfl, rfl, rfl, rfl, Or.inl hwv, id⟩

@@ -29,6 +29,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.Wire
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -81,8 +82,7 @@ theorem tx_tsval_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ tv : U32, conn.Conn.tx_tsval bR bM eR eM c = ok tv := by
-  unfold conn.Conn.tx_tsval seq.wire
-  simp only [lift, bind_ok]
+  simp only [conn.Conn.tx_tsval, TcpEffect.wire_eq, bind_ok]
   exact ⟨_, rfl⟩
 
 theorem sample_spec {B E : Type}

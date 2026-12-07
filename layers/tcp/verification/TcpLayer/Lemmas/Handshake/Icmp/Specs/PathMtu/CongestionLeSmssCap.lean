@@ -49,7 +49,7 @@ theorem plateau_below_spec (mtu : U64) :
 
 theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok result) :
     result = if a < b then a else b := by
-  unfold seq.min64 at run
+  simp only [TcpEffect.min64_eq, TcpEffect.lesser] at run
   split at run <;> rename_i branch
   · rw [ite_eq_left branch]
     exact (TcpLayerScoreboard.ok_inj run).symm
@@ -314,7 +314,7 @@ theorem pathV6_eq {B E : Type} (row : conn.Conn B E) :
   cases row.incarnation.ends.network <;> rfl
 
 theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
-  unfold seq.min64
+  simp only [TcpEffect.min64_eq, TcpEffect.lesser]
   split <;> exact ⟨_, rfl⟩
 
 /-- A report below the family floor preserves the whole native row. -/

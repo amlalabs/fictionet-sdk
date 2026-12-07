@@ -26,6 +26,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,10 +77,8 @@ Proves the row-offer obligation for
 
 /-! ## 1. `output.Conn.build` and `output.Built.length` totality -/
 
-theorem wire_total (x : U64) : ∃ w, seq.wire x = ok w := by
-  unfold seq.wire
-  simp only [lift, bind_ok]
-  exact ⟨_, rfl⟩
+theorem wire_total (x : U64) : ∃ w, seq.wire x = ok w :=
+  ⟨_, TcpEffect.wire_eq x⟩
 
 private theorem find_run_covering_loop_total (rows : Slice assemble.Run) (len : Usize) (pos : U64)
     (hlen : len.val ≤ rows.length) :

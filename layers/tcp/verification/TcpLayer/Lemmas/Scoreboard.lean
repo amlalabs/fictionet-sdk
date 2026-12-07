@@ -13,6 +13,7 @@ import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsLostEdge
 import TcpLayer.Effect.Assemble.RunsPipe
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # The run table as the SACK scoreboard, against RFC 6675
 
@@ -178,13 +179,8 @@ theorem mul_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x * y = ok z) :
   exact e.2.1
 
 theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
-    c.val = a.val - b.val := by
-  unfold seq.sub0 at h
-  have hc := ok_inj h
-  rw [← hc]
-  have ha : a.val < 2 ^ 64 := a.hBounds
-  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-  exact Nat.mod_eq_of_lt (by omega)
+    c.val = a.val - b.val :=
+  TcpEffect.sub0_val h
 
 theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
     (h : Slice.index_usize s i = ok v) :
@@ -1459,16 +1455,16 @@ theorem witness_pipe :
   have h1 : assemble.hole_pipe 10#u64 12#u64 12#u64 10#u64 = ok 0#u64 :=
     (TcpEffect.hole_pipe_effect 10#u64 12#u64 12#u64 10#u64 0#u64).mpr <|
       .mk h1_max
-        (by simp [seq.sub0, sat_lit (x := 12#u64) (y := 12#u64) (z := 0#u64) (by simp)])
+        (by simp [TcpEffect.sub0_eq, sat_lit (x := 12#u64) (y := 12#u64) (z := 0#u64) (by simp)])
         h1_min
-        (by simp [seq.sub0, sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp)])
+        (by simp [TcpEffect.sub0_eq, sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp)])
         (add_lit (x := 0#u64) (y := 0#u64) (z := 0#u64) (by simp))
   have h2 : assemble.hole_pipe 20#u64 24#u64 12#u64 10#u64 = ok 4#u64 :=
     (TcpEffect.hole_pipe_effect 20#u64 24#u64 12#u64 10#u64 4#u64).mpr <|
       .mk h2_max
-        (by simp [seq.sub0, sat_lit (x := 24#u64) (y := 20#u64) (z := 4#u64) (by simp)])
+        (by simp [TcpEffect.sub0_eq, sat_lit (x := 24#u64) (y := 20#u64) (z := 4#u64) (by simp)])
         h2_min
-        (by simp [seq.sub0, sat_lit (x := 10#u64) (y := 20#u64) (z := 0#u64) (by simp)])
+        (by simp [TcpEffect.sub0_eq, sat_lit (x := 10#u64) (y := 20#u64) (z := 0#u64) (by simp)])
         (add_lit (x := 4#u64) (y := 0#u64) (z := 4#u64) (by simp))
   exact (TcpEffect.pipe_effect exRows 1#usize 10#u64 24#u64 12#u64 10#u64 4#u64).mpr <|
     .mk (.step (i := 0#usize) (i1 := 1#usize) (by decide)

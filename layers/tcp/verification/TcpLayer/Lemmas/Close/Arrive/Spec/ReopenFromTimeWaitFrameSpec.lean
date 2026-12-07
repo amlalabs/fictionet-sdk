@@ -111,7 +111,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨boundedMss, hmss_min, hmss_v⟩ := TcpEffect.min64_exists peerU64 ours
   have hmss_path : seq.min64 boundedMss c.incarnation.send_cold.path_mss = ok boundedMss := by
-    rw [hpath]; unfold seq.min64
+    rw [hpath]; simp only [TcpEffect.min64_eq, TcpEffect.lesser]
     have hfar : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
     have hlt : boundedMss < seq.FAR := by change boundedMss.val < seq.FAR.val; omega
     simp [hlt]

@@ -38,6 +38,7 @@ import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Seq.Wire
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -62,7 +63,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvOpen
 
 theorem wire_ok (x : U64) : ∃ w, seq.wire x = ok w := by
-  unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+  exact ⟨_, TcpEffect.wire_eq _⟩
 
 theorem can_reopen_time_wait_not_tw_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

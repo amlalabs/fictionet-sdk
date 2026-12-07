@@ -22,6 +22,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -195,7 +196,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
   obtain ⟨kept, hk, h⟩ := bind_ok_inv h
   obtain ⟨room, hr, h⟩ := bind_ok_inv h
   have hkv : kept.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-    unfold conn.Conn.receive_window seq.sub0 at hk
+    unfold conn.Conn.receive_window at hk; simp only [TcpEffect.sub0_eq] at hk
     rw [← ok_inj hk]
     exact TcpLayerScoreboard.sat_val _ _
   have hrv : room.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by

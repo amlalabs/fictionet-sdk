@@ -23,6 +23,8 @@ import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Arrive.Constants
 import Library
 import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Seq.Arm
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -61,7 +63,7 @@ private theorem sat_add_u8_val (a b : U8) :
 
 private theorem sub0_spec (a b : U64) :
     ∃ r : U64, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   exact ⟨core.num.U64.saturating_sub a b, rfl, TcpLayerScoreboard.sat_val a b⟩
 
 theorem paws_rejects_fields_spec {B E : Type}
@@ -127,25 +129,8 @@ theorem paws_rejects_spec {B E : Type}
 theorem seq_arm_spec (base delay : U64) :
     ∃ r : U64, seq.arm base delay = ok r ∧
       r ≠ seq.FAR ∧
-      r.val = min (base.val + delay.val) (seq.FAR.val - 1) := by
-  unfold seq.arm
-  simp only [lift, bind_ok]
-  have hfar := seq.FAR_val_max
-  have hsat := sat_add_u64_val base delay
-  by_cases heq : core.num.U64.saturating_add base delay = seq.FAR
-  · simp only [heq, ↓reduceIte]
-    have hge : (1#u64).val ≤ seq.FAR.val := by rw [hfar]; scalar_tac
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) hge)
-    rw [hz]
-    have h1 : (1#u64).val = 1 := rfl
-    have heq_v : min (base.val + delay.val) U64.max = U64.max := by
-      rw [← hsat, heq, hfar]
-    refine ⟨z, rfl, (fun h => by have h0 := hzv.1; rw [h, h1] at h0; omega), by rw [hzv.1, h1, hfar]; omega⟩
-  · simp only [heq, ↓reduceIte]
-    have hne : (core.num.U64.saturating_add base delay).val ≠ U64.max := by
-      intro hv; exact heq (UScalar.eq_of_val_eq (by rw [hv, hfar]))
-    have hle : (core.num.U64.saturating_add base delay).val ≤ U64.max := by scalar_tac
-    refine ⟨core.num.U64.saturating_add base delay, rfl, heq, by rw [hsat, hfar] at *; omega⟩
+      r.val = min (base.val + delay.val) (seq.FAR.val - 1) :=
+  TcpEffect.arm_exists base delay
 
 theorem set_ack_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -10,6 +10,7 @@ import TcpLayer.Effect.Congestion.CubicWMaxUpdate
 import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Congestion.CubicIdleRestart
 import TcpLayer.Effect.Congestion.CubicUpdateEst
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -182,7 +183,7 @@ theorem cast_u128_to_u64_val (x : U128) (hx : x.val < 2 ^ 64) :
 
 theorem sub0_eq {a b c : U64} (h : seq.sub0 a b = ok c) :
     c = core.num.U64.saturating_sub a b := by
-  unfold seq.sub0 at h
+  simp only [TcpEffect.sub0_eq] at h
   exact (ok_inj h).symm
 
 theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Seq.Sub0
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -199,8 +200,8 @@ theorem window_offered_spec {B E : Type}
     (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
   unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room
-    conn.Conn.update_step seq.sub0
-  simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw, TcpEffect.capacity_lawful lw]
+    conn.Conn.update_step
+  simp only [TcpEffect.sub0_eq, bind_ok, lw.as_ref, TcpEffect.room_lawful lw, TcpEffect.capacity_lawful lw]
   obtain ⟨rm, hrm, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
       (by simpa [Slice.len_val] using hbuf_le))

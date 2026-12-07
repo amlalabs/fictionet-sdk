@@ -14,6 +14,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -68,7 +71,7 @@ theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
     simp only [UScalar.val, BitVec.toNat_ofNat] at *
     simp only [UScalarTy.numBits] at *
     omega
-  unfold conn.Incarnation.flight_beyond_probe flightBeyondProbe probeOctets seq.sub0
+  unfold conn.Incarnation.flight_beyond_probe flightBeyondProbe probeOctets; simp only [TcpEffect.sub0_eq]
   by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
     congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
 
@@ -196,32 +199,17 @@ theorem add_ok_val {ty : UScalarTy} {a b c : UScalar ty} (h : a + b = ok c) :
   simp only [Result.match.ok] at e
   exact e.2.1
 
-private theorem sat_sub_val (a b : U64) :
-    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
-  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
-  have ha := a.hBounds
-  simp only [UScalar.val, BitVec.toNat_ofNat] at *
-  simp only [UScalarTy.numBits] at *
-  omega
-
 theorem sub0_eq (a b : U64) :
     ∃ r : U64, seq.sub0 a b = ok r ∧ r.val = a.val - b.val :=
-  ⟨core.num.U64.saturating_sub a b, rfl, sat_sub_val a b⟩
+  TcpEffect.sub0_exists a b
 
 theorem wire_eq (x : U64) :
-    ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 := by
-  refine ⟨UScalar.cast .U32 (x &&& 4294967295#u64), ?_, ?_⟩
-  · unfold seq.wire; simp [lift]
-  · rw [UScalar.cast_val_eq, UScalar.val_and]
-    have hmask : (4294967295#u64 : U64).val = 2 ^ 32 - 1 := rfl
-    rw [hmask, Nat.and_two_pow_sub_one_eq_mod]
-    simp only [UScalarTy.numBits]
-    exact Nat.mod_eq_of_lt (Nat.mod_lt _ (by decide))
+    ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 :=
+  TcpEffect.wire_exists x
 
 theorem lt32_eq (s t : U32) :
     seq.lt32 s t = ok (TcpProtoSpec.lt32 (UInt32.ofNat s.val) (UInt32.ofNat t.val)) := by
-  unfold seq.lt32
-  simp only [lift, bind_ok]
+  rw [TcpEffect.lt32_eq]
   congr 1
   rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
   have hs := s.hBounds

@@ -17,6 +17,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Congestion.InitialWindowSegments
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -301,12 +302,8 @@ theorem setSlice_eq' (l s : List U8) (h : s.length = l.length) : l.setSlice! 0 s
 
 /-! ## The header -/
 
-theorem wire_val (p : U64) (w : U32) (h : seq.wire p = ok w) : w.val = p.val % 4294967296 := by
-  unfold seq.wire at h
-  simp only [lift, bind_ok] at h
-  rw [← ok_inj h, UScalar.cast_val_eq, TcpLayerAcceptable.and_low]
-  simp only [UScalarTy.numBits]
-  omega
+theorem wire_val (p : U64) (w : U32) (h : seq.wire p = ok w) : w.val = p.val % 4294967296 :=
+  TcpEffect.wire_val h
 
 theorem or_preserves_bit (f m : U8) (k : Nat) (hm : m.val.testBit k = false) :
     (f ||| m).val.testBit k = f.val.testBit k := by

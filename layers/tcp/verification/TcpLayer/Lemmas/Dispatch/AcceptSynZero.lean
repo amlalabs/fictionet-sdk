@@ -22,6 +22,7 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,14 +137,8 @@ theorem bv128_inj (a b : U128) : a.bv = b.bv ↔ a = b := by
   · intro h; rw [h]
 
 theorem seq_wire_spec (p : U64) :
-    ∃ v : U32, seq.wire p = ok v ∧ v.val = p.val % 4294967296 := by
-  unfold seq.wire
-  simp only [lift, bind_ok]
-  refine ⟨UScalar.cast .U32 (p &&& 4294967295#u64), rfl, ?_⟩
-  have hm : (4294967295#u64 : U64).val = 2 ^ 32 - 1 := by decide
-  rw [UScalar.cast_val_eq, UScalar.val_and, hm, Nat.and_two_pow_sub_one_eq_mod]
-  simp only [UScalarTy.numBits]
-  rw [Nat.mod_mod]
+    ∃ v : U32, seq.wire p = ok v ∧ v.val = p.val % 4294967296 :=
+  TcpEffect.wire_exists p
 
 theorem segLen_eq (s : TcpProtoSpec.Segment) (sg : arrive.Seg)
     (hf : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)

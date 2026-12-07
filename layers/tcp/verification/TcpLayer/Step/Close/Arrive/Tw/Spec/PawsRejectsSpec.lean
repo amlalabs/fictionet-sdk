@@ -19,6 +19,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import Library
 import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,7 +42,7 @@ variable {B E : Type}
 
 theorem seq_sub0_spec (a b : U64) :
     ∃ r : U64, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   refine ⟨core.num.U64.saturating_sub a b, rfl, ?_⟩
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
   have ha : a.bv.toNat < 2 ^ 64 := a.bv.isLt

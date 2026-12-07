@@ -9,6 +9,7 @@ public import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.FirstHole
 public import TcpLayer.Effect.Congestion.Flight
 public import TcpLayer.Effect.Congestion.SackWindow
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
@@ -890,7 +891,7 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at *
     rcases repair_cases c.incarnation.congestion.repair with hrep | hrep <;>
       rcases resend_cases c.incarnation.resend with hres | hres | hres <;>
-      simp only [hrep, hres, seq.sub0, lift, bind_ok, uncurry_apply_pair,
+      simp only [hrep, hres, TcpEffect.sub0_eq, lift, bind_ok, uncurry_apply_pair,
         ↓reduceIte, Bool.false_eq_true] at h <;>
       rw [← hrep] at h
     · -- without SACK, nothing owed
@@ -1233,7 +1234,7 @@ theorem witness_plan_lost :
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
     runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
     runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
-    TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1258,7 +1259,7 @@ theorem witness_plan_lost_none :
   simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
     runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
     runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
-    TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -1284,8 +1285,8 @@ theorem witness_sack_recovery :
     runsLawful, exConn, witness_lost_edge, witness_pipe,
     witness_first_hole, TcpEffect.Congestion.flight_eq,
     TcpEffect.Congestion.sack_window_of_sub0 (flight := 14#u64) (pipe := 4#u64) (diff := 10#u64)
-      (by simp [seq.sub0, sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp)]),
-    seq.sub0, TcpEffect.min64_eq, TcpEffect.lesser,
+      (by simp [TcpEffect.sub0_eq, sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp)]),
+    TcpEffect.sub0_eq, TcpEffect.min64_eq, TcpEffect.lesser,
     TcpEffect.max64_eq, TcpEffect.greater, lift,
     sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
     sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),
@@ -1312,7 +1313,7 @@ theorem witness_resent :
     ∃ c', output.Conn.resent bufRef bufMut runsRef runsMut
         (exConn c0 conn.Resend.Lost 8#u64) 10#u64 2#u64 24#u64 = ok c' ∧
       c'.resend = conn.Resend.No := by
-  simp [output.Conn.resent, exConn, seq.sub0, lift,
+  simp [output.Conn.resent, exConn, TcpEffect.sub0_eq, lift,
     add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
     sat_add_lit (x := 0#u64) (y := 2#u64) (z := 2#u64) (by simp),
     sat_add_lit (x := 0#u64) (y := 1#u64) (z := 1#u64) (by simp),
@@ -1337,7 +1338,7 @@ theorem witness_plan_first :
   cases hrc : c0.congestion.recovery <;>
   simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent,
     runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, exConn, witness_first_hole_max,
-    TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, seq.sub0, lift,
+    TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),

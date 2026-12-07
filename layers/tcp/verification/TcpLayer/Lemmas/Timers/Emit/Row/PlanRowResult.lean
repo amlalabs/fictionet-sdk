@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -217,8 +219,7 @@ theorem seat_syn_iss_spec {B E : Type}
       obtain ⟨pm1, hpm1, hpm1v⟩ := seq_sub0_spec row.reopen.prev_max 1#u64
       rw [hpm1, bind_ok]
       have hwire : ∀ x : U64, seq.wire x = ok (UScalar.cast .U32 x) := fun x => by
-        unfold seq.wire
-        simp only [lift, bind_ok]
+        rw [TcpEffect.wire_eq]
         congr 1
         apply UScalar.eq_of_val_eq
         rw [UScalar.cast_val_eq, UScalar.cast_val_eq]
@@ -234,8 +235,7 @@ theorem seat_syn_iss_spec {B E : Type}
         rfl
       have hlt32 : ∀ a b : U32, seq.lt32 a b = ok (lt32 (UInt32.ofNat a.val) (UInt32.ofNat b.val)) := by
         intro s t
-        unfold seq.lt32
-        simp only [lift, bind_ok]
+        rw [TcpEffect.lt32_eq]
         congr 1
         rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
         have hs := s.hBounds

@@ -25,6 +25,8 @@ import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Arrive.PawsRejects
+import TcpLayer.Effect.Seq.Le32
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -281,10 +283,10 @@ theorem note_timestamp_eq {B E : Type}
     obtain ⟨v, e⟩ := p
     have le32 : seq.le32 x.incarnation.ts_recent v =
         ok (decide (core.num.U32.wrapping_sub v x.incarnation.ts_recent < 2147483648#u32)) := by
-      unfold seq.le32; simp only [lift, bind_ok]
+      simp only [TcpEffect.le32_eq]
     have sub0 : seq.sub0 x.now x.incarnation.recv_cold.ts_recent_at =
         ok (core.num.U64.saturating_sub x.now x.incarnation.recv_cold.ts_recent_at) := by
-      unfold seq.sub0; rfl
+      exact TcpEffect.sub0_eq _ _
     dsimp only
     split_ifs with covers newer idle
     · exact .newer hs hpos covers (by rw [le32, decide_eq_true newer])

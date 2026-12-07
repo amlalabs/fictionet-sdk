@@ -14,6 +14,7 @@ import TcpLayer.Effect.Congestion.Covers
 import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Congestion.LoweredBeforeData
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,15 +68,8 @@ theorem div_ok_val {a b c : U64} (h : a / b = ok c) : b.val ≠ 0 ∧ c.val = a.
   rw [hz] at h
   exact ⟨hnz, by rw [← ok_inj h, hzv]⟩
 
-theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) : c.val = a.val - b.val := by
-  unfold seq.sub0 at h
-  rw [← ok_inj h]
-  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val,
-    BitVec.toNat_ofNat, Nat.zero_max]
-  apply Nat.mod_eq_of_lt
-  have ha := a.hBounds
-  simp only [UScalarTy.numBits] at ha ⊢
-  omega
+theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) : c.val = a.val - b.val :=
+  TcpEffect.sub0_val h
 
 theorem covers_val {a r : U64} {b : Bool} (h : congestion.covers a r = ok b) :
     (b = true ↔ r.val < a.val - 1) := by

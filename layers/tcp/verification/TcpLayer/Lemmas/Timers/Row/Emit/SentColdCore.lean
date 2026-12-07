@@ -39,6 +39,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -377,12 +378,12 @@ theorem write_total_of_ready {B E : Type}
           ok (c, ack1)
         else ok (c, 0#u32)) = ok (c, ack) := by
       split
-      · unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+      · exact ⟨_, by rw [TcpEffect.wire_eq, bind_ok]⟩
       · exact ⟨0#u32, rfl⟩
     obtain ⟨ack, hack_eq⟩ := hack_ex
     rw [hack_eq, bind_ok]; simp only [uncurry_apply_pair]
     have hwire_seq : ∃ sq : U32, seq.wire b.plan.seq = ok sq := by
-      unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+      exact ⟨_, TcpEffect.wire_eq _⟩
     obtain ⟨sq, hsq⟩ := hwire_seq
     obtain ⟨⟨s1, back⟩, hs1, _, hs1l, hback⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out

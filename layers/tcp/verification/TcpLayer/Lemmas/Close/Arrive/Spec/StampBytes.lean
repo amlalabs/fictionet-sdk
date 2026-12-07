@@ -32,6 +32,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -377,7 +378,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     · let u_new : U64 := core.num.U64.saturating_add (core.num.U64.saturating_add seq.CYCLE 1#u64)
         (core.num.U64.saturating_sub c.incarnation.send_cold.urgent (core.num.U64.saturating_add c.incarnation.send.iss 1#u64))
       refine ⟨{ c.incarnation.send_cold with urgent := u_new }, ?_⟩
-      simp only [hu, ↓reduceIte, lift, seq.sub0, bind_ok, u_new]
+      simp only [hu, ↓reduceIte, lift, TcpEffect.sub0_eq, bind_ok, u_new]
   obtain ⟨sc', hseat_run⟩ := hseat_ok
   have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with incarnation.cold_mask := cm1 } := by
     unfold user.Conn.start_sending

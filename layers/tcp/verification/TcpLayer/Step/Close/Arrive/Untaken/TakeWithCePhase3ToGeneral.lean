@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -117,7 +118,7 @@ theorem take_with_ce_phase3_to_general
         have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (some row) := hrow
         rw [hrow1] at ho; obtain rfl := ok_inj ho
         rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
-        have hwire : ∃ w, seq.wire row.recv.next = ok w := by unfold seq.wire; simp [lift]
+        have hwire : ∃ w, seq.wire row.recv.next = ok w := by exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨wr, hwr⟩ := hwire
         have hreach : ∃ b, seq.reached row.timers.wake now1 = ok b := by
           exact TcpLayerTier1.reached_ok _ _

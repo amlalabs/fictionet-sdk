@@ -30,6 +30,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Seq.InWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,7 +395,7 @@ theorem arrive_reset_check_sync_spec {B E : Type}
     obtain ⟨win, hwin, -⟩ := receive_window_spec bR bM eR eM c
     rw [hwin, bind_ok]
     have hin : ∃ b : Bool, seq.in_window c.incarnation.recv.next win pos = ok b := by
-      unfold seq.in_window; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+      exact ⟨_, TcpEffect.in_window_eq _ _ _⟩
     obtain ⟨b, hb⟩ := hin
     rw [hb, bind_ok]
     cases b with

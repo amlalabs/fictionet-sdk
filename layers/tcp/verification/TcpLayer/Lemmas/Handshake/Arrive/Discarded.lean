@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Seq.Wire
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -200,7 +201,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
             · subst hja; simpa [s1] using hrow_at.symm
             · simp [hja, s1]), rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
-          unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+          exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
           exact TcpLayerTier1.reached_ok _ _
         have hmut1_s1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -389,7 +390,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   · rw [ite_eq_left_of_eq_true _ _ (eq_true htext_pos)]
                     have htext_gt0 : 0 < text.val := htext_pos
                     obtain ⟨w_una, hw_una⟩ : ∃ w, seq.wire row.send.una = ok w := by
-                      unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+                      exact ⟨_, TcpEffect.wire_eq _⟩
                     obtain ⟨rwnd, hrwnd⟩ : ∃ w, conn.Conn.receive_window
                         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

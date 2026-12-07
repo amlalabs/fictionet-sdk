@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Seq.Wire
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -229,7 +230,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hmut, bind_ok] at htk
   simp only [uncurry_apply_pair] at htk
   obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
-    unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    exact ⟨_, TcpEffect.wire_eq _⟩
   have hback : ∀ r', r' = row → TcpObsEq mem { s1 with rows := back (some r') } s1 := by
     intro r' h; subst h; exact obs_back mem laws s1 at_ r' back hmut
   simp only [hwire, TcpLayerTier1.reached_eq_le_lt, bind_ok, uncurry_apply_pair] at htk
@@ -331,7 +332,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   · rw [ite_eq_left_of_eq_true _ _ (eq_true htp)] at htk
     have htext_gt0 : 0 < text.val := htp
     obtain ⟨w_una, hw_una⟩ : ∃ w, seq.wire row.send.una = ok w := by
-      unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+      exact ⟨_, TcpEffect.wire_eq _⟩
     obtain ⟨rwnd, hrwnd⟩ : ∃ w, conn.Conn.receive_window
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

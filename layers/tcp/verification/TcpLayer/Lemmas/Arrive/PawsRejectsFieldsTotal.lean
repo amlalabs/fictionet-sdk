@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.PawsRejectsFields
+import TcpLayer.Effect.Seq.Lt32
 
 /-! # `paws_rejects_fields` always answers
 
@@ -35,7 +36,7 @@ theorem paws_rejects_fields_run (row : conn.Conn B E) (flags : U8) (stamps : Opt
       | some p =>
         obtain ⟨value, echo⟩ := p
         obtain ⟨older, lt32⟩ : ∃ older, seq.lt32 value row.incarnation.ts_recent = ok older := by
-          unfold seq.lt32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+          exact ⟨_, TcpEffect.lt32_eq _ _⟩
         cases older
         · exact ⟨_, .notOlder readRst agreed rfl lt32⟩
         · obtain ⟨elapsed, sub0, -⟩ := Library.ok_of_spec

@@ -370,7 +370,7 @@ theorem isTimeWaitDue_eq_true_iff {B E : Type} (c : conn.Conn B E) (now : U64) :
 /-- `Conn::time_wait_due` equals `ok (isTimeWaitDue c now)`. -/
 theorem time_wait_due_spec (c : conn.Conn B E) (now : U64) :
     conn.Conn.time_wait_due iR iM eR eM c now = ok (isTimeWaitDue c now) := by
-  unfold conn.Conn.time_wait_due seq.reached isTimeWaitDue
+  unfold conn.Conn.time_wait_due isTimeWaitDue; simp only [TcpLayerTier1.reached_eq_le_lt]
   cases hst : c.state <;> simp [hst]
   by_cases hlt : c.timers.time_wait < seq.FAR
   · by_cases hle : now ≥ c.timers.time_wait

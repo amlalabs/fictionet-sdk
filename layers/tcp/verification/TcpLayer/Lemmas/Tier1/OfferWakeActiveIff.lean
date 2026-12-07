@@ -25,6 +25,7 @@ import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -2603,7 +2604,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     all_goals
       unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent conn.Conn.tx_tsval
         conn.Conn.syn_timestamp_offer connSynTimestampOffer
-      simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN_eq, arrive.ACK_eq, seq.wire, lift, bind_ok,
+      simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN_eq, arrive.ACK_eq, TcpEffect.wire_eq, lift, bind_ok,
         uncurry_apply_pair,
         show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
         show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,

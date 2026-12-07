@@ -113,6 +113,9 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Ring.Commit
+import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # RFC acceptance: the TCP layer
 
@@ -459,8 +462,8 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
-  have hw : seq.wire c.incarnation.recv.next = ok (UScalar.cast .U32 (c.incarnation.recv.next &&& 4294967295#u64)) := by
-    unfold seq.wire; simp [lift]
+  have hw : seq.wire c.incarnation.recv.next = ok (UScalar.cast .U32 (c.incarnation.recv.next &&& 4294967295#u64)) :=
+    TcpEffect.wire_eq _
   rw [hw, bind_ok]
   have hne : (sg.seq = UScalar.cast .U32 (c.incarnation.recv.next &&& 4294967295#u64)) = False := by
     simp [hseq_ne _ hw]
@@ -668,7 +671,7 @@ theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Se
 
 theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val := by
   obtain ⟨r, hr, hv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec a b)
-  unfold seq.sub0 at hr
+  rw [TcpEffect.sub0_eq] at hr
   rw [← TcpLayerArrive.ok_inj hr] at hv
   exact hv
 
@@ -693,9 +696,9 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered
     conn.Conn.receive_window
-    conn.Conn.update_step conn.Conn.room seq.sub0
+    conn.Conn.update_step conn.Conn.room
     seq.LIMIT
-  simp only [hst, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
+  simp only [TcpEffect.sub0_eq, hst, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
     TcpEffect.min64_eq, TcpEffect.lesser]
   step*
   all_goals first
@@ -768,7 +771,7 @@ theorem write_T (w : U16) : ∃ out',
   rw [needs_full_header_T, bind_ok]
   have h2 : (16#u8 &&& 16#u8 != 0#u8) = true := by decide
   simp only [rowT, rowA, ackPlan, arrive.ACK_eq, Bool.false_eq_true, ↓reduceIte, h2, bind_ok,
-    uncurry_apply_pair, seq.wire, lift]
+    uncurry_apply_pair, TcpEffect.wire_eq]
   obtain ⟨⟨s1, back⟩, hs1, -, hs1l, hback⟩ := TcpLayerAcceptable.ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := 20#usize }
       (sl (List.replicate 20 0#u8)) (by simp [sl, Slice.length]))
@@ -1521,7 +1524,7 @@ theorem sat_sub_u64_eq (a b c : U64) (h : a.val - b.val = c.val) :
 
 /-- `seq.sub0` on numbers. -/
 theorem sub0_lit {a b prev : U64} (h : a.val - b.val = prev.val) : seq.sub0 a b = ok prev := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   rw [sat_sub_u64_eq a b prev h]
 
 def testCubicCong : congestion.Congestion where
@@ -2223,7 +2226,7 @@ theorem outgoing_row_reports_wit (rep : conn.Reports) :
     ∃ out, output.Conn.outgoing asRef asMut asRefRuns asMutRuns { row with reports := rep } ackPlan 0#u16 = ok out := by
   unfold output.Conn.outgoing output.Conn.options fictionet_proto_tcp.segment.Summary.absent
     conn.Conn.syn_timestamp_offer
-  simp only [row, noRuns, defEcn, defSendCold, conn.SendCold.EMPTY, defSettings, ackPlan, arrive.ACK_eq, arrive.SYN_eq, seq.wire, lift, bind_ok,
+  simp only [row, noRuns, defEcn, defSendCold, conn.SendCold.EMPTY, defSettings, ackPlan, arrive.ACK_eq, arrive.SYN_eq, TcpEffect.wire_eq, lift, bind_ok,
     uncurry_apply_pair, show (16#u8 &&& 16#u8 != 0#u8) = true from by decide,
     show (16#u8 &&& 2#u8 != 0#u8) = false from by decide,
     show ¬ ((0#usize : Usize) > 0#usize) from by decide, decide_false,
@@ -2580,9 +2583,9 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
-  unfold output.Conn.retransmit_timeout seq.sub0
+  unfold output.Conn.retransmit_timeout
     conn.ReopenState.has_saved arrive.Conn.close_row
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
+  simp only [TcpEffect.sub0_eq, TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by
     (unfold conn.Conn.clear_limited_transmit; rewrite [conn.COLD_LIMITED_eq])
@@ -2779,7 +2782,7 @@ theorem note_urgent_row_wit (rep : conn.Reports) :
     obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec 4294967296#u64 0#u32 (by decide))
     rw [hp]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hpv]; decide))
   have hnote : ∃ c_urg, arrive.Conn.note_urgent asRef asMut asRefRuns asMutRuns { row with reports := rep } ackSegR 4294967296#u64 = ok c_urg := by
-    unfold arrive.Conn.note_urgent seq.sub0
+    unfold arrive.Conn.note_urgent; simp only [TcpEffect.sub0_eq]
     simp only [row, ackSegR, lift, bind_ok]
     have h0 : (UScalar.cast UScalarTy.U64 (0#usize : Usize)) = 0#u64 := UScalar.eq_of_val_eq (by simp)
     have h1 : (UScalar.cast_fromBool UScalarTy.U64 false) = 0#u64 := UScalar.eq_of_val_eq (by simp)
@@ -2795,7 +2798,7 @@ theorem note_urgent_row_wit (rep : conn.Reports) :
     exact ⟨_, rfl⟩
   obtain ⟨c_urg, hcu⟩ := hnote
   refine ⟨c_urg, core.num.U64.saturating_sub c_urg.incarnation.recv.urgent c_urg.incarnation.recv_cold.consumed, hup, hcu, ?_⟩
-  unfold conn.Conn.urgent_remaining seq.sub0; simp
+  exact TcpEffect.sub0_eq _ _
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
   (witness := by
@@ -3090,7 +3093,7 @@ def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
 
 theorem owe_challenge_throttled_wit :
     conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok chalThrottledRow := by
-  unfold conn.Conn.owe_challenge_ack seq.sub0
+  unfold conn.Conn.owe_challenge_ack; simp only [TcpEffect.sub0_eq]
   simp only [bind_ok]
   rw [sat_sub_u64_eq chalThrottledRow.now chalThrottledRow.incarnation.challenge.window_ms 400#u64 (by decide)]
   rw [ite_eq_right (show ¬ ((decide (chalThrottledRow.incarnation.challenge.count = 0#u32) ||
@@ -3618,7 +3621,7 @@ theorem plan_row_reopen_wit :
   obtain ⟨iss, hiss⟩ := isn_v4_ok (Array.repeat 32#usize 0#u8)
   have hiss' : isn (Array.repeat 32#usize 0#u8) reopenRow.incarnation.ends 0#u64 = ok iss := hiss
   rw [hiss', bind_ok]
-  simp only [reopenRow, defReopen, ↓reduceIte, seq.sub0, seq.wire, seq.lt32, lift, bind_ok]
+  simp only [reopenRow, defReopen, ↓reduceIte, TcpEffect.sub0_eq, TcpEffect.wire_eq, TcpEffect.lt32_eq, lift, bind_ok]
   have hiss1 : ∃ iss1 : U32,
       (if (decide (0#u32 < core.num.U32.wrapping_sub iss
             (UScalar.cast UScalarTy.U32 (core.num.U64.saturating_sub 100#u64 1#u64 &&& 4294967295#u64))) &&
@@ -3677,7 +3680,7 @@ theorem plan_row_reopen_wit :
     unfold output.Conn.full_header_len output.Conn.outgoing output.Conn.options
       fictionet_proto_tcp.segment.Summary.absent conn.Conn.syn_timestamp_offer conn.Conn.tx_tsval
     simp only [hrc, hag, he, hecn, hts, hfl, htxt, row, defEcn, defSendCold, conn.SendCold.EMPTY, arrive.SYN_eq, arrive.ACK_eq,
-      seq.wire, lift, bind_ok, uncurry_apply_pair,
+      TcpEffect.wire_eq, lift, bind_ok, uncurry_apply_pair,
       show (2#u8 &&& 16#u8 != 0#u8) = false from by decide,
       show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
       show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,
@@ -3789,7 +3792,7 @@ theorem reset_tw_ok :
 
 theorem owe_chal_tw_ok :
     ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
-  unfold conn.Conn.owe_challenge_ack seq.sub0
+  unfold conn.Conn.owe_challenge_ack; simp only [TcpEffect.sub0_eq]
   simp only [bind_ok]
   rw [sat_sub_u64_eq twSavedRow.now twSavedRow.incarnation.challenge.window_ms 0#u64 (by decide)]
   rw [ite_eq_left (show (decide (twSavedRow.incarnation.challenge.count = 0#u32) ||

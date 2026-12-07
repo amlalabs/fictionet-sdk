@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Le32
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # `Conn::arrive_open`'s header-predicted branches, by the functions they call
 
@@ -159,7 +161,7 @@ theorem arrive_open_pred_data_spec {B E : Type}
          | some p =>
            obtain ⟨v, e⟩ := p
            rw [hss] at hts3
-           simp only [uncurry_apply_pair, seq.le32, seq.sub0, lift, bind_ok,
+           simp only [uncurry_apply_pair, TcpEffect.le32_eq, TcpEffect.sub0_eq, lift, bind_ok,
              arrive.TS_IDLE_LIMIT_MS_eq, decide_eq_true_eq] at hts3
            dsimp only
            split_ifs at hts3 ⊢ <;>

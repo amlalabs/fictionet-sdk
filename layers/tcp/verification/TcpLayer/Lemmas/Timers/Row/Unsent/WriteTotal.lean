@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Effect.Seq.Wire
 
 /-! # TcpLayerTopTimersRowUnsent: write total from a built segment -/
 
@@ -47,13 +48,8 @@ section Section3_WriteTotalAndReading
 private theorem u64_add_val {a b c : U64} (h : a + b = ok c) : c.val = a.val + b.val :=
   add_ok a b c h
 
-private theorem wire_total (x : U64) : ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 := by
-  unfold seq.wire
-  simp only [lift, bind_ok]
-  refine ⟨UScalar.cast .U32 (x &&& 4294967295#u64), rfl, ?_⟩
-  rw [UScalar.cast_val_eq, TcpLayerAcceptable.and_low]
-  simp only [UScalarTy.numBits]
-  rw [show (2 ^ 32 : Nat) = 4294967296 from rfl, Nat.mod_mod]
+private theorem wire_total (x : U64) : ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 :=
+  TcpEffect.wire_exists x
 
 private theorem tx_tsval_total {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

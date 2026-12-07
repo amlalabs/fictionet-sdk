@@ -26,6 +26,7 @@ import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,7 +70,7 @@ theorem uscalar_ge_iff {ty : UScalarTy} (a b : UScalar ty) : (a >= b) ↔ b.val 
 
 theorem seq_sub0_spec (a b : U64) :
     ∃ r, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   refine ⟨core.num.U64.saturating_sub a b, rfl, ?_⟩
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
   have ha := a.hBounds

@@ -2,6 +2,9 @@ import FictionetLayerTcp
 import TcpProtoSpec
 import TcpSerialEquivalence
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.InWindow
+import TcpLayer.Effect.Seq.LiftSeq
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # The acceptability test against RFC 9293, Table 6
 
@@ -140,16 +143,12 @@ theorem and_low (x : U64) : (x &&& 4294967295#u64).val = x.val % 4294967296 := b
   rw [this, Nat.and_two_pow_sub_one_eq_mod]
 
 theorem sub0_spec (a b : U64) : seq.sub0 a b ⦃ r => r.val = a.val - b.val ⦄ := by
-  simp only [seq.sub0, core.num.U64.saturating_sub, UScalar.saturating_sub, WP.spec_ok]
-  have ha := a.hBounds
-  simp only [UScalar.val, BitVec.toNat_ofNat] at *
-  simp only [UScalarTy.numBits] at *
-  omega
+  simp only [TcpEffect.sub0_eq, Library.u64_saturating_sub_val, WP.spec_ok]
 
 theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
     seq.lift_seq base s ⦃ p => p.val = lifted base.val s.val ⦄ := by
-  unfold seq.lift_seq
-  simp only [seq.CYCLE_eq, seq.HALF_eq, lift, bind_ok]
+  simp only [TcpEffect.lift_seq_eq, TcpEffect.liftSeq, TcpEffect.liftDistance]
+  simp only [seq.CYCLE_eq, seq.HALF_eq]
   have hs : s.val < 4294967296 := by scalar_tac
   have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
@@ -191,8 +190,7 @@ theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
       have h1 : (4294967296#u64 : U64).val = 4294967296 := rfl
       rw [h1]
       omega
-    step with sub0_spec as ⟨r, hr⟩
-    rw [hr, hsub]
+    simp only [WP.spec_ok, Library.u64_saturating_sub_val, hsub]
     unfold lifted
     have hnot : ¬ dist base.val s.val < 2147483648 := by omega
     simp only [hnot, ↓reduceIte]
@@ -201,8 +199,8 @@ theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
 
 theorem in_window_spec (n w p : U64) (h : n.val + w.val < 2 ^ 64) :
     seq.in_window n w p ⦃ b => b = decide (n.val ≤ p.val ∧ p.val < n.val + w.val) ⦄ := by
-  unfold seq.in_window
-  simp only [lift, bind_ok, WP.spec_ok]
+  simp only [TcpEffect.in_window_eq]
+  simp only [WP.spec_ok]
   have h64 : UScalar.size UScalarTy.U64 = 2 ^ 64 := by
     rw [UScalar.size_def, UScalarTy.U64_numBits_eq]
   have hadd : (core.num.U64.wrapping_add n w).val = n.val + w.val := by

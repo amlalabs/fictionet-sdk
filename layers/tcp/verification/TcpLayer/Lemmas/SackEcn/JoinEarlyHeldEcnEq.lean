@@ -18,6 +18,8 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.LossThreshold
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,27 +166,12 @@ theorem div_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x / y = ok z) :
   exact ⟨hnz, by rw [← ok_inj h, hwv]⟩
 
 theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
-    c.val = a.val - b.val := by
-  unfold seq.sub0 at h
-  have hc := ok_inj h
-  rw [← hc]
-  have ha : a.val < 2 ^ 64 := a.hBounds
-  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-  exact Nat.mod_eq_of_lt (by omega)
+    c.val = a.val - b.val :=
+  TcpEffect.sub0_val h
 
 theorem wire_val {x : U64} {y : U32} (h : seq.wire x = ok y) :
-    y.val = x.val % 4294967296 := by
-  unfold seq.wire at h
-  simp only [lift, bind_ok] at h
-  have hy := ok_inj h
-  subst hy
-  have h1 : (UScalar.cast .U32 (x &&& 4294967295#u64)).val =
-      (x &&& 4294967295#u64).val % 2 ^ 32 := by
-    simp only [UScalar.cast, UScalar.val, BitVec.toNat_setWidth]; rfl
-  rw [h1, UScalar.val_and]
-  have hm : (4294967295#u64 : U64).val = 2 ^ 32 - 1 := by decide
-  rw [hm, Nat.and_two_pow_sub_one_eq_mod]
-  norm_num
+    y.val = x.val % 4294967296 :=
+  TcpEffect.wire_val h
 
 /-- Row `i` of a list of rows of a run table; a place past the list reads as
 the empty run. A local notation, so no theorem signature mentions a

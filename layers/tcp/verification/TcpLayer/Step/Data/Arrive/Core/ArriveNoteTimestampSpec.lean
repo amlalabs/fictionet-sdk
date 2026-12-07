@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Seq.Le32
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,7 +48,7 @@ theorem arrive_note_timestamp_spec {B E : Type}
       obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext)
       by_cases hle : pos ≤ c.incarnation.last_ack_sent
       · obtain ⟨b, hb⟩ : ∃ b : Bool, seq.le32 c.incarnation.ts_recent val = ok b := by
-          unfold seq.le32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+          exact ⟨_, TcpEffect.le32_eq _ _⟩
         cases b
         · obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.incarnation.recv_cold.ts_recent_at)
           by_cases hgt : 2073600000#u64 < diff

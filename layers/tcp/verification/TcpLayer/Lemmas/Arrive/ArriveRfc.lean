@@ -21,6 +21,7 @@ import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Seq.InWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -369,8 +370,7 @@ theorem arrive_reset_eq (y d : conn.Conn B E) (seq : U32)
     have hpe : p.val ≠ y.incarnation.recv.next.val := fun e => he (UScalar.eq_of_val_eq e)
     obtain ⟨W, hWe, hWv⟩ := receive_window_eq iR iM eR eM y
     rw [hWe, bind_ok] at h
-    unfold fictionet_layer_tcp.seq.in_window at h
-    simp only [lift, bind_ok] at h
+    simp only [TcpEffect.in_window_eq, bind_ok] at h
     have hW_le : W.val ≤ 1073741824 := by rw [hWv]; exact hW
     have hsum : (core.num.U64.wrapping_add y.incarnation.recv.next W).val = y.incarnation.recv.next.val + W.val := by
       rw [core.num.U64.wrapping_add_val_eq]

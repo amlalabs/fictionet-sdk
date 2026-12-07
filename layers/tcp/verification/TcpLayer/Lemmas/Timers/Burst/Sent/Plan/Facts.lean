@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Effect.Seq.Reached
 
 /-! # TcpLayerTopTimersBurstSent: PlanFacts, PlanKind and PlanCursor -/
 
@@ -125,7 +126,7 @@ theorem PlanCursor.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Pl
   · exact Or.inr (Or.inr (Or.inl fin))
   · obtain ⟨reached, atUna⟩ := reached
     refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, atUna⟩)))
-    simp only [seq.reached, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
+    simp only [TcpLayerTier1.reached_eq_le_lt, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
       UScalar.le_equiv, UScalar.lt_equiv] at reached ⊢
     exact ⟨reached.1.trans (rowAtClock_mono clock row), reached.2⟩
   · exact Or.inr (Or.inr (Or.inr (Or.inr limited)))

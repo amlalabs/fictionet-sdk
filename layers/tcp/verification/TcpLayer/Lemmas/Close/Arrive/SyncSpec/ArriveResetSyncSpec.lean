@@ -31,6 +31,9 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Seq.InWindow
+import TcpLayer.Effect.Seq.Le32
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,7 +63,7 @@ duplicating Aeneas plumbing.
 
 theorem seq_sub0_spec (a b : U64) :
     ∃ r : U64, seq.sub0 a b = ok r ∧ r.val = a.val - b.val := by
-  unfold seq.sub0
+  simp only [TcpEffect.sub0_eq]
   refine ⟨core.num.U64.saturating_sub a b, rfl, ?_⟩
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
   have ha : a.bv.toNat < 2 ^ 64 := a.bv.isLt
@@ -68,10 +71,9 @@ theorem seq_sub0_spec (a b : U64) :
 
 theorem seq_le32_spec (a b : U32) :
     seq.le32 a b = ok (TcpProtoSpec.le32 (UInt32.ofNat a.val) (UInt32.ofNat b.val)) := by
-  unfold seq.le32 TcpProtoSpec.le32
+  unfold TcpProtoSpec.le32; simp only [TcpEffect.le32_eq]
   rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
   unfold TcpProtoSpec.Before.lt32
-  simp only [lift, bind_ok]
   have hsub : (core.num.U32.wrapping_sub b a).val =
       (UInt32.ofNat b.val - UInt32.ofNat a.val).toNat := by
     change (b.bv - a.bv).toNat = (BitVec.ofNat 32 b.val - BitVec.ofNat 32 a.val).toNat
@@ -530,8 +532,7 @@ private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
       omega)
   have hinw : seq.in_window c.incarnation.recv.next wnd pos =
       ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
-    unfold seq.in_window
-    simp only [lift, bind_ok]
+    rw [TcpEffect.in_window_eq]
     congr 1
     by_cases h1 : c.incarnation.recv.next <= pos
     · have h1v : c.incarnation.recv.next.val ≤ pos.val := h1

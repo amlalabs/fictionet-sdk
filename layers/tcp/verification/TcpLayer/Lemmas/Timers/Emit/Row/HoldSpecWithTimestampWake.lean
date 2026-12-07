@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Sub0
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -119,7 +120,7 @@ theorem seat_iss_spec {B E : Type}
   refine ⟨start, hsv, by omega, hlim, ?_⟩
   cases hua : row.incarnation.send_cold.urgent_active with
   | true =>
-    simp only [↓reduceIte, lift, seq.sub0, bind_ok]
+    simp only [↓reduceIte, lift, TcpEffect.sub0_eq, bind_ok]
     exact ⟨_, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]

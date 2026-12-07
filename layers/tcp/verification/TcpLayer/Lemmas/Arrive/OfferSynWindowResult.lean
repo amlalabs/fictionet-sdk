@@ -12,6 +12,8 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -166,8 +168,8 @@ theorem segment_length_spec (sg : arrive.Seg) (h : sg.text.val < 4294967296) :
 
 theorem lt32_spec (s t : U32) :
     seq.lt32 s t ⦃ b => b = TcpProtoSpec.lt32 (UInt32.ofNat s.val) (UInt32.ofNat t.val) ⦄ := by
-  unfold seq.lt32
-  step*
+  simp only [TcpEffect.lt32_eq, WP.spec_ok]
+  set d := core.num.U32.wrapping_sub t s
   rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
   have hs := s.hBounds
   have ht := t.hBounds
@@ -176,10 +178,8 @@ theorem lt32_spec (s t : U32) :
   have hd := UInt32.toNat_sub (UInt32.ofNat t.val) (UInt32.ofNat s.val)
   rw [hsv, htv] at hd
   have hdv : d.val = (2 ^ 32 - s.val + t.val) % 2 ^ 32 := by
-    rw [d_post]
-    change (t.bv - s.bv).toNat = _
-    rw [BitVec.toNat_sub]
-    rfl
+    dsimp only [d]
+    rw [core.num.U32.wrapping_sub_val_eq, UScalar.size_def, UScalarTy.U32_numBits_eq, Nat.add_comm]
   simp only [TcpProtoSpec.Before.lt32, hd, ← hdv]
   have h1 : (0#u32 < d) ↔ 0 < d.val := by constructor <;> intro h <;> scalar_tac
   have h2 : (d < 2147483648#u32) ↔ d.val < 2 ^ 31 := by constructor <;> intro h <;> scalar_tac
@@ -560,10 +560,8 @@ theorem bool_logic (P inW r : Bool) (Q V : Prop) (hpv : P = true ↔ (r = false 
   rw [e]
   cases P <;> cases inW <;> cases r <;> simp_all
 
-theorem wire_val (x : U64) : ∃ w, seq.wire x = ok w ∧ w.val = x.val % 4294967296 := by
-  refine ⟨UScalar.cast .U32 (x &&& 4294967295#u64), ?_, ?_⟩
-  · simp [seq.wire, lift]
-  · rw [UScalar.cast_val_eq, and_low]; simp
+theorem wire_val (x : U64) : ∃ w, seq.wire x = ok w ∧ w.val = x.val % 4294967296 :=
+  TcpEffect.wire_exists x
 
 theorem uscalar_lt_iff {ty : UScalarTy} (a b : UScalar ty) : (a < b) ↔ a.val < b.val := by
   constructor <;> intro h <;> scalar_tac
