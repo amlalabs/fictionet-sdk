@@ -81,7 +81,7 @@ structure StepCompleteReasm4Facts (cfg : HostConfig) (ch : Choices) (q : State) 
   mem : (k, r) ∈ q.reasm
   key_v4 : (∃ s d pr i, k = .v4 s d pr i)
   finished : Finished r n z
-  fits : z.header.length + n ≤ limit4 cfg
+  fits : FitsReassembly4 cfg q.reassembly_data4 z.header.length n
   reassembles : Reassembles r.fragments n body
   ecn : ReassemblyEcn r.fragments code
   full_eq : full = reassembledEcn4 z.header n code ++ body
@@ -138,7 +138,7 @@ structure StepCompleteReasmIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : Sta
   mem : (k, r) ∈ q.reasm
   key_v4 : (∃ s d pr i, k = .v4 s d pr i)
   finished : Finished r n z
-  fits : z.header.length + n ≤ limit4 cfg
+  fits : FitsReassembly4 cfg q.reassembly_data4 z.header.length n
   reassembles : Reassembles r.fragments n body
   ecn : ReassemblyEcn r.fragments code
   full_eq : full = reassembledEcn4 z.header n code ++ body
@@ -205,7 +205,7 @@ structure Reasm4IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (l
   body : List UInt8
   code : Nat
   queue_full : q.ring ≤ q.owed.length
-  fits : zero.header.length + length ≤ limit4 cfg
+  fits : FitsReassembly4 cfg q.reassembly_data4 zero.header.length length
   reassembles : Reassembles r.fragments length body
   ecn : ReassemblyEcn r.fragments code
   icmp_protocol : FictionetSpec.Ip.v4Protocol (reassembledEcn4 zero.header length code ++ body) = 1
@@ -215,7 +215,7 @@ structure Reasm4FinishedDrop (cfg : HostConfig) (q : State) (r : Reassembly) whe
   length : Nat
   zero : Zero
   finished : Finished r length zero
-  reason : limit4 cfg < zero.header.length + length ∨ Nonempty (Reasm4IcmpQueueFull cfg q r length zero)
+  reason : ¬ FitsReassembly4 cfg q.reassembly_data4 zero.header.length length ∨ Nonempty (Reasm4IcmpQueueFull cfg q r length zero)
 
 /-- The reason an IPv4 reassembly was dropped. -/
 inductive Reasm4DropReason (cfg : HostConfig) (q : State) (r : Reassembly) where

@@ -1,0 +1,102 @@
+import FictionetLayerIp
+import Library
+
+/-! The IPv4 reassembly result after header reconstruction succeeds.
+
+A completed datagram is held when it has an upper recipient. Otherwise IP
+processes local ICMP where applicable and frees the completed slot.
+`reassembled_eq` is the only proof that unfolds `v4.reassembled`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip
+set_option autoImplicit false
+
+namespace IpEffect
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+local notation "Above" => fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Datagram (Slice U8))
+  (fictionet_interface_datagrams.Errored (Slice U8))
+
+def castNot (cast : v4.Cast4) : Result Bool :=
+  match cast with
+  | .Ours => ok false
+  | .Broadcast => ok false
+  | .Multicast => ok false
+  | .Not => ok true
+  | .Acquiring => ok false
+
+def castOurs (cast : v4.Cast4) : Result Bool :=
+  match cast with
+  | .Ours => ok true
+  | .Broadcast => ok false
+  | .Multicast => ok false
+  | .Not => ok false
+  | .Acquiring => ok false
+
+theorem reassembled_eq
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (idx : Usize)
+    {slot : reasm.Slot} {unit unit1 : Slice U8}
+    {back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r_mut : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {first ecn : U8} {ou : Option Above}
+    (hslot : reasm.Reassembly.slot mem s.reasm idx = ok slot)
+    (hmut : reasm.Reassembly.unit_mut mem s.reasm idx = ok (unit, back))
+    (hfirst : Slice.index_usize unit 1#usize = ok first)
+    (hecn : reasm.ecn_of slot.ecn first = ok ecn)
+    (hjoin : fictionet_proto_ip.ipv4.rejoin unit slot.head ecn = ok (true, unit1))
+    (hback : back unit1 = r_mut)
+    (hread : reasm.Reassembly.unit mem r_mut idx = ok unit1)
+    (hheld : v4.held mem s.host slot.cast unit1 = ok ou) :
+    v4.reassembled mem s now idx =
+      (if core.option.Option.is_some ou then do
+        let r1 ← reasm.Reassembly.hold mem r_mut idx
+        ok (.Held, { s with reasm := r1 })
+      else do
+        let o1 ← v4.taken unit1
+        let h ← match o1 with
+          | none => ok s.host
+          | some h1 =>
+            if h1.protocol = v4.ICMP then do
+              let cast ← v4.Host.addressed4 mem s.host h1.source h1.destination slot.cast
+              let b2 ← castNot cast
+              if b2 then ok s.host
+              else do
+                let message ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                  unit1 { start := h1.header_len, «end» := h1.total_len }
+                let i4 := Slice.len message
+                let i5 ← fictionet_codec.checksum.internet message
+                if (i4 >= 8#usize) && (i5 = 0#u16) then do
+                  let kind ← Slice.index_usize message 0#usize
+                  let i6 ← Slice.index_usize message 1#usize
+                  let b3 ← castOurs cast
+                  if ((kind = 8#u8) && (i6 = 0#u8)) && b3 then do
+                    let i7 ← Slice.index_usize message 4#usize
+                    let i8 ← Slice.index_usize message 5#usize
+                    let i9 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8]))
+                    let i10 ← Slice.index_usize message 6#usize
+                    let i11 ← Slice.index_usize message 7#usize
+                    let i12 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]))
+                    v4.echo mem s.host h1 { identifier := i9, sequence := i12 } unit1
+                  else if kind = 5#u8 then v4.handle_redirect mem s.host h1.source message
+                  else if kind = 3#u8 then
+                    if i6 = 4#u8 then do
+                      let isLocal ← castOurs cast
+                      if isLocal then v4.fragmentation_needed mem s.host h1.destination message else ok s.host
+                    else ok s.host
+                  else ok s.host
+                else ok s.host
+            else ok s.host
+        let r1 ← reasm.Reassembly.free mem r_mut idx
+        ok (.Done, { host := h, reasm := r1 })) := by
+  subst r_mut
+  unfold v4.reassembled
+  rw [hslot, bind_ok, hmut, Library.bind_ok_pair,
+    hfirst, bind_ok, hecn, bind_ok, hjoin, Library.bind_ok_pair]
+  simp only [↓reduceIte]
+  rw [hread, bind_ok, hheld, bind_ok]
+  rfl
+
+end IpEffect

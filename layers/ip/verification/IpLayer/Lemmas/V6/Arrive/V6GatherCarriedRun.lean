@@ -169,9 +169,9 @@ theorem v6_gather_abandoned_overlap
       (fun _ _ _ _ _ => rfl)
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv4 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r4 } q1 :=
-    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmHolding,
           .reasmEarliest] [.reasm]
-        (by ip_frame_same)
+        (by ip_frame_same [hcnt4.trans hcnt0, hdm4.trans hdm0])
         (by ip_frame_same)
         (by
           ip_frame_rest
@@ -184,8 +184,6 @@ theorem v6_gather_abandoned_overlap
               exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40
             · exfalso; have hk0_eq := (Prod.mk.inj hpair).1
               obtain ⟨_, _, _, _, hk4⟩ := hv40; rw [hk0_eq, key_kind] at hk4; cases hk4
-          case slotsFrozen => rw [hcnt4.trans hcnt0]; exact hinv_eff.slotsFrozen
-          case dataRoom => rw [hdm4.trans hdm0]; exact hinv_eff.dataRoom
           case sound =>
             intro k0 r0 hm0
             simp only [q1, List.mem_append, List.mem_singleton] at hm0

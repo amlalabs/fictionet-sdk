@@ -33,6 +33,7 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
 };
 use fictionet_proto_tcp::segment::Network;
+use smoltcp::wire::{IpProtocol, Ipv4Address, Ipv4Packet, UdpPacket};
 
 // ---------------------------------------------------------------- the parts
 
@@ -369,6 +370,70 @@ type Real = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<D
 
 fn real(last: u8) -> Real {
     Chain::new(Chain::new(ethernet_link(last), ip(last)), transports(last))
+}
+
+#[test]
+fn out_of_order_ipv4_fragments_deliver_udp_larger_than_the_link_mtu() {
+    let link = Link::new(
+        &LinkConfig::DEFAULT,
+        LinkArenas::arrays(),
+        Medium::Ip,
+        [0; 6],
+        fictionet_core::NdSource::new([2; 32]),
+    )
+    .expect("link arenas");
+    let mut stack = Chain::new(Chain::new(link, ip(2)), transports(2));
+
+    let payload: Vec<u8> = (0..2400).map(|byte| (byte % 251) as u8).collect();
+    let source = Ipv4Address::from(v4(1));
+    let destination = Ipv4Address::from(v4(2));
+    let mut datagram = vec![0; 8 + payload.len()];
+    let len = u16::try_from(datagram.len()).unwrap();
+    let mut udp = UdpPacket::new_unchecked(&mut datagram);
+    udp.set_src_port(UDP_PORT_A);
+    udp.set_dst_port(UDP_PORT_B);
+    udp.set_len(len);
+    udp.payload_mut().copy_from_slice(&payload);
+    udp.fill_checksum(&source.into(), &destination.into());
+
+    let split = MTU - fictionet_layer_ip::HEADER4;
+    let fragment = |offset, more, body: &[u8]| {
+        let mut bytes = vec![0; fictionet_layer_ip::HEADER4 + body.len()];
+        let len = u16::try_from(bytes.len()).unwrap();
+        assert!(usize::from(len) <= MTU);
+        let mut packet = Ipv4Packet::new_unchecked(&mut bytes);
+        packet.set_version(4);
+        packet.set_header_len(20);
+        packet.set_total_len(len);
+        packet.set_ident(1);
+        packet.set_more_frags(more);
+        packet.set_frag_offset(u16::try_from(offset).unwrap());
+        packet.set_hop_limit(64);
+        packet.set_next_header(IpProtocol::Udp);
+        packet.set_src_addr(source);
+        packet.set_dst_addr(destination);
+        packet.payload_mut().copy_from_slice(body);
+        packet.fill_checksum();
+        bytes
+    };
+    let final_fragment = fragment(split, false, &datagram[split..]);
+    let first_fragment = fragment(0, true, &datagram[..split]);
+    let _ = stack.arrive(
+        1,
+        Wire {
+            bytes: &final_fragment,
+        },
+    );
+    assert_eq!(real_udp(&mut stack).rx.front_data(), &[]);
+    let _ = stack.arrive(
+        1,
+        Wire {
+            bytes: &first_fragment,
+        },
+    );
+    let received = udp_receive(real_udp(&mut stack));
+    assert_eq!(received.len(), payload.len());
+    assert_eq!(received, payload);
 }
 
 fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>, Vec<Run>> {

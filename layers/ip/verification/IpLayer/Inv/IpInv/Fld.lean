@@ -29,7 +29,7 @@ inductive Fld where
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | slotsFrozen | ringFrozen
-  | dataRoom | sound | v4Live | pmtu | pmtu4 | acquiring4
+  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -67,6 +67,7 @@ def Fld.reads : Fld → List Part
   | .slotsFrozen => [.reasmCount]
   | .ringFrozen => [.icmpCount]
   | .dataRoom => [.reasmDataMax]
+  | .reassemblyData4 => [.reasmDataMax]
   | .sound => []
   | .v4Live => []
   | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6]
@@ -108,6 +109,7 @@ def Fld.specReads : Fld → List SpecPart
   | .slotsFrozen => [.slots]
   | .ringFrozen => [.ring]
   | .dataRoom => []
+  | .reassemblyData4 => [.reassemblyData4]
   | .sound => [.reasm]
   | .v4Live => [.reasm]
   | .pmtu => [.paths, .pmtu6Slots]
@@ -166,6 +168,7 @@ def Fld.holds (f : Fld)
   | .slotsFrozen => q.slots = s.reasm.count.val
   | .ringFrozen => q.ring = s.host.icmp.count.val
   | .dataRoom => FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  | .reassemblyData4 => q.reassembly_data4 = some s.reasm.data_max.val
   | .sound => ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   | .v4Live => ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
   | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.paths.paths
@@ -213,6 +216,7 @@ theorem Fld.ofInv
   | slotsFrozen => exact h.slotsFrozen
   | ringFrozen => exact h.ringFrozen
   | dataRoom => exact h.dataRoom
+  | reassemblyData4 => exact h.reassemblyData4
   | sound => exact h.sound
   | v4Live => exact h.v4Live
   | pmtu => exact h.pmtu
@@ -422,6 +426,11 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [e0]
     exact h
+  | reassemblyData4 =>
+    have e0 : s'.reasm.data_max = s.reasm.data_max := ha .reasmDataMax (by decide)
+    have g0 : q'.reassembly_data4 = q.reassembly_data4 := hq .reassemblyData4 (by decide)
+    simp only [Fld.holds] at h ⊢
+    simpa only [e0, g0] using h
   | sound =>
     have g0 : q'.reasm = q.reasm := hq .reasm (by decide)
     simp only [Fld.holds] at h ⊢

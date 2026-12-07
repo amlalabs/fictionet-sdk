@@ -120,6 +120,7 @@ theorem r4_1_negative_valid_first_fragment_not_dropped :
   · rcases hdrop frag4a_input with hmis | hbig | ⟨_, hfull⟩
     · exact hmis frag4a_aligned
     · exact absurd hbig (by
+        change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
     · simp [initState] at hfull
   · exact forbidden trivial
@@ -134,6 +135,7 @@ theorem r4_1_negative_joining_fragment_not_dropped :
   · rcases hdrop frag4b_input with hmis | hbig | ⟨hnone, _⟩
     · exact hmis frag4b_aligned
     · exact absurd hbig (by
+        change ¬ (limit4 testCfg < 20 + (piece4 frag4b).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
     · exact hnone r4a (by simp [q4aInit, key4_frag4b])
   · exact forbidden trivial
@@ -488,8 +490,7 @@ theorem r4_13_negative_icmp_slot_not_dropped_with_ring_room :
       exact (Option.some.inj this).symm
     subst hn; subst hz
     rcases hcase with hbig | ⟨hring, _⟩
-    · have := rIcmp4ab_short
-      omega
+    · exact hbig rIcmp4ab_short
     · simp [qDrop4] at hring
   · exact hnoecn ⟨0, rIcmp4ab_ecn⟩
   · have hl : n = 16 := by simpa [rIcmp4ab] using hn

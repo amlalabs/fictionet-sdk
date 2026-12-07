@@ -79,7 +79,6 @@ theorem v4_fragment_spec
     have h1 : (piece4 (wire p.val)).start = startU.val := hstart_eq.symm
     have h2 : (piece4 (wire p.val)).bytes = wire data.val := hdata_w.symm
     unfold Fragment.finish; rw [h1, h2, wire_length]
-  have hlim4 : limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 := hinv.dataRoom
   obtain ⟨bmul, hbmul_op, hbmul_iff⟩ := ok_of_spec
     (core.num.Usize.is_multiple_of.spec (Slice.len data) 8#usize)
   have hbmul_eq : bmul = true ↔ data.length % 8 = 0 :=
@@ -124,10 +123,12 @@ theorem v4_fragment_spec
       refine step_bind hot ?_; simp only [lift, bind_ok]
       refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
       refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
-    have hfd : limit4 (hostOf c e4 e6 g4 g6) < 20 + (piece4 (wire p.val)).finish := by
+    have hfd : BeyondReassemblyData4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 (piece4 (wire p.val)).finish := by
+      unfold BeyondReassemblyData4
+      rw [hinv.reassemblyData4, hpiece_finish]
       have : s.reasm.data_max.val < data.length := by
         have := hgt_dm; scalar_tac
-      rw [hpiece_finish]; omega
+      omega
     exact ⟨.Done, s, {
       run := hrun,
       limit_last := rfl,
@@ -150,10 +151,12 @@ theorem v4_fragment_spec
       refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
       refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
       refine step_bind hrem_op ?_; simp only [hgt_rem, ↓reduceIte]
-    have hfd : limit4 (hostOf c e4 e6 g4 g6) < 20 + (piece4 (wire p.val)).finish := by
+    have hfd : BeyondReassemblyData4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 (piece4 (wire p.val)).finish := by
+      unfold BeyondReassemblyData4
+      rw [hinv.reassemblyData4, hpiece_finish]
       have : remU.val < startU.val := by have := hgt_rem; scalar_tac
       rw [hrem_val, Slice.len_val] at this
-      rw [hpiece_finish]; omega
+      omega
     exact ⟨.Done, s, {
       run := hrun,
       limit_last := rfl,

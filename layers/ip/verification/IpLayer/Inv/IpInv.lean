@@ -154,6 +154,8 @@ structure IpInv0
   ringFrozen : q.ring = s.host.icmp.count.val
   /-- The reassembly data room covers `EMTU_R` (the build check `data_max + 20 ≥ max 576 mtu`). -/
   dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  /-- The formal reassembly capacity is backed by the native arena. -/
+  reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   /-- No reassembly in the table can leave without a timed event: none is finished or defective
   (`IpLayerRuns.Sound`). -/
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r

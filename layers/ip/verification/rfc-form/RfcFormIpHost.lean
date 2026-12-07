@@ -184,6 +184,9 @@ structure State where
   pmtu6Slots : Nat := 61
   /-- The current IPv6 link MTU before applying any path limit. -/
   linkMtu6 : Option Nat := none
+  /-- Octets of IPv4 payload backed by one configured reassembly slot. When the
+  backing storage is unspecified, the host configuration supplies EMTU_R. -/
+  reassembly_data4 : Option Nat := none
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -737,6 +740,19 @@ def Frag4Input (cfg : HostConfig) (p : List UInt8) (link : StackBoundary.LinkCas
     (timestamps : Bool) : Prop :=
   WellFormed4 p ∧ Clean4 p timestamps ∧ Addressed4 cfg p link ∧ ¬ Whole4 p
 
+/-- Whether a completed IPv4 datagram fits its backed payload capacity and
+the IPv4 Total Length field. A configuration without a concrete arena uses EMTU_R. -/
+def FitsReassembly4 (cfg : HostConfig) (arena : Option Nat) (header payload : Nat) : Prop :=
+  match arena with
+  | none => header + payload ≤ limit4 cfg
+  | some capacity => payload ≤ capacity ∧ header + payload ≤ 65535
+
+/-- Why the fragment data cannot fit in a reassembly slot. -/
+def BeyondReassemblyData4 (cfg : HostConfig) (arena : Option Nat) (payload : Nat) : Prop :=
+  match arena with
+  | none => limit4 cfg < 20 + payload
+  | some capacity => capacity < payload
+
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
   We designate the largest datagram size that can be reassembled
@@ -760,12 +776,11 @@ RFC 791 3.2:
 -/
 /-- Why an IPv4 fragment `frag4` could take may be discarded instead, the only
 reasons: it is not a multiple of 8 octets though more follow (`Aligned`); the
-datagram it belongs to would be longer than the host's reassembly buffer,
-EMTU_R (`limit4`; its header is at least 20 octets); or it would start a new
+datagram it belongs to would exceed the host's reassembly capacity; or it would start a new
 datagram while every reassembly resource of the host is in use. -/
 def FragDrop4 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   ¬ Aligned (piece4 p) ∨
-  limit4 cfg < 20 + (piece4 p).finish ∨
+  BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish ∨
   ((∀ r, (Host.key4 p, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length)
 
 /- RFC text (verbatim):
@@ -977,7 +992,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm4 k full link out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
-        Finished r n z ∧ z.header.length + n ≤ limit4 cfg ∧
+        Finished r n z ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
         Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
         full = reassembledEcn4 z.header n code ++ body ∧
         (link != .unicast) = z.linkGroup ∧
@@ -987,7 +1002,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       held := if q.held = some k then none else q.held }
   | .completeReasmIcmp4 now k full link out act owe, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
-        Finished r n z ∧ z.header.length + n ≤ limit4 cfg ∧
+        Finished r n z ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
         Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
         full = reassembledEcn4 z.header n code ++ body ∧
         (link != .unicast) = z.linkGroup ∧
@@ -1002,8 +1017,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .dropReasm4 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         ((∃ n z, Finished r n z ∧
-            (limit4 cfg < z.header.length + n ∨
-             (q.ring ≤ q.owed.length ∧ z.header.length + n ≤ limit4 cfg ∧
+            (¬ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∨
+             (q.ring ≤ q.owed.length ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
               ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨

@@ -804,7 +804,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 4234315040186702382)
+  (pin := 13618968271199782326)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -1362,7 +1362,6 @@ private theorem reasmV4_witness :
         (reasmV4Slots.val[(0#usize).val]'hvl).total.val ≤ s.reasm.data_max.val ∧
         20 ≤ (reasmV4Slots.val[(0#usize).val]'hvl).head.val ∧
         (reasmV4Slots.val[(0#usize).val]'hvl).head.val ≤ 60 ∧
-        (reasmV4Slots.val[(0#usize).val]'hvl).head.val + (reasmV4Slots.val[(0#usize).val]'hvl).total.val ≤ hostCfg.mtu.val ∧
         (let off := (0#usize).val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
          RfcFormIpReading.ipWire (reasmV4Mem.val.slice (off + 128 - (reasmV4Slots.val[(0#usize).val]'hvl).head.val) (off + 128)) =
            RfcFormIpReading.ipWire reasmV4Frag1HdrU8) ∧
@@ -1406,7 +1405,7 @@ private theorem reasmV4_witness :
   refine ⟨by simp [U16.max, U16.numBits]; decide, by decide, rfl, by decide, rfl, rfl,
     by decide, by simp [reasmV4Obj, reasmV4Mem, slOf, Slice.length, Slice.from_val,
       reasmV4Frag1HdrU8, reasmUdpFrag1Pay, reasmUdpFrag2Pay],
-    by decide, rfl, rfl, usize16_ne_unknown, by decide, by decide, by decide, by decide,
+    by decide, rfl, rfl, usize16_ne_unknown, by decide, by decide, by decide,
     ?_, by decide, by decide, by decide, ?_, ?_,
     by decide, by decide, ?_, by decide, by decide, by decide, ?_, ?_⟩
   · change RfcFormIpReading.ipWire (reasmV4Mem.val.slice 108 128) = _
@@ -1482,7 +1481,7 @@ private theorem reasmV4_witness :
 #rfc_acceptance IpLayerTop.reasm4_delivers_rfc
   (witness := by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      _, hv4, htot, htle, h20, h60, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
       Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
@@ -1495,12 +1494,12 @@ private theorem reasmV4_witness :
       [reasmV4Frag1Dg, reasmV4Frag2Dg], reasmV4Frag1Dg, reasmV4Frag2Dg,
       RfcFormIpReading.ipWire reasmV4Frag1HdrU8,
       hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      hv4, htot, htle, h20, h60, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel, trivial⟩)
   (mutant v4.reassembled := fun _ s _ _ => ok (.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
-      _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
+      _, hv4, htot, htle, h20, h60, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
         (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV4Obj }
@@ -1513,10 +1512,10 @@ private theorem reasmV4_witness :
         s rfl 0#u64 0#usize reasmV4Slots reasmV4Mem
         [reasmV4Frag1Dg, reasmV4Frag2Dg] reasmV4Frag1Dg reasmV4Frag2Dg (RfcFormIpReading.ipWire reasmV4Frag1HdrU8)
         hdm hmod hhold hat hss hbs hcnt hblen hvl
-        hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
+        hv4 htot htle h20 h60 hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 8314611044547952449)
+  (pin := 980428637723929939)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,

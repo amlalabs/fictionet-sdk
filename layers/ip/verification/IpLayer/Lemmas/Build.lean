@@ -20,7 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
 slot count and reply ring of the host. -/
-def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) : Whole.State where
+def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) (arenaData4 : Option Nat := none) : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
   errors6 := []
@@ -32,9 +32,10 @@ def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) : Whole.State
   ring := ring
   pmtu4 := Pmtu4Cache.empty pmtu4
   pmtu6Slots := pmtu6
+  reassembly_data4 := arenaData4
 
-theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
-    (initialWholeState slots ring pmtu4 pmtu6).Initial :=
+theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaData4 : Option Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
+    (initialWholeState slots ring pmtu4 pmtu6 arenaData4).Initial :=
   Whole.State.InitialFields.spec
     { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
       sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,

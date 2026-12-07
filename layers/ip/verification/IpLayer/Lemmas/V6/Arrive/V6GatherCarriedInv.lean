@@ -151,16 +151,14 @@ theorem v6_gather_free_drop
   have hhf := hfree_post.holding_eq
   have hinv_eff := IpLayerV4.ipInv_with_now hinv eff heff_ge heff_lt
   refine ⟨r_f, hfree,
-    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+    IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmHolding,
           .reasmEarliest] [.reasm]
-        (by ip_frame_same)
+        (by ip_frame_same [hcf.trans (hcntx.trans hcnt0), hdf.trans (hdmx.trans hdm0)])
         (by ip_frame_same)
         (by
           ip_frame_rest
           case reasm => exact hrinv_f
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
-          case slotsFrozen => rw [hcf.trans (hcntx.trans hcnt0)]; exact hinv_eff.slotsFrozen
-          case dataRoom => rw [hdf.trans (hdmx.trans hdm0)]; exact hinv_eff.dataRoom
           case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1
           case holdNone =>

@@ -2565,6 +2565,10 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       routes6Empty := by rw [shape]; exact inv.routes6Empty
       slotsFrozen := by rw [reasm]; exact inv.slotsFrozen
       ringFrozen := by rw [count]; exact inv.ringFrozen
+      reassemblyData4 := by
+        change q.reassembly_data4 = some s'.ip.reasm.data_max.val
+        rw [reasm]
+        exact inv.reassemblyData4
       dataRoom := by rw [reasm, sameLimit4]; exact inv.dataRoom
       sound := inv.sound
       v4Live := inv.v4Live

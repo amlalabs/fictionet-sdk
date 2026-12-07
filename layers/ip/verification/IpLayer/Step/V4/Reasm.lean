@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.Reassembled
 import IpLayer.Lemmas.V4.Reasm.Ipv4ReassembledHeaderEq
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Lemmas.SpecFields.HostRules
@@ -9,7 +10,7 @@ import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # IP layer proofs: V4 Reasm
 
-This file: `step_bind`, `released_cache`, `released_step`, `completed_step`, `reasm4_delivers_internal`. -/
+This file: `released_cache`, `released_step`, `completed_step`, `reasm4_delivers_internal`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
@@ -20,10 +21,6 @@ namespace IpLayerV4
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
-
-private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
 
 /-- What `v4.released` does with the held datagram of `hd`: its path MTU cache `slots` after the
 release observes the datagram when it is ICMP and is unchanged otherwise. -/
@@ -307,7 +304,6 @@ theorem reasm4_delivers_internal
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
     (h20 : 20 ≤ (ss.val[atIdx.val]'hvl).head.val)
     (h60 : (ss.val[atIdx.val]'hvl).head.val ≤ 60)
-    (hfit_mtu : (ss.val[atIdx.val]'hvl).head.val + (ss.val[atIdx.val]'hvl).total.val ≤ c.mtu.val)
     (hhdr_eq : wire (slotHeadBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).head.val) = hdr)
     (hihl : v4Ihl hdr * 4 = hdr.length)
     (hecn_fold : (ss.val[atIdx.val]'hvl).ecn.val =
@@ -339,7 +335,6 @@ theorem reasm4_delivers_internal
   let sl := ss.val[atIdx.val]'hvl
   have h20_sl : 20 ≤ sl.head.val := h20
   have h60_sl : sl.head.val ≤ 60 := h60
-  have hmtu_sl : sl.head.val + sl.total.val ≤ c.mtu.val := hfit_mtu
   have htot_le_sl : sl.total.val ≤ s.reasm.data_max.val := htot_le
   obtain ⟨unit, backU, hum⟩ :=
     reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hblen hvl
@@ -365,9 +360,6 @@ theorem reasm4_delivers_internal
     simp only [Slice.length] at hsb; omega
   have hbody_len : body.length = sl.total.val := by
     unfold body slotDataBytes; rw [wire_length, List.slice_length]; omega
-  have hng_mtu : ¬ (Slice.len unit > s.host.config.mtu) := by
-    intro hgt; have : s.host.config.mtu.val < unit.length := hgt
-    rw [hcfg] at this; omega
   obtain ⟨b1, hb1, hb1v⟩ := slice_idx_ok unit 1#usize 1 rfl (by omega)
   have hba1_eq : byteAt hdr 1 = b1.val := by
     have h1 : byteAt (wire unit.val) 1 = b1.val := by
@@ -394,7 +386,7 @@ theorem reasm4_delivers_internal
     exact List.mem_map.mpr ⟨first, hfirst_in, rfl⟩
   obtain ⟨ecn, hecn_op, hecn_rfc⟩ := ecn_rfc (fs.map (fun f => f.header.tos.toNat % 4))
     sl.ecn b1 hecn_fold hfirst_in_ecn hecn_nomix
-  have hmax65 : unit.length ≤ 65535 := by have := hok.mtu_le; omega
+  have hmax65 : unit.length ≤ 65535 := by omega
   obtain ⟨unit1, hrejoin⟩ :=
     ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn hdr body hunit_app hhdr_len h20 h60
       hmax65 hecn_rfc.1
@@ -445,16 +437,9 @@ theorem reasm4_delivers_internal
           have hcast1 := hhold.cast
           have hunit1 := hhold.unit_kept
           have hrun : v4.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
-            unfold v4.reassembled
-            refine step_bind hslot (step_bind humut ?_)
-            change (if Slice.len unit > s.host.config.mtu then _ else _) = _
-            simp only [hng_mtu, ↓reduceIte]
-            refine step_bind hb1 (step_bind hecn_op (step_bind hrej ?_))
-            change (if true = true then _ else _) = _
-            simp only [↓reduceIte]
-            refine step_bind hunit_m (step_bind hheld_op ?_)
-            simp only [core.option.Option.is_some]
-            exact step_bind hhold_ok rfl
+            rw [IpEffect.reassembled_eq mem s now atIdx
+              hslot humut hb1 hecn_op hrej (r_mut := r_mut) rfl hunit_m hheld_op]
+            simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte, hhold_ok, bind_ok]
           have hidx1_ok : Slice.index_usize ss1 atIdx = ok (ss1.val[atIdx.val]'hvl1') := by
             obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec ss1 atIdx (by simpa [Slice.length] using hvl1'))
             rw [hx, hxv]
@@ -474,7 +459,7 @@ theorem reasm4_delivers_internal
           rw [hfull_eq] at hdm
           obtain ⟨hd_mod, hd_div, hd_hdr, hd_pay⟩ :=
             ipv4_reassembled_header_eq hdr body ecn.val first d (by omega) (by omega)
-              (by have := hok.mtu_le; omega) hecn_rfc.1 hihl hfirst_m (by rw [hbody_len]; exact hdm)
+              (by omega) hecn_rfc.1 hihl hfirst_m (by rw [hbody_len]; exact hdm)
           have hihl_first_nat : first.header.ihl.toNat * 4 = hdr.length := by
             have hm := hfirst_m; unfold ipv4Meaning at hm; dsimp only at hm
             split at hm; swap; · cases hm
@@ -494,7 +479,7 @@ theorem reasm4_delivers_internal
                 first_start := hfirst0, last_mem := hlast_in, last_mf_clear := hlast_mf,
                 last_end := hlast_end,
                 covered := (fun k hk => (hbody_cov k hk).imp fun _ ⟨hf, h1, h2, _⟩ => ⟨hf, h1, h2⟩),
-                fits := (by have := hok.mtu_le; omega), ecn := (by rw [hd_mod]; exact hecn_rfc),
+                fits := (by omega), ecn := (by rw [hd_mod]; exact hecn_rfc),
                 dscp_eq := hd_div, header_eq := (by rw [← hbody_len]; exact hd_hdr),
                 length_eq := (by rw [hd_pay, hbody_len]),
                 payload_from := (fun k hk => by rw [hd_pay]; exact hbody_cov k hk) }

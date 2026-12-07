@@ -681,6 +681,10 @@ theorem r3_c3_negative_oversized_rejected_and_drops :
     unfold zero4of cfgHuge frag4a frag4aHdr udp16Payload; decide +kernel
   have hlim : limit4 cfgHuge = 65535 := by
     unfold limit4 cfgHuge testCfg; decide
+  have too_large : ¬ FitsReassembly4 cfgHuge qOversize4.reassembly_data4
+      (zero4of cfgHuge frag4a .unicast).header.length 65520 := by
+    change ¬ ((zero4of cfgHuge frag4a .unicast).header.length + 65520 ≤ limit4 cfgHuge)
+    omega
   have hf0s : bigFrag0.start = 0 := rfl
   have hf0f : bigFrag0.finish = 65504 := by
     simp only [Fragment.finish, bigFrag0, List.length_replicate, Nat.zero_add]
@@ -694,10 +698,10 @@ theorem r3_c3_negative_oversized_rejected_and_drops :
     have hn : n = 65520 := by cases hfin.1; rfl
     have hz : z = zero4of cfgHuge frag4a .unicast := by cases hfin.2.2; rfl
     subst hn; subst hz
-    omega
+    exact too_large hle
   · refine ⟨rOversize4, by simp [qOversize4],
       ⟨source4 frag4a, destination4 frag4a, v4Protocol frag4a, v4Identification frag4a, rfl⟩,
-      Or.inl ⟨65520, zero4of cfgHuge frag4a .unicast, ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩, Or.inl (by omega)⟩,
+      Or.inl ⟨65520, zero4of cfgHuge frag4a .unicast, ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩, Or.inl too_large⟩,
       by simp [qOversize4, initState]⟩
     by_cases h : pos < 65504
     · exact ⟨bigFrag0, List.mem_cons_self, by omega, by omega⟩

@@ -50,7 +50,7 @@ structure IpBuilt
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
     (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
-      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val)
+      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val))
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -478,6 +478,7 @@ theorem ip_build_spec
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
       slotsFrozen := rfl
+      reassemblyData4 := rfl
       ringFrozen := rfl
       dataRoom := by
         show _ ≤ ip4.reasm.data_max.val + 20

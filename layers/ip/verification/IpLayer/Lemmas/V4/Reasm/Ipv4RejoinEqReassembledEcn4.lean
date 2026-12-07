@@ -269,7 +269,7 @@ structure V4HeldData
   heldEq : q.held = some k
   kV4 : ∃ sv dv pr i, k = .v4 sv dv pr i
   finished : Finished r n z
-  fitLimit : z.header.length + n ≤ limit4 (hostOf c e4 e6 g4 g6)
+  fitLimit : FitsReassembly4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 z.header.length n
   reasmBody : Reassembles r.fragments n body
   reasmEcn : ReassemblyEcn r.fragments code
   fullEq : wire unit.val = reassembledEcn4 z.header n code ++ body
