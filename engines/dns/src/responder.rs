@@ -19,6 +19,7 @@
 //! is in one zone only (RFC 2181 section 6).
 
 pub mod names;
+pub mod rate;
 mod read;
 mod resolve;
 mod store;
@@ -264,6 +265,14 @@ pub enum Refusal {
     Blocked,
 }
 
+/// Whether a reply is truncated only when it is longer than its channel
+/// takes, or always.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Truncate {
+    AsNeeded,
+    Always,
+}
+
 /// The server.
 pub struct Server<M: Memory> {
     zones_len: usize,
@@ -271,6 +280,8 @@ pub struct Server<M: Memory> {
     blocked_len: usize,
     octets_len: usize,
     config: Config,
+    /// [`Truncate::Always`] only while [`Server::answer_truncated`] runs.
+    truncate: Truncate,
     arenas: Arenas<M>,
     scratch: Scratch,
 }
@@ -307,6 +318,7 @@ impl<M: Memory> Server<M> {
             blocked_len: 0,
             octets_len: 0,
             config,
+            truncate: Truncate::AsNeeded,
             arenas,
             scratch: Scratch::new(),
         })

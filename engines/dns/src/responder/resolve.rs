@@ -16,7 +16,7 @@ use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV, beside_cname};
 use super::write::{
     AnyAnswer, BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
-use super::{Ask, Memory, Outcome, RecordRow, Server, Transport};
+use super::{Ask, Memory, Outcome, RecordRow, Server, Transport, Truncate};
 use crate::zones;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
@@ -188,6 +188,19 @@ impl<M: Memory> Server<M> {
             return self.finish(&q, reply, on, out);
         }
         self.standard(&q, reply, on, out, ask)
+    }
+
+    /// Answers the UDP query `query` as [`Server::answer`] does, with the
+    /// reply truncated whatever its length: TC set, and only the header, the
+    /// question and the OPT record (RFC 6891 section 7). It is the small
+    /// reply that response rate limiting sends in place of a full one
+    /// (BIND's `slip`), so that a client whose address was spoofed can still
+    /// ask again over TCP.
+    pub fn answer_truncated(&mut self, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
+        self.truncate = Truncate::Always;
+        let outcome = self.answer(Transport::Udp, query, out, ask);
+        self.truncate = Truncate::AsNeeded;
+        outcome
     }
 
     /// A query with an OPCODE other than QUERY: NOTIMP, or BADVERS for a

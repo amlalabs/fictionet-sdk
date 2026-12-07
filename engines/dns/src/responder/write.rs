@@ -13,7 +13,7 @@
 
 use super::names;
 use super::read::Query;
-use super::{Memory, Outcome, Server, Transport};
+use super::{Memory, Outcome, Server, Transport, Truncate};
 use fictionet_codec::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{
@@ -332,12 +332,15 @@ impl<M: Memory> Server<M> {
                 return Outcome::Dropped;
             }
         }
-        let room = limit(
-            on,
-            query,
-            self.config.udp_payload,
-            self.config.nocookie_udp_bytes_max,
-        );
+        let room = match self.truncate {
+            Truncate::AsNeeded => limit(
+                on,
+                query,
+                self.config.udp_payload,
+                self.config.nocookie_udp_bytes_max,
+            ),
+            Truncate::Always => 0,
+        };
         let head = self.head_size(&reply);
         let full = head.saturating_add(self.section_size(&reply, 0, reply.records()));
         if full <= room {
