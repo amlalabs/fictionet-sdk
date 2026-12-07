@@ -93,7 +93,7 @@ theorem lower_path_plateau
   exact ⟨mtu, run, by simpa only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hvalues] using value, bound⟩
 
 /-- The IPv4 receive limit is based on the link, and the send limit uses the
-cache entry for the remote address when the entry matches. -/
+cache entry for the remote address when the entry matches and has not expired. -/
 theorem max_sizes4_native
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (query : U32 × U32 × U8)
@@ -103,8 +103,8 @@ theorem max_sizes4_native
     ∃ ans : U32 × U32,
       Ip.max_sizes4 mem s now query = ok ans ∧ ans.1.val = s.host.config.mtu.val - 20 ∧
       ans.2.val =
-        if (pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1).mtu ≠ 0#u16 ∧
-            (pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1).destination = query.2.1 then
+        if holds4 (pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1) query.2.1
+            s.host.now s.host.config.path_mtu_expiry_ms.1 then
           min (s.host.config.mtu.val - 20) ((pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1).mtu.val - 20)
         else s.host.config.mtu.val - 20 := by
   apply ok_of_spec
@@ -154,7 +154,7 @@ theorem max_sizes4_send_result {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
   exact cache
 
 /-- The native query answers the IPv4 maximum-size rule under the cache
-reading. The caller establishes the floor of each occupied slot. -/
+reading at `s.host.now`. The caller establishes the floor of each occupied slot. -/
 theorem max_sizes4_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (query : U32 × U32 × U8)
@@ -169,17 +169,19 @@ theorem max_sizes4_observed
     (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 mem s now query = ok ans ∧
-      Whole.MaxSizesWithPmtu4 cfg paths (ipv4CacheOf entries s.host.path_mtu_entries.1.val)
+      Whole.MaxSizesWithPmtu4 cfg paths
+        (ipv4CacheAt entries s.host.path_mtu_entries.1.val s.host.now s.host.config.path_mtu_expiry_ms.1)
         ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val := by
   obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query hlo hhi hpayload entries view
   refine ⟨ans, hquery, rfl, ?_, ?_⟩
   · change ans.1.val + 20 = cfg.emtu4
     omega
   · change ans.2.val + 20 =
-      (ipv4CacheOf entries s.host.path_mtu_entries.1.val).limit (paths.sendLimit cfg
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩)
+      (ipv4CacheAt entries s.host.path_mtu_entries.1.val s.host.now s.host.config.path_mtu_expiry_ms.1).limit
+        (paths.sendLimit cfg
+          ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩)
         (addr4 (natBytes 4 query.2.1.val))
-    rw [hsnd, addr4_natBytes, ipv4CacheOf_limit, hs]
+    rw [hsnd, addr4_natBytes, ipv4CacheAt_limit, hs]
     split
     · rename_i h
       have := pathSlot4_floor entries _ _ floor h.1
@@ -210,26 +212,40 @@ theorem too_big6_disabled
   have zero : count6.val = 0 := by simpa [capacity] using disabled
   simp [Host.too_big6, capacity, zero]
 
-/-- The selected bucket stores the minimum of the reported and current MTUs. -/
+/-- The effective IPv6 path estimate at `now`, falling back to the link MTU
+when the selected bucket is empty or expired. -/
+def activeEstimate6 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (entries : Slice Pmtu6) (now : U64) (d : U128) : Nat :=
+  let entry := slot (entries.val.take h.path_mtu_entries.2.val) (d.val % h.path_mtu_entries.2.val)
+  if holds6Spec entry now h.config.path_mtu_expiry_ms.2 then entry.mtu.val else hostMtu6 h
+
+/-- A Packet Too Big updates the selected IPv6 bucket only when the reported MTU
+is strictly below the current active estimate (treating expired entries as the
+link MTU); equal or larger reports leave the host and its timestamp untouched. -/
 structure TooBig6Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (d : U128) (mtu : U32)
-    (entries : Slice Pmtu6) (storage : P6) (updated : Slice Pmtu6) (a : U32) : Prop where
-  run : Host.too_big6 mem h now d mtu =
-    ok { h with pmtu6 := storage, has_pmtu6 := true }
-  view : Pmtu6View mem { h with pmtu6 := storage, has_pmtu6 := true } updated
-  table_eq : updated.val.take h.path_mtu_entries.2.val =
-    (entries.val.take h.path_mtu_entries.2.val).set (d.val % h.path_mtu_entries.2.val) ⟨a, now⟩
-  estimate :
-    let entry := slot (entries.val.take h.path_mtu_entries.2.val) (d.val % h.path_mtu_entries.2.val)
-    a.val = min mtu.val (if entry.mtu.val = 0 then hostMtu6 h else entry.mtu.val)
+    (entries : Slice Pmtu6) (out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (updated : Slice Pmtu6) : Prop where
+  run : Host.too_big6 mem h now d mtu = ok out
+  frame : out = { h with pmtu6 := out.pmtu6, has_pmtu6 := out.has_pmtu6 }
+  view : Pmtu6View mem out updated
+  lowered : mtu.val < activeEstimate6 h entries now d →
+    out.has_pmtu6 = true ∧
+    updated.val.take h.path_mtu_entries.2.val =
+      (entries.val.take h.path_mtu_entries.2.val).set (d.val % h.path_mtu_entries.2.val) ⟨mtu, now⟩
+  other_slots : ∀ j : Nat, j ≠ d.val % h.path_mtu_entries.2.val →
+    slot (updated.val.take h.path_mtu_entries.2.val) j =
+      slot (entries.val.take h.path_mtu_entries.2.val) j
+  unchanged : activeEstimate6 h entries now d ≤ mtu.val →
+    out = h ∧ updated = entries
 
 theorem too_big6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (d : U128) (mtu : U32)
     (hmtu : h.config.mtu.val < 2 ^ 32) (positive : 0 < h.path_mtu_entries.2.val)
     (entries : Slice Pmtu6) (view : Pmtu6View mem h entries) :
-    ∃ storage updated a, TooBig6Post mem h now d mtu entries storage updated a := by
+    ∃ out updated, TooBig6Post mem h now d mtu entries out updated := by
   obtain ⟨linkMtu, hlink, linkVal⟩ := host_mtu6_spec mem h
   have linkBound : linkMtu.val < 2 ^ 32 := by
     rw [linkVal]
@@ -248,47 +264,65 @@ theorem too_big6_spec
     rw [value, slot, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt indexInCache,
       List.getElem?_eq_getElem indexInArena]
     rfl
-  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 linkMtu else e.mtu
-  have estVal : est.val = (if e.mtu.val = 0 then hostMtu6 h else e.mtu.val) := by
-    by_cases zero : e.mtu = 0#u32
-    · rw [zero, show (0#u32 : U32).val = 0 from rfl, ite_eq_left rfl]
-      simp only [est, zero, ↓reduceIte, UScalar.cast_val_eq]
+  let expiry := h.config.path_mtu_expiry_ms.2
+  let est : U32 := if holds6Spec e now expiry then e.mtu else UScalar.cast .U32 linkMtu
+  have estVal : est.val = activeEstimate6 h entries now d := by
+    unfold activeEstimate6
+    change est.val = if holds6Spec (slot (entries.val.take count.val) (d.val % count.val)) now expiry
+      then (slot (entries.val.take count.val) (d.val % count.val)).mtu.val else hostMtu6 h
+    rw [← slotEq, ← inSlot]
+    by_cases hlive : holds6Spec e now expiry
+    · simp [est, hlive]
+    · simp only [est, hlive, ↓reduceIte, UScalar.cast_val_eq]
       change linkMtu.val % 2 ^ 32 = hostMtu6 h
       rw [Nat.mod_eq_of_lt linkBound, linkVal]
-    · have nonzero : e.mtu.val ≠ 0 := fun eq => zero (UScalar.eq_of_val_eq eq)
-      simp [est, zero, nonzero]
-  let a : U32 := if mtu < est then mtu else est
-  have aVal : a.val = min mtu.val est.val := by
-    by_cases lower : mtu < est
-    · simp only [a, lower, ↓reduceIte]
-      exact (min_eq_left (Nat.le_of_lt lower)).symm
-    · simp only [a, lower, ↓reduceIte]
-      exact (min_eq_right (Nat.le_of_not_gt lower)).symm
-  obtain ⟨arena, back, law⟩ := laws.lawP6.fields_at h.pmtu6
-  have eq := law.ref_eq.symm.trans view.read
-  rw [ok.injEq] at eq
-  subst arena
-  let row : Pmtu6 := ⟨a, now⟩
-  obtain ⟨updated, update, updateEq⟩ := ok_of_spec (Slice.update_spec entries index row indexInArena)
-  have sameSize : updated.length = entries.length := by rw [updateEq]; simp
-  refine ⟨back updated, updated, a, ?_, ?_, ?_, ?_⟩
-  · rcases capacity : h.path_mtu_entries with ⟨count4, count6⟩
-    have enabled : count6.val ≠ 0 := Nat.ne_of_gt (by simpa [capacity] using positive)
-    have estimate : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 linkMtu) else ok e.mtu) =
+  rcases capacity : h.path_mtu_entries with ⟨count4, count6⟩
+  rcases expiries : h.config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
+  have enabled : count6 ≠ 0#usize := fun hz => by
+    have : count6.val = 0 := by rw [hz]; rfl
+    have hpos : 0 < count6.val := by simpa [capacity] using positive
+    omega
+  have hashRun : d % UScalar.cast .U128 count6 = ok rem := by simpa [count, capacity] using hash
+  have hhold : holds6 e now exp6 = ok (decide (holds6Spec e now expiry)) := by
+    simpa [expiry, expiries] using holds6_eq e now exp6
+  have hpre : Host.too_big6 mem h now d mtu =
+      (if mtu >= est then ok h
+       else do
+         let (s1, as_mut_back) ← mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut h.pmtu6
+         let s2 ← Slice.update s1 index ({ mtu := mtu, too_big_at := now } : Pmtu6)
+         ok { h with pmtu6 := as_mut_back s2, has_pmtu6 := true }) := by
+    have hestRun : (if decide (holds6Spec e now expiry) = true then ok e.mtu else ok (UScalar.cast .U32 linkMtu)) =
         (ok est : Result U32) := by
-      by_cases zero : e.mtu = 0#u32 <;> simp [est, zero]
-    have after : (if mtu.val < est.val then ok mtu else ok est) = (ok a : Result U32) := by
-      by_cases lower : mtu < est
-      · have lt : mtu.val < est.val := lower
-        simp [lt, a, lower]
-      · have ge : ¬ mtu.val < est.val := lower
-        simp [ge, a, lower]
-    have hashRun : d % UScalar.cast .U128 count6 = ok rem := by simpa [count, capacity] using hash
-    simp [Host.too_big6, capacity, enabled, hlink, lift, hashRun, ← show index = UScalar.cast .Usize rem from rfl,
-      view.read, read, estimate, after, law.mut_eq]
-    simp only [show Slice.update entries index ⟨a, now⟩ = ok updated from update, bind_ok]
-  · exact ⟨law.back_ref updated sameSize, by simpa [sameSize] using view.fits, by simp⟩
-  · rw [updateEq, Slice.set_val_eq, ← slotEq, List.take_set]
-  · rw [aVal, estVal, inSlot, slotEq]
+      by_cases hlive : holds6Spec e now expiry <;> simp [est, hlive]
+    unfold Host.too_big6
+    simp only [capacity, Std.uncurry_apply_pair, enabled, ↓reduceIte, hlink, lift, bind_ok, hashRun,
+      ← show index = UScalar.cast .Usize rem from rfl, view.read, read, expiries, hhold, hestRun]
+  by_cases hge : mtu >= est
+  · have hgeVal : activeEstimate6 h entries now d ≤ mtu.val := by
+      have : est.val ≤ mtu.val := hge
+      omega
+    refine ⟨h, entries, ?_, rfl, view, fun hlt => by omega, fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+    rw [hpre, ite_eq_left hge]
+  · have hltVal : mtu.val < activeEstimate6 h entries now d := by
+      have : ¬ est.val ≤ mtu.val := hge
+      omega
+    obtain ⟨arena, back, law⟩ := laws.lawP6.fields_at h.pmtu6
+    have eq := law.ref_eq.symm.trans view.read
+    rw [ok.injEq] at eq
+    subst arena
+    let row : Pmtu6 := ⟨mtu, now⟩
+    obtain ⟨updated, update, updateEq⟩ := ok_of_spec (Slice.update_spec entries index row indexInArena)
+    have sameSize : updated.length = entries.length := by rw [updateEq]; simp
+    let out := { h with pmtu6 := back updated, has_pmtu6 := true }
+    have htake : updated.val.take h.path_mtu_entries.2.val =
+        (entries.val.take h.path_mtu_entries.2.val).set (d.val % h.path_mtu_entries.2.val) ⟨mtu, now⟩ := by
+      change updated.val.take count.val = (entries.val.take count.val).set (d.val % count.val) ⟨mtu, now⟩
+      rw [updateEq, Slice.set_val_eq, ← slotEq, List.take_set]
+    refine ⟨out, updated, ?_, rfl, ?_, fun _ => ⟨rfl, htake⟩, ?_, fun hge' => by omega⟩
+    · rw [hpre, ite_eq_right hge]
+      simp only [law.mut_eq, bind_ok, Std.uncurry_apply_pair, update, out, row]
+    · exact ⟨law.back_ref updated sameSize, by simpa [out, sameSize] using view.fits, by simp [out]⟩
+    · intro j hne
+      rw [htake, slot_set_ne _ (Ne.symm hne)]
 
 end IpLayerPmtu

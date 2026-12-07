@@ -64,14 +64,107 @@ theorem ipv4CacheOf_write (entries : Slice PathMtu4) (count : Nat) (index : Usiz
     have ne : i ≠ index.val := by omega
     simp only [hleft, hright, ipv4CacheOf, ne, ↓reduceIte]
 
-theorem pathSlot4_floor (entries : Slice PathMtu4) (count : Nat) (dst : U32)
-    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+theorem pathSlot4_floor_take (entries : Slice PathMtu4) (count : Nat) (dst : U32)
+    (floor : ∀ row ∈ entries.val.take count, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
     (pathSlot4 entries count dst).mtu ≠ 0#u16 →
       68 ≤ (pathSlot4 entries count dst).mtu.val := by
   unfold pathSlot4
   rw [List.getD_eq_getElem?_getD]
   cases selected : (entries.val.take count)[dst.val % count]? with
   | none => simp [empty4]
-  | some row => exact floor row (List.mem_of_mem_take (List.mem_of_getElem? selected))
+  | some row => exact floor row (List.mem_of_getElem? selected)
+
+theorem pathSlot4_floor (entries : Slice PathMtu4) (count : Nat) (dst : U32)
+    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+    (pathSlot4 entries count dst).mtu ≠ 0#u16 →
+      68 ≤ (pathSlot4 entries count dst).mtu.val :=
+  pathSlot4_floor_take entries count dst (fun row hmem => floor row (List.mem_of_mem_take hmem))
+
+/-- The abstract cache at host time `now` with expiry `expiry`: keeps only
+unexpired occupied buckets. -/
+def ipv4CacheAt (entries : Slice PathMtu4) (count : Nat) (now expiry : U64) : Pmtu4Cache :=
+  ⟨count, fun i => ((entries.val.take count)[i]?).bind fun row =>
+    if row.mtu ≠ 0#u16 ∧ now.val - row.set_at.val < expiry.val
+    then some (row.destination.bv, row.mtu.val)
+    else none⟩
+
+/-- At host time `now` under `expiry`, the cache accepts only an occupied
+unexpired bucket that names the queried destination. -/
+theorem ipv4CacheAt_limit (entries : Slice PathMtu4) (count link : Nat)
+    (now expiry : U64) (dst : U32) :
+    let e := pathSlot4 entries count dst
+    (ipv4CacheAt entries count now expiry).limit link dst.bv =
+      if holds4 e dst now expiry then min link e.mtu.val else link := by
+  dsimp only
+  by_cases disabled : count = 0
+  · subst count
+    simp [Pmtu4Cache.limit, ipv4CacheAt, pathSlot4, empty4, holds4]
+  unfold Pmtu4Cache.limit Pmtu4Cache.slot ipv4CacheAt pathSlot4 holds4
+  dsimp only
+  rw [ite_eq_right disabled, List.getD_eq_getElem?_getD]
+  cases item : (entries.val.take count)[dst.val % count]? with
+  | none => simp [item, empty4]
+  | some row =>
+    have tag : row.destination.bv = dst.bv ↔ row.destination = dst :=
+      ⟨fun eq => UScalar.eq_of_val_eq (congrArg BitVec.toNat eq), fun eq => congrArg UScalar.bv eq⟩
+    have hval0 : row.mtu ≠ 0#u16 ↔ row.mtu.val ≠ 0 :=
+      ⟨fun h hv => h (UScalar.eq_of_val_eq hv), fun hv h => hv (congrArg UScalar.val h)⟩
+    by_cases hlive : row.mtu ≠ 0#u16 ∧ now.val - row.set_at.val < expiry.val
+    · have hne0 : row.mtu.val ≠ 0 := hval0.mp hlive.1
+      by_cases hdst : row.destination = dst
+      · simp [item, hne0, hlive.2, hdst]
+      · have hne : row.destination.bv ≠ dst.bv := fun h => hdst (tag.mp h)
+        simp [item, hne0, hlive.2, hdst, hne]
+    · have hnot1 : ¬ (row.mtu.val ≠ 0 ∧ now.val - row.set_at.val < expiry.val) :=
+        fun ⟨h1, h2⟩ => hlive ⟨hval0.mpr h1, h2⟩
+      have hnot2 : ¬ (row.mtu.val ≠ 0 ∧ row.destination = dst ∧ now.val - row.set_at.val < expiry.val) :=
+        fun ⟨h1, _, h3⟩ => hlive ⟨hval0.mpr h1, h3⟩
+      simp [item, hnot1, hnot2]
+
+/-- Replacing one configured bucket with an unexpired entry updates only that
+bucket's tagged estimate at `now`. -/
+theorem ipv4CacheAt_write (entries : Slice PathMtu4) (count : Nat) (now expiry : U64)
+    (index : Usize) (inCache : index.val < count) (inArena : index.val < entries.length)
+    (row : PathMtu4) (occupied : row.mtu ≠ 0#u16)
+    (unexpired : now.val - row.set_at.val < expiry.val) :
+    ipv4CacheAt (entries.set index row) count now expiry =
+      Pmtu4Cache.mk count (fun i =>
+        if i = index.val then some (row.destination.bv, row.mtu.val)
+        else (ipv4CacheAt entries count now expiry).entry i) := by
+  have hne0 : row.mtu.val ≠ 0 := fun hv => occupied (UScalar.eq_of_val_eq hv)
+  apply congrArg (Pmtu4Cache.mk count)
+  funext i
+  rw [Slice.set_val_eq]
+  by_cases inPrefix : i < count
+  · rw [List.getElem?_take_of_lt inPrefix]
+    by_cases eq : i = index.val
+    · subst i
+      rw [List.getElem?_set_self inArena]
+      simp [hne0, unexpired]
+    · simp only [ipv4CacheAt, List.getElem?_take_of_lt inPrefix, List.getElem?_set_ne (Ne.symm eq),
+        eq, ↓reduceIte]
+  · have hleft : ((entries.val.set index.val row).take count)[i]? = none := by
+      apply List.getElem?_eq_none
+      rw [List.length_take]
+      omega
+    have hright : (entries.val.take count)[i]? = none := by
+      apply List.getElem?_eq_none
+      rw [List.length_take]
+      omega
+    have ne : i ≠ index.val := by omega
+    simp only [hleft, hright, ipv4CacheAt, ne, ↓reduceIte]
+
+/-- When every configured bucket is empty, `ipv4CacheAt` agrees with `ipv4CacheOf`
+at every clock `now` and expiry `expiry`. -/
+theorem ipv4CacheAt_eq_of_unlearned (entries : Slice PathMtu4) (count : Nat)
+    (now expiry : U64) (hempty : ∀ e ∈ entries.val.take count, e.mtu = 0#u16) :
+    ipv4CacheAt entries count now expiry = ipv4CacheOf entries count := by
+  apply congrArg (Pmtu4Cache.mk count)
+  funext i
+  cases h : (entries.val.take count)[i]? with
+  | none => rfl
+  | some row =>
+    have h0 : row.mtu = 0#u16 := hempty row (List.mem_of_getElem? h)
+    simp [h0]
 
 end IpLayerPmtu

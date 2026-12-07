@@ -6,11 +6,12 @@ import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # Transport-validated IPv6 Path MTU updates (`Host::too_big6`, RFC 8201 4)
 
-* `hostSameCore_pmtu`, `pathsInv_with_pmtu`, `ipInv0_with_pmtu`, `ipInv_with_pmtu`:
-  the invariants hold after the IPv6 Path MTU entries change with the records.
+* `hostSameCore_pmtu`, `pathsInv_with_pmtu`: frame helpers for IPv6 Path MTU fields.
 * `host_too_big6_spec`: for a transport-validated Packet Too Big reporting `mtu`
-  for `dst` at `now` with `1280 ≤ mtu`, `Host.too_big6` updates `dst`'s slot and
-  matches `cachedTooBig6` (never raising the estimate). -/
+  for `dst` at `h.now` with `1280 ≤ mtu`, `Host.too_big6` preserves `Pmtu6View`
+  and `TableOk`, updates the bucket with `⟨mtu, h.now⟩` only when `mtu` is
+  strictly below the current active estimate (leaving equal or higher reports
+  and their timestamps untouched), and never increases `Host.payload_max6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -34,155 +35,102 @@ theorem pathsInv_with_pmtu {c : Config} {redir : Option (U32 × U32 × U8 × U32
     PathsInv c redir { st with paths := IpLayerPmtu.pmtuPaths t } :=
   ⟨hp.1, IpLayerPmtu.shape_of_table ok, hp.2.2.1, hp.2.2.2⟩
 
-structure Pmtu6Snapshot (P : Type) where
-  arena : P
-  learned : Bool
-  val : List Pmtu6
-
-/-- `IpInv0` holds after the IPv6 Path MTU entries become `t` and the PMTU
-records become those `t` stands for. -/
-theorem ipInv0_with_pmtu
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Pmtu6Snapshot P6)
-    (cache : Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
-      q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val)) :
-    IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } }
-      { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } := by
-  have cacheRead := cache
-  obtain ⟨_, _, _, table, bounds⟩ := cacheRead
-  have shape := table.symm ▸ IpLayerPmtu.shape_of_table bounds
-  obtain ⟨routes, _, bounded⟩ := hinv.paths
-  exact IpInvFrame.inv0_frame hinv [.pmtu6, .hasPmtu6] [.paths]
-    (by ip_frame_same)
-    (by ip_frame_same)
-    (by
-      ip_frame_rest
-      case paths => exact ⟨routes, shape, bounded⟩
-      case pmtu => exact cache)
-
-/-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
-records become those `t` stands for. -/
-theorem ipInv_with_pmtu
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Pmtu6Snapshot P6)
-    (cache : Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
-      q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val)) :
-    IpInv mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } }
-      { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
-  { ipInv0_with_pmtu hinv.toIpInv0 t cache with holdNone := hinv.holdNone }
-
 /-- `Host.too_big6` for a transport-validated destination `dst` and `mtu ≥ 1280`
-updates the IPv6 path MTU table as `cachedTooBig6` allows (preserving the
-`1280` floor and never raising the path estimate) and never increases the
-user-visible `Host.payload_max6` limit for `dst`. -/
+at `h.now` preserves `Pmtu6View` and `TableOk`, lowers the bucket only when
+`mtu` is strictly below the current unexpired estimate (treating expired slots
+as the link MTU and leaving equal or higher reports untouched), and never
+increases the user-visible `Host.payload_max6` limit for `dst`. -/
 theorem host_too_big6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
-    (now : U64) (dst : U128) (mtu : U32) (hge : 1280 ≤ mtu.val) :
-    ∃ t : Pmtu6Snapshot P6,
-      Host.too_big6 mem s.host now dst mtu = ok { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } ∧
-      Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
-        q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val) ∧
-      (∀ (k : PathKey) (sent : Bool),
-        k.ipv6 = true → k.destination = natBytes 16 dst.val →
-        cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val k mtu.val sent
-          { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }) ∧
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (dst : U128) (mtu : U32)
+    (hmtu : h.config.mtu.val < 2 ^ 32)
+    (hmtu6Le : IpLayerPmtu.hostMtu6 h ≤ h.config.mtu.val)
+    (hge : 1280 ≤ mtu.val)
+    (hexp : 0 < h.config.path_mtu_expiry_ms.2.val)
+    (entries : Slice Pmtu6) (view : IpLayerPmtu.Pmtu6View mem h entries)
+    (tableOk : IpLayerPmtu.TableOk h.config.mtu.val (entries.val.take h.path_mtu_entries.2.val)) :
+    ∃ out updated,
+      Host.too_big6 mem h h.now dst mtu = ok out ∧
+      out = { h with pmtu6 := out.pmtu6, has_pmtu6 := out.has_pmtu6 } ∧
+      IpLayerPmtu.Pmtu6View mem out updated ∧
+      IpLayerPmtu.TableOk h.config.mtu.val (updated.val.take h.path_mtu_entries.2.val) ∧
+      (0 < h.path_mtu_entries.2.val → mtu.val < IpLayerPmtu.activeEstimate6 h entries h.now dst →
+        out.has_pmtu6 = true ∧
+        updated.val.take h.path_mtu_entries.2.val =
+          (entries.val.take h.path_mtu_entries.2.val).set
+            (dst.val % h.path_mtu_entries.2.val) ⟨mtu, h.now⟩) ∧
+      (∀ j : Nat, j ≠ dst.val % h.path_mtu_entries.2.val →
+        IpLayerPmtu.slot (updated.val.take h.path_mtu_entries.2.val) j =
+          IpLayerPmtu.slot (entries.val.take h.path_mtu_entries.2.val) j) ∧
+      (h.path_mtu_entries.2.val = 0 ∨ IpLayerPmtu.activeEstimate6 h entries h.now dst ≤ mtu.val →
+        out = h ∧ updated = entries) ∧
       (∃ pBefore pAfter : U32,
-        Host.payload_max6 mem s.host dst = ok pBefore ∧
-        Host.payload_max6 mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } dst = ok pAfter ∧
+        Host.payload_max6 mem h dst = ok pBefore ∧
+        Host.payload_max6 mem out dst = ok pAfter ∧
         pAfter.val ≤ pBefore.val) := by
-  obtain ⟨hlo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries, view, countEq, pathsEq, tableOk⟩ := hinv.pmtu
-  obtain ⟨pBefore, hpb_run, hpb_val⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view dst
-  let count := q.pmtu6Slots
-  let current := entries.val.take count
-  by_cases disabled : q.pmtu6Slots = 0
-  · refine ⟨⟨s.host.pmtu6, s.host.has_pmtu6, current⟩,
-      IpLayerPmtu.too_big6_disabled mem s.host now dst mtu (countEq.symm.trans disabled),
-      ⟨entries, view, countEq, rfl, tableOk⟩, ?_, pBefore, pBefore, hpb_run, hpb_run, Nat.le_refl _⟩
-    intro k sent _ _
-    have same : ({ q.paths with paths := IpLayerPmtu.pmtuPaths current } : HostPaths) = q.paths := by
-      rw [← pathsEq]
-    rw [same, cachedTooBig6, ite_eq_left disabled]
-  · have active : 0 < s.host.path_mtu_entries.2.val := countEq ▸ Nat.pos_of_ne_zero disabled
-    obtain ⟨storage, updated, a, observed⟩ :=
-      IpLayerPmtu.too_big6_spec mem hinv.memLaws s.host now dst mtu
-        (by rw [hinv.cfgEq]; omega) active entries view
-    have size : current.length = count := by
-      apply List.length_take_of_le
-      change q.pmtu6Slots ≤ entries.length
-      rw [countEq]
-      exact view.fits
-    have width : count ≤ 256 ^ 16 := by
-      change q.pmtu6Slots ≤ _
-      rw [countEq]
-      have hv := s.host.path_mtu_entries.2.hBounds
-      cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
-    let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
-    have native := hinv.pmax.mtu6_eq
-    have floor := hinv.pmax.mtu6_floor
-    have bounded := hinv.pmax.mtu6_le
-    have positive : 0 < cfg.mtu6 := by
-      change min c.mtu.val 1280 ≤ cfg.mtu6 at floor
-      omega
-    have estimate := observed.estimate
-    dsimp only at estimate
-    have hslotOf : ∀ (k : PathKey), k.destination = natBytes 16 dst.val →
-        IpLayerPmtu.slotOf count k.destination = dst.val % count := by
-      intro k hk
-      rw [hk]
-      exact IpLayerPmtu.slotOf_natBytes _ _ (by have := dst.hmax; simpa using this)
-    have hrec := fun (k : PathKey) (sent : Bool) (hv6 : k.ipv6 = true) (hk : k.destination = natBytes 16 dst.val) =>
-      IpLayerPmtu.too_big6_received_effective cfg
-        (cfg6_pmtuPath6 c e4 e6 g4 g6 q) rfl
-        floor bounded positive size (Nat.pos_of_ne_zero disabled) width pathsEq tableOk
-        (k := k) hv6 now mtu hge a (by
-          rw [hslotOf k hk]
-          simpa only [count, current, countEq, cfg, native] using estimate) sent
-    let t : Pmtu6Snapshot P6 := ⟨storage, true, updated.val.take count⟩
-    have htable : ∀ (k : PathKey), k.destination = natBytes 16 dst.val →
-        t.val = current.set (IpLayerPmtu.slotOf count k.destination) ⟨a, now⟩ := by
-      intro k hk
-      rw [hslotOf k hk]
-      simp only [t, current, count, countEq, observed.table_eq]
-    let k0 : PathKey := ⟨true, [], natBytes 16 dst.val, 0⟩
-    have hk0 : k0.destination = natBytes 16 dst.val := rfl
+  obtain ⟨pBefore, hpb_run, hpb_val⟩ := IpLayerPmtu.payload_max6_native mem h entries view dst
+  by_cases disabled : h.path_mtu_entries.2.val = 0
+  · exact ⟨h, entries, IpLayerPmtu.too_big6_disabled mem h h.now dst mtu disabled,
+      rfl, view, tableOk, fun hpos => by omega, fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩,
+      pBefore, pBefore, hpb_run, hpb_run, Nat.le_refl _⟩
+  · have active : 0 < h.path_mtu_entries.2.val := Nat.pos_of_ne_zero disabled
+    obtain ⟨out, updated, post⟩ :=
+      IpLayerPmtu.too_big6_spec mem laws h h.now dst mtu hmtu active entries view
+    have hcountSame : out.path_mtu_entries.2 = h.path_mtu_entries.2 := by rw [post.frame]
+    have hnowSame : out.now = h.now := by rw [post.frame]
+    have hexpSame : out.config.path_mtu_expiry_ms.2 = h.config.path_mtu_expiry_ms.2 := by rw [post.frame]
+    have hpaySame : out.payload_max.2 = h.payload_max.2 := by rw [post.frame]
     obtain ⟨pAfter, hpa_run, hpa_val⟩ :=
-      IpLayerPmtu.payload_max6_native mem { s.host with pmtu6 := storage, has_pmtu6 := true } updated observed.view dst
-    have hle_pay : pAfter.val ≤ pBefore.val := by
-      have hidx_lt : dst.val % s.host.path_mtu_entries.2.val < (entries.val.take s.host.path_mtu_entries.2.val).length := by
+      IpLayerPmtu.payload_max6_native mem out updated post.view dst
+    by_cases hlt : mtu.val < IpLayerPmtu.activeEstimate6 h entries h.now dst
+    · obtain ⟨hhas, htbl⟩ := post.lowered hlt
+      have hidx_lt : dst.val % h.path_mtu_entries.2.val <
+          (entries.val.take h.path_mtu_entries.2.val).length := by
         rw [List.length_take_of_le view.fits]
         exact Nat.mod_lt _ active
-      have hslot1 : (IpLayerPmtu.slot (updated.val.take s.host.path_mtu_entries.2.val)
-          (dst.val % s.host.path_mtu_entries.2.val)).mtu.val = a.val := by
-        rw [observed.table_eq, IpLayerPmtu.slot, List.getD_eq_getElem?_getD,
-          List.getElem?_set_self hidx_lt, Option.getD_some]
-      dsimp only at hpb_val hpa_val
-      rw [hslot1] at hpa_val
-      rw [hpa_val, hpb_val]
-      by_cases h0 : (IpLayerPmtu.slot (entries.val.take s.host.path_mtu_entries.2.val)
-          (dst.val % s.host.path_mtu_entries.2.val)).mtu.val = 0
-      · rw [ite_eq_left h0]
-        split_ifs <;> omega
-      · rw [ite_eq_right h0]
-        have ha_eq : a.val = min mtu.val (IpLayerPmtu.slot (entries.val.take s.host.path_mtu_entries.2.val)
-            (dst.val % s.host.path_mtu_entries.2.val)).mtu.val := by
-          simpa [h0] using estimate
-        have ha_ne : a.val ≠ 0 := by omega
-        rw [ite_eq_right ha_ne]
-        omega
-    refine ⟨t, observed.run,
-      ⟨updated, observed.view, countEq, rfl, by
-        change IpLayerPmtu.TableOk _ t.val
-        rw [htable k0 hk0]
-        exact (hrec k0 true rfl hk0).2⟩, ?_, pBefore, pAfter, hpb_run, hpa_run, hle_pay⟩
-    intro k sent hv6 hk
-    rw [cachedTooBig6, ite_eq_right disabled, htable k hk]
-    exact (hrec k sent hv6 hk).1
+      have hestLe : IpLayerPmtu.activeEstimate6 h entries h.now dst ≤ h.config.mtu.val := by
+        unfold IpLayerPmtu.activeEstimate6
+        dsimp only
+        split
+        · rename_i hlive
+          exact (tableOk _ (IpLayerPmtu.slot_mem hidx_lt) hlive.1).2
+        · exact hmtu6Le
+      have htableOk' : IpLayerPmtu.TableOk h.config.mtu.val (updated.val.take h.path_mtu_entries.2.val) := by
+        rw [htbl]
+        intro e he hne
+        rcases List.mem_or_eq_of_mem_set he with hprev | rfl
+        · exact tableOk e hprev hne
+        · exact ⟨Nat.le_trans (Nat.min_le_right _ _) hge, Nat.le_of_lt (Nat.lt_of_lt_of_le hlt hestLe)⟩
+      have hle_pay : pAfter.val ≤ pBefore.val := by
+        rw [hcountSame, hnowSame, hexpSame, hpaySame, htbl,
+          IpLayerPmtu.slot_set_self _ hidx_lt ⟨mtu, h.now⟩] at hpa_val
+        have hholdsAfter : IpLayerPmtu.holds6Spec ⟨mtu, h.now⟩ h.now h.config.path_mtu_expiry_ms.2 :=
+          ⟨by dsimp only; omega, by simp [hexp]⟩
+        rw [ite_eq_left hholdsAfter] at hpa_val
+        dsimp only at hpa_val
+        rw [hpa_val, hpb_val]
+        by_cases hlive : IpLayerPmtu.holds6Spec
+            (IpLayerPmtu.slot (entries.val.take h.path_mtu_entries.2.val)
+              (dst.val % h.path_mtu_entries.2.val)) h.now h.config.path_mtu_expiry_ms.2
+        · rw [ite_eq_left hlive]
+          have hlt' : mtu.val < (IpLayerPmtu.slot (entries.val.take h.path_mtu_entries.2.val)
+              (dst.val % h.path_mtu_entries.2.val)).mtu.val := by
+            unfold IpLayerPmtu.activeEstimate6 at hlt
+            simpa [hlive] using hlt
+          omega
+        · rw [ite_eq_right hlive]
+          exact Nat.min_le_right _ _
+      refine ⟨out, updated, post.run, post.frame, post.view, htableOk',
+        fun _ _ => ⟨hhas, htbl⟩, post.other_slots,
+        fun hdisj => by rcases hdisj with hz | hge' <;> omega,
+        pBefore, pAfter, hpb_run, hpa_run, hle_pay⟩
+    · have hgeEst : IpLayerPmtu.activeEstimate6 h entries h.now dst ≤ mtu.val := Nat.le_of_not_gt hlt
+      obtain ⟨hout, _⟩ := post.unchanged hgeEst
+      have hrun := post.run
+      rw [hout] at hrun
+      exact ⟨h, entries, hrun, rfl, view, tableOk,
+        fun _ hlt' => absurd hlt' hlt, fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩,
+        pBefore, pBefore, hpb_run, hpb_run, Nat.le_refl _⟩
 
 end IpLayerV6

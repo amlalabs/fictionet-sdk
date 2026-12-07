@@ -133,26 +133,20 @@ theorem payload_max6_spec
   rw [hslot, sameCount]
   have hm2 := hinv.pmax.payload6
   have floor := hinv.pmax.mtu6_floor
-  change r.val = (if (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0 then
-    s.host.payload_max.2.val else _) at hrv
-  by_cases empty : (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0
-  · rw [ite_eq_left empty] at hrv ⊢
-    omega
-  · have nonempty : 0 < s.host.path_mtu_entries.2.val := by
-      by_contra! zero
-      have noBuckets : s.host.path_mtu_entries.2.val = 0 := by omega
-      simp [t, noBuckets, IpLayerPmtu.slot, IpLayerPmtu.none6] at empty
-    have inside : d.val % s.host.path_mtu_entries.2.val < t.length := by
-      rw [size, sameCount]
-      exact Nat.mod_lt _ nonempty
-    have cell : IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val) ∈ entries.val.take q.pmtu6Slots := by
-      rw [sameCount]
-      exact IpLayerPmtu.slot_mem inside
-    obtain ⟨lo, _⟩ := bounds _ cell empty
-    dsimp only [t] at lo hrv ⊢
-    change min c.mtu.val 1280 ≤ _ at lo
-    rw [ite_eq_right empty] at hrv ⊢
-    omega
+  have empty : (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0 := by
+    unfold IpLayerPmtu.slot
+    rw [List.getD_eq_getElem?_getD]
+    cases h : t[d.val % s.host.path_mtu_entries.2.val]? with
+    | none => rfl
+    | some e =>
+      change e.mtu.val = 0
+      rw [view.empty hinv.noPmtu6 e (List.mem_of_getElem? h)]
+      rfl
+  have hnotHolds : ¬ IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
+      s.host.now s.host.config.path_mtu_expiry_ms.2 := fun h => h.1 empty
+  rw [ite_eq_right hnotHolds] at hrv
+  rw [ite_eq_left empty]
+  omega
 
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) :

@@ -203,12 +203,13 @@ drops `drops`, with `Fitted`. -/
 structure FrontFittingLoopPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (active : Slice Pmtu6) where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (active : Slice Pmtu6)
+    (nowArg expiryArg : U64) where
   head : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
   ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   state : Whole.State
   drops : List StackBoundary.Frame
-  run : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 =
+  run : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg =
     ok (head, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
   fitted : Fitted mem c e4 e6 g4 g6 s q t ring state drops
 
@@ -217,11 +218,11 @@ frames are dropped (`outTooBig` at `t`), leaving a head that fits. -/
 theorem front_fitting_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (active : Slice Pmtu6) :
+    (active : Slice Pmtu6) (nowArg expiryArg : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State),
       q.owed = fs → IpInv mem c e4 e6 g4 g6 s q →
-      (∀ dst, path_payload6 active s.host.payload_max.2 dst = Host.payload_max6 mem s.host dst) →
-      Nonempty (FrontFittingLoopPost mem c e4 e6 g4 g6 t s q active) := by
+      (∀ dst, path_payload6 active s.host.payload_max.2 dst nowArg expiryArg = Host.payload_max6 mem s.host dst) →
+      Nonempty (FrontFittingLoopPost mem c e4 e6 g4 g6 t s q active nowArg expiryArg) := by
   intro fs
   induction fs with
   | nil =>
@@ -267,7 +268,7 @@ theorem front_fitting_loop_spec
       -- The path's limit, from the entry of the destination's slot.
       obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv f6.destination
         (source6 f.bytes) (trafficClass6 f.bytes)
-      have hr' : path_payload6 active s.host.payload_max.2 f6.destination = ok r :=
+      have hr' : path_payload6 active s.host.payload_max.2 f6.destination nowArg expiryArg = ok r :=
         (payload f6.destination).trans hr
       have hkey : (⟨true, source6 f.bytes, natBytes 16 f6.destination.val, trafficClass6 f.bytes⟩ : PathKey) =
           Whole.key6 f.bytes := by
@@ -287,14 +288,14 @@ theorem front_fitting_loop_spec
           change 65575 ≤ Usize.max at bounded
           omega))
       have hi3_val : i3.val = r.val + 40 := by rw [hi3v, hcast]; rfl
-      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 =
+      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg =
           (if Slice.len first <= i3 then do
              let o1 ← icmp.Icmp.front mem s.host.icmp
              ok (o1, s.host.icmp.queue, s.host.icmp.bytes, s.host.icmp.count, s.host.icmp.size,
                s.host.icmp.start, s.host.icmp.len)
            else do
              let self1 ← icmp.Icmp.pop mem s.host.icmp
-             icmp.Icmp.front_fitting_loop mem self1 active s.host.payload_max.2) := by
+             icmp.Icmp.front_fitting_loop mem self1 active s.host.payload_max.2 nowArg expiryArg) := by
         rw [icmp.Icmp.front_fitting_loop]
         simp only [hpos, ↓reduceIte, hfirst, bind_ok, hfix_ok, hr', lift, hi3, decide_eq_true_eq]
       have hfits_iff : Slice.len first <= i3 ↔ f.bytes.length ≤ limit := by
@@ -332,7 +333,7 @@ theorem front_fitting_loop_spec
                 case owedOk => exact fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx))
         obtain ⟨hloopPost⟩ := ih s1 q1 rfl hinv1 (by
           intro dst
-          change path_payload6 active s.host.payload_max.2 dst = _
+          change path_payload6 active s.host.payload_max.2 dst nowArg expiryArg = _
           rcases pack : s.host.payload_max with ⟨v4, v6⟩
           cases learned : s.host.has_pmtu6 <;>
             simpa [s1, Host.payload_max6, Host.pmtu6_entries, pack, learned] using payload dst)
@@ -395,16 +396,21 @@ theorem settle_owed_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     Nonempty (SettleOwedPost mem c e4 e6 g4 g6 s q now t) := by
   obtain ⟨entries, view, _, _, _⟩ := hinv.pmtu
-  obtain ⟨active, read, payload⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
-  obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t active q.owed s q rfl hinv payload
+  obtain ⟨active, read, _, payloadEmpty⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
+  let nowArg := core.cmp.impls.OrdU64.max now s.host.now
+  let expiryArg := s.host.config.path_mtu_expiry_ms.2
+  have payload : ∀ dst, path_payload6 active s.host.payload_max.2 dst nowArg expiryArg =
+      Host.payload_max6 mem s.host dst := fun dst => payloadEmpty hinv.noPmtu6 dst nowArg
+  obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t active nowArg expiryArg q.owed s q rfl hinv payload
   let o := hloopPost.head
   let i' := hloopPost.ring
   let q' := hloopPost.state
   let drops := hloopPost.drops
   have hloop := hloopPost.run
   have hft := hloopPost.fitted
-  have hff : icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2 = ok (o, i') := by
+  have hff : icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2 (nowArg, expiryArg) = ok (o, i') := by
     unfold icmp.Icmp.front_fitting
+    simp only [Std.uncurry_apply_pair]
     rw [hloop, bind_ok]; rfl
   have hbody : Host.settle_owed mem s.host now =
       (if i'.len != s.host.icmp.len then do
@@ -413,11 +419,14 @@ theorem settle_owed_spec
        else ok { s.host with icmp := i' }) := by
     rcases cap : s.host.path_mtu_entries with ⟨count4, count6⟩
     rcases sizes : s.host.payload_max with ⟨v4, v6⟩
-    simp only [sizes] at hff
+    rcases exp : s.host.config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
+    have hexp : expiryArg = exp6 := by simp [expiryArg, exp]
+    simp only [sizes, hexp] at hff
     cases learned : s.host.has_pmtu6 <;>
       simp only [learned, Bool.false_eq_true, ↓reduceIte, cap,
         Slice.index_SliceIndexRangeToUsizeSliceInst] at read <;>
-      simp [Host.settle_owed, cap, sizes, learned, view.read, read, hff]
+      simp [Host.settle_owed, cap, sizes, exp, learned, view.read, read, lift,
+        show core.cmp.impls.OrdU64.max now s.host.now = nowArg from rfl, hff]
   by_cases hd : drops = []
   · have hsame : i'.len = s.host.icmp.len := congrArg icmp.Icmp.len (hft.same hd)
     refine ⟨{

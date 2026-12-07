@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_mtu6
 @[expose] public section
@@ -58,18 +59,19 @@ def Host.too_big6
       memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
         self.pmtu6
     let entry ← Slice.index_usize s slot
-    let estimate ← if entry.mtu = 0#u32
-                     then ok link
-                     else ok entry.mtu
-    let after ← if mtu < estimate
-                  then ok mtu
-                  else ok estimate
-    let (s1, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut
-        self.pmtu6
-    let s2 ←
-      Slice.update s1 slot ({ mtu := after, too_big_at := now } : Pmtu6)
-    let t := as_mut_back s2
-    ok { self with pmtu6 := t, has_pmtu6 := true }
+    let (_, i3) := self.config.path_mtu_expiry_ms
+    let b ← holds6 entry now i3
+    let estimate ← if b
+                     then ok entry.mtu
+                     else ok link
+    if mtu >= estimate
+    then ok self
+    else
+      let (s1, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut
+          self.pmtu6
+      let s2 ← Slice.update s1 slot ({ mtu, too_big_at := now } : Pmtu6)
+      let t := as_mut_back s2
+      ok { self with pmtu6 := t, has_pmtu6 := true }
 
 end fictionet_layer_ip

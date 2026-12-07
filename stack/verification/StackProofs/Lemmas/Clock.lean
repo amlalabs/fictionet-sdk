@@ -1,4 +1,5 @@
 import FictionetStack
+import CallTime
 
 /-! # Single-point monotonic clock clamp in `fictionet-stack`
 
@@ -59,19 +60,53 @@ theorem clamped_now_bounds (s : Stack) (raw : U64) :
     maxU64_ge_right raw s.last_now, maxU64_ge_left raw s.last_now⟩
 
 /-- `Stack.advance_clock` always succeeds, updates `last_now` to
-    `max(raw_now_ms, s.last_now)`, and never regresses the clock. -/
+    `max(raw_now_ms, s.last_now)`, and ticks `s.ip.host.now` whenever
+    either IPv4 or IPv6 has a learned path MTU (leaving `s.ip` untouched
+    when neither has learned a path MTU). -/
 theorem advance_clock_spec (s : Stack) (raw : U64) :
-    Stack.advance_clock s raw =
-      ok (maxU64 raw s.last_now, { s with last_now := maxU64 raw s.last_now }) := by
+    ∃ h1,
+      Stack.advance_clock s raw =
+        ok (maxU64 raw s.last_now,
+            { s with last_now := maxU64 raw s.last_now, ip := { s.ip with host := h1 } }) ∧
+      h1 = { s.ip.host with now := h1.now } ∧
+      (s.ip.host.has_pmtu4 = false → s.ip.host.has_pmtu6 = false → h1 = s.ip.host) ∧
+      ((s.ip.host.has_pmtu4 || s.ip.host.has_pmtu6) = true →
+        h1.now.val = max (min (maxU64 raw s.last_now).val (U64.max - 1)) s.ip.host.now.val) := by
   unfold Stack.advance_clock
-  rw [clamped_now_eq]
-  simp only [Std.bind_ok]
+  rw [clamped_now_eq, Std.bind_ok]
+  set now := maxU64 raw s.last_now
+  unfold fictionet_layer_ip.Host.path_mtu_clock
+  cases hp : (s.ip.host.has_pmtu4 || s.ip.host.has_pmtu6) with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+    exact ⟨s.ip.host, rfl, rfl, fun _ _ => rfl, fun h => by cases h⟩
+  | true =>
+    simp only [↓reduceIte]
+    unfold fictionet_layer_ip.Host.tick
+    rw [Machines.call_time_eq now, Std.bind_ok]
+    have hc_val : (Machines.callNow now).val = min now.val (U64.max - 1) :=
+      Machines.callNow_val now
+    by_cases hgt : Machines.callNow now > s.ip.host.now
+    · have hgtv : s.ip.host.now.val < (Machines.callNow now).val := hgt
+      simp only [hgt, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
+      refine ⟨{ s.ip.host with now := Machines.callNow now }, rfl, rfl,
+        fun h4 h6 => by simp [h4, h6] at hp,
+        fun _ => by change (Machines.callNow now).val = _; rw [hc_val]; omega⟩
+    · have hlev : (Machines.callNow now).val ≤ s.ip.host.now.val := by
+        have : ¬ (s.ip.host.now.val < (Machines.callNow now).val) := hgt; omega
+      simp only [hgt, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
+      refine ⟨s.ip.host, rfl, rfl,
+        fun h4 h6 => by simp [h4, h6] at hp,
+        fun _ => by rw [← hc_val]; omega⟩
 
-/-- Calling `Stack.advance_clock` with a timestamp `raw ≤ s.last_now` leaves
-    `s` unchanged and returns `s.last_now`. -/
-theorem advance_clock_backwards (s : Stack) (raw : U64) (h : raw.val ≤ s.last_now.val) :
+/-- Calling `Stack.advance_clock` with a timestamp `raw ≤ s.last_now` when
+    neither path MTU cache is active leaves `s` unchanged and returns `s.last_now`. -/
+theorem advance_clock_backwards (s : Stack) (raw : U64) (h : raw.val ≤ s.last_now.val)
+    (h4 : s.ip.host.has_pmtu4 = false) (h6 : s.ip.host.has_pmtu6 = false) :
     Stack.advance_clock s raw = ok (s.last_now, s) := by
-  rw [advance_clock_spec, maxU64_eq_right_of_le raw s.last_now h]
+  obtain ⟨h1, hrun, _, hidle, _⟩ := advance_clock_spec s raw
+  rw [hidle h4 h6, maxU64_eq_right_of_le raw s.last_now h] at hrun
+  exact hrun
 
 /-- Calling `Stack.advance_clock` twice with any timestamps never regresses `last_now`. -/
 theorem advance_clock_monotone (s : Stack) (r1 r2 : U64) :
@@ -79,13 +114,13 @@ theorem advance_clock_monotone (s : Stack) (r1 r2 : U64) :
       Stack.advance_clock s r1 = ok (n1, s1) ∧
       Stack.advance_clock s1 r2 = ok (n2, s2) ∧
       s.last_now.val ≤ n1.val ∧ n1.val ≤ n2.val ∧
-      s1.last_now = n1 ∧ s2.last_now = n2 :=
-  ⟨maxU64 r1 s.last_now, { s with last_now := maxU64 r1 s.last_now },
-    maxU64 r2 (maxU64 r1 s.last_now),
-    { s with last_now := maxU64 r2 (maxU64 r1 s.last_now) },
-    advance_clock_spec s r1, advance_clock_spec _ r2,
-    maxU64_ge_right r1 s.last_now, maxU64_ge_right r2 (maxU64 r1 s.last_now),
-    rfl, rfl⟩
+      s1.last_now = n1 ∧ s2.last_now = n2 := by
+  obtain ⟨h1, hr1, _, _, _⟩ := advance_clock_spec s r1
+  set s1 : Stack := { s with last_now := maxU64 r1 s.last_now, ip := { s.ip with host := h1 } }
+  obtain ⟨h2, hr2, _, _, _⟩ := advance_clock_spec s1 r2
+  set s2 : Stack := { s1 with last_now := maxU64 r2 s1.last_now, ip := { s1.ip with host := h2 } }
+  exact ⟨maxU64 r1 s.last_now, s1, maxU64 r2 s1.last_now, s2, hr1, hr2,
+    maxU64_ge_right r1 s.last_now, maxU64_ge_right r2 s1.last_now, rfl, rfl⟩
 
 /-- Whenever `Stack.lower_wake s` succeeds, `Stack.next_poll_ms` never panics
     for any `raw_now_ms` (including backwards timestamps) and any `transport_wake`,

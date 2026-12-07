@@ -180,6 +180,7 @@ def stackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Config :=
     gateway6 := 0#u128
     hop_limit := 64#u8
     mtu := mtu
+    path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS)
     reassembly_timeout_ms := 60000#u64
     any_ip := false, loopback }
 
@@ -591,6 +592,13 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (loopback : Bool
         have h60 : (60000#u64 : U64).val = 60000 := rfl
         rw [hhalf64v, hmax64, h2_64, h60]
         omega
+      expiry4Lo := by
+        show fictionet_layer_ip.PATH_MTU_EXPIRY_MS.val ≤ fictionet_layer_ip.PATH_MTU_EXPIRY_MS.val
+        exact Nat.le_refl _
+      expiry6Lo := by
+        show fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS.val ≤ fictionet_layer_ip.PATH_MTU_EXPIRY_MS.val
+        unfold fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS fictionet_layer_ip.PATH_MTU_EXPIRY_MS
+        decide
       mtuLo := by
         show (IpEffect.buildMinMtu (emptySlice fictionet_layer_ip.Cidr6)).val ≤ mtu.val
         rw [IpEffect.buildMinMtu_val]

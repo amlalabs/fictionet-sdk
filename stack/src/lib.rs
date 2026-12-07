@@ -397,6 +397,7 @@ impl Stack {
     pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
         let now = self.clamped_now(raw_now_ms);
         self.last_now = now;
+        self.ip.host.path_mtu_clock(now);
         now
     }
 

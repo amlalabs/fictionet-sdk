@@ -650,6 +650,180 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
 }
 
 #[test]
+fn path_mtu_reports_before_expiry_keep_the_family_specific_cache_rules() {
+    let learned_at = 100;
+    let expires = learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    let learned_mtu = 1330;
+
+    for report in [learned_mtu, 1400] {
+        let mut ip = layer();
+        let original4 = ip.max_sizes4(0, (ME, YOU, 0)).1;
+        let original6 = ip.max_sizes6(YOU6).1;
+        let report4 = |mtu| fictionet_interface_datagrams::TooBig {
+            destination: Address::v4(YOU),
+            mtu,
+            quoted: (1500, 20),
+        };
+        let report6 = |mtu| fictionet_interface_datagrams::TooBig {
+            destination: Address::v6(YOU6),
+            mtu,
+            quoted: (0, 0),
+        };
+
+        ip.path_too_big(learned_at, report4(learned_mtu));
+        ip.path_too_big(learned_at, report6(learned_mtu));
+        ip.path_too_big(expires - 1000, report4(report));
+        ip.path_too_big(expires - 1000, report6(report));
+        assert_eq!(ip.max_sizes4(expires - 1000, (ME, YOU, 0)).1, 1310);
+        assert_eq!(ip.max_sizes6(YOU6).1, 1290);
+        let entry = ip.host.pmtu6_entries()[fictionet_layer_ip::pmtu6_slot(YOU6)];
+        assert_eq!(entry.too_big_at, learned_at);
+
+        ip.host.path_mtu_clock(expires);
+        assert_eq!(ip.max_sizes6(YOU6).1, original6);
+        let after_expiry4 = if report == learned_mtu {
+            1310
+        } else {
+            original4
+        };
+        assert_eq!(ip.max_sizes4(expires, (ME, YOU, 0)).1, after_expiry4);
+    }
+}
+
+#[test]
+fn ipv4_same_mtu_renews_only_after_half_the_expiry() {
+    let learned_at = 100;
+    let expiry = fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    let report = fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: 1330,
+        quoted: (1500, 20),
+    };
+
+    // Before half the expiry, the same MTU does not extend the deadline.
+    let mut ip = layer();
+    let original = ip.max_sizes4(0, (ME, YOU, 0)).1;
+    ip.path_too_big(learned_at, report);
+    ip.path_too_big(learned_at + expiry / 2 - 1, report);
+    ip.host.path_mtu_clock(learned_at + expiry);
+    assert_eq!(ip.max_sizes4(learned_at + expiry, (ME, YOU, 0)).1, original);
+
+    // At half the expiry, the same MTU renews the entry for a full expiry.
+    let mut ip = layer();
+    ip.path_too_big(learned_at, report);
+    let renew_at = learned_at + expiry / 2;
+    ip.path_too_big(renew_at, report);
+    ip.host.path_mtu_clock(learned_at + expiry);
+    assert_eq!(ip.max_sizes4(learned_at + expiry, (ME, YOU, 0)).1, 1310);
+    ip.host.path_mtu_clock(renew_at + expiry - 1);
+    assert_eq!(ip.max_sizes4(renew_at + expiry - 1, (ME, YOU, 0)).1, 1310);
+    ip.host.path_mtu_clock(renew_at + expiry);
+    assert_eq!(ip.max_sizes4(renew_at + expiry, (ME, YOU, 0)).1, original);
+}
+
+#[test]
+fn build_enforces_path_mtu_expiry_minima() {
+    let limits = Limits::new(1500, 1504);
+    let addrs4 = [Cidr4 {
+        address: ME,
+        prefix: 24,
+    }];
+    let addrs6 = [Cidr6 {
+        address: ME6,
+        prefix: 64,
+    }];
+
+    for rejected in [(0, 0), (599_999, 300_000), (600_000, 299_999)] {
+        let mut cfg = Config::new(1500);
+        cfg.path_mtu_expiry_ms = rejected;
+        assert!(
+            Ip::build(cfg, &limits, heap(&limits), &addrs4, &addrs6, &[], &[]).is_none(),
+            "expiry {rejected:?} below minimum must be rejected"
+        );
+    }
+
+    let mut cfg = Config::new(1500);
+    cfg.path_mtu_expiry_ms = (600_000, 300_000);
+    let mut ip = Ip::build(cfg, &limits, heap(&limits), &addrs4, &addrs6, &[], &[])
+        .expect("minimum expiry (600_000, 300_000) is accepted");
+    let original4 = ip.max_sizes4(0, (ME, YOU, 0)).1;
+    let original6 = ip.max_sizes6(YOU6).1;
+    let learned_at = 100;
+    ip.path_too_big(
+        learned_at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v4(YOU),
+            mtu: 1330,
+            quoted: (1500, 20),
+        },
+    );
+    ip.path_too_big(
+        learned_at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v6(YOU6),
+            mtu: 1330,
+            quoted: (0, 0),
+        },
+    );
+
+    ip.host.path_mtu_clock(learned_at + 299_999);
+    assert_eq!(ip.max_sizes6(YOU6).1, 1290);
+    assert_eq!(ip.max_sizes4(learned_at + 299_999, (ME, YOU, 0)).1, 1310);
+
+    ip.host.path_mtu_clock(learned_at + 300_000);
+    assert_eq!(ip.max_sizes6(YOU6).1, original6);
+    assert_eq!(ip.max_sizes4(learned_at + 300_000, (ME, YOU, 0)).1, 1310);
+
+    ip.host.path_mtu_clock(learned_at + 599_999);
+    assert_eq!(ip.max_sizes4(learned_at + 599_999, (ME, YOU, 0)).1, 1310);
+
+    ip.host.path_mtu_clock(learned_at + 600_000);
+    assert_eq!(
+        ip.max_sizes4(learned_at + 600_000, (ME, YOU, 0)).1,
+        original4
+    );
+}
+
+#[test]
+fn path_mtu_does_not_expire_early_near_u64_max() {
+    assert!(fictionet_layer_ip::holds6(
+        fictionet_layer_ip::Pmtu6 {
+            mtu: 1280,
+            too_big_at: u64::MAX,
+        },
+        u64::MAX,
+        fictionet_layer_ip::PATH_MTU_EXPIRY_MIN6_MS,
+    ));
+    assert!(fictionet_layer_ip::holds6(
+        fictionet_layer_ip::Pmtu6 {
+            mtu: 1280,
+            too_big_at: u64::MAX - 10,
+        },
+        u64::MAX - 1,
+        fictionet_layer_ip::PATH_MTU_EXPIRY_MIN6_MS,
+    ));
+
+    let mut ip = layer();
+    let learned_at = u64::MAX - 1_000;
+    let report4 = fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: 1330,
+        quoted: (1500, 20),
+    };
+    let report6 = fictionet_interface_datagrams::TooBig {
+        destination: Address::v6(YOU6),
+        mtu: 1330,
+        quoted: (0, 0),
+    };
+
+    ip.path_too_big(learned_at, report4);
+    ip.path_too_big(learned_at, report6);
+    ip.host.path_mtu_clock(u64::MAX);
+    assert_eq!(ip.max_sizes4(u64::MAX, (ME, YOU, 0)).1, 1310);
+    assert_eq!(ip.max_sizes6(YOU6).1, 1290);
+}
+
+#[test]
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
     let l = ip();
     let mut big = send(ME, YOU);

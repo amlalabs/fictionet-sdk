@@ -7,6 +7,7 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
@@ -76,22 +77,23 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     if i1 != 0#usize
     then Host.set_now memoryMemoryInst { self.host with want_wake := i } now1
     else ok { self.host with want_wake := i }
-  let h1 ←
-    if h.icmp.len != 0#usize
-    then Host.settle_owed memoryMemoryInst h now1
-    else ok h
+  let h1 ← Host.path_mtu_clock memoryMemoryInst h now1
+  let h2 ←
+    if h1.icmp.len != 0#usize
+    then Host.settle_owed memoryMemoryInst h1 now1
+    else ok h1
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
       do
-      let eff ← if now1 > h1.now
+      let eff ← if now1 > h2.now
                   then ok now1
-                  else ok h1.now
+                  else ok h2.now
       let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
       if i2 <= eff
-      then Ip.expire memoryMemoryInst { self with host := h1 } eff
-      else ok { self with host := h1 }
-    else ok { self with host := h1 }
+      then Ip.expire memoryMemoryInst { self with host := h2 } eff
+      else ok { self with host := h2 }
+    else ok { self with host := h2 }
   let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
   ok (o, self1)
 

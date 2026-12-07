@@ -6,6 +6,8 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
+public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
@@ -195,8 +197,10 @@ def Ip.build
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
   let i ← core.num.U64.MAX / 2#u64
-  if ((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
-    (config.reassembly_timeout_ms > i)
+  let (i1, i2) := config.path_mtu_expiry_ms
+  if ((((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
+    (config.reassembly_timeout_ms > i)) || (i1 < PATH_MTU_EXPIRY_MS)) || (i2 <
+    PATH_MTU_EXPIRY_MIN6_MS)
   then ok none
   else
     let b ← core.slice.Slice.is_empty addrs6
@@ -206,8 +210,8 @@ def Ip.build
     if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
     then ok none
     else
-      let i1 ← core.num.Usize.MAX / 2#usize
-      if (limits.messages = 0#usize) || (limits.messages > i1)
+      let i3 ← core.num.Usize.MAX / 2#usize
+      if (limits.messages = 0#usize) || (limits.messages > i3)
       then ok none
       else
         if (limits.message_bytes < config.mtu) || (limits.message_bytes >
@@ -219,8 +223,8 @@ def Ip.build
             then ok config.mtu
             else ok 576#usize
           let l ← memory.layout limits
-          let i2 ← l.data_max + v4.HEADER
-          if (limits.slots = 0#usize) || (i2 < emtu_r)
+          let i4 ← l.data_max + v4.HEADER
+          if (limits.slots = 0#usize) || (i4 < emtu_r)
           then ok none
           else
             if config.any_ip

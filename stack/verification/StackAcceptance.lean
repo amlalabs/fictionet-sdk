@@ -96,6 +96,7 @@ def baseIp : ArrayIp :=
             gateway6 := 0#u128
             hop_limit := 64#u8
             mtu := 1500#usize
+            path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS)
             reassembly_timeout_ms := 60000#u64
             any_ip := false, loopback := false }
         v4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4

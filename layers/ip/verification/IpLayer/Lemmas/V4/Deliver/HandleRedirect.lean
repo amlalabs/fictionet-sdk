@@ -645,26 +645,64 @@ private theorem lower_path_unicast_eq
   rw [unicast4_native dst, bind_ok, ite_eq_left (decide_eq_true huni), hq]
   rfl
 
+/-- For a unicast IPv4 destination with a valid quoted packet and nonzero
+announced MTU smaller than the quoted total length, `v4.lower_path` delegates
+directly to `Host.lower_pmtu4` with the `68`-octet floor applied. -/
+theorem lower_path_announced_eq
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (dst : U32) (t : fictionet_interface_datagrams.TooBig)
+    (total headerLen : U16)
+    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
+    (hq : t.quoted = (total, headerLen))
+    (hgt68 : 68 < total.val) (hgthdr : headerLen.val < total.val)
+    (hnonzero : (UScalar.cast .U16 t.mtu : U16) ≠ 0#u16)
+    (hless : (UScalar.cast .U16 t.mtu : U16) < total) :
+    v4.lower_path mem h dst t =
+      Host.lower_pmtu4 mem h dst
+        (core.cmp.impls.OrdU16.max (UScalar.cast .U16 t.mtu) 68#u16) := by
+  rw [lower_path_unicast_eq mem h dst t total headerLen huni hq]
+  have h1 : ¬ (total ≤ 68#u16) := by
+    change ¬ total.val ≤ 68
+    omega
+  have h2 : ¬ (total ≤ headerLen) := by
+    change ¬ total.val ≤ headerLen.val
+    omega
+  have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = false := by
+    simp [h1, h2]
+  simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hnonzero, hless]
+
 /-- Lowering an IPv4 path estimate from a transport-validated `TooBig` report
-changes only the IPv4 path MTU table, matches `Pmtu4Cache.learn` for unicast
-destinations, preserves the 68-octet floor, and never raises an existing estimate. -/
+changes only the IPv4 path MTU table, matches `Pmtu4Cache.learn` at `h.now` for
+unicast destinations, preserves the `[68, link]` bounds and every other bucket,
+and never raises an existing estimate. -/
 theorem lower_path_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32)
     (t : fictionet_interface_datagrams.TooBig) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
     (hpayload : h.payload_max.1.val = link - 20)
+    (hexp : 0 < h.config.path_mtu_expiry_ms.1.val)
     (entries : Slice PathMtu4) (view : IpLayerPmtu.Pmtu4View mem h entries)
-    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+    (bounds : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
+      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
     ∃ (p : P4) (learned : Bool) (updated : Slice PathMtu4),
       v4.lower_path mem h dst t = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
       IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
-      IpLayerPmtu.ipv4CacheOf updated h.path_mtu_entries.1.val =
+      IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
         (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-         then (IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val).learn link dst.bv
-           (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
-         else IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val) ∧
-      ∀ row ∈ updated.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
+         then (IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).learn
+           link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
+         else IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1) ∧
+      (∀ row ∈ updated.val.take h.path_mtu_entries.1.val,
+        row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) ∧
+      (∀ other : U32,
+        other.val % h.path_mtu_entries.1.val ≠ dst.val % h.path_mtu_entries.1.val →
+        IpLayerPmtu.pathSlot4 updated h.path_mtu_entries.1.val other =
+          IpLayerPmtu.pathSlot4 entries h.path_mtu_entries.1.val other) := by
+  have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
+      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
+    fun row hmem hne => (bounds row hmem hne).1
   by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
   · rcases hq : t.quoted with ⟨total, headerLen⟩
     rw [lower_path_unicast_eq mem h dst t total headerLen unicast hq, ite_eq_left unicast]
@@ -677,7 +715,8 @@ theorem lower_path_observed
           simp [this]
         · have : total ≤ headerLen := h2
           simp [this]
-      exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hcond, ↓reduceIte], view, by simp [small], floor⟩
+      exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hcond, ↓reduceIte], view,
+        by simp [small], bounds, fun _ _ => rfl⟩
     · have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = false := by
         have h1 : ¬ (total ≤ 68#u16) := fun v => small (Or.inl v)
         have h2 : ¬ (total ≤ headerLen) := fun v => small (Or.inr v)
@@ -687,16 +726,16 @@ theorem lower_path_observed
       have announceVal : announced.val = t.mtu.val % 65536 := by
         simp [announced, UScalar.cast_val_eq]
       rw [← announceVal]
-      have floorSlot := IpLayerPmtu.pathSlot4_floor entries h.path_mtu_entries.1.val dst floor
+      have floorSlot := IpLayerPmtu.pathSlot4_floor_take entries h.path_mtu_entries.1.val dst floor
       by_cases legacy : announced = 0#u16
       · have zero : announced.val = 0 := congrArg UScalar.val legacy
         have hleg : UScalar.cast .U16 t.mtu = 0#u16 := legacy
         simp only [hleg, ↓reduceIte, zero]
         obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h entries view dst
-        let cache := IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val
+        let cache := IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1
         have linkLimit : payload.val + 20 = cache.limit link dst.bv := by
           unfold cache
-          rw [IpLayerPmtu.ipv4CacheOf_limit, payloadVal, hpayload]
+          rw [IpLayerPmtu.ipv4CacheAt_limit, payloadVal, hpayload]
           split
           · rename_i hit
             have := floorSlot hit.1
@@ -743,12 +782,13 @@ theorem lower_path_observed
           IpLayerPmtu.lower_path_plateau mem h dst corrected
         rw [plateauRun]
         obtain ⟨out, updated, post⟩ :=
-          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor entries view floor
+          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor hexp entries view bounds
         have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
           congrArg (fun a => a.path_mtu_entries.1) post.frame
-        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots⟩
         · exact post.frame ▸ post.view
         · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
+        · simpa only [sameCount] using post.bounds
       · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
         have hleg : ¬ (UScalar.cast .U16 t.mtu = 0#u16) := legacy
         simp only [hleg, ↓reduceIte, nzero]
@@ -766,20 +806,21 @@ theorem lower_path_observed
                 max_eq_left (Nat.le_of_not_gt large)]
               rfl
           obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
-            hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) entries view floor
+            hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) hexp entries view bounds
           have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
             congrArg (fun a => a.path_mtu_entries.1) post.frame
-          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots⟩
           · exact post.frame ▸ post.view
           · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
+          · simpa only [sameCount] using post.bounds
         · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
           exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
-            by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], floor⟩
+            by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], bounds, fun _ _ => rfl⟩
   · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
       fun h => unicast (of_decide_eq_true h)
     exact ⟨h.pmtu4, h.has_pmtu4, entries,
       by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
-      view, by rw [ite_eq_right unicast], floor⟩
+      view, by rw [ite_eq_right unicast], bounds, fun _ _ => rfl⟩
 
 theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig)
     (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :

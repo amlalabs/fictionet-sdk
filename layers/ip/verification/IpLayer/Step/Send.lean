@@ -391,7 +391,8 @@ theorem max_sizes4_spec
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
     entries view floor
   refine ⟨ans, hans, ?_, rfl⟩
-  rw [cache]
+  rw [cache, ← IpLayerPmtu.ipv4CacheAt_eq_of_unlearned entries _ s.host.now
+    s.host.config.path_mtu_expiry_ms.1 (view.empty hinv.noPmtu4)]
   exact hspec
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of

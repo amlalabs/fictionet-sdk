@@ -148,11 +148,20 @@ impl<M: Memory> Icmp<M> {
     /// packets it is sending along the path").
     #[cold]
     #[inline(never)]
-    pub fn front_fitting(&mut self, pmtu6: &[Pmtu6], link: u32) -> Option<Header<Frame<u32>>> {
+    pub fn front_fitting(
+        &mut self,
+        pmtu6: &[Pmtu6],
+        link: u32,
+        clock: (u64, u64),
+    ) -> Option<Header<Frame<u32>>> {
+        let (now, expiry_ms) = clock;
         while self.len > 0 {
             let first = self.first_bytes();
             let fits = match ipv6::fixed(first) {
-                Some(f) => first.len() <= path_payload6(pmtu6, link, f.destination) as usize + 40,
+                Some(f) => {
+                    first.len()
+                        <= path_payload6(pmtu6, link, f.destination, now, expiry_ms) as usize + 40
+                }
                 None => true,
             };
             if fits {

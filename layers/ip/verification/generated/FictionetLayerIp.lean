@@ -18,7 +18,7 @@ public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
-public import FictionetLayerIp.Groups.path_payload6
+public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_same_hop
@@ -53,6 +53,8 @@ public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU4
+public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
+public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
 public import FictionetLayerIp.Groups.PMTU6_SLOTS
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreMarkerStructuralPartialEq
@@ -90,6 +92,7 @@ public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.routes_lookup6_loop
+public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.multicast_has_group4_loop
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
 public import FictionetLayerIp.Groups.multicast_leave_group4_loop

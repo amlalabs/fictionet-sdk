@@ -148,6 +148,10 @@ structure IpInv0
   routes4Empty : s.host.routes4_len = 0#usize
   /-- No IPv6 route is installed. -/
   routes6Empty : s.host.routes6_len = 0#usize
+  /-- No IPv4 path MTU has been learned inside the IP-only layer machine. -/
+  noPmtu4 : s.host.has_pmtu4 = false
+  /-- No IPv6 path MTU has been learned inside the IP-only layer machine. -/
+  noPmtu6 : s.host.has_pmtu6 = false
   /-- `Ip::build` fixes it and no call changes it: the spec's reassembly slot count is the Rust's. -/
   slotsFrozen : q.slots = s.reasm.count.val
   /-- `Ip::build` fixes it and no call changes it: the spec's reply ring is the Rust's. -/

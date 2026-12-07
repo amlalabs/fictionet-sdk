@@ -1339,11 +1339,22 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
           have hle' : s.ip.host.want_wake <= s.ip.host.now := by
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
-    let ip1 := { s.ip with host := { s.ip.host with want_wake := core.num.U64.MAX } }
+    let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
+    let memInst := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    have hclk : ∃ h1, fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) = ok h1 ∧
+        h1 = { h0 with now := h1.now } := by
+      rw [IpLayerPmtu.path_mtu_clock_eq]
+      by_cases hact : h0.has_pmtu4 || h0.has_pmtu6
+      · obtain ⟨eff, h1, htick⟩ := IpLayerHost.host_tick_val memInst h0 (Machines.callNow s.last_now)
+        exact ⟨h1, by simp [hact, htick.run], by rw [htick.host_eq]⟩
+      · exact ⟨h0, by simp [hact], rfl⟩
+    obtain ⟨h1, hclk_run, hclk_frame⟩ := hclk
+    have hicmp1 : h1.icmp.len = 0#usize := by rw [hclk_frame]; exact hicmp
+    have hwant1 : h1.want_wake = core.num.U64.MAX := by rw [hclk_frame]
+    let ip1 := { s.ip with host := h1 }
     have hprep :
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          s.ip s.last_now = ok (none, ip1) := by
+          memInst s.ip s.last_now = ok (none, ip1) := by
       unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       rw [IpLayerHost.call_time_eq, Std.bind_ok, hwant_step]
       have hor0 : (0#usize ||| 0#usize) = 0#usize := by
@@ -1353,8 +1364,16 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
       simp only [Std.bind_ok, lift, hne0, hreasm,
         show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
         Bool.false_eq_true, ↓reduceIte]
+      change (do
+        let h1' ← fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now)
+        let h2 ← if (h1'.icmp.len != 0#usize) = true then
+            fictionet_layer_ip.Host.settle_owed memInst h1' (Machines.callNow s.last_now)
+          else ok h1'
+        let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
+        ok (o, { host := h2, reasm := s.ip.reasm })) = ok (none, ip1)
+      rw [hclk_run, Std.bind_ok]
       unfold fictionet_layer_ip.icmp.Icmp.front
-      simp only [hicmp, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,
+      simp only [hicmp1, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,
         ↓reduceIte, Std.bind_ok, ip1]
     have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
         ok (s.link, ip1, none) := by
@@ -1362,6 +1381,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
     have hloop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
         ok (s.link, ip1, none) := by
       conv_lhs => rw [tx.Stack.prepare_ip_loop]
+      dsimp only [memInst] at hprep
       simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_ok]
       exact hloop_done
     let ld := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due
@@ -1372,10 +1392,11 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
     have hstack_prep : tx.Stack.prepare_ip s = ok (none, s') := by
       unfold tx.Stack.prepare_ip
       rw [bind_triple_ok hloop, hsync, Std.bind_ok]
-    refine ⟨s', hstack_prep, rfl, hmtu, ?_⟩
+    refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
+      by change _ ≤ h1.config.mtu.val; rw [hclk_frame]; exact hmtu, ?_⟩
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
-    simp [s', ip1, hicmp, hreasm]
+    simp [s', ip1, hicmp1, hwant1, hreasm]
 
 private theorem usize_sat_sub_val (a b : Usize) :
     (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
@@ -1655,6 +1676,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     rw [bind_pair_ok rfl, hfill_ms, Std.bind_ok]
   let cfg : fictionet_layer_ip.Config :=
     { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
+      path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
       reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false }
   let h0 : fictionet_layer_ip.Host IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
@@ -2564,6 +2586,8 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       anyIpOff := by simpa only [config, inv.cfgEq] using inv.anyIpOff
       routes4Empty := by rw [shape]; exact inv.routes4Empty
       routes6Empty := by rw [shape]; exact inv.routes6Empty
+      noPmtu4 := by rw [shape]; exact inv.noPmtu4
+      noPmtu6 := by rw [shape]; exact inv.noPmtu6
       slotsFrozen := by rw [reasm]; exact inv.slotsFrozen
       ringFrozen := by rw [count]; exact inv.ringFrozen
       reassemblyData4 := by

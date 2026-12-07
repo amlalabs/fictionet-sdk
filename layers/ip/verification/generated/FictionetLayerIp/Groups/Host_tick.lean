@@ -82,13 +82,16 @@ def Host.settle_owed
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Pmtu6) s { «end» := count }
   let (_, i) := self.payload_max
-  let (_, i1) ← icmp.Icmp.front_fitting memoryMemoryInst self.icmp entries i
-  if i1.len != self.icmp.len
+  let i1 ← lift (core.cmp.impls.OrdU64.max now self.now)
+  let (_, i2) := self.config.path_mtu_expiry_ms
+  let (_, i3) ←
+    icmp.Icmp.front_fitting memoryMemoryInst self.icmp entries i (i1, i2)
+  if i3.len != self.icmp.len
   then
     let (_, self1) ←
       Host.tick memoryMemoryInst
-        { self with icmp := i1, path_mtu_entries := p } now
+        { self with icmp := i3, path_mtu_entries := p } now
     ok self1
-  else ok { self with icmp := i1, path_mtu_entries := p }
+  else ok { self with icmp := i3, path_mtu_entries := p }
 
 end fictionet_layer_ip

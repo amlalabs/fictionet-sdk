@@ -163,18 +163,19 @@ theorem header_spec_v4
       | some h => right; simp [ttl, hhl]
     obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv.pmtu4
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host entries pmtuView dst32
+    have hslotZero : (IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32).mtu = 0#u16 := by
+      unfold IpLayerPmtu.pathSlot4
+      rw [List.getD_eq_getElem?_getD]
+      cases h : (entries.val.take s.host.path_mtu_entries.1.val)[dst32.val % s.host.path_mtu_entries.1.val]? with
+      | none => rfl
+      | some e => exact pmtuView.empty hinv.noPmtu4 e (List.mem_of_getElem? h)
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hpmax.payload4]
-      split
-      · exact min_le_left _ _
-      · exact Nat.le_refl _
+      simp [IpLayerPmtu.holds4, hslotZero]
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
       rw [pmtuRead, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
-      split
-      · rename_i live
-        have floor := IpLayerPmtu.pathSlot4_floor entries _ _ pmtuFloor live.1
-        omega
-      · omega
+      simp only [IpLayerPmtu.holds4, hslotZero, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
+      omega
     have currentLimit (pay : List UInt8) :
         Whole.sendLimit4 (hostOf c e4 e6 g4 g6) q.paths q.pmtu4 (sendOf rq pay) = most4.val + 20 := by
       unfold Whole.sendLimit4

@@ -16,7 +16,15 @@ namespace IpLayerPmtu
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- An IPv4 bucket that has no estimate. -/
-def empty4 : PathMtu4 := ⟨0#u32, 0#u16⟩
+def empty4 : PathMtu4 := ⟨0#u32, 0#u16, 0#u64⟩
+
+/-- Whether an IPv4 cache bucket holds an unexpired estimate for `dst` at `now`
+under expiry duration `expiry`. -/
+def holds4 (e : PathMtu4) (dst : U32) (now expiry : U64) : Prop :=
+  e.mtu ≠ 0#u16 ∧ e.destination = dst ∧ now.val - e.set_at.val < expiry.val
+
+instance (e : PathMtu4) (dst : U32) (now expiry : U64) : Decidable (holds4 e dst now expiry) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 /-- The selected bucket of the configured prefix of the arena. -/
 def pathSlot4 (entries : Slice PathMtu4) (count : Nat) (destination : U32) : PathMtu4 :=
@@ -56,22 +64,25 @@ private theorem unlearned_slot (entries : Slice PathMtu4) (count : Nat) (destina
   | none => rfl
   | some e => exact empty e (List.mem_of_getElem? h)
 
-/-- Use the matching learned MTU to reduce the link ceiling. -/
+/-- Use the matching unexpired learned MTU to reduce the link ceiling. -/
 theorem payload_max4_native
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (entries : Slice PathMtu4)
     (cache : Pmtu4View mem h entries) (dst : U32) :
     let e := pathSlot4 entries h.path_mtu_entries.1.val dst
     ∃ r, Host.payload_max4 mem h dst = ok r ∧
-      r.val = if e.mtu ≠ 0#u16 ∧ e.destination = dst
+      r.val = if holds4 e dst h.now h.config.path_mtu_expiry_ms.1
         then min h.payload_max.1.val (e.mtu.val - 20) else h.payload_max.1.val := by
   dsimp only
   cases learned : h.has_pmtu4 with
   | false =>
     have noEstimate := unlearned_slot _ _ dst (cache.empty learned)
-    refine ⟨h.payload_max.1, ?_, by simp [noEstimate]⟩
-    rcases payload : h.payload_max with ⟨link, other⟩
-    simp [Host.payload_max4, learned, payload]
+    refine ⟨h.payload_max.1, ?_, ?_⟩
+    · rcases payload : h.payload_max with ⟨link, other⟩
+      simp [Host.payload_max4, learned, payload]
+    · have hnot : ¬ holds4 (pathSlot4 entries h.path_mtu_entries.1.val dst) dst h.now
+          h.config.path_mtu_expiry_ms.1 := fun hh => hh.1 noEstimate
+      simp [hnot]
   | true =>
     have positive := cache.enabled learned
     obtain ⟨i, hash, index⟩ := bucket4_spec dst h.path_mtu_entries.1 positive
@@ -85,21 +96,35 @@ theorem payload_max4_native
     unfold Host.payload_max4
     rcases payload : h.payload_max with ⟨link, other⟩
     rcases capacities : h.path_mtu_entries with ⟨count, otherCount⟩
+    rcases expiries : h.config.path_mtu_expiry_ms with ⟨expiry, otherExpiry⟩
     simp only [capacities] at hash eSelected
     simp only [learned, ↓reduceIte, cache.read, bind_ok, lift]
     change ∃ r, (do
       let pos ← UScalar.cast .Usize dst % count
       let entry ← Slice.index_usize entries pos
-      if entry.mtu != 0#u16 then
-        if entry.destination = dst then
-          let n := core.num.U32.saturating_sub (UScalar.cast .U32 entry.mtu) (UScalar.cast .U32 v4.HEADER)
-          if n < link then ok n else ok link
-        else ok link
+      if ((entry.mtu != 0#u16) && (entry.destination = dst)) &&
+          (core.num.U64.saturating_sub h.now entry.set_at < expiry) then
+        let n := core.num.U32.saturating_sub (UScalar.cast .U32 entry.mtu) (UScalar.cast .U32 v4.HEADER)
+        if n < link then ok n else ok link
       else ok link) = ok r ∧ _
     rw [hash, bind_ok, eRead, bind_ok, ← eSelected]
-    by_cases samePath : e.mtu ≠ 0#u16 ∧ e.destination = dst
-    · obtain ⟨present, tag⟩ := samePath
-      simp [present, tag]
+    have hsub : (core.num.U64.saturating_sub h.now e.set_at).val = h.now.val - e.set_at.val :=
+      Library.u64_saturating_sub_val h.now e.set_at
+    have hlt_iff : (core.num.U64.saturating_sub h.now e.set_at < expiry) ↔
+        h.now.val - e.set_at.val < expiry.val := by
+      change (core.num.U64.saturating_sub h.now e.set_at).val < expiry.val ↔ _
+      rw [hsub]
+    have hcond_iff :
+        (((e.mtu != 0#u16) && decide (e.destination = dst)) &&
+          decide (core.num.U64.saturating_sub h.now e.set_at < expiry)) = true ↔
+          holds4 e dst h.now expiry := by
+      simp only [holds4, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, hlt_iff]
+      exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
+    by_cases samePath : holds4 e dst h.now expiry
+    · have hcond : (((e.mtu != 0#u16) && decide (e.destination = dst)) &&
+          decide (core.num.U64.saturating_sub h.now e.set_at < expiry)) = true :=
+        hcond_iff.mpr samePath
+      simp only [hcond, ↓reduceIte, samePath]
       let limit := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
       have value : limit.val = e.mtu.val - 20 := by
         unfold limit
@@ -113,10 +138,11 @@ theorem payload_max4_native
       by_cases lower : limit < link
       · exact ⟨limit, by simp [lower], by rw [← value, min_eq_right (Nat.le_of_lt lower)]⟩
       · exact ⟨link, by simp [lower], by rw [← value, min_eq_left (Nat.le_of_not_gt lower)]⟩
-    · by_cases unlearned : e.mtu = 0#u16
-      · simp [unlearned]
-      · have otherDestination : e.destination ≠ dst := fun eq => samePath ⟨unlearned, eq⟩
-        simp [unlearned, otherDestination]
+    · have hcond : (((e.mtu != 0#u16) && decide (e.destination = dst)) &&
+          decide (core.num.U64.saturating_sub h.now e.set_at < expiry)) = false :=
+        Bool.eq_false_iff.mpr fun ht => samePath (hcond_iff.mp ht)
+      simp only [hcond, Bool.false_eq_true, ↓reduceIte, samePath]
+      exact ⟨link, rfl, rfl⟩
 
 /-- Any successful cache lookup is bounded by the link payload ceiling. -/
 theorem payload_max4_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -124,22 +150,22 @@ theorem payload_max4_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (run : Host.payload_max4 mem host dst = ok r) : r.val ≤ host.payload_max.1.val := by
   rcases payload : host.payload_max with ⟨link, v6⟩
   rcases capacity : host.path_mtu_entries with ⟨count, count6⟩
+  rcases expiries : host.config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
   cases learned : host.has_pmtu4
   · simp [Host.payload_max4, payload, learned] at run
     subst r
     exact le_rfl
-  · simp only [Host.payload_max4, payload, capacity, learned, ↓reduceIte, lift, bind_ok] at run
+  · simp only [Host.payload_max4, payload, capacity, expiries, learned, ↓reduceIte, lift, bind_ok] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨entry, _, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
     split at run
     · split at run
-      · split at run
-        · rename_i smaller
-          have eq := Result.ok_injective run
-          rw [← eq]
-          exact Nat.le_of_lt smaller
-        · rw [← Result.ok_injective run]
+      · rename_i smaller
+        have eq := Result.ok_injective run
+        rw [← eq]
+        exact Nat.le_of_lt smaller
       · rw [← Result.ok_injective run]
     · rw [← Result.ok_injective run]
 

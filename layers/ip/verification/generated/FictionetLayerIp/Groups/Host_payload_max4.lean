@@ -52,16 +52,15 @@ def Host.payload_max4
     let i ← lift (UScalar.cast .Usize destination)
     let i1 ← i % count
     let path ← Slice.index_usize s i1
-    if path.mtu != 0#u16
+    let i2 ← lift (core.num.U64.saturating_sub self.now path.set_at)
+    let (i3, _) := self.config.path_mtu_expiry_ms
+    if ((path.mtu != 0#u16) && (path.destination = destination)) && (i2 < i3)
     then
-      if path.destination = destination
-      then
-        let i2 ← lift (core.convert.num.FromU32U16.from path.mtu)
-        let i3 ← lift (UScalar.cast .U32 v4.HEADER)
-        let payload ← lift (core.num.U32.saturating_sub i2 i3)
-        if payload < link
-        then ok payload
-        else ok link
+      let i4 ← lift (core.convert.num.FromU32U16.from path.mtu)
+      let i5 ← lift (UScalar.cast .U32 v4.HEADER)
+      let payload ← lift (core.num.U32.saturating_sub i4 i5)
+      if payload < link
+      then ok payload
       else ok link
     else ok link
   else ok link
@@ -86,23 +85,49 @@ def Host.lower_pmtu4
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let (count, _) := self.path_mtu_entries
-  if count != 0#usize
-  then
-    let i ← lift (core.convert.num.FromU32U16.from mtu)
-    let i1 ← Host.payload_max4 memoryMemoryInst self destination
-    let i2 ← lift (UScalar.cast .U32 v4.HEADER)
-    let i3 ← i1 + i2
-    if i < i3
-    then
-      let (s, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
-          self.pmtu4
-      let i4 ← lift (UScalar.cast .Usize destination)
-      let i5 ← i4 % count
-      let s1 ← Slice.update s i5 ({ destination, mtu } : PathMtu4)
-      let t := as_mut_back s1
-      ok { self with has_pmtu4 := true, pmtu4 := t }
-    else ok self
-  else ok self
+  if count = 0#usize
+  then ok self
+  else
+    let i ← Host.payload_max4 memoryMemoryInst self destination
+    let i1 ← lift (UScalar.cast .U32 v4.HEADER)
+    let current ← i + i1
+    let i2 ← lift (core.convert.num.FromU32U16.from mtu)
+    if i2 > current
+    then ok self
+    else
+      let i3 ← lift (UScalar.cast .Usize destination)
+      let «at» ← i3 % count
+      let (expiry, _) := self.config.path_mtu_expiry_ms
+      let i4 ← lift (core.convert.num.FromU32U16.from mtu)
+      if i4 = current
+      then
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
+            self.pmtu4
+        let entry ← Slice.index_usize s «at»
+        let elapsed ←
+          lift (core.num.U64.saturating_sub self.now entry.set_at)
+        let i5 ← expiry / 2#u64
+        if (¬ (((entry.mtu != 0#u16) && (entry.destination = destination)) &&
+          (elapsed < expiry))) || (elapsed < i5)
+        then ok self
+        else
+          let (s1, as_mut_back) ←
+            memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+              self.pmtu4
+          let s2 ←
+            Slice.update s1 «at» ({ destination, mtu, set_at := self.now } :
+              PathMtu4)
+          let t := as_mut_back s2
+          ok { self with has_pmtu4 := true, pmtu4 := t }
+      else
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+            self.pmtu4
+        let s1 ←
+          Slice.update s «at» ({ destination, mtu, set_at := self.now } :
+            PathMtu4)
+        let t := as_mut_back s1
+        ok { self with has_pmtu4 := true, pmtu4 := t }
 
 end fictionet_layer_ip

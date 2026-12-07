@@ -1,6 +1,7 @@
 module
 
 public import FictionetStack
+public import CallTime
 public import StorageLaws
 public import Table
 public import OctetsProofs
@@ -332,12 +333,22 @@ theorem facade_clock_forwarding_sound (s : Stack) (prev_micros raw_micros : I64)
       raw_ms.val ≤ s'.last_now.val := by
   obtain ⟨raw_ms, ct, hraw, hct, hge_last, hge_raw, _, _⟩ :=
     clamp_micros_spec prev_micros s.last_now raw_micros
-  have hadv : Stack.advance_clock s ct.ms = ok (ct.ms, { s with last_now := ct.ms }) := by
+  have hadv : ∃ h1, Stack.advance_clock s ct.ms =
+      ok (ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h1 } }) := by
     unfold Stack.advance_clock Stack.clamped_now
     have hnot : ¬ (ct.ms < s.last_now) := by
       intro hlt; have : ct.ms.val < s.last_now.val := hlt; omega
-    simp [hnot]
-  exact ⟨raw_ms, ct, ct.ms, { s with last_now := ct.ms },
+    simp only [hnot, ↓reduceIte, Std.bind_ok]
+    unfold fictionet_layer_ip.Host.path_mtu_clock
+    cases s.ip.host.has_pmtu4 || s.ip.host.has_pmtu6
+    · exact ⟨s.ip.host, by simp⟩
+    · unfold fictionet_layer_ip.Host.tick
+      rw [Machines.call_time_eq ct.ms, Std.bind_ok]
+      by_cases hgt : Machines.callNow ct.ms > s.ip.host.now
+      · exact ⟨{ s.ip.host with now := Machines.callNow ct.ms }, by simp [hgt, Std.uncurry_apply_pair]⟩
+      · exact ⟨s.ip.host, by simp [hgt, Std.uncurry_apply_pair]⟩
+  obtain ⟨h1, hadv⟩ := hadv
+  exact ⟨raw_ms, ct, ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h1 } },
     hraw, hct, hadv, rfl, rfl, hge_last, hge_raw⟩
 
 /-! ## 2. Handle / slot dispatch soundness (O1 & O2) -/

@@ -151,18 +151,35 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
 /// The default number of IPv4 path MTU cache places.
 pub const PMTU4_SLOTS: usize = 61;
 
-/// A learned IPv4 MTU and the destination it applies to.
+/// A cached IPv4 path MTU, its destination, and when it was last set or
+/// renewed: once the IPv4 expiry has elapsed since then, the path is back
+/// at the link's MTU (Linux `ip_rt_mtu_expires`).
 #[derive(Clone, Copy)]
 pub struct PathMtu4 {
     destination: u32,
     mtu: u16,
+    set_at: u64,
 }
 
 /// An IPv4 cache place with no estimate.
 pub const NO_PMTU4: PathMtu4 = PathMtu4 {
     destination: 0,
     mtu: 0,
+    set_at: 0,
 };
+
+/// How long a learned path MTU holds by default, in milliseconds.
+///
+/// `Config::path_mtu_expiry_ms`: Linux's `ip_rt_mtu_expires` and
+/// `ip6_rt_mtu_expires`, ten minutes (RFC 1191 section 6.3 and RFC 8201
+/// section 5.3 recommend the same). This is also the minimum IPv4 expiry
+/// accepted by [`Ip::build`], so an equal report ignored before half the
+/// expiry still leaves at least five minutes before expiry.
+pub const PATH_MTU_EXPIRY_MS: u64 = 600_000;
+
+/// Minimum IPv6 path MTU expiry accepted by [`Ip::build`], in milliseconds
+/// (RFC 8201 section 4 five-minute minimum before attempting an increase).
+pub const PATH_MTU_EXPIRY_MIN6_MS: u64 = 300_000;
 
 /// The default number of IPv6 path MTU cache places.
 ///
@@ -210,17 +227,32 @@ pub const fn pmtu6_slot(destination: u128) -> usize {
 /// section 5.4: a packetization layer "must use the PMTU for the path(s)
 /// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - &lt;IP header
 /// size&gt;").
+/// An entry learned `expiry_ms` or more before `now` no longer holds: the
+/// path is back at the link's (Linux `ip6_rt_mtu_expires`).
 #[must_use]
-pub const fn path_payload6(entries: &[Pmtu6], link: u32, destination: u128) -> u32 {
+pub const fn path_payload6(
+    entries: &[Pmtu6],
+    link: u32,
+    destination: u128,
+    now: u64,
+    expiry_ms: u64,
+) -> u32 {
     if entries.is_empty() {
         return link;
     }
     let entry = entries[(destination % entries.len() as u128) as usize];
-    if entry.mtu == 0 {
+    if !holds6(entry, now, expiry_ms) {
         return link;
     }
     let path = entry.mtu.saturating_sub(40);
     if path < link { path } else { link }
+}
+
+/// Whether the IPv6 Path MTU entry `entry` holds a PMTU at `now`: one was
+/// learned, and less than `expiry_ms` has elapsed since `too_big_at`.
+#[must_use]
+pub const fn holds6(entry: Pmtu6, now: u64, expiry_ms: u64) -> bool {
+    (entry.mtu != 0) & (now.saturating_sub(entry.too_big_at) < expiry_ms)
 }
 
 /// One IPv4 address of the interface, with its prefix length.
@@ -254,6 +286,11 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// How long a path MTU learned from an ICMP message holds, for IPv4
+    /// and IPv6, in milliseconds: the path is back at the link's MTU then
+    /// (Linux `ip_rt_mtu_expires`, `ip6_rt_mtu_expires`; RFC 1191 section
+    /// 6.3, RFC 8201 section 5.3).
+    pub path_mtu_expiry_ms: (u64, u64),
     /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
     /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
     /// reassembly timeout value SHOULD be a fixed value ... It is
@@ -277,6 +314,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
+            path_mtu_expiry_ms: (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
             reassembly_timeout_ms: 60_000,
             any_ip: false,
             loopback: false,
@@ -559,7 +597,10 @@ impl<M: Memory> Host<M> {
         }
         let count = self.path_mtu_entries.0;
         let path = self.pmtu4.as_ref()[(destination as usize) % count];
-        if path.mtu != 0 && path.destination == destination {
+        if (path.mtu != 0)
+            & (path.destination == destination)
+            & (self.now.saturating_sub(path.set_at) < self.config.path_mtu_expiry_ms.0)
+        {
             let payload = u32::from(path.mtu).saturating_sub(v4::HEADER as u32);
             if payload < link { payload } else { link }
         } else {
@@ -567,13 +608,36 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
+    /// Records the IPv4 path MTU `mtu` to `destination` from a
+    /// Fragmentation Needed a transport took, at `self.now`, as Linux's
+    /// `__ip_rt_update_pmtu` does: never above the path's current MTU, held
+    /// for the expiry; the same MTU again renews it only once half its time
+    /// has passed.
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
         let count = self.path_mtu_entries.0;
-        if count != 0 && u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
-            self.pmtu4.as_mut()[(destination as usize) % count] = PathMtu4 { destination, mtu };
-            self.has_pmtu4 = true;
+        if count == 0 {
+            return;
         }
+        let current = self.payload_max4(destination) + v4::HEADER as u32;
+        if u32::from(mtu) > current {
+            return;
+        }
+        let at = (destination as usize) % count;
+        let expiry = self.config.path_mtu_expiry_ms.0;
+        if u32::from(mtu) == current {
+            let entry = self.pmtu4.as_ref()[at];
+            let elapsed = self.now.saturating_sub(entry.set_at);
+            let held = (entry.mtu != 0) & (entry.destination == destination) & (elapsed < expiry);
+            if !held | (elapsed < expiry / 2) {
+                return;
+            }
+        }
+        self.pmtu4.as_mut()[at] = PathMtu4 {
+            destination,
+            mtu,
+            set_at: self.now,
+        };
+        self.has_pmtu4 = true;
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
@@ -587,7 +651,13 @@ impl<M: Memory> Host<M> {
         if !self.has_pmtu6 {
             return link;
         }
-        path_payload6(self.pmtu6_entries(), link, destination)
+        path_payload6(
+            self.pmtu6_entries(),
+            link,
+            destination,
+            self.now,
+            self.config.path_mtu_expiry_ms.1,
+        )
     }
 
     /// The configured IPv6 path MTU cache places, including empty ones.
@@ -597,14 +667,15 @@ impl<M: Memory> Host<M> {
     }
 
     /// A Packet Too Big reporting `mtu`, at least the IPv6 minimum link MTU,
-    /// came at `now` about a packet this node sent to `destination`: the
-    /// PMTU of its path becomes the reported MTU when that is less, and the
-    /// time is kept (RFC 8201 section 4: "When a node receives a Packet Too
-    /// Big message, it must reduce its estimate of the PMTU for the
-    /// relevant path, based on the value of the MTU field in the message";
-    /// section 5.2: "If the tentative PMTU is less than the existing PMTU
-    /// estimate, the tentative PMTU replaces the existing PMTU as the PMTU
-    /// value for the path").
+    /// came at `now` about a packet this node sent to `destination`, and a
+    /// transport took it: the PMTU of its path becomes the reported MTU
+    /// when that is less, and the time is kept (RFC 8201 section 4: "When
+    /// a node receives a Packet Too Big message, it must reduce its
+    /// estimate of the PMTU for the relevant path, based on the value of
+    /// the MTU field in the message"; section 5.2: "If the tentative PMTU
+    /// is less than the existing PMTU estimate, the tentative PMTU replaces
+    /// the existing PMTU as the PMTU value for the path"). One that does not
+    /// lower it changes nothing, as in Linux's `__ip6_rt_update_pmtu`.
     #[cold]
     #[inline(never)]
     pub fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
@@ -615,10 +686,16 @@ impl<M: Memory> Host<M> {
         let link = self.mtu6() as u32;
         let slot = (destination % count as u128) as usize;
         let entry = self.pmtu6.as_ref()[slot];
-        let estimate = if entry.mtu == 0 { link } else { entry.mtu };
-        let after = if mtu < estimate { mtu } else { estimate };
+        let estimate = if holds6(entry, now, self.config.path_mtu_expiry_ms.1) {
+            entry.mtu
+        } else {
+            link
+        };
+        if mtu >= estimate {
+            return;
+        }
         self.pmtu6.as_mut()[slot] = Pmtu6 {
-            mtu: after,
+            mtu,
             too_big_at: now,
         };
         self.has_pmtu6 = true;
@@ -642,7 +719,11 @@ impl<M: Memory> Host<M> {
             0
         };
         let entries = &self.pmtu6.as_ref()[..count];
-        let _ = self.icmp.front_fitting(entries, self.payload_max.1);
+        let _ = self.icmp.front_fitting(
+            entries,
+            self.payload_max.1,
+            (now.max(self.now), self.config.path_mtu_expiry_ms.1),
+        );
         if self.icmp.len != owed {
             let _ = self.tick(now);
         }
@@ -685,6 +766,15 @@ impl<M: Memory> Host<M> {
             return None;
         }
         self.next_hop6_at(header.destination, now)
+    }
+
+    /// Advances the clock to `now` while a learned path MTU may expire by
+    /// it, so the path is back at the link's MTU from its expiry on.
+    #[inline]
+    pub const fn path_mtu_clock(&mut self, now: u64) {
+        if self.has_pmtu4 | self.has_pmtu6 {
+            let _ = self.tick(now);
+        }
     }
 
     /// Advances the host's monotonic clock to at least `now` and returns it.
@@ -1537,6 +1627,8 @@ impl<M: Memory> Ip<M> {
         if (config.hop_limit == 0)
             | (config.reassembly_timeout_ms == 0)
             | (config.reassembly_timeout_ms > u64::MAX / 2)
+            | (config.path_mtu_expiry_ms.0 < PATH_MTU_EXPIRY_MS)
+            | (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MIN6_MS)
         {
             return None;
         }
@@ -1869,6 +1961,7 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
+        self.host.path_mtu_clock(now);
         if self.host.icmp.len != 0 {
             self.host.settle_owed(now);
         }

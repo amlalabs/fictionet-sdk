@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | slotsFrozen | ringFrozen
+  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | noPmtu4 | noPmtu6 | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4
   deriving DecidableEq, Repr
 
@@ -64,6 +64,8 @@ def Fld.reads : Fld → List Part
   | .anyIpOff => []
   | .routes4Empty => [.routes4Len]
   | .routes6Empty => [.routes6Len]
+  | .noPmtu4 => [.hasPmtu4]
+  | .noPmtu6 => [.hasPmtu6]
   | .slotsFrozen => [.reasmCount]
   | .ringFrozen => [.icmpCount]
   | .dataRoom => [.reasmDataMax]
@@ -106,6 +108,8 @@ def Fld.specReads : Fld → List SpecPart
   | .anyIpOff => []
   | .routes4Empty => []
   | .routes6Empty => []
+  | .noPmtu4 => []
+  | .noPmtu6 => []
   | .slotsFrozen => [.slots]
   | .ringFrozen => [.ring]
   | .dataRoom => []
@@ -165,6 +169,8 @@ def Fld.holds (f : Fld)
   | .anyIpOff => c.any_ip = false
   | .routes4Empty => s.host.routes4_len = 0#usize
   | .routes6Empty => s.host.routes6_len = 0#usize
+  | .noPmtu4 => s.host.has_pmtu4 = false
+  | .noPmtu6 => s.host.has_pmtu6 = false
   | .slotsFrozen => q.slots = s.reasm.count.val
   | .ringFrozen => q.ring = s.host.icmp.count.val
   | .dataRoom => FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
@@ -213,6 +219,8 @@ theorem Fld.ofInv
   | anyIpOff => exact h.anyIpOff
   | routes4Empty => exact h.routes4Empty
   | routes6Empty => exact h.routes6Empty
+  | noPmtu4 => exact h.noPmtu4
+  | noPmtu6 => exact h.noPmtu6
   | slotsFrozen => exact h.slotsFrozen
   | ringFrozen => exact h.ringFrozen
   | dataRoom => exact h.dataRoom
@@ -406,6 +414,16 @@ theorem Fld.frame (f : Fld)
     exact h
   | routes6Empty =>
     have e0 : s'.host.routes6_len = s.host.routes6_len := ha .routes6Len (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | noPmtu4 =>
+    have e0 : s'.host.has_pmtu4 = s.host.has_pmtu4 := ha .hasPmtu4 (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | noPmtu6 =>
+    have e0 : s'.host.has_pmtu6 = s.host.has_pmtu6 := ha .hasPmtu6 (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0]
     exact h

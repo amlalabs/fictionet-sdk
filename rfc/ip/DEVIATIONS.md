@@ -69,3 +69,33 @@
   `tcp_v4_mtu_reduced`, `__udp4_lib_err` before `ipv4_sk_update_pmtu`) so
   forged or unmatched ICMP errors cannot lower a host's path MTU.
 - **Goes away** No.
+
+## Path MTU cache aging follows Linux renewal rules rather than last-report timing
+
+- **Does** A learned IPv4 or IPv6 path MTU expires back to the first-hop link
+  MTU once its configured expiry interval has elapsed since the entry's
+  timestamp (`Config::path_mtu_expiry_ms`, defaulting to ten minutes for both
+  families; `Ip::build` rejects IPv4 expiries below ten minutes and IPv6
+  expiries below five minutes). For IPv4, a strictly lower report sets the
+  timestamp, an equal report renews the timestamp only once at least half the
+  expiry has elapsed, and a higher report leaves the entry unchanged. For IPv6,
+  only a strictly lower report sets the timestamp; an equal or higher report
+  leaves the entry and its timestamp unchanged. Because non-lowering reports
+  do not reset the deadline (for IPv6, any equal or higher Packet Too Big; for
+  IPv4, any higher Fragmentation Needed), a late non-lowering report arriving
+  shortly before expiry can be followed by expiry back to the link MTU in less
+  than five minutes (for example, lowering to 1330 at 100 ms, receiving an
+  equal IPv6 or higher IPv4/IPv6 report at 599,100 ms, and expiring back to
+  1500 at 600,100 ms, one second later).
+- **RFC 1191 sections 3 and 6.3, RFC 8201 sections 4 and 5.3** RFC 1191
+  section 3 and RFC 8201 section 4 prohibit attempting an increase less than
+  five minutes after a Datagram Too Big or Packet Too Big message has been
+  received for the destination or path; RFC 1191 section 6.3 describes
+  decrease-triggered cache aging on the order of ten minutes, which is an
+  aging heuristic rather than section 3's last-report interval.
+- **Kind** Departs.
+- **Why** Follow Linux (`__ip_rt_update_pmtu` half-life renewal for IPv4,
+  `__ip6_rt_update_pmtu` strictly-lower renewal for IPv6) so repeated
+  non-lowering feedback does not keep an IPv6 path pinned indefinitely and
+  cache aging matches Linux's `ip_rt_mtu_expires` / `ip6_rt_mtu_expires`.
+- **Goes away** No.

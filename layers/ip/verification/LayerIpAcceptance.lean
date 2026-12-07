@@ -89,6 +89,7 @@ def hostCfg : Config :=
     gateway6 := 0#u128
     hop_limit := 64#u8
     mtu := 1280#usize
+    path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS)
     reassembly_timeout_ms := 60000#u64
     any_ip := false, loopback := false }
 
@@ -235,16 +236,23 @@ theorem ip_starts_net_default :
   obtain ⟨half64, hhalf64, hhalf64v⟩ := IpLayerWire.ok_of_spec
     (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  have h1f : (((hostCfg.hop_limit = 0#u8) || (hostCfg.reassembly_timeout_ms = 0#u64)) ||
-      (hostCfg.reassembly_timeout_ms > half64)) = false := by
+  have h1f : (((((hostCfg.hop_limit = 0#u8) || (hostCfg.reassembly_timeout_ms = 0#u64)) ||
+      (hostCfg.reassembly_timeout_ms > half64)) ||
+      (hostCfg.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS)) ||
+      (hostCfg.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS)) = false := by
     have h60 : 60000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
     have h2v : (2#u64).val = 2 := rfl
     have hle60 : 60000 ≤ half64.val := by rw [hhalf64v, hmax64, h2v]; exact h60
     have h60v : hostCfg.reassembly_timeout_ms.val = 60000 := rfl
     have hgt : ¬ (hostCfg.reassembly_timeout_ms > half64) := by
       intro h; have : half64.val < hostCfg.reassembly_timeout_ms.val := h; omega
-    simp only [hgt, decide_false, Bool.or_false]; unfold hostCfg; decide
-  rw [hhalf64, bind_ok]; simp only [h1f, Bool.false_eq_true, ↓reduceIte]
+    have he4 : ¬ (hostCfg.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
+      unfold hostCfg PATH_MTU_EXPIRY_MS; decide
+    have he6 : ¬ (hostCfg.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
+      unfold hostCfg PATH_MTU_EXPIRY_MS PATH_MTU_EXPIRY_MIN6_MS; decide
+    simp only [hgt, he4, he6, decide_false, Bool.or_false]; unfold hostCfg; decide
+  have hexp : hostCfg.path_mtu_expiry_ms = (hostCfg.path_mtu_expiry_ms.1, hostCfg.path_mtu_expiry_ms.2) := rfl
+  rw [hhalf64, bind_ok, hexp]; simp only [Std.uncurry_apply_pair, h1f, Bool.false_eq_true, ↓reduceIte]
   have hemp6 : core.slice.Slice.is_empty hostAddrs6 = ok false := by
     unfold core.slice.Slice.is_empty
     simp [hostAddrs6, slOf, Slice.from_val]
@@ -843,6 +851,7 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     Host Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { config := { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := 1280#usize,
+                path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
                 reassembly_timeout_ms := 60000#u64, any_ip := anyIp, loopback := false }
     v4 := c4Ex, v4_len := 2#usize
     v6 := c6Ex, v6_len := 2#usize

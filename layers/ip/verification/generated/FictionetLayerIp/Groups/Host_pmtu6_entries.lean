@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.PathMtu4
-public import FictionetLayerIp.Groups.path_payload6
+public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -71,7 +71,8 @@ def Host.payload_max6
   if self.has_pmtu6
   then
     let s ← Host.pmtu6_entries memoryMemoryInst self
-    path_payload6 s link destination
+    let (_, i) := self.config.path_mtu_expiry_ms
+    path_payload6 s link destination self.now i
   else ok link
 
 end fictionet_layer_ip

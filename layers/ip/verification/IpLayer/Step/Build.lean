@@ -477,6 +477,8 @@ theorem ip_build_spec
       anyIpOff := hany
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
+      noPmtu4 := rfl
+      noPmtu6 := keptFlag6
       slotsFrozen := rfl
       reassemblyData4 := rfl
       ringFrozen := rfl
@@ -523,5 +525,27 @@ theorem ip_build_spec
       acquiring4 := by
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)
         simp only [hacquiring_eq, initialWholeState] }
+
+/-- Any configuration accepted by `Ip.build` enforces the per-family path MTU
+expiry minima (`600_000` ms for IPv4, `300_000` ms for IPv6). -/
+theorem ip_build_expiry_minima
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
+    600000 ≤ config.path_mtu_expiry_ms.1.val ∧ 300000 ≤ config.path_mtu_expiry_ms.2.val := by
+  cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
+    (some s₀)).mp start with
+  | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ =>
+    have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
+    have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
+    have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl
+    have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
+    rw [hv4] at h4
+    rw [hv6] at h6
+    exact ⟨h4, h6⟩
 
 end IpLayerBuild

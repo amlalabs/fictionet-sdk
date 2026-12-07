@@ -9,7 +9,7 @@ public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
-public import FictionetLayerIp.Groups.path_payload6
+public import FictionetLayerIp.Groups.holds6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,7 +75,7 @@ def icmp.Icmp.front_fitting_loop
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (pmtu6 : Slice Pmtu6)
-  (link : Std.U32) :
+  (link : Std.U32) (now : Std.U64) (expiry_ms : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × Clause0_Messages ×
     Clause0_MessageBytes × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
@@ -90,7 +90,7 @@ def icmp.Icmp.front_fitting_loop
       | some f =>
         do
         let i := Slice.len first
-        let i1 ← path_payload6 pmtu6 link f.destination
+        let i1 ← path_payload6 pmtu6 link f.destination now expiry_ms
         let i2 ← lift (UScalar.cast .Usize i1)
         let i3 ← i2 + 40#usize
         ok (i <= i3)
@@ -101,7 +101,8 @@ def icmp.Icmp.front_fitting_loop
         self.len)
     else
       let self1 ← icmp.Icmp.pop memoryMemoryInst self
-      icmp.Icmp.front_fitting_loop memoryMemoryInst self1 pmtu6 link
+      icmp.Icmp.front_fitting_loop memoryMemoryInst self1 pmtu6 link now
+        expiry_ms
   else
     ok (none, self.queue, self.bytes, self.count, self.size, self.start,
       self.len)
@@ -122,15 +123,16 @@ def icmp.Icmp.front_fitting
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (pmtu6 : Slice Pmtu6)
-  (link : Std.U32) :
+  (link : Std.U32) (clock : (Std.U64 × Std.U64)) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × (icmp.Icmp M
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
   := do
+  let (now, expiry_ms) := clock
   let (o, t, t1, i, i1, i2, i3) ←
-    icmp.Icmp.front_fitting_loop memoryMemoryInst self pmtu6 link
+    icmp.Icmp.front_fitting_loop memoryMemoryInst self pmtu6 link now expiry_ms
   ok (o,
     { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 })
 

@@ -34,6 +34,7 @@ namespace fictionet_layer_ip
 structure PathMtu4 where
   destination : Std.U32
   mtu : Std.U16
+  set_at : Std.U64
 
 /-- Trait declaration: [fictionet_layer_ip::memory::Memory]
     Source: 'layers/ip/src/memory.rs'

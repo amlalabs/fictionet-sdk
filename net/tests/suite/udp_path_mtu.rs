@@ -437,3 +437,37 @@ fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_p
     host.arrive(frag_needed(&segment, 1000));
     assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 980);
 }
+
+fn poll_at(host: &mut Host, ms: i64) {
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(ms), &mut host.wire, &mut host.set);
+}
+
+/// Linux `ip_rt_mtu_expires` and `ip6_rt_mtu_expires` (ten minutes): a path
+/// MTU learned from a transport-validated Fragmentation Needed or Packet Too
+/// Big holds until the expiry and returns to the link MTU at ten minutes.
+#[test]
+fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(frag_needed(&sent, 1300));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1280);
+    poll_at(&mut host, 599_999);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1280);
+    poll_at(&mut host, 600_000);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1480);
+
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(too_big(&sent, 1400));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1360);
+    poll_at(&mut host, 599_999);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1360);
+    poll_at(&mut host, 600_000);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1460);
+}
