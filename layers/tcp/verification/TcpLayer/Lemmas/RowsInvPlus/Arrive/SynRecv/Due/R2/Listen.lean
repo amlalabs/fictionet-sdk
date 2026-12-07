@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # Route 10: the R2 return of a passive SYN-RECEIVED row to LISTEN, carried
 
@@ -107,7 +108,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
           row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened = conn.Opened.Passive) →
+        TcpLayerReturnsToListen.returnsToListen row = true) →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotSaved, _⟩

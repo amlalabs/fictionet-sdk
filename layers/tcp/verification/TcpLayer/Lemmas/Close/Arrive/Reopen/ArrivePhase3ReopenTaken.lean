@@ -388,6 +388,7 @@ private theorem rmi_reopen_new
     (hy_ce : y_syn.d.ceHonored = false)
     (hy_proc : y_syn.d.action = .process)
     (hy_passive : y_syn.d.activeOpen = false)
+    (hy_reopen : y_syn.d.reopen = true)
     (hy_initial : y_syn.seg.isInitialSyn = true)
     (hy_time : y_syn.t = now1.val)
     (hy_stamps : y_syn.d.tsVal = (segSpec.tsValues.map (·.1)).head?)
@@ -522,6 +523,9 @@ private theorem rmi_reopen_new
         simp [hproto_eq, passiveOpen, hps_new, hy_passive, hfrom_tw]
   case syn_recv_reopened =>
     exact fun _ _ => hfrom_tw
+  case syn_recv_reopen_log =>
+    exact fun _ => by
+        simp [hproto_eq, reopenedLog, hps_new, hy_reopen, hfrom_tw]
   case syn_recv_not_resumed =>
     exact fun _ => rfl
   case syn_recv_listen_carried =>
@@ -1132,7 +1136,8 @@ theorem arrive_phase3_reopen_taken
       d := { rcvNxt := 0, rcvWnd := 0, inWindow := true,
              tsVal := (segSpec.tsValues.map (·.1)).head?, invalidate := false,
              rstEcho := none, verdict := .accept, action := .process, queued := [],
-             rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps } }
+             rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps,
+             reopen := true } }
   obtain ⟨hrecv_new, hag_new⟩ :=
     reopen_recvOk_agreedOk_new (config := config) (key := key) hrec_net hrep hfl_s hdis_f hloc_f hcan
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
@@ -1257,7 +1262,7 @@ theorem arrive_phase3_reopen_taken
   obtain ⟨het_new, hno_new, howed_new, hend_new, hnrst_new, hpab_new, hph_new, hest_new, hos_new, hps_new, hrcv_new⟩ :=
     endpoint_reopen_new (M := Msg) (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
       aNew inc.log y_syn m het_inc.2.1 hy_time_old hCfgV rfl hMms1 hMms2 hCap hPl1 hPl2
-        hag_new hrecv_new rfl rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
+        hag_new hrecv_new rfl rfl rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
   -- Prove `cOld'.Ok`, `cNew.Ok`, `TagOk`, `EvOk`, `hc_tcb`, and `HostReads`
   have hcOld'_ent : entries cOld'.log = entries inc.log ++ [.received x_reop m] :=
     entries_extendLast_entry inc (.received x_reop m)
@@ -1365,7 +1370,7 @@ theorem arrive_phase3_reopen_taken
   have hlast_c' : (cs' (slotRecordId i c')).getLast? = some cNew := by
     rw [hid_c', hcs'_nm]; simp
   have hrmi_new : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew :=
-    rmi_reopen_new hRows hact htw htp02 hrf hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
+    rmi_reopen_new hRows hact htw htp02 hrf hnm_in' hnet_ver rfl rfl rfl rfl rfl rfl hisInit_s
       rfl rfl hstmp_d hfl_s hrep hseq_s hwin_s
       hno_new howed_new hend_new hnrst_new hpab_new hph_new hest_new hos_new hps_new hrcv_new
   have hslotWf_new : SlotWf laws config cs' l' i c' :=

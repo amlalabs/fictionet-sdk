@@ -125,7 +125,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
     (ht_eff : t = eff.val)
-    (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
+    (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (hftw : row.reopen.from_tw = false) :
     let rx : Rx :=
       { t := t
         arrival := arr.arrival
@@ -171,7 +172,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.options.sack_permitted sg ends eff
   rw [hacc] at hacc1; obtain rfl := ok_inj hacc1
   obtain ⟨-, -, -, -, -, -, -, -, h2_edge, -, h2_kaf, -, -, h2_lh, -, -, -, -, h2_prb,
-      h2_op, -, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
+      h2_op, h2_reopen, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
       h2_ece, h2_cwr, h2_th, h2_red, h2_karn, h2_urg, h2_las, h2_smss, h2_stamps, -,
       -, -, -, -, h2_pa, h2_hraw, h2_unack, -, h2_rto, h2_sst, h2_tsb, h2_tsba, h2_urga,
       h2_rurg, h2_scaling, h2_r1, h2_rmss, h2_ecn_flags, -, -, h2_sack⟩ :=
@@ -242,7 +243,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨htr', hnop'⟩ := endpointTraceUntimed_and_noPending_snoc_listen_syn
     config.receive_bytes key net_old net' inc.agreed agreed' row.bound (entries inc.log) rx more
     htr_old hproto0 hlis_tr hent_ok ht_le hloc_bound hmore_loc harr_arr.2
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hsyn)
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hrst)
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hack)
@@ -444,6 +445,15 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
   case syn_recv_reopened =>
     exact fun _ reopened => False.elim (hnot_reop reopened)
+  case syn_recv_reopen_log =>
+    exact fun _ => by
+        have synFlag : rx.seg.isSyn = true := by
+          simpa only [rx, Rx.seg, harr_arr.1, Segment.isSyn] using hsyn
+        have firstPeer : peerSyn [Event.received rx] = some rx := by
+          change [rx].find? (fun x => x.seg.isSyn && x.d.action == .process) = some rx
+          simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
+        rw [hproto', reopenedLog, firstPeer, h2_reopen]
+        exact hftw.symm
   case syn_recv_crossing_offer =>
     exact fun _ _ hpo => by
         rw [hproto'] at hpo

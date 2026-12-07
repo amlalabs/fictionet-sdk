@@ -8,7 +8,7 @@ use fictionet_proto_tcp::segment::Network;
 
 use crate::arrive::TIMESTAMPS_LEN;
 use crate::assemble::Run;
-use crate::conn::{Conn, Opened, Stamps, State};
+use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
 
 /// What an ICMP or `ICMPv6` message says, as TCP acts on it (RFC 792,
@@ -170,8 +170,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         (position >= self.incarnation.send.una) & (position < self.incarnation.send.max)
     }
 
+    /// A hard error ending SYN-SENT or SYN-RECEIVED (RFC 1122 section
+    /// 4.2.3.9): a passive SYN-RECEIVED row the user has not closed goes back
+    /// to LISTEN (`returns_to_listen`, RFC 9293 section 3.10.7.4); any other
+    /// row is CLOSED with its buffers flushed.
     pub(crate) const fn hard_icmp_close(&mut self) {
-        if matches!(self.incarnation.opened, Opened::Passive) {
+        if self.returns_to_listen() {
             self.listen_again();
         } else {
             self.close_row();

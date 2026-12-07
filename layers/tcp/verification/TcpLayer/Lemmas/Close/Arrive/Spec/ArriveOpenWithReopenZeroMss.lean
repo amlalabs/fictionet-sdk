@@ -49,6 +49,7 @@ import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -601,19 +602,13 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     deferred, TcpLayerTopTimersTickRto.timeWaitRestoreRow_lim iR iM eR eM d c.incarnation mask refreshed⟩
   rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
     run, bind_ok, ite_eq_left empty]
-  have reset : arrive.Conn.reset iR iM eR eM d =
-      arrive.Conn.restore_time_wait_at iR iM eR eM d d.now := by
-    unfold arrive.Conn.reset
-    rw [state]
-    simp only [bind_ok, uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, saved,
-      Option.isSome_some, reopened, Bool.and_self, ↓reduceIte]
-    have same : ({ d with incarnation.state := .SynReceived } : conn.Conn B E) = d := by
-      rw [← state]
-    rw [same]
+  have hasSaved : conn.ReopenState.has_saved d.reopen = ok true := by
+    rw [TcpLayerTier1.reopen_has_saved_eq, saved]; rfl
   obtain ⟨after, checked, keeps⟩ :=
     TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM d _ d.now c.incarnation saved restored
   rw [keeps live] at checked
-  rw [reset, checked, bind_ok]
+  rw [(TcpLayerReset.reset_effect iR iM eR eM d _).mpr (.timeWait state reopened hasSaved checked),
+    bind_ok]
 
 end conn
 

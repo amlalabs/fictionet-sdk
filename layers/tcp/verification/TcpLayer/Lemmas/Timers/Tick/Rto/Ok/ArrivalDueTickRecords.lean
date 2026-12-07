@@ -174,7 +174,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                     rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved⟩
                     (inputs.2.1 four outstanding hit).1 tick
                 exact ⟨out, es, kept, atNow, own, records⟩
-              · by_cases passive : r.opened = conn.Opened.Passive
+              · by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
                 · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
                     TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
                       rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩

@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -125,7 +127,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
-    (opened : row.opened = .Active)
+    (back : TcpLayerReturnsToListen.returnsToListen row = false)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' slot after)
     (reportFlag : s.reports_owed = true → s'.reports_owed = true)
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
@@ -162,9 +164,12 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   let cE := extendMany inc (es.map Ev.entry)
   have matched := active.2.2.2
   obtain ⟨init, oldRecord⟩ := List.getLast?_eq_some_iff.mp active.2.2.1
-  have role : openedPassively (entries inc.log) = false := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, readback⟩ := matched.settings_sync
-    rwa [opened] at readback
+  have live : HasFourTuple row.state := by
+    rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
+  have role : (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) = false := by
+    rw [TcpLayerTopInv.hard_icmp_role_of_row matched live
+      (rel.no_wire_close_entries reads matched (List.mem_of_getLast? active.2.2.1))]
+    exact back
   have finalReads := opening_hard_icmp_host_reads_last reads active opening role init oldRecord
     ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE []
@@ -294,7 +299,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
-    (opened : row.opened = .Active)
+    (back : TcpLayerReturnsToListen.returnsToListen row = false)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' slot after)
     (reportFlag : s.reports_owed = true → s'.reports_owed = true)
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
@@ -370,7 +375,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
         cases adviceFlag old
     rw [shape]
     exact rel.host_queue.advice_owed_sound beforeOff slot row active.1
-  apply active_hard_icmp_rel_of_closed_slot rel reads rows timers due active opening opened
+  apply active_hard_icmp_rel_of_closed_slot rel reads rows timers due active opening back
     update reportFlag adviceFlag (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; rfl) (by rw [shape]; rfl) pending msg v6 ie version kind code reports
     tcp pair hard notTooBig flight lower entryTime (mtu s.clock.val false)

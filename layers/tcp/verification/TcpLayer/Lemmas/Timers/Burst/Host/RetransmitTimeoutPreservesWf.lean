@@ -29,7 +29,6 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.RetransmitTimeout
-import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -161,8 +160,58 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
   let before := TcpLayerTopTimersTickRto.clearLimitedTransmit row
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM row = ok before :=
     TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM row
-  have txMask : ((TcpEffect.retransColdMask before).val &&& conn.COLD_TX.val) =
-      (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) := by
+  cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with
+  | timeWait clear _ _ synRcvd fromTw hasSaved restore =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    have savedSome : row.reopen.saved.isSome = true :=
+      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
+    obtain ⟨sv, saved⟩ := Option.isSome_iff_exists.mp savedSome
+    obtain ⟨mask, run, _, refresh⟩ := TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec
+      iR iM eR eM (TcpLayerRetransmitTimeout.advised before) sv saved
+    unfold arrive.Conn.restore_time_wait_at at restore
+    erw [run, bind_ok] at restore
+    obtain ⟨due, _, restore⟩ := bind_ok_inv restore
+    have savedWf := hwf.reopen_tw synRcvd fromTw saved
+    have restored := restored_burst_wf iR iM eR eM (lwE := lwE) (now := now)
+      (TcpLayerRetransmitTimeout.advised before) sv mask savedWf hwf.now_le refresh
+    cases due
+    · simp only [Bool.false_eq_true, ↓reduceIte] at restore
+      obtain rfl := ok_inj restore
+      refine ⟨restored, (by rintro (finished | finished) <;> cases finished), ?_⟩
+      change sv.agreed.send_mss.val + 0 ≤ rowMssBudget row
+      simp only [rowMssBudget, saved, Option.map_some, Option.getD_some]
+      omega
+    · simp only [↓reduceIte] at restore
+      obtain ⟨_, closed, _, closeRun, closeShape, _, noneSaved, _, _⟩ :=
+        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
+      rw [closeRun] at restore
+      obtain rfl := ok_inj restore
+      rw [closeShape]
+      refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl restored.idle_off_iff hwf.now_le,
+        (fun _ => rfl), ?_⟩
+      simp [rowMssBudget, noneSaved]
+  | listen clear _ _ _ _ _ _ listen =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    obtain ⟨_, listener, _, run, shape, _, _, _, noneSaved⟩ :=
+      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpLayerRetransmitTimeout.advised before)
+    rw [run] at listen
+    obtain rfl := ok_inj listen
+    rw [shape]
+    refine ⟨stopped_burst_wf (Or.inr rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
+      (fun _ => rfl), ?_⟩
+    simp [rowMssBudget, noneSaved]
+  | close clear _ _ _ _ _ _ _ _ _ _ closeRow =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    obtain ⟨_, closed, _, run, shape, _, noneSaved, _, _⟩ :=
+      TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
+    rw [run] at closeRow
+    obtain rfl := ok_inj closeRow
+    rw [shape]
+    refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
+      (fun _ => rfl), ?_⟩
+    simp [rowMssBudget, noneSaved]
+  | waitingFirst clear _ _ emptyFlight backoff =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have limited : (before.incarnation.cold_mask.val &&& conn.COLD_TX.val) =
         (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) := by
       unfold before TcpLayerTopTimersTickRto.clearLimitedTransmit
@@ -174,281 +223,217 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           decide
         rw [disjoint]
       · rfl
-    unfold TcpEffect.retransColdMask
-    split
-    · rw [UScalar.val_or, Nat.and_or_distrib_right]
-      have disjoint : conn.COLD_RX.val &&& conn.COLD_TX.val = 0 := by
-        rewrite [conn.COLD_RX_eq, conn.COLD_TX_eq]
-        decide
-      rw [disjoint, Nat.or_zero]
-      exact limited
-    · exact limited
-  have go : ∀ out, TcpEffect.RetransmitTimeoutRun iR iM eR eM row now out → out = row' →
-      BurstRowWf lwE now row' ∧
-      ((row'.state = .Closed ∨ row'.state = .Listen) → row'.timers = conn.Timers.NONE) ∧
-        rowMssBudget row' ≤ rowMssBudget row := by
-    intro out run heq
-    subst heq
-    match run with
-    | .restore_time_wait (self1 := self1) (out := out) clear_ok _ _ syn_recv from_tw has_saved
-        restore_ok =>
-      have hself1 : self1 = before := ok_inj (clear_ok.symm.trans cleared)
-      subst hself1
-      have synState : row.state = .SynReceived := syn_recv
-      have fromTw : row.reopen.from_tw = true := from_tw
-      have actualSaved : ∃ sv, row.reopen.saved = some sv := by
-        rewrite [conn.ReopenState.has_saved_eq] at has_saved
-        change (match row.reopen.saved with | none => ok false | some _ => ok true) = ok true at has_saved
-        cases record : row.reopen.saved with
-        | none => rw [record] at has_saved; cases (ok_inj has_saved)
-        | some sv => exact ⟨sv, rfl⟩
-      obtain ⟨sv, saved⟩ := actualSaved
-      let restoring : conn.Conn B E := TcpEffect.retransAged before
-      obtain ⟨mask, run, _, refresh⟩ :=
-        TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM restoring sv saved
-      have savedWf := hwf.reopen_tw synState fromTw saved
-      have restored := restored_burst_wf iR iM eR eM (lwE := lwE) (now := now)
-        restoring sv mask savedWf hwf.now_le refresh
-      cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM restoring now out).mp restore_ok with
-      | keep restore_ok _ =>
-        rw [run] at restore_ok
-        obtain rfl := ok_inj restore_ok
-        refine ⟨restored, (by rintro (finished | finished) <;> cases finished), ?_⟩
-        change sv.agreed.send_mss.val + 0 ≤ rowMssBudget row
-        simp only [rowMssBudget, saved, Option.map_some, Option.getD_some]
+    have txMask : ((TcpLayerRetransmitTimeout.advised before).incarnation.cold_mask.val &&&
+        conn.COLD_TX.val) = (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) := by
+      show ((TcpLayerRetransmitTimeout.coldMask before).val &&& conn.COLD_TX.val) = _
+      unfold TcpLayerRetransmitTimeout.coldMask
+      split
+      · rw [UScalar.val_or, Nat.and_or_distrib_right]
+        have disjoint : conn.COLD_RX.val &&& conn.COLD_TX.val = 0 := by
+          rewrite [conn.COLD_RX_eq, conn.COLD_TX_eq]
+          decide
+        rw [disjoint, Nat.or_zero]
+        exact limited
+      · exact limited
+    let marked : conn.Conn B E := TcpLayerRetransmitTimeout.advised before
+    have markShape : marked = { row with
+        incarnation.cold_mask := marked.incarnation.cold_mask
+        incarnation.retrans := marked.incarnation.retrans
+        incarnation.send_cold := marked.incarnation.send_cold
+        reports := marked.reports } := by
+      rfl
+    have txSame : coldTx marked = coldTx row := rfl
+    have markedCold : ColdTxSound marked := by
+      intro active
+      rw [txSame] at active
+      exact fun no => hcm active (txMask ▸ no)
+    have markedWf : BurstRowWf lwE now marked := by
+      rw [markShape]
+      refine { hwf with ft := ?_ }
+      intro tuple
+      obtain ⟨_, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ :=
+        hwf.ft tuple
+      exact ⟨markShape ▸ markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+        a13, a14, a15⟩
+    obtain ⟨wellFormed, stopped, agrees⟩ :=
+      waiting_backoff_preserves_wf iR iM eR eM marked row' now _ markedWf hft
+        (waitUnheld emptyFlight) backoff
+    exact ⟨wellFormed, stopped, le_of_eq agrees⟩
+  | @retransmit _ self1 _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    have hgt : row.send.una.val < row.send.max.val := by
+      refine Nat.lt_of_le_of_ne huna_mx ?_
+      intro equal
+      exact outstanding (UScalar.eq_of_val_eq equal).symm
+    obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 refresh
+    unfold TcpLayerRetransmitTimeout.cutRow TcpLayerRetransmitTimeout.probed
+      TcpLayerRetransmitTimeout.advised at hm_eq
+    have mssFrame : self1.agreed.send_mss = row.agreed.send_mss := by
+      rw [hm_eq]
+    let r4 := TcpLayerRetransmitTimeout.resendOf before un
+    have r4Cases : r4 = .First ∨ r4 = .No := by
+      show TcpLayerRetransmitTimeout.resendOf before un = .First ∨
+        TcpLayerRetransmitTimeout.resendOf before un = .No
+      unfold TcpLayerRetransmitTimeout.resendOf
+      split
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    let i3 := TcpLayerRetransmitTimeout.nextFrom before self1
+    let i6_ret := core.num.U64.saturating_add now i5_rto
+    have hi3_eq : i3 = if row.send.una = row.send.iss then self1.send.iss else self1.send.una := rfl
+    have hsp := RttProofs.tcp_expire_spec self1.rtt_config self1.rtt
+      (TcpLayerRetransmitTimeout.synUnacked before) (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd)
+    rw [ht] at hsp
+    have hsp' : RttProofs.tcp t = RttSpec.FiniteTcp.expire
+        ⟨RttProofs.config self1.rtt_config, by rw [hm_eq]; exact hcfg⟩
+        (RttProofs.tcp self1.rtt) (TcpLayerRetransmitTimeout.synUnacked before) := by simpa using hsp
+    have ht_bnd : (RttProofs.tcp t).Bounded := by
+      rw [hsp']; exact rtt_expire_bounded _ _ _ (by rw [hm_eq]; exact hbnd)
+    have ht_ge : 1000 ≤ t.rto.val := by
+      rw [RttFacts.expire_eq] at hsp'
+      have hrto_eq : t.rto.val = (RttProofs.tcp t).rto := rfl
+      rw [hrto_eq, hsp']; dsimp only
+      have hmin_eq : (RttProofs.config self1.rtt_config).minimum = row.rtt_config.minimum.val := by rw [hm_eq]; rfl
+      have hclk_lim : 1000 ≤ RttSpec.clockLimit := by unfold RttSpec.clockLimit; decide
+      have hvalid : (RttProofs.config self1.rtt_config).Valid := by rw [hm_eq]; exact hcfg
+      cases hcap : (RttProofs.config self1.rtt_config).maximum with
+      | none => simp only [hcap]; omega
+      | some cap =>
+        simp only [hcap]
+        have hle_cap : (RttProofs.config self1.rtt_config).minimum ≤ cap := by
+          have h2 := hvalid.2.2; simp [hcap] at h2; exact le_trans h2.1 h2.2.2
         omega
-      | due restore_ok _ close_ok =>
-        rw [run] at restore_ok
-        obtain rfl := ok_inj restore_ok
-        obtain ⟨_, closed, _, closeRun, closeShape, _, noneSaved, _, _⟩ :=
-          TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-        rw [closeRun] at close_ok
-        obtain rfl := ok_inj close_ok
-        rw [closeShape]
-        refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl restored.idle_off_iff hwf.now_le,
-          (fun _ => rfl), ?_⟩
-        simp [rowMssBudget, noneSaved]
-    | .listen_again (self1 := self1) (out := out) clear_ok _ _ _ _ _ _ listen_ok =>
-      have hself1 : self1 = before := ok_inj (clear_ok.symm.trans cleared)
-      subst hself1
-      obtain ⟨_, listener, _, run, shape, _, _, _, noneSaved⟩ :=
-        TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpEffect.retransAged before)
-      rw [run] at listen_ok
-      obtain rfl := ok_inj listen_ok
-      rw [shape]
-      refine ⟨stopped_burst_wf (Or.inr rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
-        (fun _ => rfl), ?_⟩
-      simp [rowMssBudget, noneSaved]
-    | .abort_close (self1 := self1) (out := out) clear_ok _ _ _ _ _ _ _ _ _ close_ok =>
-      have hself1 : self1 = before := ok_inj (clear_ok.symm.trans cleared)
-      subst hself1
-      obtain ⟨_, closed, _, run, shape, _, noneSaved, _, _⟩ :=
-        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-      rw [run] at close_ok
-      obtain rfl := ok_inj close_ok
-      rw [shape]
-      refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
-        (fun _ => rfl), ?_⟩
-      simp [rowMssBudget, noneSaved]
-    | .backoff_waiting_first (self1 := self1) (out := out) clear_ok _ _ no_flight backoff_ok =>
-      have hself1 : self1 = before := ok_inj (clear_ok.symm.trans cleared)
-      subst hself1
-      let marked : conn.Conn B E := TcpEffect.retransAged before
-      have markShape : marked = { row with
-          incarnation.cold_mask := TcpEffect.retransColdMask before
-          incarnation.retrans := marked.incarnation.retrans
-          incarnation.send_cold := marked.incarnation.send_cold
-          reports := TcpEffect.retransReports before } := rfl
-      have txSame : coldTx marked = coldTx row := rfl
-      have markedCold : ColdTxSound marked := by
-        intro active
-        rw [txSame] at active
-        exact fun no => hcm active (txMask ▸ no)
-      have markedWf : BurstRowWf lwE now marked := by
-        rw [markShape]
-        refine { hwf with ft := ?_ }
-        intro tuple
-        obtain ⟨_, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ :=
-          hwf.ft tuple
-        exact ⟨markShape ▸ markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
-          a13, a14, a15⟩
-      obtain ⟨wellFormed, stopped, agrees⟩ :=
-        waiting_backoff_preserves_wf iR iM eR eM marked out now _ markedWf hft
-          (waitUnheld no_flight) backoff_ok
-      exact ⟨wellFormed, stopped, le_of_eq agrees⟩
-    | .retransmit (self1 := self1) (self2 := self2) (prevLossStart := prevLossStart)
-        (prevLossEnd := prevLossEnd) (unsent := unsent) (rto := rto)
-        (sackedCleared := sackedCleared) (cwrOwed := cwrOwed) (cg := cg) (cc := cc) (t := t)
-        clear_ok _ _ has_flight _ _ _ _ refresh_ok expire_ok _ _ =>
-      have hself1 : self1 = before := ok_inj (clear_ok.symm.trans cleared)
-      subst hself1
-      have hgt : row.send.una.val < row.send.max.val := by
-        refine Nat.lt_of_le_of_ne huna_mx ?_
-        intro equal
-        apply has_flight
-        exact (UScalar.eq_of_val_eq equal).symm
-      let preRefresh : conn.Conn B E :=
-        TcpEffect.retransPreRefresh before sackedCleared prevLossStart prevLossEnd cg cwrOwed cc
-      obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM preRefresh self2 refresh_ok
-      let r4 : conn.Resend := TcpEffect.retransResend before unsent
-      have r4Cases : r4 = .First ∨ r4 = .No := by
-        unfold r4 TcpEffect.retransResend
+    let updated : conn.Conn B E :=
+      { self1 with
+        incarnation.resend := r4
+        incarnation.timers := { self1.timers with retransmit := i6_ret, persist := seq.FAR }
+        incarnation.send.next := i3
+        incarnation.rtt := t }
+    change BurstRowWf lwE now updated ∧
+      ((updated.state = .Closed ∨ updated.state = .Listen) → updated.timers = conn.Timers.NONE) ∧
+      rowMssBudget updated ≤ rowMssBudget row
+    have hst_out : updated.state = row.state := by change self1.state = _; rw [hm_eq]
+    have hcm_out : ColdTxSound updated := by
+      intro hct
+      exact hcm1 (by simpa [coldTx, updated] using hct)
+    have maxSame : updated.send.max = row.send.max := by change self1.send.max = _; rw [hm_eq]
+    have unaSame : updated.send.una = row.send.una := by change self1.send.una = _; rw [hm_eq]
+    have hka_d_eq : keepAliveDeadline updated = keepAliveDeadline row := by
+      have hne : row.send.max ≠ row.send.una := fun eq => by
+        have same := congrArg UScalar.val eq
+        omega
+      have updatedNe : updated.send.max ≠ updated.send.una := by rwa [maxSame, unaSame]
+      simp [keepAliveDeadline, hne, updatedNe]
+    have hut_d_eq : userTimeoutDeadline updated = userTimeoutDeadline row := by
+      have ims : updated.user_timeout_ms = row.user_timeout_ms := by change self1.user_timeout_ms = _; rw [hm_eq]
+      have window : updated.send.window = row.send.window := by change self1.send.window = _; rw [hm_eq]
+      have iss : updated.send.iss = row.send.iss := by change self1.send.iss = _; rw [hm_eq]
+      have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
+      have since : updated.outstanding_since = row.outstanding_since := by change self1.outstanding_since = _; rw [hm_eq]
+      unfold userTimeoutDeadline
+      simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true]
+    have settingsRead : updated.settings = row.settings := by change self1.settings = _; rw [hm_eq]
+    have idleRead : updated.idle = row.idle := by change self1.idle = _; rw [hm_eq]
+    have nowRead : updated.now = row.now := by change self1.now = _; rw [hm_eq]
+    have reopenRead : updated.reopen = row.reopen := by change self1.reopen = _; rw [hm_eq]
+    have kaRead : updated.keep_alive_at = row.keep_alive_at := by change self1.keep_alive_at = _; rw [hm_eq]
+    have utRead : updated.user_timeout_at = row.user_timeout_at := by change self1.user_timeout_at = _; rw [hm_eq]
+    have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self1.keep_alive_from = _; rw [hm_eq]
+    have kaOwed : updated.keep_alive_owed = row.keep_alive_owed := by change self1.keep_alive_owed = _; rw [hm_eq]
+    have cfgRead : updated.rtt_config = row.rtt_config := by change self1.rtt_config = _; rw [hm_eq]
+    have idleTimerRead : updated.timers.idle = row.timers.idle := by
+      change self1.timers.idle = _; rw [hm_eq]
+    have snd : updated.send = { row.send with next := i3 } := by
+      change { self1.send with next := i3 } = _
+      rw [hm_eq]
+    have sndNext : updated.send.next = if row.send.una = row.send.iss then row.send.iss else row.send.una := by
+      rw [snd]
+      exact hi3_eq.trans (by rw [hm_eq])
+    have au : updated.send.iss.val ≤ updated.send.una.val := by rw [snd]; exact hiss
+    have idleDeadline : IdleDeadlineOk updated :=
+      retransmit_timeout_idle_ok row updated hidle hiss hgt idleTimerRead kaRead utRead
+        kaOwed idleRead hst_out
+        (by change updated.send.iss = _; rw [snd]) unaSame maxSame
+        (by change updated.send.window = _; rw [snd])
+        (congrArg conn.Settings.user_timeout_ms settingsRead)
+        (by change self1.probe_answered = _; rw [hm_eq])
+        (by change self1.outstanding_since = _; rw [hm_eq])
+    have sameKA : updated.keep_alive_ms = row.keep_alive_ms :=
+      congrArg conn.Settings.keep_alive_ms settingsRead
+    have sameUT : updated.user_timeout_ms = row.user_timeout_ms :=
+      congrArg conn.Settings.user_timeout_ms settingsRead
+    have checksum : TxChecksumAndMtuOk updated := by
+      change TxChecksumAndMtuOk self1
+      unfold TxChecksumAndMtuOk at htx ⊢
+      rwa [hm_eq]
+    have noStop : ¬ (updated.state = .Closed ∨ updated.state = .Listen) := by
+      rw [hst_out]
+      rintro (st | st) <;> simp [HasFourTuple, st] at hft
+    refine ⟨{
+      ka_ms_ok := ?_
+      ut_ms_ok := ?_
+      idle_off_iff := ?_
+      idle_off_ka := ?_
+      closed_wake := fun hc => (noStop (Or.inl hc)).elim
+      listen_wake := fun hl => (noStop (Or.inr hl)).elim
+      reopen_tw := ?_
+      idle_exact := ?_
+      ft := ?_
+      now_le := ?_
+      rto_cap := ?_ }, (fun st => (noStop st).elim), ?_⟩
+    · rw [hst_out, sameKA]
+      exact hwf.ka_ms_ok
+    · rw [hst_out, sameUT]
+      exact hwf.ut_ms_ok
+    · rw [idleRead, sameKA, sameUT]
+      exact hwf.idle_off_iff
+    · rw [idleRead, kaRead]
+      exact hwf.idle_off_ka
+    · rw [hst_out, reopenRead]
+      exact hwf.reopen_tw
+    · rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]
+      exact hwf.idle_exact
+    · intro _
+      refine ⟨hcm_out, au, ?_, ?_, ?_, ?_, ?_, ?_, ht_bnd, ht_ge, ?_, ?_,
+        idleDeadline, checksum, ?_⟩
+      · have issSame : updated.send.iss = row.send.iss := by rw [snd]
+        rw [sndNext, issSame]
         split
-        · exact Or.inl rfl
-        · exact Or.inr rfl
-      let i3 : U64 := TcpEffect.retransNextSeq before self2
-      have hi3_eq : i3 = if row.send.una = row.send.iss then self2.send.iss else self2.send.una := by
-        unfold i3 TcpEffect.retransNextSeq
-        rfl
-      have hsp := RttProofs.tcp_expire_spec self2.rtt_config self2.rtt (decide (row.send.una = row.send.iss))
-        (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd)
-      rw [expire_ok] at hsp
-      have hsp' : RttProofs.tcp t = RttSpec.FiniteTcp.expire ⟨RttProofs.config self2.rtt_config, by rw [hm_eq]; exact hcfg⟩
-          (RttProofs.tcp self2.rtt) (decide (row.send.una = row.send.iss)) := by simpa using hsp
-      have ht_bnd : (RttProofs.tcp t).Bounded := by
-        rw [hsp']; exact rtt_expire_bounded _ _ _ (by rw [hm_eq]; exact hbnd)
-      have ht_ge : 1000 ≤ t.rto.val := by
-        rw [RttFacts.expire_eq] at hsp'
-        have hrto_eq : t.rto.val = (RttProofs.tcp t).rto := rfl
-        rw [hrto_eq, hsp']; dsimp only
-        have hmin_eq : (RttProofs.config self2.rtt_config).minimum = row.rtt_config.minimum.val := by rw [hm_eq]; rfl
-        have hclk_lim : 1000 ≤ RttSpec.clockLimit := by unfold RttSpec.clockLimit; decide
-        have hvalid : (RttProofs.config self2.rtt_config).Valid := by rw [hm_eq]; exact hcfg
-        cases hcap : (RttProofs.config self2.rtt_config).maximum with
-        | none => simp only [hcap]; omega
-        | some cap =>
-          simp only [hcap]
-          have hle_cap : (RttProofs.config self2.rtt_config).minimum ≤ cap := by
-            have h2 := hvalid.2.2; simp [hcap] at h2; exact le_trans h2.1 h2.2.2
-          omega
-      let updated : conn.Conn B E := TcpEffect.retransArmed self2 now r4 i3 t rto
-      change BurstRowWf lwE now updated ∧
-        ((updated.state = .Closed ∨ updated.state = .Listen) → updated.timers = conn.Timers.NONE) ∧
-        rowMssBudget updated ≤ rowMssBudget row
-      have hst_out : updated.state = row.state := by change self2.state = _; rw [hm_eq]
-      have hcm_out : ColdTxSound updated := by
-        intro hct
-        exact hcm1 (by simpa [coldTx, updated] using hct)
-      have maxSame : updated.send.max = row.send.max := by change self2.send.max = _; rw [hm_eq]
-      have unaSame : updated.send.una = row.send.una := by change self2.send.una = _; rw [hm_eq]
-      have hka_d_eq : keepAliveDeadline updated = keepAliveDeadline row := by
-        have hne : row.send.max ≠ row.send.una := fun eq => by
-          have same := congrArg UScalar.val eq
-          omega
-        have updatedNe : updated.send.max ≠ updated.send.una := by rwa [maxSame, unaSame]
-        simp [keepAliveDeadline, hne, updatedNe]
-      have hut_d_eq : userTimeoutDeadline updated = userTimeoutDeadline row := by
-        have ims : updated.user_timeout_ms = row.user_timeout_ms := by change self2.user_timeout_ms = _; rw [hm_eq]
-        have window : updated.send.window = row.send.window := by change self2.send.window = _; rw [hm_eq]
-        have iss : updated.send.iss = row.send.iss := by change self2.send.iss = _; rw [hm_eq]
-        have probe : updated.probe_answered = row.probe_answered := by change self2.probe_answered = _; rw [hm_eq]
-        have since : updated.outstanding_since = row.outstanding_since := by change self2.outstanding_since = _; rw [hm_eq]
-        unfold userTimeoutDeadline
-        simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true]
-      have settingsRead : updated.settings = row.settings := by change self2.settings = _; rw [hm_eq]
-      have idleRead : updated.idle = row.idle := by change self2.idle = _; rw [hm_eq]
-      have nowRead : updated.now = row.now := by change self2.now = _; rw [hm_eq]
-      have reopenRead : updated.reopen = row.reopen := by change self2.reopen = _; rw [hm_eq]
-      have kaRead : updated.keep_alive_at = row.keep_alive_at := by change self2.keep_alive_at = _; rw [hm_eq]
-      have utRead : updated.user_timeout_at = row.user_timeout_at := by change self2.user_timeout_at = _; rw [hm_eq]
-      have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self2.keep_alive_from = _; rw [hm_eq]
-      have kaOwed : updated.keep_alive_owed = row.keep_alive_owed := by change self2.keep_alive_owed = _; rw [hm_eq]
-      have cfgRead : updated.rtt_config = row.rtt_config := by change self2.rtt_config = _; rw [hm_eq]
-      have idleTimerRead : updated.timers.idle = row.timers.idle := by
-        change self2.timers.idle = _; rw [hm_eq]
-      have snd : updated.send = { row.send with next := i3 } := by
-        change { self2.send with next := i3 } = _
-        rw [hm_eq]
-      have sndNext : updated.send.next = if row.send.una = row.send.iss then row.send.iss else row.send.una := by
-        rw [snd]
-        exact hi3_eq.trans (by rw [hm_eq])
-      have au : updated.send.iss.val ≤ updated.send.una.val := by rw [snd]; exact hiss
-      have idleDeadline : IdleDeadlineOk updated :=
-        retransmit_timeout_idle_ok row updated hidle hiss hgt idleTimerRead kaRead utRead
-          kaOwed idleRead hst_out
-          (by change updated.send.iss = _; rw [snd]) unaSame maxSame
-          (by change updated.send.window = _; rw [snd])
-          (congrArg conn.Settings.user_timeout_ms settingsRead)
-          (by change self2.probe_answered = _; rw [hm_eq])
-          (by change self2.outstanding_since = _; rw [hm_eq])
-      have sameKA : updated.keep_alive_ms = row.keep_alive_ms :=
-        congrArg conn.Settings.keep_alive_ms settingsRead
-      have sameUT : updated.user_timeout_ms = row.user_timeout_ms :=
-        congrArg conn.Settings.user_timeout_ms settingsRead
-      have checksum : TxChecksumAndMtuOk updated := by
-        change TxChecksumAndMtuOk self2
-        unfold TxChecksumAndMtuOk at htx ⊢
-        rwa [hm_eq]
-      have noStop : ¬ (updated.state = .Closed ∨ updated.state = .Listen) := by
-        rw [hst_out]
-        rintro (st | st) <;> simp [HasFourTuple, st] at hft
-      refine ⟨{
-        ka_ms_ok := ?_
-        ut_ms_ok := ?_
-        idle_off_iff := ?_
-        idle_off_ka := ?_
-        closed_wake := fun hc => (noStop (Or.inl hc)).elim
-        listen_wake := fun hl => (noStop (Or.inr hl)).elim
-        reopen_tw := ?_
-        idle_exact := ?_
-        ft := ?_
-        now_le := ?_
-        rto_cap := ?_ }, (fun st => (noStop st).elim), ?_⟩
-      · rw [hst_out, sameKA]
-        exact hwf.ka_ms_ok
-      · rw [hst_out, sameUT]
-        exact hwf.ut_ms_ok
-      · rw [idleRead, sameKA, sameUT]
-        exact hwf.idle_off_iff
-      · rw [idleRead, kaRead]
-        exact hwf.idle_off_ka
-      · rw [hst_out, reopenRead]
-        exact hwf.reopen_tw
-      · rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]
-        exact hwf.idle_exact
+        · exact le_refl _
+        · exact hiss
       · intro _
-        refine ⟨hcm_out, au, ?_, ?_, ?_, ?_, ?_, ?_, ht_bnd, ht_ge, ?_, ?_,
-          idleDeadline, checksum, ?_⟩
-        · have issSame : updated.send.iss = row.send.iss := by rw [snd]
-          rw [sndNext, issSame]
-          split
-          · exact le_refl _
-          · exact hiss
-        · intro _
-          rw [sndNext, unaSame]
-          split
-          · rename_i same
-            rw [same]
-          · rfl
-        · rw [sndNext, maxSame]
-          split <;> first | exact le_trans hiss huna_mx | exact huna_mx
-        · rw [unaSame, maxSame]
-          exact huna_mx
-        · rw [maxSame]
-          exact hmax_lt
-        · rw [cfgRead]
-          exact hcfg
-        · rw [cfgRead]
-          exact hmin
-        · rw [kaFrom]
-          exact hka_le
-        · intro _ loss
-          change r4 = .Lost at loss
-          rcases r4Cases with same | same <;> rw [same] at loss <;> cases loss
-      · rw [nowRead]
-        exact hwf.now_le
-      · intro _ cap maximum
-        rw [cfgRead] at maximum
-        have cfgCap : (RttProofs.config self2.rtt_config).maximum = some cap := by rwa [hm_eq]
-        change t.rto.val ≤ cap
-        change (RttProofs.tcp t).rto ≤ cap
-        rw [hsp', RttFacts.expire_eq]
-        rw [cfgCap]
-        exact min_le_of_right_le (min_le_left _ _)
-      · apply le_of_eq
-        apply rowMssBudget_eq hst_out _ (congrArg conn.ReopenState.saved reopenRead)
-        change self2.agreed.send_mss = _
-        rw [hm_eq]
-  exact go _ ((TcpEffect.retransmit_timeout_effect iR iM eR eM row now row').mp h) rfl
+        rw [sndNext, unaSame]
+        split
+        · rename_i same
+          rw [same]
+        · rfl
+      · rw [sndNext, maxSame]
+        split <;> first | exact le_trans hiss huna_mx | exact huna_mx
+      · rw [unaSame, maxSame]
+        exact huna_mx
+      · rw [maxSame]
+        exact hmax_lt
+      · rw [cfgRead]
+        exact hcfg
+      · rw [cfgRead]
+        exact hmin
+      · rw [kaFrom]
+        exact hka_le
+      · intro _ loss
+        change r4 = .Lost at loss
+        rcases r4Cases with same | same <;> rw [same] at loss <;> cases loss
+    · rw [nowRead]
+      exact hwf.now_le
+    · intro _ cap maximum
+      rw [cfgRead] at maximum
+      have cfgCap : (RttProofs.config self1.rtt_config).maximum = some cap := by rwa [hm_eq]
+      change t.rto.val ≤ cap
+      change (RttProofs.tcp t).rto ≤ cap
+      rw [hsp', RttFacts.expire_eq]
+      rw [cfgCap]
+      exact min_le_of_right_le (min_le_left _ _)
+    · apply le_of_eq
+      apply rowMssBudget_eq hst_out _ (congrArg conn.ReopenState.saved reopenRead)
+      exact mssFrame
 
 end TcpLayerTopTimersBurstHost

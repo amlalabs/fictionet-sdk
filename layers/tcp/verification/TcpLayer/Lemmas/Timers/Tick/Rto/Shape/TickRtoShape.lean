@@ -381,7 +381,7 @@ theorem tick_rto_shape_with_estimate
   have noR2AfterIdle : ¬ RtoR2Hit rowI now := fun reached =>
     noR2 ((rtoR2Hit_idleKept hk).mp reached)
   have timeoutEstimate := TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate
-    bR bM eR eM rowI row2 now (Nat.le_of_lt hltI) (by rw [keptIdleFields.send]; exact span_of_room a6)
+    bR bM eR eM rowI row2 now
     (by rw [keptIdleFields.congestion]; exact a26.1) (by rw [keptIdleFields.rtt_config]; exact h.rtt_min_floor.2)
     (by rw [keptIdleFields.rtt_config]; exact a17) (by rw [keptIdleFields.rtt]; exact a18)
     (by rw [keptIdleFields.rtt]; exact a19) (by rw [keptIdleFields.rtt]; exact a20) noR2AfterIdle hstep'

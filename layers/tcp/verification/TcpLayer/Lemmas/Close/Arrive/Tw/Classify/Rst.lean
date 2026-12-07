@@ -148,7 +148,7 @@ theorem tw_branch_rst
       unfold SyncedActionOk
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, ne_eq, hseq_exact,
-        not_true_eq_false, and_false, Bool.false_and, Bool.false_eq_true, reduceCtorEq,
+        relistens, not_true_eq_false, and_false, Bool.false_and, Bool.false_eq_true, reduceCtorEq,
         false_and, true_and, and_true, ↓reduceIte]
     have hnr_reset : c1.reset = conn.Reset.None := hnr_core.reset.trans env.hc1_reset
     refine ⟨twMkRx row c1 now1 inc dg net bytes seg segSpec rs .reset, rfl, rfl, rfl, Or.inr (fun h => by cases h),

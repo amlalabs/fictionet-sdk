@@ -301,7 +301,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
   refine ⟨hut, fun kind hk hcond => ?_⟩
   rcases hk with rfl | rfl
   · exact hr2_trans hcond
-  · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2.1, by rw [hproj]; exact hcond.2.2⟩
+  · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2⟩
 
 /-- The R2 close conditions at `t` survive `.negativeAdvice t`. -/
 theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)

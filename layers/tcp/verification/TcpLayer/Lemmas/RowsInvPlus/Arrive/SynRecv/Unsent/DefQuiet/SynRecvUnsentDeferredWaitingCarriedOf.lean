@@ -643,7 +643,7 @@ theorem synRecv_unsent_quiet_selected_plus
       rw [F.eff_eq]
       exact Nat.le_trans (hRel.clock_inv.row_now_le slot row selected) (Nat.le_max_right _ _)
     obtain ⟨rs, uenv⟩ := TcpLayerTopHandshakeSynRecvUnsentEnv.unsentEnv_of_slot hRows hR
-      selected state hgl hm unsent hwnd eff
+      hRel.no_wire_close selected state hgl hm unsent hwnd eff
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows selected) hn
     obtain ⟨reply, c', hopen⟩ :=

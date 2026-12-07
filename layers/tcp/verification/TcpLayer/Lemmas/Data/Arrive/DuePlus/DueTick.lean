@@ -91,6 +91,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # TcpLayerTopDataArriveDuePlus: the open-data due tick over TcpTopInvPlus -/
 
@@ -198,7 +199,7 @@ theorem open_data_due_tick_plus
   have hnotSr : row.state ≠ .SynReceived := isOpenDataState_ne_synReceived openRow
   have hdirect : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)) := fun h => hnotSr h.1
+        TcpLayerReturnsToListen.returnsToListen row = true)) := fun h => hnotSr h.1
   have hdueClock : row.timers.wake.val ≤ clocked.clock.val ∧ row.timers.wake.val < seq.FAR.val := by
     rw [show clocked.clock = eff from sameClockS]; exact due
   have hnow_le : row.now.val ≤ clocked.clock.val := steppedRel.clock_inv.row_now_le at_ row steppedSlot
@@ -643,7 +644,7 @@ theorem open_data_due_tick_plus
                   have hrtoEq : rowRto = rtoOut := ok_inj (hrto.symm.trans hrunOut)
                   have hdirectR : ¬ (ready.incarnation.state = .SynReceived ∧
                       ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-                        ready.incarnation.opened = conn.Opened.Passive)) := by
+                        TcpLayerReturnsToListen.returnsToListen ready = true)) := by
                     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hdirect
                   obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2.2 hdirectR
                   have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]
@@ -739,7 +740,7 @@ theorem open_data_due_tick_plus
               have hrtoEq : rowRto = rtoOut := ok_inj (hrto.symm.trans hrunOut)
               have hdirectR : ¬ (ready.incarnation.state = .SynReceived ∧
                   ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-                    ready.incarnation.opened = conn.Opened.Passive)) := by
+                    TcpLayerReturnsToListen.returnsToListen ready = true)) := by
                 rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hdirect
               obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2.2 hdirectR
               have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]

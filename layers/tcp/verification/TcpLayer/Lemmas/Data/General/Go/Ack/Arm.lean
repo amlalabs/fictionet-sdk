@@ -486,7 +486,9 @@ theorem reset_not_open {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM 
   split
   · split
     · exact restored _
-    · exact Or.inr (Or.inl rfl)
+    · split
+      · exact Or.inr (Or.inl rfl)
+      · exact Or.inl rfl
   · split
     · exact restored _
     · exact Or.inl rfl

@@ -376,19 +376,21 @@ theorem bind_eq_ok {α β : Type} {x : Result α} {k : α → Result β} {v : α
     (h : x = ok v) : (do let a ← x; k a) = k v := by
   rw [h, bind_ok]
 
-private theorem agree_handoff_kept {Bf Rn : Type}
+/-- `agree` keeps the first handoff and the FIN state. -/
+theorem agree_keeps_handoff_and_fin {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
     (run : arrive.Conn.agree bR bM eR eM row mss ws stamps sack shift = ok row') :
-    row'.retrans.first_handoff = row.retrans.first_handoff := by
+    row'.retrans.first_handoff = row.retrans.first_handoff ∧
+      row'.incarnation.send.fin = row.incarnation.send.fin := by
   cases (TcpEffect.agree_effect bR bM eR eM row mss ws stamps sack shift row').mp run with
   | agreed _ _ _ _ href =>
     obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
     rw [mask] at href
     cases TcpLayerArrive.ok_inj href
-    rfl
+    exact ⟨rfl, rfl⟩
 
 /-- An accepted SYN starts a new connection without a first handoff. -/
 theorem accept_syn_first_handoff_none {Bf Rn : Type}
@@ -404,7 +406,7 @@ theorem accept_syn_first_handoff_none {Bf Rn : Type}
   obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
   iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
   obtain ⟨_, negotiated, run⟩ := TcpLayerArrive.bind_ok_inv run
-  have agreedKept := agree_handoff_kept negotiated
+  obtain ⟨agreedKept, -⟩ := agree_keeps_handoff_and_fin negotiated
   iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
   obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
   rw [mask, bind_ok] at run

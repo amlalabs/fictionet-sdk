@@ -209,6 +209,43 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
     assert_eq!(b.rows[0].incarnation.ends.local_port, 80);
 }
 
+/// After the user's CLOSE in passive SYN-RECEIVED (RFC 9293 section
+/// 3.10.4) the user has let the socket go: a hard ICMP error that ends the
+/// opening connection (RFC 1122 section 4.2.3.9) does not return it to
+/// LISTEN (RFC 9293 section 3.10.7.4); it is CLOSED as an actively opened
+/// one, and the ICMP report is the user's notice.
+#[test]
+fn hard_error_after_close_in_passive_syn_received_closes() {
+    let mut a = made(4096, 1000);
+    let mut b = made(4096, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
+        .unwrap();
+    a.connect(0, ends(false), 1).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).expect("send SYN");
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
+    let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send SYN and ACK");
+    let syn_ack_seq = seq_of(&out[..n]);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(crate::common::row_send(&mut b, 0, &[5u8; 100]), Ok(100));
+    assert_eq!(b.rows[0].close(), Ok(()));
+    let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
+    b.report(Errored {
+        packet: &icmp_bytes,
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(b.rows[0].send_buffer.len, 0);
+    assert!(b.rows[0].reports.icmp.active);
+}
+
 #[test]
 fn hard_error_in_active_syn_received_closes_and_reports() {
     let mut a = made(4096, 1000);

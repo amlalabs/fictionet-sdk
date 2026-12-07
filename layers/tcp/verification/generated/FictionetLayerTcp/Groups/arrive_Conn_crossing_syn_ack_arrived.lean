@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Crossing
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -13,6 +12,7 @@ public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
@@ -181,31 +181,23 @@ def arrive.Conn.arrive_open_syn
         { self with incarnation := { self.incarnation with state := s } }
         self.now
     else
-      let (o, b2) ←
-        match self.incarnation.opened with
-        | conn.Opened.Active => ok (conn.Opened.Active, false)
-        | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+      let b2 ←
+        arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with state := s } }
       if b2
       then
         arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation := { self.incarnation with state := s, opened := o }
-          }
+          { self with incarnation := { self.incarnation with state := s } }
       else
         let self1 ←
           conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  { self.incarnation with state := s, opened := o }
-            }
+            { self with incarnation := { self.incarnation with state := s } }
         if self1.incarnation.ack_owed
         then
           let b3 ← arrive.has seg.flags arrive.ACK

@@ -16,6 +16,9 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
+import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
@@ -187,7 +190,7 @@ theorem deferred_return_listen_branch
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive)
+    (hback : TcpLayerReturnsToListen.returnsToListen row = true)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
     (huna : row.send.una = row.send.max) (hdef : row.retrans.first_handoff = .Deferred)
     (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
@@ -220,6 +223,8 @@ theorem deferred_return_listen_branch
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h0; cases h0
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
+  have hop : row.opened = conn.Opened.Passive :=
+    ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hback).1
   obtain ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩ := ready_retransmit_premises hS hft hready
   obtain ⟨rowRto', hok2, hR2, _⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -230,7 +235,8 @@ theorem deferred_return_listen_branch
   have hr1Ready : R1Hit ready now := r1Hit_of_r2Hit hr2Ready
   have rr := readyRowFields_of hready
   obtain ⟨_, hlistenSpec, _⟩ := hR2 hr2Ready
-  have hla := hlistenSpec ⟨rr.state.trans hst, by rw [rr.reopen]; exact hnotw, rr.opened.trans hop⟩
+  have hla := hlistenSpec ⟨rr.state.trans hst, by rw [rr.reopen]; exact hnotw, (TcpLayerReturnsToListen.returnsToListen_congr rr.opened
+    (congrArg (fun send : conn.Sending => send.fin) rr.send)).trans hback⟩
   rw [ite_conn_left _ _ ?hr1] at hla
   case hr1 => exact hr1Ready
   obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.listen_again_row_spec
@@ -309,7 +315,10 @@ theorem deferred_return_listen_branch
   obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
-  have hcond := deferred_r2ToListen_cond hm hst ((hm.syn_recv_passive hst).2 (Or.inl hop))
+  have relisten : relistens inc.agreed inc.proto = true := by
+    rw [relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem), htwFalse, hback]
+    rfl
+  have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
     (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
@@ -330,7 +339,7 @@ theorem deferred_return_listen_branch
       hm.not_ended hm.not_awaiting_rst hm.not_pending_abort
       (fun hla _ => by have := (hm.state_sync hft).2.2.1; rw [hst] at this; rw [this] at hla; cases hla)
       (fun htw _ => by have := (hm.state_sync hft).1; rw [hst] at this; rw [this] at htw; cases htw)
-      ⟨by rw [hm.phase_eq]; simp [rowPhase, hst], (hm.syn_recv_passive hst).2 (Or.inl hop)⟩
+      relisten
   obtain ⟨htr', hno', hret', hact'⟩ := by
     have hr := deferred_r2_prefix_and_close_rfc _ _ _ _ _ _ (entries inc.log)
       inc.start.isReopened t fresh .r2ToListen (Or.inr rfl) o heo ho hprobeSome hr2Shape

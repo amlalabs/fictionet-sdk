@@ -35,6 +35,8 @@ import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.Conn.EcnStateOff
 import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFinNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -317,8 +319,6 @@ theorem listen_zero_mss_readback {B E : Type}
     { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampedState : stamped.incarnation.state = .SynReceived := state
   have stampedPassive : stamped.incarnation.opened = .Passive := passive
-  have sameState : ({ stamped with incarnation.state := .SynReceived, incarnation.opened := .Passive } : conn.Conn B E) = stamped := by
-    rw [← stampedState, ← stampedPassive]
   have stampedOrdinary : stamped.reopen.from_tw = false := ordinary
   obtain ⟨rs, listener, _, returned, shape, clearDeferred, wake, ordinaryAfter, noSaved⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM stamped
@@ -326,19 +326,23 @@ theorem listen_zero_mss_readback {B E : Type}
     TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM listener
   let final : conn.Conn B E := { listener with incarnation.cold_mask := mask, changed := true }
   have runReset : arrive.Conn.reset bR bM eR eM stamped = ok final := by
-    unfold arrive.Conn.reset
-    simp only [stampedState, TcpLayerTier1.reopen_has_saved_eq, stampedOrdinary,
-      bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      stampedPassive, sameState]
+    have noFin : accepted.incarnation.send.fin = .None :=
+      TcpLayerTopHandshakeConnOps.accept_syn_send_fin_none acceptedRun
+    have back : arrive.Conn.returns_to_listen bR bM eR eM stamped = ok true := by
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq,
+        (TcpLayerReturnsToListen.returnsToListen_iff stamped).mpr ⟨stampedPassive, noFin⟩]
     have stampedEmpty : stamped.send_buffer.len = 0#usize := emptySend
     have noQueue : ¬ (UScalar.cast .U64 stamped.send_buffer.len > 0#u64) := by
       have hv : (UScalar.cast .U64 stamped.send_buffer.len).val = 0 := by
         rw [UScalar.cast_val_eq, stampedEmpty]; simp
       intro hgt
       scalar_tac
-    rw [returned]
-    simp only [lift, bind_ok, noQueue, ↓reduceIte]
-    rw [refreshed, bind_ok]
+    have kept : TcpLayerReset.abandon listener (UScalar.cast .U64 stamped.send_buffer.len) = listener := by
+      unfold TcpLayerReset.abandon
+      exact ite_eq_right_iff.mpr (fun queued => absurd queued noQueue)
+    refine (TcpLayerReset.reset_effect bR bM eR eM stamped final).mpr
+      (.listen (l := listener) (r := { listener with incarnation.cold_mask := mask }) stampedState (TcpLayerTier1.reopen_has_saved_eq _) ?_ back returned (by rw [kept]; exact refreshed))
+    simp [stampedOrdinary]
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
     rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 _ timestampOffset rst ack syn fin,
       acceptedRun, bind_ok]

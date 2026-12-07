@@ -383,6 +383,12 @@ theorem passiveOpen_snoc_nonProcess (p : List Event) (x : Rx)
   unfold passiveOpen
   rw [peerSyn_snoc_nonProcess p x hne]
 
+theorem reopenedLog_snoc_nonProcess (p : List Event) (x : Rx)
+    (hne : x.d.action ≠ .process) :
+    reopenedLog (p ++ [.received x]) = reopenedLog p := by
+  unfold reopenedLog
+  rw [peerSyn_snoc_nonProcess p x hne]
+
 theorem peerSyns_snoc_nonProcess (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false) :
     peerSyns (p ++ [.received x]) = peerSyns p := by

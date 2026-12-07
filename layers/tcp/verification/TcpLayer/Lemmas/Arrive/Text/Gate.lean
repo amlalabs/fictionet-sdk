@@ -25,6 +25,7 @@ import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Arrive.Reset
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -374,41 +375,10 @@ theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
   have ns3 : c3.incarnation.state ≠ .SynReceived := fun e => hns (h13.2 e)
   cases limit with
   | reset _ h =>
-    unfold arrive.Conn.reset at h
-    obtain ⟨⟨s0, b0⟩, hsb, h⟩ := bind_ok_inv h
-    have hb : b0 = false := by
-      cases hx : c3.incarnation.state <;> rw [hx] at hsb <;>
-        first
-        | exact absurd hx ns3
-        | exact (Prod.mk.inj (ok_inj hsb)).2.symm
-    subst hb
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨b2, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨o, b3⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨self2, hs2, h⟩ := bind_ok_inv h
-    have k1 : limBit self1 = limBit c3 := by
-      split at hs1
-      · simp only [lift, bind_ok] at hs1
-        obtain ⟨la, hla, hs1⟩ := bind_ok_inv hs1
-        have e := listen_again_bit iR iM eR eM _ la hla
-        split at hs1
-        · rw [← ok_inj hs1]; exact e
-        · rw [← ok_inj hs1]; exact e
-      · obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        obtain ⟨cl, hcl, hs1⟩ := bind_ok_inv hs1
-        have e := close_row_bit iR iM eR eM _ cl hcl
-        obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-        rw [← ok_inj hs1]; exact e
-    obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM self1 self2 hs2
-    rw [← ok_inj h]
-    exact bit.trans (k1.trans h13.1)
+    obtain ⟨cl, self1, _, _, _, _, hcl, -, -, -, -, hs2, rfl⟩ :=
+      TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM _ _).mp h) ns3
+    obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ self1 hs2
+    exact bit.trans ((close_row_bit iR iM eR eM _ cl hcl).trans h13.1)
   | below => exact h13.1
 
 theorem heard_bit (c c' : conn.Conn B E) (now : U64)

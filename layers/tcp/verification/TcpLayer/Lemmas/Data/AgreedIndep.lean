@@ -129,6 +129,13 @@ theorem phase_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
   unfold phase
   rw [established_agreed_indep a₁ a₂ p]
 
+/-- Whether a SYN-RECEIVED connection goes back reads `Agreed` only through
+`phase`. -/
+theorem relistens_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
+    relistens a₁ p = relistens a₂ p := by
+  unfold relistens
+  rw [phase_agreed_indep a₁ a₂ p]
+
 theorem synced_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
     synced a₁ p = synced a₂ p := by
   unfold synced

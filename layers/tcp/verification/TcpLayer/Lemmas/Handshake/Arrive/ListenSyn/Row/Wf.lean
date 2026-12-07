@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.ListenFromTw
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -200,15 +201,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
   have hwf := hrows.slot_wf at_ row hslot
   have hcl_rep : row.reports.close = .None :=
     hrows.live_no_close_report at_ row hslot (by rw [hlis]; intro hc; cases hc)
-  have hftw_f : row.reopen.from_tw = false := by
-    by_contra hne
-    have hftw_t : row.reopen.from_tw = true := by
-      cases read : row.reopen.from_tw
-      · exact (hne read).elim
-      · rfl
-    obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.listener hlis
-    have h0 := hrows.reopen_saved_sync at_ row inc0 ⟨hslot, (by rw [hlis]; intro h; cases h), hlast0, hrm0⟩ hftw_t
-    rw [hlis] at h0; cases h0.1
+  have hftw_f : row.reopen.from_tw = false := listen_from_tw_false hrows hslot hlis
   have htw_at_f : row.incarnation.tw_at_far = false :=
     (hnb.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have idlePolicy : row'.idle = conn.Idle.Off ↔

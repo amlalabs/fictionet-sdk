@@ -571,6 +571,8 @@ theorem claude_c2_neg :
 /-! ## Fresh log without OPEN cannot take SYN or become live -/
 
 def m3FreshSyn : List (Entry Unit) := [.received c1Syn (rMore)]
+def m3ReopenedSyn : List (Entry Unit) :=
+  [.received { c1Syn with d := { c1Syn.d with reopen := true } } (rMore)]
 def m3FreshSend : List (Entry Unit) := [.received c1Syn (rMore), .user 2 (.send [65] false true)]
 def m3PassiveSyn : List (Entry Unit) := [.user 0 (.openPassive none), .received c1Syn (rMore)]
 
@@ -595,17 +597,17 @@ theorem claude_m3_neg :
 incarnation (`reopened = true`) satisfies `SynRequiresOpenOk` and `UserCallsStateOk`. -/
 theorem claude_m3_pos :
     SynRequiresOpenOk agreed m3PassiveSyn ∧
-    SynRequiresOpenOk agreed m3FreshSyn true ∧
+    SynRequiresOpenOk agreed m3ReopenedSyn true ∧
     UserCallsStateOk agreed m3FreshSend true := by
   refine ⟨?_, ?_, ?_⟩
   · unfold SynRequiresOpenOk
     simp only [m3PassiveSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
-    exact ⟨trivial, ⟨fun _ _ => Or.inl (by decide +kernel), fun _ _ _ => rfl⟩⟩
+    exact ⟨trivial, ⟨fun _ _ => Or.inl (by decide +kernel), fun _ _ _ => ⟨rfl, rfl⟩⟩⟩
   · unfold SynRequiresOpenOk
-    simp only [m3FreshSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
+    simp only [m3ReopenedSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq]
-    exact ⟨fun _ _ => Or.inr (Or.inl ⟨trivial, rfl⟩), fun _ _ _ => rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨trivial, rfl⟩), fun _ _ _ => ⟨rfl, rfl⟩⟩
   · unfold UserCallsStateOk
     simp only [m3FreshSend, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
@@ -1974,7 +1976,7 @@ theorem start_active_open_syn_pos_neg :
   · unfold SynRequiresOpenOk
     simp only [startActGoodTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
-    exact ⟨trivial, ⟨fun _ _ => Or.inr (Or.inr (by decide +kernel)), fun _ _ _ => rfl⟩,
+    exact ⟨trivial, ⟨fun _ _ => Or.inr (Or.inr (by decide +kernel)), fun _ _ _ => ⟨rfl, rfl⟩⟩,
       fun h => absurd h (by decide +kernel)⟩
   · intro i t l r hi _ _
     have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
@@ -1985,7 +1987,7 @@ theorem start_active_open_syn_pos_neg :
   · unfold SynRequiresOpenOk
     simp only [crossActGoodTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
-    exact ⟨trivial, fun _ => rfl, ⟨fun hp => absurd hp (by decide +kernel), fun _ _ _ => rfl⟩⟩
+    exact ⟨trivial, fun _ => rfl, ⟨fun hp => absurd hp (by decide +kernel), fun _ _ _ => ⟨rfl, rfl⟩⟩⟩
   · intro h
     have h1 := (h ([.user 1 (.openActive none false none)], .received (startActiveSyn false) rMore)
       (by simp [startActBadTr, prefixes, prefixesAux])).2 (by decide +kernel) (by decide +kernel) rfl

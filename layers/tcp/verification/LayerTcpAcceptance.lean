@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Tier1.R1R2Thresholds
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Step.Tier1.HostOpenCollisionRfc
 import TcpLayer.Step.Dispatch.FindForLowestListenerRfc
@@ -162,6 +163,7 @@ import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Effect.Conn.UpdateStep
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.Reset
 
 /-! # RFC acceptance: the TCP layer
 
@@ -269,7 +271,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 3209171423159989249)
+  (pin := 17101703085814271678)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -280,7 +282,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 16781414032938888027)
+  (pin := 16008064429360939797)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -295,7 +297,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 10682145337950596152)
+  (pin := 12231231817176298334)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -631,7 +633,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 11974527077877287953)
+  (pin := 7541661642321331866)
 
 /-! ## The segment out -/
 
@@ -1494,7 +1496,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 6825104949447617116)
+  (pin := 2803800606897874945)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1561,7 +1563,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 15389946443148664677)
+  (pin := 17134480013467903263)
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
@@ -2707,74 +2709,34 @@ theorem retransmit_timeout_abort_wit :
       ok r1r2AbortRow := by
     (rewrite [conn.Conn.clear_limited_transmit_eq]; rewrite [conn.COLD_LIMITED_eq])
     simp [r1r2AbortRow, row, lift]
-  have hzw : TcpEffect.retransZeroWindow r1r2AbortRow = false := by
-    simp [TcpEffect.retransZeroWindow, r1r2AbortRow, row]
-  have hsince : TcpEffect.retransSince r1r2AbortRow = 0#u64 := by
-    unfold TcpEffect.retransSince
-    rw [hzw]
-    rfl
-  have helapsed : seq.sub0 6000#u64 (TcpEffect.retransSince r1r2AbortRow) = ok 6000#u64 := by
+  have hsince : TcpLayerRetransmitTimeout.since r1r2AbortRow = 0#u64 := by
+    unfold TcpLayerRetransmitTimeout.since
+    split <;> rfl
+  have elapsed : seq.sub0 6000#u64 (TcpLayerRetransmitTimeout.since r1r2AbortRow) = ok 6000#u64 := by
+    rw [hsince, TcpEffect.sub0_eq, sat_sub_u64_eq 6000#u64 0#u64 6000#u64 (by decide)]
+  have r2 : TcpLayerRetransmitTimeout.r2Due r1r2AbortRow 6000#u64 = true := by
+    unfold TcpLayerRetransmitTimeout.r2Due TcpLayerRetransmitTimeout.counted
+      TcpLayerRetransmitTimeout.r2Limit TcpLayerRetransmitTimeout.probeAnswered
+      TcpLayerRetransmitTimeout.zeroWindow
     rw [hsince]
-    rewrite [TcpEffect.sub0_eq]
-    exact congrArg ok (sat_sub_u64_eq 6000#u64 0#u64 6000#u64 (by decide))
-  have hcounts : TcpEffect.retransCounts r1r2AbortRow = true := by
-    unfold TcpEffect.retransCounts
-    rw [hsince, hzw]
-    simp only [show (0#u64 < seq.FAR) from by rewrite [seq.FAR_eq]; decide,
-      Bool.false_and, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_and]
-  have hcount : TcpEffect.retransCount r1r2AbortRow = 4#u8 := by
-    unfold TcpEffect.retransCount
-    rw [hcounts]
-    simp only [↓reduceIte, r1r2AbortRow, r1r2AbortRetrans]
-    exact sat_add_u8_eq 3#u8 1#u8 4#u8 (by decide)
-  have hr2ms : TcpEffect.retransR2Ms r1r2AbortRow = 5000#u64 := by
-    unfold TcpEffect.retransR2Ms
-    simp only [r1r2AbortRow, row, defSettings,
-      show (4294967297#u64 = 4294967296#u64) = False from by decide, ↓reduceIte]
-  have hr2 : TcpEffect.retransR2Expired r1r2AbortRow 6000#u64 = true := by
-    unfold TcpEffect.retransR2Expired
-    rw [hsince, hcount, hr2ms, hzw]
-    simp only [show (0#u64 < seq.FAR) from by rewrite [seq.FAR_eq]; decide,
-      show (4#u8 > conn.R1_RETRANSMISSIONS) from by rewrite [conn.R1_RETRANSMISSIONS_eq]; decide,
-      show (5000#u64 < seq.FAR) from by rewrite [seq.FAR_eq]; decide,
-      show (6000#u64 ≥ 5000#u64) from by decide,
-      Bool.false_and, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_and]
-  have hsaved : conn.ReopenState.has_saved r1r2AbortRow.reopen = ok false := by
-    rewrite [conn.ReopenState.has_saved_eq]
-    simp [r1r2AbortRow, row, defReopen]
-  have hnsyn : TcpEffect.retransIsSynReceived r1r2AbortRow = false := by
-    simp [TcpEffect.retransIsSynReceived, r1r2AbortRow, row]
-  have hnot_restore :
-      ((TcpEffect.retransIsSynReceived r1r2AbortRow && r1r2AbortRow.reopen.from_tw) && false) = false := by
-    simp [hnsyn]
-  have hnot_listen :
-      (TcpEffect.retransIsSynReceived r1r2AbortRow &&
-        (match r1r2AbortRow.incarnation.opened with | .Active => false | .Passive => true)) = false := by
-    simp [hnsyn]
-  have hclear_send :
-      ring.Ring.clear asRef asMut r1r2AbortRow.send_buffer =
-        ok { r1r2AbortRow.send_buffer with start := 0#usize, len := 0#usize } := by
-    rewrite [TcpEffect.ring_clear_eq]; rfl
-  have hclear_recv :
-      ring.Ring.clear asRef asMut r1r2AbortRow.recv_buffer =
-        ok { r1r2AbortRow.recv_buffer with start := 0#usize, len := 0#usize } := by
-    rewrite [TcpEffect.ring_clear_eq]; rfl
-  have hclear_early := TcpEffect.runs_clear_eq asRefRuns asMutRuns r1r2AbortRow.early
-  have hclear_sacked := TcpEffect.runs_clear_eq asRefRuns asMutRuns r1r2AbortRow.sacked
-  have hclose : ∃ out, arrive.Conn.close_row asRef asMut asRefRuns asMutRuns
-      { TcpEffect.retransAged r1r2AbortRow with
-        reports := { TcpEffect.retransReports r1r2AbortRow with close := .Aborted, pending := true },
-        sacked := { r1r2AbortRow.sacked with len := 0#usize, dropped := 0#u64 },
-        send_buffer := { r1r2AbortRow.send_buffer with start := 0#usize, len := 0#usize },
-        recv_buffer := { r1r2AbortRow.recv_buffer with start := 0#usize, len := 0#usize },
-        early := { r1r2AbortRow.early with len := 0#usize, dropped := 0#u64 } } = ok out := by
-    unfold arrive.Conn.close_row
-    simp only [r1r2AbortRow, row, lift, bind_ok]
-    exact ⟨_, rfl⟩
-  obtain ⟨out, hclose_ok⟩ := hclose
-  exact ⟨out, (TcpEffect.retransmit_timeout_effect asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 out).mpr
-    (.abort_close hcl helapsed hr2 hsaved hnot_restore hnot_listen
-      hclear_send hclear_recv hclear_early hclear_sacked hclose_ok)⟩
+    simp only [r1r2AbortRow, r1r2AbortRetrans, row,
+      show (4294967297#u64 = 4294967296#u64) = False from by decide,
+      show (1000#u64 = 0#u64) = False from by decide,
+      decide_false, decide_true, not_false_eq_true, Bool.false_and, Bool.and_false, Bool.false_eq_true,
+      Bool.and_true, ↓reduceIte]
+    rw [sat_add_u8_eq 3#u8 1#u8 4#u8 (by decide), seq.FAR_eq, conn.R1_RETRANSMISSIONS_eq]
+    decide
+  obtain ⟨_, r, -, closeRun, -⟩ := TcpLayerTopTimersTickRow.close_row_spec asRef asMut asRefRuns asMutRuns
+    (TcpLayerRetransmitTimeout.aborted (TcpLayerRetransmitTimeout.advised r1r2AbortRow)
+      { r1r2AbortRow.send_buffer with start := 0#usize, len := 0#usize }
+      { r1r2AbortRow.recv_buffer with start := 0#usize, len := 0#usize }
+      { r1r2AbortRow.early with len := 0#usize, dropped := 0#u64 }
+      { r1r2AbortRow.sacked with len := 0#usize, dropped := 0#u64 })
+  exact ⟨r, (TcpLayerRetransmitTimeout.retransmit_timeout_effect asRef asMut asRefRuns asMutRuns
+    r1r2AbortRow 6000#u64 r).mpr (.close hcl elapsed r2 (TcpLayerTier1.reopen_has_saved_eq _) rfl
+      (TcpLayerReturnsToListen.returns_to_listen_eq asRef asMut asRefRuns asMutRuns _) rfl
+      (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+      (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)⟩
 
 #rfc_acceptance TcpLayerTier1.r1_r2_thresholds_rfc
   (witness := by
@@ -2797,7 +2759,7 @@ theorem retransmit_timeout_abort_wit :
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 399189621282099483)
+  (pin := 17499403033151432911)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
@@ -2857,7 +2819,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 9215980914034889150)
+  (pin := 8108449034867968118)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2893,7 +2855,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 696037467222510477)
+  (pin := 13180820734408687634)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -3964,7 +3926,7 @@ theorem plan_row_reopen_wit :
       0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
-  (pin := 4356180046709084976)
+  (pin := 15626009862826553265)
 
 def twSavedInc : conn.Incarnation :=
   { row.incarnation with
@@ -4016,7 +3978,6 @@ theorem reset_tw_ok :
       arrive.Conn.reset asRef asMut asRefRuns asMutRuns twSavedRow = ok c_res := by
   obtain ⟨c_rst, hrst⟩ := restore_tw_ok asRef asMut asRefRuns asMutRuns twSavedRow
   refine ⟨c_rst, c_rst, hrst, ?_⟩
-  unfold arrive.Conn.reset; rewrite [conn.ReopenState.has_saved_eq]
   have ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
     asRef asMut asRefRuns asMutRuns twSavedRow c_rst hrst rfl
   obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
@@ -4033,7 +3994,10 @@ theorem reset_tw_ok :
       twSavedRow twSavedRow.now = ok c_rst := by
     rw [arrive.Conn.restore_time_wait_at, hrst, bind_ok, run, bind_ok, clear]
     rfl
-  simpa only [twSavedRow, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte] using step
+  have hasSaved : conn.ReopenState.has_saved twSavedRow.reopen = ok true := by
+    rw [TcpLayerTier1.reopen_has_saved_eq]; rfl
+  exact (TcpLayerReset.reset_effect asRef asMut asRefRuns asMutRuns twSavedRow c_rst).mpr
+    (.timeWait rfl rfl hasSaved step)
 
 theorem owe_chal_tw_ok :
     ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
@@ -4067,7 +4031,7 @@ theorem owe_chal_tw_ok :
     have hst := h.1
     rw [ite_eq_right twSaved_not_expired] at hst
     cases hst)
-  (pin := 8658586345546343571)
+  (pin := 13476337717931756676)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -4602,9 +4566,9 @@ private theorem prefix_record_empty {Msg Secret : Type}
                   cases cause with
                   | toListenTimeout =>
                     exfalso
-                    have hph := hclose_not_sr.1
-                    rw [hph_start] at hph
-                    cases hph
+                    have hrel : TcpProtoSpec.relistens d.agreed
+                        ((TcpProtoSpec.proj (TcpProtoSpec.entries d.own)).dropLast) = true := hclose_not_sr
+                    simp [TcpProtoSpec.relistens, hph_start] at hrel
                   | hardIcmp passive =>
                     exfalso
                     rcases hclose_not_sr with hph | hph <;> (rw [hph_start] at hph; cases hph)
@@ -5113,7 +5077,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 5524209167836836399)
+  (pin := 14988250779399449038)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

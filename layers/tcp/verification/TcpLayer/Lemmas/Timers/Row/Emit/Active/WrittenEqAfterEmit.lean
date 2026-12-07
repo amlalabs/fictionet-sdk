@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Close.Call.CloseRequestedOfCloseCall
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -89,30 +90,6 @@ theorem activeClose_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
       dsimp only [pred]; rw [hno_rst]; simp
     rw [hpred_tx]
     cases tx.seg.header.flags.fin <;> simp
-
-private theorem closeRequested_in_proto_of_closeCall {M : Type} (tr : List (Entry M)) :
-    tr.any Entry.closeCall = true →
-    (withPrefix (proj tr)).any (fun pe =>
-      match pe.2 with | .closeRequested _ => true | _ => false) = true := by
-  intro h
-  let q : Event → Bool := fun e => match e with | .closeRequested _ => true | _ => false
-  have hmem : ∀ (p : List Event), (withPrefix p).any (fun pe => q pe.2) = p.any q := by
-    intro p
-    induction p using List.reverseRecOn with
-    | nil => rfl
-    | append_singleton init e ih =>
-      rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append, List.any_append, ih]
-      simp
-  change (withPrefix (proj tr)).any (fun pe => q pe.2) = true
-  rw [hmem]
-  unfold proj
-  simp only [List.any_eq_true, List.mem_filterMap] at h ⊢
-  obtain ⟨e, he, hcc⟩ := h
-  cases e with
-  | user t c =>
-    cases c <;> simp [Entry.closeCall] at hcc
-    exact ⟨.closeRequested t, ⟨.user t .close, he, rfl⟩, rfl⟩
-  | _ => simp [Entry.closeCall] at hcc
 
 /-- **Unconditional `RowMatchesInc.state_sync` discharge** across `Layer.emit`
 (handling all 9 live states including `SynReceived → FinWait1`, `Established → FinWait1`,
@@ -194,7 +171,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
         | .closeRequested _ => true
         | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst
         | _ => false) = true := by
-      have h1 := closeRequested_in_proto_of_closeCall (entries inc.log) hcc_any
+      have h1 := TcpLayerCloseRequested.closeRequested_in_proto_of_closeCall (entries inc.log) hcc_any
       rw [show proj (entries inc.log) = inc.proto from rfl] at h1
       obtain ⟨pe, hpe, hq⟩ := List.any_eq_true.mp h1
       refine List.any_eq_true.mpr ⟨pe, hpe, ?_⟩

@@ -564,7 +564,11 @@ def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
 
 /-- Ending a connection on a hard ICMP error requires the actual preceding
 error of that record, its complete quote, and an in-flight sequence. IPv4
-Fragmentation Needed is handled as path feedback. -/
+Fragmentation Needed is handled as path feedback. The record goes back to
+LISTEN (`passive`) when the connection was opened by a passive OPEN and
+the user has not called CLOSE (RFC 9293 §3.10.4: in SYN-RECEIVED the FIN is
+queued, so the user has let the connection go). Any other connection ends:
+one opened actively or reopened from TIME-WAIT, and one the user closed. -/
 def HardIcmpCloseOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     (nm t : Nat) (passive : Bool) : Prop :=
   ∃ tag e c evs,
@@ -572,7 +576,7 @@ def HardIcmpCloseOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Messag
     current (cs nm) (subLog nm pre).length = some (c, evs) ∧
     e.protocol = 6 ∧ icmpQuotedPair e = some c.pair ∧ e.hard = true ∧
     (e.ipv6 = true ∨ e.code ≠ 4) ∧ e.seqInFlight c.agreed (proj (entries evs)) = true ∧
-    openedPassively (entries evs) = passive ∧
+    (openedPassively (entries evs) && !closeRequestedIn (proj (entries evs))) = passive ∧
     CloseOk c.agreed (proj (entries evs)) t (.hardIcmp passive)
 
 /-- The host rules of one event after the events `pre`: a segment a record

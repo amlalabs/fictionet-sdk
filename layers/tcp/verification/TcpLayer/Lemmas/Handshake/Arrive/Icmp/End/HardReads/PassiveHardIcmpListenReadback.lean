@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
@@ -95,7 +97,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
-    (role : openedPassively (entries inc.log) = false)
+    (role : (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) = false)
     (init : List (Inc Msg)) (oldRecords : cs (slotRecordId slot row) = init ++ [inc])
     (ie : IcmpError Msg) (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
@@ -254,6 +256,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (rows : RowsInv mem laws config key s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (notClosed : closeRequestedIn inc.proto = false)
     (ie : IcmpError Msg) (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
@@ -287,9 +290,11 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     simpa [totalOwn] using lengths
   obtain ⟨net, network, oldEvents, endpoint⟩ := hrec.2.2.2.2.2.2.2.2 inc
     (by rw [oldRecords]; exact List.mem_append_right _ (List.mem_singleton_self _))
-  have role : openedPassively (entries inc.log) = true := by
+  have role : (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) = true := by
     obtain ⟨_, _, _, _, _, _, _, _, _, readback⟩ := matched.settings_sync
-    rwa [opened] at readback
+    rw [opened] at readback
+    rw [readback, notClosed]
+    rfl
   have tailRead : cE.proto = inc.proto ++ [.closed t (.hardIcmp true)] := by
     show proj (entries cE.log) = _
     rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
@@ -625,6 +630,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (noFin : row.incarnation.send.fin = .None)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' slot after)
     (reportFlag : s.reports_owed = true → s'.reports_owed = true)
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
@@ -665,9 +671,15 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   let cE := extendMany inc (es.map Ev.entry)
   have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   have matched := active.2.2.2
+  have notClosed : closeRequestedIn inc.proto = false := by
+    rw [TcpLayerTopInv.closeRequestedIn_of_row matched (by rw [state]; trivial)
+      (rel.no_wire_close_entries reads matched (List.mem_of_getLast? active.2.2.1))]
+    unfold TcpLayerReturnsToListen.noFin
+    rw [noFin]
+    rfl
   obtain ⟨init, prior, finalReads⟩ := passive_hard_icmp_host_reads
-    reads rows active state opened ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le
-    entryTime mtu
+    reads rows active state opened notClosed ie tcp quote hard notTooBig flight
+    rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE [d]
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie true reported

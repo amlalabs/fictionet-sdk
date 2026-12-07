@@ -145,6 +145,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hrs : receivedStream (entries inc.log) = [])
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hpass : passiveOpen (inc.proto ++ [.received x]) = false)
+    (hreo : reopenedLog (inc.proto ++ [.received x]) = false)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
@@ -226,7 +227,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -237,6 +238,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       hstart).1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.1
+  · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_reopen_log htw
+      (by rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]; exact hreo)
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
@@ -710,7 +713,7 @@ theorem arrive_synSent_unsent_crossing_taken
     reads matchedSeat.in_names listSeat pairNetwork hostTimes noPeer
     (Or.inr ⟨actOpening, listensFalse, actOpen⟩)
     matchedSeat.not_ended matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort
-    matchedSeat.no_abort_call matchedSeat.no_pending_obl flightBound rfl rfl hinit rfl ports
+    matchedSeat.no_abort_call matchedSeat.no_pending_obl flightBound rfl rfl rfl hinit rfl ports
     dispatch challenge agreedOk receive
   have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := by rw [sb.now_eq]; exact oldClock
   have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
@@ -765,12 +768,19 @@ theorem arrive_synSent_unsent_crossing_taken
   have hsyn : x.seg.isSyn = true := specSynOn
   have hact : x.d.action = .process := rfl
   have hactOpen : x.d.activeOpen = true := rfl
+  have hreopen : x.d.reopen = false := rfl
   have hpass : passiveOpen (inc.proto ++ [.received x]) = false := by
     unfold passiveOpen peerSyn
     rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
     have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
       noPeer
     simp [Event.rx?, hnpNone, hsyn, hact, hactOpen]
+  have hreo : reopenedLog (inc.proto ++ [.received x]) = false := by
+    unfold reopenedLog peerSyn
+    rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
+    have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
+      noPeer
+    simp [Event.rx?, hnpNone, hsyn, hact, hreopen]
   have hdataLen : x.seg.data.length < 65536 := by
     have hle := TcpLayerTopCloseArriveTwClassify.seg_text_le_65535 received dataEq textEq
     change spec.data.length < 65536
@@ -799,7 +809,7 @@ theorem arrive_synSent_unsent_crossing_taken
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matchedSeat.no_pending_obl noPeer
     (Or.inr actOpening) matchedSeat.not_ended matchedSeat.not_awaiting_rst
-    matchedSeat.not_pending_abort matchedSeat.no_abort_call flightBound entryTimes rfl rfl
+    matchedSeat.not_pending_abort matchedSeat.no_abort_call flightBound entryTimes rfl rfl rfl
     challenge hinit (hloc _ pairNetwork) rfl hports (fun cap hcap => by simp [tcpLocalConfigOf] at hcap)
     agreedOk receive
   have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
@@ -1042,7 +1052,7 @@ theorem arrive_synSent_unsent_crossing_taken
   have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     (hstampsX := hstampsX) (hprobeAt := hrow .probeAt (by decide))
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
-    rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
+    rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hreo hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
     hrnext urgentAfter (rfinAfter.trans rfin0) hkf
     (by

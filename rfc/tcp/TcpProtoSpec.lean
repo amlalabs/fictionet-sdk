@@ -2058,6 +2058,10 @@ structure RxDecision where
   §3.10.7.3). The endpoint rule `SynRequiresOpenOk` ties this on `peerSyn` to
   the endpoint's `OPEN` entry. -/
   activeOpen : Bool := false
+  /-- Whether this connection was opened by a SYN that reopened it directly
+  from `TIME-WAIT` (RFC 9293 §3.6.1 MAY-2). The endpoint rule
+  `SynRequiresOpenOk` ties this on `peerSyn` to the endpoint log's start. -/
+  reopen : Bool := false
 deriving DecidableEq, Repr
 
 /-- The local inputs of one sent segment: values with no wire rule of their
@@ -2174,7 +2178,8 @@ inductive CloseCause where
   | userClose
   /-- Passive (or TIME-WAIT reopened) SYN-RECEIVED hit R2 retransmission limit
   and returned to LISTEN or resumed TIME-WAIT without aborting the listener or
-  the prior TIME-WAIT incarnation (RFC 9293 §3.8.3, §3.10.7.3, §3.6.1 MAY-2). -/
+  the prior TIME-WAIT incarnation (RFC 9293 §3.8.3, §3.10.7.3, §3.6.1 MAY-2);
+  a passive one only if the user has not called CLOSE (`relistens`). -/
   | toListenTimeout
   /-- A validated hard ICMP error ends an opening connection. A passive
   record is eligible to return to LISTEN. -/
@@ -2447,6 +2452,17 @@ rather than an active `OPEN` (RFC 9293 §3.5 MUST-11; RFC 9293 §3.10.7.4
 `activeOpen` marker on `peerSyn`. -/
 def passiveOpen (tr : List Event) : Bool :=
   !(peerSyn tr).any (·.d.activeOpen)
+
+/-- Whether the connection was reopened directly from `TIME-WAIT` (RFC 9293
+§3.6.1 MAY-2): read from the endpoint-linked `reopen` marker on `peerSyn`. -/
+def reopenedLog (tr : List Event) : Bool :=
+  (peerSyn tr).any (·.d.reopen)
+
+/-- Whether the user has called CLOSE on the connection (§3.10.4). -/
+def closeRequestedIn (tr : List Event) : Bool :=
+  tr.any fun e => match e with
+    | .closeRequested _ => true
+    | _ => false
 
 /-! ## What the handshake agreed -/
 
@@ -5271,6 +5287,18 @@ def ackReach (cfg : LocalConfig) (a : Agreed) (p : List Event) : Nat :=
   let maxWnd := cfg.maxSndWndCap.getD st.maxWnd
   if cfg.boundAckByAcknowledged && st.synAcked then min maxWnd (ackedStreamOffset a p) else maxWnd
 
+/-- Whether a SYN-RECEIVED connection that a reset, a SYN or the R2 timeout
+ends goes back (§3.10.7.4: "If this connection was initiated with a passive
+OPEN (i.e., came from the LISTEN state), then return this connection to
+LISTEN state"): opened passively and the user has not called CLOSE (§3.10.4,
+SYN-RECEIVED: the FIN is queued), or reopened from TIME-WAIT, which goes back
+to TIME-WAIT whatever the user did (§3.6.1 MAY-2 condition (2): "returns to
+TIME-WAIT state if the SYN turns out to be an old duplicate"). After CLOSE
+the user has let the connection go and no one is left to take one on the
+port, so it is ended as an actively opened one. -/
+def relistens (a : Agreed) (p : List Event) : Bool :=
+  phase a p == .synReceived && passiveOpen p && (!closeRequestedIn p || reopenedLog p)
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through: one that begins at RCV.NXT, `ActionOk`),
@@ -5285,9 +5313,10 @@ from the second check on.
   at least `x.d.rcvWnd` and any retained announced window in `sentAcks`). A
   nonexact RST outside that window is silently dropped (RFC 5961 section 3.2;
   RFC 9293 section 3.10.7.4, second check). Without mitigation, the connection
-  is reset. In SYN-RECEIVED after a passive OPEN the reset returns it to LISTEN.
-* Fourth check, SYN. SYN-RECEIVED after a passive OPEN: "return this
-  connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
+  is reset. In SYN-RECEIVED after a passive OPEN the user has not closed
+  (`relistens`) the reset returns it to LISTEN.
+* Fourth check, SYN. SYN-RECEIVED after a passive OPEN the user has not
+  closed (`relistens`): "return this connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
   ACK and a drop, "irrespective of the sequence number"; without: "If the
   SYN is in the window it is an error: send a reset, ... enter the CLOSED
   state" (RFC 9293 §3.10.7.4 fourth check). The first check trims "any portions that lie outside the window
@@ -5312,7 +5341,7 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
   let s := x.seg
   let f := s.header.flags
   let st := sndState a p
-  let passiveRcvd : Bool := phase a p == .synReceived && passiveOpen p
+  let passiveRcvd : Bool := relistens a p
   if f.rst = true then
     if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
       if rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
@@ -5822,7 +5851,7 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
        else
          x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (f.syn = true ∧ f.rst = false ∧ cfg.rfc5961Syn = true ∧
-           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk cfg x.d.throttled x.d.action) ∨
+           relistens a p = false ∧ ChallengeOk cfg x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧
            (s.header.seq = x.d.rcvNxt ∨ (f.ack = true ∧ s.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk cfg a p x x.d.action))
@@ -7222,7 +7251,7 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .finished => lastAck a p = true ∧ ourFinAcked a p = true
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
   | .userClose => phase a p = .start ∨ phase a p = .synSent
-  | .toListenTimeout => phase a p = .synReceived ∧ passiveOpen p = true
+  | .toListenTimeout => relistens a p = true
   | .hardIcmp _ => phase a p = .synSent ∨ phase a p = .synReceived
 
 /- RFC 9293 §3.10.7.4, verbatim:

@@ -153,12 +153,11 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       have hi1' := hnp6 i t0 hi y0 hy r2 hr2 hreach hpa
       obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi hi1' y0 hy r2 hr2 hreach hpa
       have hltk : k < tr.length := by
-        rcases hk with hk | ⟨_, _, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
+        rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
       refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-      rcases hk with hk | ⟨hp, hpo, hk⟩
+      rcases hk with hk | ⟨hp, hk⟩
       · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
       · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-          by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
           by rw [getElem?_snoc_lt hltk]; exact hk⟩
   -- 13. TimeoutCloseOk
   · intro i t0 cause hcause hi

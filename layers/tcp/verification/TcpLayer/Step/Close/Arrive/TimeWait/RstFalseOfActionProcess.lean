@@ -59,6 +59,8 @@ private theorem rst_false_of_action_process {net : TcpProtoSpec.Network} {cfg : 
       have hsync_f : SyncedActionOk cfg a p x x.d.action → False := by
         intro hs
         simp [SyncedActionOk, ChallengeOk, hph, hr, hproc] at hs
+        obtain ⟨-, taken⟩ := hs
+        split at taken <;> cases taken
       dsimp only at hact
       rw [hph, hr] at hact
       by_cases hre : (Phase.synchronized != Phase.start && true && !rstEchoAccepted cfg a p x) = true

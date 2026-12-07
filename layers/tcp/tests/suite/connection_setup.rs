@@ -2002,6 +2002,93 @@ fn passive_syn_received_reset_without_queued_send_reports_nothing() {
     assert_eq!(b.rows[0].take_report(), None);
 }
 
+/// B listening on port 80 has taken A's SYN (SYN-RECEIVED from a passive
+/// OPEN), sent its SYN,ACK, queued 4096 octets of SEND and then the user's
+/// CLOSE (RFC 9293 section 3.10.4, SYN-RECEIVED: the FIN is queued behind
+/// the SENDs). Answers B and A's initial sequence number.
+fn passive_syn_received_closed() -> (Host, u32) {
+    let mut b = passive_b();
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 4096]), Ok(4096));
+    assert_eq!(b.rows[0].close(), Ok(()));
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    (b, irs)
+}
+
+/// After the user's CLOSE (section 3.10.4) the user has let the socket go,
+/// so a reset in passive SYN-RECEIVED does not return the connection to
+/// LISTEN (section 3.10.7.4, second check): with no user left to take a
+/// connection on the port, it is handled as an actively opened one, CLOSED
+/// with "connection refused". DST seed 200000000103 (ours against ours):
+/// the listener's user closed in SYN-RECEIVED of a flooding SYN, whose
+/// reset then sent the row back to LISTEN with the CLOSE forgotten; the
+/// peer's own SYN made a connection on the closed socket, and its FIN left
+/// it in CLOSE-WAIT for good with 60,830 octets the user meant to send.
+#[test]
+fn passive_syn_received_reset_after_close_closes() {
+    let (mut b, irs) = passive_syn_received_closed();
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        b.rows[0].send_buffer.len, 0,
+        "the queued octets are flushed"
+    );
+    assert_eq!(
+        b.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Refused)
+    );
+    // A new SYN to port 80 finds no listener: no connection is made.
+    let next = from_a(irs.wrapping_add(5000), 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &next, Syns::Taken, 1_002);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+}
+
+/// After the user's CLOSE, a SYN in passive SYN-RECEIVED does not return
+/// the connection to LISTEN (section 3.10.7.4, fourth check): it is
+/// answered as in an actively opened SYN-RECEIVED, with the RFC 5961
+/// section 4.2 challenge ACK, and the connection with its queued SENDs and
+/// FIN stays.
+#[test]
+fn passive_syn_received_syn_after_close_is_challenged() {
+    let (mut b, irs) = passive_syn_received_closed();
+    let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(b.rows[0].send_buffer.len, 4096);
+    // SYN-RECEIVED's acknowledgment repeats its SYN,ACK (section 3.10.7.2):
+    // one reply, at RCV.NXT, no reset.
+    let replies = drain(&mut b, 1_000);
+    assert_eq!(replies.len(), 1);
+    let reply = &replies[0].0.fields;
+    assert_eq!(reply.flags & (F_ACK | F_RST), F_ACK);
+    assert_eq!(reply.acknowledgment, irs.wrapping_add(1));
+}
+
+/// After the user's CLOSE, the R2 timeout in passive SYN-RECEIVED (section
+/// 3.8.3) does not return the connection to LISTEN: it closes it as in an
+/// actively opened one, and the user is told it was aborted.
+#[test]
+fn passive_syn_received_r2_after_close_closes() {
+    let (mut b, _) = passive_syn_received_closed();
+    let mut now = 0;
+    while now < 3_600_000 && b.rows[0].incarnation.state == State::SynReceived {
+        now += 1_000;
+        let _ = drain(&mut b, now);
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::Closed, "at {now} ms");
+    let reports: Vec<_> = std::iter::from_fn(|| b.rows[0].take_report()).collect();
+    assert!(
+        reports.contains(&fictionet_layer_tcp::Report::Aborted),
+        "{reports:?}"
+    );
+}
+
 /// The peer's initial SYN carried no Window Scale; its crossed SYN,ACK did.
 /// The crossed SYN,ACK's Window Scale is not taken: scaling stays off, the
 /// SYN,ACK sent again at ISS carries no Window Scale (RFC 7323 section 2.2:

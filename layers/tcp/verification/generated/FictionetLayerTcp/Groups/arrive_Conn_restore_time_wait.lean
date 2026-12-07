@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -25,6 +24,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -202,10 +202,11 @@ def arrive.Conn.reset
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    let (o, b3) ←
-      match self.incarnation.opened with
-      | conn.Opened.Active => ok (conn.Opened.Active, false)
-      | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+    let b3 ←
+      arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
     let self1 ←
       if b2 && b3
       then
@@ -215,12 +216,7 @@ def arrive.Conn.reset
           arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  { self.incarnation with state := s, opened := o }
-            }
+            { self with incarnation := { self.incarnation with state := s } }
         if queued > 0#u64
         then
           let i ←
@@ -259,8 +255,7 @@ def arrive.Conn.reset
             {
               self
                 with
-                incarnation :=
-                  { self.incarnation with state := s, opened := o },
+                incarnation := { self.incarnation with state := s },
                 reports := { self.reports with close := cr, pending := true }
             }
         let r ←

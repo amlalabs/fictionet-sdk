@@ -201,6 +201,10 @@ theorem passiveOpen_snoc_closeRequested (p : List Event) (t : Nat) :
     passiveOpen (p ++ [Event.closeRequested t]) = passiveOpen p := by
   unfold passiveOpen; rw [peerSyn_snoc_closeRequested]
 
+theorem reopenedLog_snoc_closeRequested (p : List Event) (t : Nat) :
+    reopenedLog (p ++ [Event.closeRequested t]) = reopenedLog p := by
+  unfold reopenedLog; rw [peerSyn_snoc_closeRequested]
+
 theorem rcvUpOffset_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     rcvUpOffset a (p ++ [Event.closeRequested t]) = rcvUpOffset a p := by
   unfold rcvUpOffset; rw [withPrefix_snoc, List.foldl_append]; rfl

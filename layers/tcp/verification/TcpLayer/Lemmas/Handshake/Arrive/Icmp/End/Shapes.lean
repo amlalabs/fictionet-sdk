@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Icmp.HardIcmpClose
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_plus`
 
@@ -119,7 +120,7 @@ open TcpLayerScoreboard (ok_inj)
 theorem hard_icmp_close_passive_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (opened : row.incarnation.opened = .Passive) :
+    (row : conn.Conn B E) (back : TcpLayerReturnsToListen.returnsToListen row = true) :
     ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
         incarnation.cold_mask := mask }
@@ -131,11 +132,12 @@ theorem hard_icmp_close_passive_shape {B E : Type}
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM
     listener mask refresh
+  have closed := (TcpLayerHardIcmpClose.hard_icmp_close_effect bR bM eR eM row _).mpr
+    (.listen ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM row).trans (congrArg ok back))
+      run refresh)
   refine ⟨rs, mask, noneRun, fromTw, saved, ?_, ?_, kept.trans deferred⟩
-  · have close := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
-        (.passive (opened := opened) (listen := run) (refresh := refresh))
-    rw [shape] at close
-    exact close
+  · rw [shape] at closed
+    exact closed
   · rw [shape] at sound
     exact sound
 
@@ -169,7 +171,7 @@ theorem icmp_opening_hard_passive_result {B E : Type}
     (kind : icmp.reading msg v6 = ok .Hard)
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
-    (opening : row.state = .SynReceived) (passive : row.incarnation.opened = .Passive) :
+    (opening : row.state = .SynReceived) (back : TcpLayerReturnsToListen.returnsToListen row = true) :
     let marked := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     ∃ rs mask,
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
@@ -186,9 +188,9 @@ theorem icmp_opening_hard_passive_result {B E : Type}
     simp [TcpEffect.icmpDisposition, opening]
   have disposition : TcpEffect.icmpDisposition row msg v6 .Hard = (.Abort, marked) :=
     Prod.ext abort rfl
-  have markedPassive : marked.incarnation.opened = .Passive := passive
+  have markedBack : TcpLayerReturnsToListen.returnsToListen marked = true := back
   obtain ⟨rs, mask, noneRun, empty, saved, closed, sound, deferred⟩ :=
-    hard_icmp_close_passive_shape bR bM eR eM marked markedPassive
+    hard_icmp_close_passive_shape bR bM eR eM marked markedBack
   exact ⟨rs, mask, received.trans (congrArg ok disposition), noneRun, empty, saved,
     closed, sound, deferred⟩
 
@@ -267,7 +269,7 @@ theorem hard_icmp_close_host_event {M : Type}
     (htcp : ie.protocol = 6) (hquote : icmpQuotedPair ie = some inc.pair)
     (hhard : ie.hard = true) (hnotTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (hflight : ie.seqInFlight inc.agreed inc.proto = true)
-    (hrole : openedPassively (entries inc.log) = passive)
+    (hrole : (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) = passive)
     (hclose : CloseOk inc.agreed inc.proto t (.hardIcmp passive)) :
     HardIcmpCloseOk cs
       (log ++ [.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩]) nm t passive := by
@@ -305,9 +307,13 @@ theorem hard_icmp_close_host_event {M : Type}
   · rw [subLog_snoc_eq, List.getLast?_concat]
   · rw [projected]
     exact hflight
-  · rw [readback]
-    unfold openedPassively at hrole ⊢
-    simpa [lastCall_append, lastCall] using hrole
+  · rw [projected, readback]
+    have sameRole : openedPassively (entries inc.log ++ [.icmp t ie]) =
+        openedPassively (entries inc.log) := by
+      unfold openedPassively
+      simp [lastCall_append, lastCall]
+    rw [sameRole]
+    exact hrole
   · rw [projected]
     exact hclose
 

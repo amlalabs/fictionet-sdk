@@ -19,6 +19,8 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.RelOnTime
@@ -361,7 +363,10 @@ theorem deferred_return_tw_branch
   obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
-  have hcond := deferred_r2ToListen_cond hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw))
+  have relisten : relistens inc.agreed inc.proto = true := by
+    rw [relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem), hftw]
+    rfl
+  have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
     (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
@@ -381,7 +386,7 @@ theorem deferred_return_tw_branch
       hm.not_ended hm.not_awaiting_rst hm.not_pending_abort
       (fun hla _ => by have := (hm.state_sync hft).2.2.1; rw [hst] at this; rw [this] at hla; cases hla)
       (fun htw _ => by have := (hm.state_sync hft).1; rw [hst] at this; rw [this] at htw; cases htw)
-      ⟨by rw [hm.phase_eq]; simp [rowPhase, hst], (hm.syn_recv_passive hst).2 (Or.inr hftw)⟩
+      relisten
   obtain ⟨htr', hno', hret', hact'⟩ := by
     have hr := deferred_r2_prefix_and_close_rfc _ _ _ _ _ _ (entries inc.log)
       inc.start.isReopened t fresh .r2ToListen (Or.inr rfl) o heo ho hprobeSome hr2Shape

@@ -145,6 +145,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -961,7 +962,7 @@ theorem synRecv_arrival_due_tick_cs
             subst hclosedT
             exact ⟨true, after, row1, events, cs', htick, frame, currentSlot, kept, reads',
               rows', nb', due', atNow, onTime', .closed row1 hcl⟩
-        · by_cases hpassive : row.opened = conn.Opened.Passive
+        · by_cases hpassive : TcpLayerReturnsToListen.returnsToListen row = true
           · -- Branch 3: R2 passive return to LISTEN (keeps `.Listen` or closes on conflict).
             obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
               TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
@@ -1020,11 +1021,12 @@ theorem synRecv_arrival_due_tick_cs
                 exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).bound
               exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, kept, reads',
                 rows', nb', due', atNow, onTime',
-                .listen cur hlis hnowEq hwakeFar hportEq hboundEq hpassive hnotTwRow⟩
+                .listen cur hlis hnowEq hwakeFar hportEq hboundEq
+                  ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hpassive).1 hnotTwRow⟩
           · -- Branch 4: R2 active abort (`closed = true`).
             have hnsr : ¬ (row.state = .SynReceived ∧
                 ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                  row.opened = conn.Opened.Passive)) := by
+                  TcpLayerReturnsToListen.returnsToListen row = true)) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
               TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
@@ -2497,7 +2499,7 @@ theorem arrive_synRecv_due_sent_cs
           rw [F.eff_eq]; exact Nat.le_trans (hRel_after.clock_inv.row_now_le slot current hslot_after)
             (Nat.le_max_right _ _)
         obtain ⟨rs', env'⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows_after hR_after
-          hslot_after hsr1 hgl' hm' hsent1 (inputs.hco hRel_after hR_after hRows_after hslot_after hsr1 hgl' hm')
+          hRel_after.no_wire_close hslot_after hsr1 hgl' hm' hsent1 (inputs.hco hRel_after hR_after hRows_after hslot_after hsr1 hgl' hm')
           eff' hn'
         have timedSlot' := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
           (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows_after hslot_after) hn'

@@ -157,11 +157,11 @@ theorem synAcked_iff (hrm : RowMatchesInc lwB lwE l nm row inc)
   exact ⟨fun _ => huna_iss, fun h => by rw [h]; simp⟩
 
 /-- **The R2 close conditions of a SYN-RECEIVED log** (`TimerCloseCond .r2ToListen`): the R2
-conditions of `r2_timeout_close_rfc`, the SYN-RECEIVED phase and the passive OPEN. -/
+conditions of `r2_timeout_close_rfc`, and the log returns to LISTEN (`relistens`). -/
 theorem r2ToListen_cond (now : U64)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)
-    (hpass : passiveOpen inc.proto = true)
+    (hrel : relistens inc.agreed inc.proto = true)
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
@@ -221,7 +221,7 @@ theorem r2ToListen_cond (now : U64)
     sequence := y, threshold := .timeoutsAndElapsed 4 180000
     probes_unanswered := hsyn_no_pa huna_iss, selected_position := oldest
     selected_threshold := threshold, threshold_reached := ?_, syn_floor := ?_
-  }⟩, ?_⟩, phase_syn_recv hrm hst, hpass⟩
+  }⟩, ?_⟩, hrel⟩
   · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
     change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
       decide (row.retrans.retry_since.val + 180000 ≤ now.val)) = true
@@ -242,7 +242,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (now : U64) (fresh : Bool)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)
-    (hpass : passiveOpen inc.proto = true)
+    (hrel : relistens inc.agreed inc.proto = true)
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
@@ -273,9 +273,8 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
   have hsa := synAcked_iff hrm hst huna_iss hmax
-  have hcond := r2ToListen_cond now hrm hst hpass huna_iss hmax hdiff
+  have hcond := r2ToListen_cond now hrm hst hrel huna_iss hmax hdiff
     hr2s hsyn_no_pa hut_false hece_ok logicalClock hcount hr2_hit
-  have hph := phase_syn_recv hrm hst
   have htw : timeWait inc.agreed inc.proto = false := by
     have h := (hrm.state_sync hft).1; rw [hst] at h; exact h
   have hla : lastAck inc.agreed inc.proto = false := by
@@ -338,7 +337,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       hrm.not_awaiting_rst hrm.not_pending_abort (fun h _ => by rw [hla] at h; cases h)
       (fun h _ => by rw [htw] at h; cases h) ?_
     simp only [CloseOk]
-    exact ⟨hph, hpass⟩
+    exact hrel
   obtain ⟨e1, e2, _, _, _, e6, e7⟩ := endpointTraceUntimed_and_noPending_append_timer_close
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
     (entries inc.log ++ pfx) inc.start.isReopened now.val .r2ToListen htr1 hno1 ht1 hno_abort

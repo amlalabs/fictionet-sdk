@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Handshake.OpenedActively
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopHandshakeReclaim
@@ -184,22 +185,6 @@ theorem settings_prefix_protocol {Message : Type} (a : Agreed) (tr : List (Entry
         · cases c <;> simp [List.any_append, Entry.setting, UserCall.isSetting,
             Entry.abortCall, habort] at he ⊢
     | _ => simp [Entry.setting] at he
-
-theorem openedActively_of_settings {M : Type} (tr : List (Entry M))
-    (hsettings : ∀ e ∈ tr, e.setting = true) : openedActively tr = false := by
-  induction tr with
-  | nil => rfl
-  | cons e es ih =>
-    have he := hsettings e List.mem_cons_self
-    have previous := ih (fun e member => hsettings e (List.mem_cons_of_mem _ member))
-    unfold openedActively at previous ⊢
-    rw [show e :: es = [e] ++ es from rfl, lastCall_append]
-    cases e with
-    | user t c =>
-      cases c <;> first
-      | simpa [lastCall] using previous
-      | exact False.elim (Bool.noConfusion he)
-    | _ => exact False.elim (Bool.noConfusion he)
 
 theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
     entries (settingsCarried l) = (entries l).filter Entry.setting := by

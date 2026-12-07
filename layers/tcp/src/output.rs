@@ -1764,9 +1764,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.restore_time_wait_at(now);
                 return;
             }
-            if matches!(self.incarnation.state, State::SynReceived)
-                & matches!(self.incarnation.opened, crate::conn::Opened::Passive)
-            {
+            if matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen() {
                 self.listen_again();
                 return;
             }

@@ -156,14 +156,13 @@ theorem endpointTraceUntimed_snoc_idleRestart
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hp, hpo, hk⟩
+        rcases hk with hk | ⟨hp, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt],
             Or.inl (by rwa [List.getElem?_append_left hklt])⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          refine ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt], Or.inr ⟨?_, ?_, ?_⟩⟩
+          refine ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt], Or.inr ⟨?_, ?_⟩⟩
           · rw [List.take_append_of_le_length (by omega)]; exact hp
-          · rw [List.take_append_of_le_length (by omega)]; exact hpo
           · rwa [List.getElem?_append_left hklt]
     -- TimeoutCloseOk
     · intro i ti c hc hi

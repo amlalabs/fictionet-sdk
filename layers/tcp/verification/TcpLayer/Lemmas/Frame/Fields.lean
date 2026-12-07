@@ -65,6 +65,7 @@ inductive Fld where
   | syn_sent_syns
   | syn_recv_passive
   | syn_recv_reopened
+  | syn_recv_reopen_log
   | syn_recv_not_resumed
   | syn_recv_listen_carried
   | agreed_scaling_sync
@@ -186,6 +187,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
   | .syn_recv_reopened => row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
+  | .syn_recv_reopen_log => row.state = .SynReceived → reopenedLog inc.proto = row.reopen.from_tw
   | .syn_recv_not_resumed => row.state = .SynReceived → inc.start.isResumed = false
   | .syn_recv_listen_carried => row.state = .SynReceived → row.opened = conn.Opened.Passive →
     row.reopen.from_tw = false →
@@ -625,7 +627,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
     exacts [
       h.in_names, h.not_ended, h.not_awaiting_rst, h.not_pending_abort, h.no_abort_call,
       h.no_owed_rst, h.no_pending_obl, h.sent_le_now, h.pair_eq, h.phase_eq, h.listening_eq,
-      h.listen_sync, h.syn_sent_syns, h.syn_recv_passive, h.syn_recv_reopened,
+      h.listen_sync, h.syn_sent_syns, h.syn_recv_passive, h.syn_recv_reopened, h.syn_recv_reopen_log,
       h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync,
       h.repair_sack_sync, h.live_sync,
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
@@ -647,7 +649,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.in_names, h Fld.not_ended, h Fld.not_awaiting_rst, h Fld.not_pending_abort,
       h Fld.no_abort_call, h Fld.no_owed_rst, h Fld.no_pending_obl, h Fld.sent_le_now,
       h Fld.pair_eq, h Fld.phase_eq, h Fld.listening_eq, h Fld.listen_sync, h Fld.syn_sent_syns,
-      h Fld.syn_recv_passive, h Fld.syn_recv_reopened, h Fld.syn_recv_not_resumed,
+      h Fld.syn_recv_passive, h Fld.syn_recv_reopened, h Fld.syn_recv_reopen_log,
+      h Fld.syn_recv_not_resumed,
       h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.agreed_sack_sync,
       h Fld.repair_sack_sync, h Fld.live_sync,
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,

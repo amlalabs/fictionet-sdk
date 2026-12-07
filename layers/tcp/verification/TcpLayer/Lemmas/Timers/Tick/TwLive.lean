@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # A tick leaves no expired TIME-WAIT row (`TcpLayerTopTimersTickTwLive`)
 
@@ -124,7 +125,7 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
         exact Bool.false_ne_true (hbiff.2 ⟨hY, hd⟩)
     · by_cases hpas : X.incarnation.state = .SynReceived ∧
           ¬ (X.reopen.from_tw = true ∧ X.reopen.saved.isSome = true) ∧
-          X.incarnation.opened = conn.Opened.Passive
+          TcpLayerReturnsToListen.returnsToListen X = true
       · have hl := TcpLayerArrive.listen_again_state bR bM eR eM _ _ (hlisten hpas)
         rw [hl] at hY; cases hY
       · obtain ⟨_, _, hshape⟩ := habort (fun ⟨h1, h2⟩ => by

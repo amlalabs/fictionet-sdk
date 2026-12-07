@@ -1,5 +1,6 @@
 import RfcFormTcpReading
 import TcpProtoSpec.ResetProgress
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 
@@ -63,6 +64,7 @@ theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Even
     SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
   unfold SyncedActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h, ackReach_agreed_noProc cfg a a' h]
 
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
@@ -80,7 +82,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
-    rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p, rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
     peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
     syncedActionOk_agreed cfg a a' h, Bool.false_eq_true, false_and, false_or]
 
@@ -170,7 +172,8 @@ theorem closeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (t : Nat)
   cases c <;> simp only [CloseOk, abortMayRst_false a h, abortMayRst_false a' h,
     pendingAbort_agreed a a' h, timeWait_false a h, timeWait_false a' h,
     lastAck_false a h, lastAck_false a' h, ourFinAcked_agreed a a' h,
-    twAnchor_agreed a a' h, phase_agreed a a' h]
+    twAnchor_agreed a a' h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p]
 
 /-- One entry's rules, read with any `Agreed`, when no received segment up to
 and including it was processed. -/

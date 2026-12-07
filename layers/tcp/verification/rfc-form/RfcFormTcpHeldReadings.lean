@@ -789,6 +789,14 @@ theorem listens_false {Secret Message : Type}
 
 /-! ## Returning to LISTEN after an active OPEN -/
 
+/-- A connection that goes back (`relistens`) is in SYN-RECEIVED and was
+opened passively. -/
+theorem relistens_phase_passive {a : Agreed} {p : List Event} (h : relistens a p = true) :
+    phase a p = .synReceived ∧ passiveOpen p = true := by
+  unfold relistens at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1, h.1.2⟩
+
 /-- An arrival a connection returns to LISTEN on is processed in
 SYN-RECEIVED by a connection that sent no initial SYN (RFC 9293 §3.10.7.4,
 "If this connection was initiated with a passive OPEN"). -/
@@ -810,13 +818,13 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
         · exact absurd rfl (hnc _ hs)
         · cases hs
       · split at hs
-        · rename_i hp; simpa using hp
+        · rename_i hp; exact relistens_phase_passive (by simpa using hp)
         · cases hs
     · split at hs
       · exact absurd rfl (hnc _ hs)
       · split at hs
         · split at hs
-          · rename_i hp; simpa using hp
+          · rename_i hp; exact relistens_phase_passive (by simpa using hp)
           · cases hs
         · split at hs
           · cases hs
@@ -1251,7 +1259,7 @@ theorem start_rx_active_of_active {Secret Message : Type}
   have rule := sro (E₁ ++ l₁, .received r m) (by rw [whole]; exact mem_prefixes_split _ _ _)
   simp only at rule
   have hact_eq := rule.2 (by rw [before, peerNone]; rfl) isSyn process
-  rw [hact_eq]
+  rw [hact_eq.1]
   by_cases empty : ourSyns q = []
   · have start : phase z.agreed q = .start := by
       unfold phase
@@ -1508,7 +1516,8 @@ theorem act_no_listen {Secret Message : Type}
       exact passive p _ split (by rw [ended_snoc]; simp [toListen]) notReopened syn pas
     · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .closed t .toListenTimeout) (by rw [show zs[m].proto = _ from split]; exact mem_withPrefix_split p _ [])
       have close : CloseOk zs[m].agreed p t .toListenTimeout := hev.2.2.2.2.2.2
-      exact passive p _ split (by rw [ended_snoc]; simp) notReopened close.1 close.2
+      exact passive p _ split (by rw [ended_snoc]; simp) notReopened
+        (relistens_phase_passive close).1 (relistens_phase_passive close).2
     · have member : Event.closed t (.hardIcmp true) ∈ zs[m].proto := by
         rw [show zs[m].proto = _ from split]; simp
       obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads m zs[m] atM _ (closed_mem member)
@@ -2068,7 +2077,7 @@ theorem current_mem {Message : Type} :
       · obtain ⟨member, prefix_⟩ := current_mem (w :: rest) _ c l h
         exact ⟨List.mem_cons_of_mem _ member, prefix_⟩
 
-/-- A hard ICMP close of a passive OPEN reads the record's latest OPEN as
+/-- A hard ICMP close back to LISTEN reads the record's latest OPEN as
 passive (`HardIcmpCloseOk`), so a record opened actively has none. -/
 theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -2082,6 +2091,7 @@ theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
   obtain ⟨tag, e, c, evs, -, -, now, -, -, -, -, -, passive, -⟩ := rule
   obtain ⟨inCs, prefix_⟩ := current_mem _ _ c evs now
   obtain ⟨j, atJ⟩ := List.mem_iff_getElem?.mp inCs
+  have passive := ((Bool.and_eq_true _ _).mp passive).1
   unfold openedPassively at passive
   obtain ⟨t', call', inEntries, read⟩ := lastCall_some (beq_iff_eq.mp passive)
   cases call' <;> simp at read

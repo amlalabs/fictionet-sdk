@@ -241,6 +241,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hrs : receivedStream (entries inc.log) = [])
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hpass : passiveOpen (inc.proto ++ [.received x]) = false)
+    (hreo : reopenedLog (inc.proto ++ [.received x]) = false)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
@@ -316,7 +317,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -324,6 +325,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       hstart).1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.1
+  · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_reopen_log htw
+      (by rw [crossingInc_proto]; exact hreo)
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'

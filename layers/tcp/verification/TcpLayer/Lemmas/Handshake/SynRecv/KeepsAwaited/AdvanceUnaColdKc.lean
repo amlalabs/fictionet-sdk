@@ -30,6 +30,7 @@ import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
+import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -628,41 +629,12 @@ theorem reset_marker_closed (x d : conn.Conn B E) (hne : x.incarnation.state ≠
     (h : arrive.Conn.reset iR iM eR eM x = ok d) :
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       d.incarnation.state = .Closed := by
-  unfold arrive.Conn.reset at h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
-  have hs : s = x.incarnation.state ∧ b = false := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hsb <;>
-      first
-      | exact absurd hx hne
-      | exact ⟨(Prod.mk.inj (ok_inj hsb)).1.symm, (Prod.mk.inj (ok_inj hsb)).2.symm⟩
-  obtain ⟨rfl, rfl⟩ := hs
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨isSynReceived, hState, h⟩ := bind_ok_inv h
-  have hNotSynReceived : isSynReceived = false := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hState <;>
-      first
-      | exact absurd hx hne
-      | exact (ok_inj hState).symm
-  subst isSynReceived
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-  have h4 : c4.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
-      c4.incarnation.state = .Closed := by
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-    have hcl := close_row_closed iR iM eR eM _ _ hc_cl
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-    rw [← ok_inj hc4]; exact hcl
-  obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
-  obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c4 c5 hc5
-  rw [← ok_inj h, hm]
-  exact h4
+  obtain ⟨cl, _, _, _, _, _, hcl, -, -, -, -, refresh, rfl⟩ :=
+    TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM x d).mp h) hne
+  obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+  have closed := close_row_closed iR iM eR eM _ _ hcl
+  rw [hm]
+  exact closed
 
 end text
 

@@ -369,14 +369,15 @@ private theorem syncedActionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : Li
     (h : SyncedActionOk cfg a p x .toListen) :
     phase a p = .synReceived ∧ passiveOpen p = true := by
   unfold SyncedActionOk at h
-  have hpr : (phase a p == .synReceived && passiveOpen p) = true := by
+  have hpr : relistens a p = true := by
     by_contra hnf
-    have hbf : (phase a p == .synReceived && passiveOpen p) = false := by
-      cases hb : (phase a p == .synReceived && passiveOpen p) <;> simp_all
+    have hbf : relistens a p = false := by
+      cases hb : relistens a p <;> simp_all
     simp only [hbf, Bool.false_eq_true, ↓reduceIte, ChallengeOk, ackAction] at h
     split_ifs at h <;> simp at h
+  unfold relistens at hpr
   simp only [Bool.and_eq_true, beq_iff_eq] at hpr
-  exact hpr
+  exact hpr.1
 
 private theorem actionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
     (h : ActionOk cfg a p x) (htl : x.d.action = .toListen) :
@@ -494,7 +495,9 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
       subst hlast_eq
       have hev_last := hv.2.2.2.2.2.2.2.2.2.2 (init_p, .closed t0 .toListenTimeout)
         (by rw [hsp_p, Uniq.withPrefix_snoc]; simp)
-      exact ⟨hev_last.2.2.2.2.2.2.1, hev_last.2.2.2.2.2.2.2⟩
+      have hrel : relistens a init_p = true := hev_last.2.2.2.2.2.2
+      simp only [relistens, Bool.and_eq_true, beq_iff_eq] at hrel
+      exact hrel.1
   have hps_init_some : (peerSyn init_p).isSome = true := by
     unfold phase at hph_sr
     cases hps : (peerSyn init_p).isSome with
@@ -618,7 +621,7 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
     rfl) peerFacts.1 peerFacts.2
   have inactive : activeOpen (l.take i) = false := by
     change openedActively (entries (l.take i)) = false
-    exact marker.symm.trans passive
+    exact marker.1.symm.trans passive
   have traceSplit : p = before ++ [.received peer] ++ proj (entries (l.drop (i + 1))) := by
     dsimp only [p]
     conv_lhs => rw [splitLog, entries_append, Uniq.proj_append, atPeer]

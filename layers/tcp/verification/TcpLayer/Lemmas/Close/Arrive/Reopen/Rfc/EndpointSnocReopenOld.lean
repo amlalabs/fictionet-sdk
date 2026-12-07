@@ -380,6 +380,7 @@ theorem endpoint_reopen_carried {Secret M : Type}
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [.received y])
     (htimes : EntryTimesOk (entries old)) (hwhen : ∀ e ∈ entries old, e.time ≤ y.t)
     (hprocess : y.d.action = .process) (hactive : y.d.activeOpen = false)
+    (hreopen : y.d.reopen = true)
     (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
@@ -402,7 +403,7 @@ theorem endpoint_reopen_carried {Secret M : Type}
   have hsetting : ∀ e ∈ l, e.setting = true := fun _ he => (List.mem_filter.mp he).2
   rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried]
   exact endpoint_reopen_settings_received cfgOf secret net tolPpm cfg a l y m hcfg hts hempty
-    hvalid hsetting htimes' (fun e he => hwhen e (hmem e he)) hprocess hactive hestablished
+    hvalid hsetting htimes' (fun e he => hwhen e (hmem e he)) hprocess hactive hreopen hestablished
     hlocal hroute hthrottle hhost
 
 /-- The reopened trace carries the settings and starts its protocol log with the accepted SYN. -/
@@ -421,6 +422,7 @@ theorem endpoint_reopen_new {Secret M : Type}
     (hrecv : RecvOk net (cfgOf secret) aNew [] y)
     (hy_proc : y.d.action = .process)
     (hy_active : y.d.activeOpen = false)
+    (hy_reopen : y.d.reopen = true)
     (hy_syn : y.seg.isSyn = true)
     (hy_fin : y.seg.header.flags.fin = false)
     (hy_q : y.d.queued = [])
@@ -496,7 +498,7 @@ theorem endpoint_reopen_new {Secret M : Type}
         fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩,
       fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩
   obtain ⟨hendpt, hpending⟩ := endpoint_reopen_carried cfgOf secret net tolPpm cfg aNew old y m
-    hCfgV hTsEq hempty hValid htimes hwhen hy_proc hy_active hest hm_loc hy_rr hthrottle hhost
+    hCfgV hTsEq hempty hValid htimes hwhen hy_proc hy_active hy_reopen hest hm_loc hy_rr hthrottle hhost
   exact ⟨hendpt, hpending, howed, hend, hnrst, hpab, hph, hest, hos, hps, hrcv⟩
 
 #print axioms TcpLayerTopCloseArriveReopenRfc.endpoint_snoc_reopen_old

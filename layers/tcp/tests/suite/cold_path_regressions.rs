@@ -4424,6 +4424,61 @@ fn reg_tw_reopen_in_window_syn_restores_time_wait() {
     assert_eq!(a.rows[0].incarnation.timers.time_wait, saved_tw_at);
 }
 
+/// A SYN-RECEIVED row reopened from TIME-WAIT (RFC 9293 section 3.6.1
+/// MAY-2) was opened by the peer's new SYN, not by a passive OPEN. A hard
+/// ICMP error quoting its SYN,ACK ends it (RFC 1122 section 4.2.3.9): it is
+/// CLOSED, not returned to LISTEN or to TIME-WAIT.
+#[test]
+fn hard_icmp_in_syn_received_reopened_from_time_wait_closes() {
+    use fictionet_interface_datagrams::{Errored, Specific};
+
+    let mut a = make_host(1, RESETS, 195);
+    let mut b = make_host(1, RESETS, 196);
+    establish_pair(&mut a, &mut b, 0, 19028, 80, 100);
+    a.rows[0].close().expect("a close");
+    b.rows[0].close().expect("b close");
+    settle(&mut a, &mut b, 150);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let reopen_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(100);
+    let syn = build_seg(&peer_net, 80, 19028, reopen_seq, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 200);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw && a.rows[0].reopen.saved.is_some());
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 200).expect("send SYN and ACK");
+    let syn_ack_seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+    let mut packet = vec![0u8; 20];
+    packet[0] = 0x45;
+    packet[12..16].copy_from_slice(&B_IP.to_be_bytes());
+    packet[16..20].copy_from_slice(&A_IP.to_be_bytes());
+    packet.extend_from_slice(&[3, 3, 0, 0, 0, 0, 0, 0]);
+    let mut quoted = vec![0u8; 20];
+    quoted[0] = 0x45;
+    quoted[2..4].copy_from_slice(&(20 + n as u16).to_be_bytes());
+    quoted[9] = 6;
+    quoted[12..16].copy_from_slice(&A_IP.to_be_bytes());
+    quoted[16..20].copy_from_slice(&B_IP.to_be_bytes());
+    packet.extend_from_slice(&quoted);
+    packet.extend_from_slice(&19028u16.to_be_bytes());
+    packet.extend_from_slice(&80u16.to_be_bytes());
+    packet.extend_from_slice(&syn_ack_seq.to_be_bytes());
+    a.report(Errored {
+        packet: &packet,
+        start: 20,
+        upper: 48,
+        end: 56,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
+}
+
 /// RFC 7323 §4.3 R3: At the exact 32-bit antipode
 /// `SEG.TSval == TS.Recent.wrapping_add(0x8000_0000)` while `TS.Recent` is
 /// still valid (within 24 days), PAWS accepts (`lt32 = false`), but `le32` is

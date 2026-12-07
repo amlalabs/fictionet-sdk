@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the ready receipt and the exported unheld, heldExpiry and TickDeferredReceipt constructors -/
 
@@ -154,7 +155,7 @@ private theorem deferred_ready_receipt
         · exact deferred_return_tw_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hsr
             htw.1 htw.2 huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2 hinputs
             htick
-        · by_cases hpass : row.opened = conn.Opened.Passive
+        · by_cases hpass : TcpLayerReturnsToListen.returnsToListen row = true
           · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
               hsr hpass htw huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
               hinputs htick

@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 
 /-! # The SYN-RECEIVED classifier's facts from the invariant (`TcpLayerTopHandshakeSynRecvEnv`)
 
@@ -38,6 +40,9 @@ invariant does not carry:
 * `hco`: `CrossingOffers`, the case `RowMatchesInc.agreed_sync` leaves open
   after a simultaneous open, as for an open row
   (`TcpLayerTopDataGeneralEnvTrace`).
+
+and `noWire` (`TcpTopRel.no_wire_close`), which with `relistens_of_row` gives
+`relistens_row`.
 
 Every other field comes from `RowsInv.slot_wf`, `RowMatchesInc`,
 `syn_una_iss_sync`, `reopen_saved_sync`, `receive_shift_sync` and the log's
@@ -82,6 +87,7 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
 theorem synRecvEnv_of_slot
     (hRows : RowsInv mem laws config key s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (noWire : NoWireClose (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -202,6 +208,9 @@ theorem synRecvEnv_of_slot
       rw [ourFinSeq_none_of_sr _ _ hph] at h1
       cases h1
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h; cases h
+  have back := relistens_of_row hm hsr
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
+      (List.mem_of_getLast? hlast))
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -229,6 +238,7 @@ theorem synRecvEnv_of_slot
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr
+      relistens_row := back
       paws := hpaws
       ts_now := hts_now
       ts_some := fun hon => (hm.ts_sync hft (stamps_on_of hon)).1 hnss

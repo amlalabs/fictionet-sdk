@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -191,7 +192,7 @@ theorem arrive_closing_due_r2_close
     exact r2RetryMatches_of_same_host sameHost retry
   have notSynRecv : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)) := by
+        TcpLayerReturnsToListen.returnsToListen row = true)) := by
     rintro ⟨hsr, _⟩
     rcases state with h0 | h0 <;> rw [h0] at hsr <;> cases hsr
   have wakeClock : row.timers.wake.val ≤ (stepped start now).clock.val ∧

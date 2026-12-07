@@ -37,6 +37,8 @@ import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Conn.OweChallengeAck
+import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Effect.Arrive.ArriveOpenSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -490,30 +492,25 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
       rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide
     rw [hnot, BitVec.and_zero]; rfl
   refine ⟨cm, ?_, hdef0, hsound⟩
-  unfold arrive.Conn.reset
-  have hst_eta : ∀ o, c.incarnation.opened = o →
-      ({ c with
-        incarnation.state := c.incarnation.state,
-        incarnation.opened := o,
-        reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } : conn.Conn B E) =
+  have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
+    cases hst : c.incarnation.state <;> first | exact absurd hst hns | rfl
+  have reported : TcpLayerReset.reported c =
       { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
-    intro o ho; rw [← ho]
-  cases hst : c.incarnation.state with
-  | SynReceived => exact absurd hst hns
-  | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    cases ho : c.incarnation.opened <;> (
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      have hsub := hst_eta _ ho
-      rw [hst] at hsub
-      rw [hsub, close_row_spec, bind_ok]
-      simp only [closedRow, conn.Conn.send, conn.Conn.cold_mask, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
-      rw [← ho, TcpLayerTier1.reopen_has_saved_eq, bind_ok]
-      have hcm' : conn.Conn.refresh_cold_mask iR iM eR eM c1 = ok { c1 with incarnation.cold_mask := cm } := hcm
-      change (do
-        let self2 ← conn.Conn.refresh_cold_mask iR iM eR eM c1
-        ok { self2 with changed := true }) = ok { c1 with incarnation.cold_mask := cm }
-      rw [hcm', bind_ok])
+    simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
+      ↓reduceIte]
+  have closeRow : arrive.Conn.close_row iR iM eR eM (TcpLayerReset.reported c) =
+      ok (TcpLayerTopCloseSpec.closedRow
+        { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }) := by
+    rw [reported]
+    exact TcpLayerTopCloseSpec.close_row_spec iR iM eR eM _
+  have notRestored : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
+      c.reopen.saved.isSome) = false := by simp [notSynRcvd]
+  have notBack : (TcpLayerStateRead.synReceived c.incarnation.state &&
+      TcpLayerReturnsToListen.returnsToListen c) = false := by simp [notSynRcvd]
+  have run := TcpLayerReset.ResetRun.close (iR := iR) (iM := iM) (eR := eR) (eM := eM) (row := c)
+    (TcpLayerTier1.reopen_has_saved_eq _) notRestored
+    (TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c) notBack closeRow rfl rfl rfl rfl hcm
+  exact (TcpLayerReset.reset_effect iR iM eR eM c _).mpr run
 
 private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
     (limit : c.incarnation.recv.next.val < seq.LIMIT.val)
@@ -582,15 +579,15 @@ theorem arrive_open_syn_runs_challenge (c : conn.Conn B E) (seg : arrive.Seg)
   obtain ⟨c1, howe, sent, ch, hc1, -⟩ := owe_challenge_ack_spec iR iM eR eM c
   have inact := TcpLayerArrive.crossing_arrived_inactive iR iM eR eM c1 seg
     (.inl (by rw [hc1]; exact hns))
-  unfold arrive.Conn.arrive_open_syn
-  cases state : c.incarnation.state
-  case SynReceived => exact (hns state).elim
-  all_goals
-    have frame : {c with incarnation.state := c.incarnation.state} = c := rfl
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [← state, frame, howe, bind_ok, bind_ok]
-    cases c1.incarnation.ack_owed <;>
-      simp [TcpLayerArrive.has_ack, inact]
+  rw [howe, bind_ok]
+  cases owed : c1.incarnation.ack_owed
+  · exact (TcpLayerArriveOpenSyn.arrive_open_syn_effect iR iM eR eM c seg _).mpr
+      (.openChallenge hns (.withheld howe owed))
+  · cases ack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack
+    · exact (TcpLayerArriveOpenSyn.arrive_open_syn_effect iR iM eR eM c seg _).mpr
+        (.openChallenge hns (.bare howe owed (by rw [TcpLayerArrive.has_ack, ack])))
+    · exact (TcpLayerArriveOpenSyn.arrive_open_syn_effect iR iM eR eM c seg _).mpr
+        (.openChallenge hns (.acked howe owed (by rw [TcpLayerArrive.has_ack, ack]) inact))
 
 /-- Total spec for `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)

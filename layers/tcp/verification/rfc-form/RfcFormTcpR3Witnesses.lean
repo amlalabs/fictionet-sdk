@@ -1817,7 +1817,8 @@ private def peerSynRx : Rx :=
         verdict := .accept
         action := .process
         ceHonored := false
-        queued := [] } }
+        queued := []
+        reopen := true } }
 
 private def peerSynEv : Ev Unit := .entry (.received peerSynRx recvMore1)
 
@@ -1936,7 +1937,7 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
       List.mem_singleton] at hp
     subst hp
-    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => ⟨rfl, rfl⟩⟩
   · decide +kernel
   · intro pe hp
     simp only [Conn.log, peerSynEv, entries, List.append_nil, List.cons_append, List.nil_append,
@@ -1987,7 +1988,7 @@ theorem v21_resumed_reopened_pos_neg :
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
       List.mem_singleton] at hp
     subst hp
-    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => ⟨rfl, rfl⟩⟩
   · intro h
     have hbad := (h ([], .received peerSynRx recvMore1)
       (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])).1

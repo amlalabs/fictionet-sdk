@@ -80,6 +80,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -235,7 +236,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
         · -- Branch 2: outstanding R2 abort (`closed = true`).
           have hnsr : ¬ (row.state = .SynReceived ∧
               ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                row.opened = conn.Opened.Passive)) :=
+                TcpLayerReturnsToListen.returnsToListen row = true)) :=
             fun hsr => hco.ne_synReceived hsr.1
           obtain ⟨out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs

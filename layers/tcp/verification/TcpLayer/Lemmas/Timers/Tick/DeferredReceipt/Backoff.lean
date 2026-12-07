@@ -869,7 +869,7 @@ theorem deferred_backoff_branch
       rw [hafter, ← rr.rtt]
       change (RttProofs.tcp rowRto.rtt).estimate = (RttProofs.tcp ready.rtt).estimate
       exact TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate _ _ _ _ ready rowRto now
-        p2 p3 p4 p5 p6 p7 p8 p9 hnoR2Ready hrto
+        p4 p5 p6 p7 p8 p9 hnoR2Ready hrto
     have hls : row1.incarnation.last_send = row.incarnation.last_send := by
       have hI : ready.incarnation.last_send = row.incarnation.last_send := by
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle

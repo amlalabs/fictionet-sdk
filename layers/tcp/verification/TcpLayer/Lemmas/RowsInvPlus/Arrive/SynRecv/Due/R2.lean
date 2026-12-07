@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # The carried SYN-RECEIVED arrival after an R2 give-up tick
 
@@ -176,7 +177,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (current.state = .Closed ∨
         (current.state = .TimeWait ∧ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) ∨
         (current.state = .Listen ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-          row.opened = conn.Opened.Passive)) := by
+          TcpLayerReturnsToListen.returnsToListen row = true)) := by
   have rel : TcpTopRel mem laws config key s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, _, _, _, _, _, _, _, _⟩ := arrive_transport_setup mem proto dg h
@@ -357,7 +358,8 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     hafter_clk heff_clk hPlus_after hAt hOT hpublic
 
 /-- **Route 11 (sent, due, R2 active abort), carried.** The tick aborts the row to CLOSED
-(it was not reopened from a saved TIME-WAIT and not opened passively), then the second
+(it was not reopened from a saved TIME-WAIT and does not go back to LISTEN: opened actively,
+or the user called CLOSE, `returnsToListen`), then the second
 lookup over the carried relation. -/
 theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
@@ -389,10 +391,10 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened ≠ conn.Opened.Passive) →
+        ¬ TcpLayerReturnsToListen.returnsToListen row = true) →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotSaved, hnotPassive⟩
+    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotSaved, hnotBack⟩
   obtain ⟨sg, _, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead, _, _,
     hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _, hfind_s0, hslot_s0,
     htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic, outcome, branch⟩ :=
@@ -403,7 +405,7 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
       hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic outcome hcl
   · exact absurd hsaved hnotSaved
-  · exact absurd hpassive hnotPassive
+  · exact absurd hpassive hnotBack
 
 /-- **Route 9 (sent, due, R2 return to the saved TIME-WAIT), carried.** The tick leaves
 the row in the saved TIME-WAIT (or closes it at once: `synRecv_due_r2_closed`); the

@@ -156,12 +156,12 @@ theorem endpointTraceUntimed_snoc_closed_normal
       rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
       have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
       obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hpo, hk⟩
+      rcases hk with hk | ⟨hph, hk⟩
       · have hklt := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
       · have hklt := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-          Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)],
+          Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt hklt]⟩⟩
   · intro i ti c hct hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
@@ -795,12 +795,12 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         rw [take_snoc_le tr1 rpt (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr1.length := by simp [htr1_def]; omega
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hpo, hk⟩
+        rcases hk with hk | ⟨hph, hk⟩
         · have hklt := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
         · have hklt := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)],
+            Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)],
               by rwa [getElem?_snoc_lt hklt]⟩⟩
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
@@ -1670,12 +1670,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
         have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hpo, hk⟩
+        rcases hk with hk | ⟨hph, hk⟩
         · have hklt := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
         · have hklt := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)],
+            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
               by rwa [getElem?_snoc_lt hklt]⟩⟩
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c).symm

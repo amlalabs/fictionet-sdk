@@ -3212,6 +3212,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_sent_syns => exact logf.syn_sent_syns
   | syn_recv_passive => exact logf.syn_recv_passive
   | syn_recv_reopened => exact logf.syn_recv_reopened
+  | syn_recv_reopen_log =>
+    exact TcpLayerTopFrame.Fld.off_holds _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)
   | syn_recv_not_resumed => exact logf.syn_recv_not_resumed
   | syn_recv_listen_carried => exact logf.syn_recv_listen_carried
   | agreed_scaling_sync => exact logf.agreed_scaling_sync

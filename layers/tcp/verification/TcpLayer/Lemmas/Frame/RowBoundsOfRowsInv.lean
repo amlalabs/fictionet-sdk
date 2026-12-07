@@ -164,6 +164,12 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     unfold SentAcksOk at hok'
     obtain ⟨t1, t2⟩ := hok'
     exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩
+  case syn_recv_reopen_log =>
+    have ks := hk .syns (by decide)
+    simp only [Obs.KeptTo, keptOf] at ks
+    obtain ⟨-, -, hpeer, -⟩ := ks
+    dsimp only [Fld.holds] at h ⊢
+    simpa only [reopenedLog, hpeer] using h
   case retrans_sync => exact absurd hf (by decide)
   case agreed_sync => exact absurd hf (by decide)
   case syn_ack_ts_offer => exact absurd hf (by decide)

@@ -534,7 +534,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
       ((∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
         f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
         f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
-        f ≠ .syn_recv_reopened → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
+        f ≠ .syn_recv_reopened → f ≠ .syn_recv_reopen_log → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
         f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_unacked_syn_acks → f ≠ .syn_ack_ts_stamps → f ≠ .syn_sent_edge → f ≠ .syn_ack_peer_sync →
         f ≠ .tw_una_max → f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack →
         f ≠ .syn_probe_unanswered →
@@ -621,13 +621,13 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow' hissRow).elim
     fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
-  · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
+  · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46
       h47 h48 h49 h50 h51 h52 h53 h54 h55 h56
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
-    · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
+    · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
         h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54 h55 h56
 

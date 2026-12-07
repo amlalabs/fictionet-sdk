@@ -1101,6 +1101,13 @@ theorem rowMatchesInc_after_emit_of_minimal
     intro hsr' hreo
     obtain ⟨hsr, hre⟩ := hsr_imp hsr'
     rw [hre]; exact hrm0.syn_recv_reopened hsr hreo
+  case syn_recv_reopen_log =>
+    intro hsr'
+    obtain ⟨hsr, hre⟩ := hsr_imp hsr'
+    have hro : reopenedLog (inc.proto ++ [.sent tx]) = reopenedLog inc.proto := by
+      unfold reopenedLog
+      rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
+    rw [hproto', hre, hro]; exact hrm0.syn_recv_reopen_log hsr
   case syn_recv_not_resumed =>
     intro hsr'
     exact hrm0.syn_recv_not_resumed (hsr_imp hsr').1

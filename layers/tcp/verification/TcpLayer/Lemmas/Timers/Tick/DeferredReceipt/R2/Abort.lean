@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the R2 abort branch -/
 
@@ -253,7 +254,7 @@ theorem deferred_r2_abort_branch
     (hr2 : RtoR2Hit row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)))
+        TcpLayerReturnsToListen.returnsToListen row = true)))
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
@@ -272,8 +273,14 @@ theorem deferred_r2_abort_branch
   have rr := readyRowFields_of hready
   have hnsrReady : ¬ (ready.state = .SynReceived ∧
       ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-        ready.opened = conn.Opened.Passive)) := by
-    rw [rr.state, rr.reopen, rr.opened]; exact hnsr
+        TcpLayerReturnsToListen.returnsToListen ready = true)) := by
+    have backSame : TcpLayerReturnsToListen.returnsToListen ready =
+        TcpLayerReturnsToListen.returnsToListen row := by
+      unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+        TcpLayerReturnsToListen.noFin
+      rw [show ready.incarnation.opened = row.incarnation.opened from rr.opened,
+        show ready.incarnation.send = row.incarnation.send from rr.send]
+    rw [rr.state, rr.reopen, backSame]; exact hnsr
   obtain ⟨_, _, habort⟩ := hR2 hr2Ready
   obtain ⟨rs, hrs, hrow2⟩ := habort hnsrReady
   obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total

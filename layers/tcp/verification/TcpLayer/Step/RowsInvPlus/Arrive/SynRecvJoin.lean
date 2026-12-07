@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # The carried SYN-RECEIVED arrival
 
@@ -428,10 +429,10 @@ theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened = conn.Opened.Passive) :=
+        TcpLayerReturnsToListen.returnsToListen row = true) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
-/-- Route 11 (sent, due, branch 4): R2 active abort. -/
+/-- Route 11 (sent, due, branch 4): R2 abort of a row that does not go back to LISTEN. -/
 theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -440,7 +441,7 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened ≠ conn.Opened.Passive) :=
+        ¬ TcpLayerReturnsToListen.returnsToListen row = true) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal
 
 /-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
@@ -613,7 +614,7 @@ theorem synRecv_matched_plus
   · exact synRecv_due_r2_time_wait_carried H prepareTotal proto dg src dst net bytes decoded sy
       slot row addresses network datagram decode unicast syns ignore find selected state
       ⟨due, idle, ret, r2, saved⟩
-  by_cases passive : row.opened = conn.Opened.Passive
+  by_cases passive : TcpLayerReturnsToListen.returnsToListen row = true
   · exact synRecv_due_r2_listen_carried H prepareTotal proto dg src dst net bytes decoded sy slot
       row addresses network datagram decode unicast syns ignore find selected state
       ⟨due, idle, ret, r2, saved, passive⟩

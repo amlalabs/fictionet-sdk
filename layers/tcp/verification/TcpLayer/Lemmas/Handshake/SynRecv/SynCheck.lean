@@ -14,8 +14,8 @@ further."
 So on a SYN-RECEIVED log (not TIME-WAIT), with the RFC 5961 SYN mitigation
 on, `ActionOk` never allows `.process` for a non-RST segment with <SYN>:
 
-* `synced_syn_ne_process`: `SyncedActionOk` answers LISTEN (passive) or a
-  challenge ACK (active), never `.process`;
+* `synced_syn_ne_process`: `SyncedActionOk` answers LISTEN (`relistens`:
+  passive and not closed by the user) or a challenge ACK, never `.process`;
 * `actionOk_synRecv_syn_ne_process`: so does `ActionOk`, whose other
   branches (PAWS, missing TSopt, outside the window) answer an ACK or a drop.
 
@@ -48,7 +48,7 @@ theorem synced_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true
         split <;> intro hh <;> cases hh
       · rename_i h2
         exfalso
-        cases hpr : (phase a p == .synReceived && passiveOpen p)
+        cases hpr : relistens a p
         · exact h1 ⟨hsyn, hpr, h5961⟩
         · exact h2 ⟨hsyn, Or.inl hpr⟩
 

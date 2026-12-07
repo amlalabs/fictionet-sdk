@@ -35,7 +35,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
         listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
         activeOpening tr = true) ∧
       ((peerSyn (proj tr)).isNone = true → x.seg.isSyn = true → x.d.action = .process →
-        x.d.activeOpen = openedActively tr))
+        x.d.activeOpen = openedActively tr ∧ x.d.reopen = (reopened && tr.all Entry.setting)))
     (hts_start : phase a (proj tr) = .start → x.seg.isInitialSyn = true → x.d.action = .replyRst →
       x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hnab : tr.any Entry.abortCall = false)
@@ -235,13 +235,12 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
         rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hpo, hk⟩
+        rcases hk with hk | ⟨hph, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], Or.inl (by rwa [getElem?_append_lt hklt])⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
             Or.inr ⟨by rwa [take_append_le tr suf (by omega)],
-              by rwa [take_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt hklt]⟩⟩
     -- TimeoutCloseOk
     · intro i ti c hc hi

@@ -653,6 +653,7 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     (hsettings : ∀ e ∈ tr, e.setting = true) (htimes : EntryTimesOk tr)
     (hwhen : ∀ e ∈ tr, e.time ≤ y.t)
     (hprocess : y.d.action = .process) (hactive : y.d.activeOpen = false)
+    (hreopen : y.d.reopen = true)
     (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
@@ -689,7 +690,8 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     · simpa [hproj] using hvalid
     · simp [hroute]
     · exact fun _ _ => .inr (.inl ⟨rfl, List.all_eq_true.mpr hsettings⟩)
-    · exact fun _ _ _ => hactive.trans (openedActively_of_settings tr hsettings).symm
+    · exact fun _ _ _ => ⟨hactive.trans (openedActively_of_settings tr hsettings).symm,
+        by rw [hreopen, List.all_eq_true.mpr hsettings]; rfl⟩
     · intro i s n _ hi
       have := hkey i (.sent s n) hi
       simp [Entry.setting] at this

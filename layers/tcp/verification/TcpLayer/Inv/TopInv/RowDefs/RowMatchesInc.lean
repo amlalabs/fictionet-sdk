@@ -63,6 +63,8 @@ structure RowMatchesInc {Bf Rn : Type}
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
   syn_recv_reopened : row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
+  /-- In SYN-RECEIVED, the peer SYN's reopen marker is set exactly when the row reopened from TIME-WAIT. -/
+  syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = row.reopen.from_tw
   syn_recv_not_resumed : row.state = .SynReceived → inc.start.isResumed = false
   syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
     row.reopen.from_tw = false →

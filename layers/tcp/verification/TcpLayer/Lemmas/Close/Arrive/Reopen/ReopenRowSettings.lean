@@ -378,7 +378,8 @@ theorem reopen_recvOk_agreedOk_new {config : memory.Config} {key : Std.Array U8 
           { rcvNxt := 0, rcvWnd := 0, inWindow := true,
             tsVal := (segSpec.tsValues.map (·.1)).head?, invalidate := false,
             rstEcho := none, verdict := .accept, action := .process, queued := [],
-            rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps } }
+            rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps,
+            reopen := true } }
     RecvOk net' (tcpLocalConfigOf config.receive_bytes key) aNew [] y_syn ∧
     AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted [.received y_syn] aNew := by
   intro net' aNew y_syn

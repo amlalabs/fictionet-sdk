@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Data.AgreedIndep
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -79,6 +80,7 @@ theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Even
     SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
   unfold SyncedActionOk
   simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h, ackReach_agreed cfg a a' h]
 
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
@@ -96,6 +98,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     rstEchoAccepted_agreed cfg a a' h, timeWait_agreed a a' h,
     peerFinSeq_agreed a a' h, rfc6191Honor_agreed _ a a' h,
     syncedActionOk_agreed cfg a a' h]
@@ -216,7 +219,8 @@ theorem closeOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (t : N
   cases c <;> simp only [CloseOk, abortMayRst_agreed a a' h,
     pendingAbort_agreed a a' h, timeWait_agreed a a' h,
     lastAck_agreed a a' h, ourFinAcked_agreed a a' h,
-    twAnchor_agreed a a' h, phase_agreed a a' h]
+    twAnchor_agreed a a' h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p]
 
 /-- One entry's rules, read with `a'`, when `a` and `a'` read the log up to and
 including it the same and `a'` is allowed there (`AgreedOk`). -/

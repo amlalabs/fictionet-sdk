@@ -109,6 +109,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -700,7 +701,7 @@ theorem synSent_due_tick_plus
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
             ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              row.opened = conn.Opened.Passive)) := by
+              TcpLayerReturnsToListen.returnsToListen row = true)) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs

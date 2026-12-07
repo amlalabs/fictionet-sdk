@@ -9,7 +9,6 @@ public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
@@ -30,6 +29,7 @@ public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
@@ -302,10 +302,31 @@ def output.Conn.retransmit_timeout
         | conn.State.Closing => ok false
         | conn.State.LastAck => ok false
         | conn.State.TimeWait => ok false
-      let (o, b6) ←
-        match self1.incarnation.opened with
-        | conn.Opened.Active => ok (conn.Opened.Active, false)
-        | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+      let b6 ←
+        arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := s2,
+                    cold_mask := i1,
+                    retrans :=
+                      {
+                        self1.incarnation.retrans
+                          with
+                          retransmissions := i,
+                          r1_advised := b1,
+                          negative_advice_owed := b2
+                      }
+                },
+              settings := s1,
+              reports := r
+          }
       if b5 && b6
       then
         arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
@@ -320,7 +341,6 @@ def output.Conn.retransmit_timeout
                     with
                     state := s2,
                     cold_mask := i1,
-                    opened := o,
                     retrans :=
                       {
                         self1.incarnation.retrans
@@ -358,7 +378,6 @@ def output.Conn.retransmit_timeout
                     with
                     state := s2,
                     cold_mask := i1,
-                    opened := o,
                     retrans :=
                       {
                         self1.incarnation.retrans

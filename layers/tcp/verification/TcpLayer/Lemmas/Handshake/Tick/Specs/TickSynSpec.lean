@@ -173,7 +173,7 @@ theorem tick_syn_spec {B E : Type}
                        { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
                    else ok c_tw) = ok c') ∧
            (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
-             c.opened = .Passive →
+             c.opened = .Passive ∧ c.send.fin = .None →
              c'.state = .Listen ∧ c'.owes = true ∧ c'.ack_owed = false ∧
              c'.reset = .None ∧ c'.timers = conn.Timers.NONE ∧
              (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
@@ -189,7 +189,8 @@ theorem tick_syn_spec {B E : Type}
              c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
              c'.idle = c.idle ∧ c'.rtt_config = c.rtt_config) ∧
            (c.state = .SynSent ∨
-             (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧ c.opened = .Active) →
+             (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
+               ¬ (c.opened = .Passive ∧ c.send.fin = .None)) →
              c'.state = .Closed ∧ c'.owes = false ∧ c'.ack_owed = false ∧
              c'.reset = .None ∧ c'.timers = conn.Timers.NONE ∧
              (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
@@ -517,9 +518,10 @@ theorem tick_syn_spec {B E : Type}
               · exact hR1rep
             · have htw_s1 : ¬ (s1.reopen.from_tw = true ∧ s1.reopen.saved.isSome = true) := by
                 rw [hs1_reop]; exact htw_re
-              by_cases hop : c.incarnation.opened = .Passive
+              by_cases hop : c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None
               · have hla : arrive.Conn.listen_again bR bM eR eM (synR1Row s1) = ok s2 :=
-                  hr2_lis (hs1_st.trans hsr) htw_s1 (hs1_op.trans hop)
+                  hr2_lis (hs1_st.trans hsr) htw_s1
+                    ⟨hs1_op.trans hop.1, (congrArg conn.Sending.fin hs1_send).trans hop.2⟩
                 obtain ⟨rs0, row', -, hla_spec, hrow', hm0_z, -, hrs0_ft, hrs0_act⟩ :=
                   listen_again_spec bR bM eR eM (synR1Row s1)
                 subst hrow'
@@ -532,7 +534,7 @@ theorem tick_syn_spec {B E : Type}
                   (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t hid_call' hret_run htail),
                   (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re), (fun _ _ _ => ?_),
                   (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
-                    (fun h1 => by have h2 : c.incarnation.opened = .Active := h1.2; rw [hop] at h2; cases h2))⟩
+                    (fun h1 => absurd hop h1.2))⟩
                 rw [hs2_eq]
                 unfold synR1Row at hm0_z ⊢
                 rw [hLS] at hm0_z ⊢
@@ -543,12 +545,9 @@ theorem tick_syn_spec {B E : Type}
                   congrArg conn.Settings.ack_delay_ms hs1_set, by rw [hs1_ch],
                   congrArg conn.Settings.keep_alive_ms hs1_set,
                   congrArg conn.Settings.user_timeout_ms hs1_set, hs1_idl, hs1_rcfg⟩
-              · have hop_act : c.incarnation.opened = .Active := by
-                  cases h : c.incarnation.opened
-                  · rfl
-                  · exact absurd h hop
-                obtain ⟨rs, hrs_ft, hrs_act, hs2_eq⟩ :=
-                  hr2_cl (Or.inr ⟨htw_s1, hs1_op.trans hop_act⟩)
+              · obtain ⟨rs, hrs_ft, hrs_act, hs2_eq⟩ :=
+                  hr2_cl (Or.inr ⟨htw_s1, fun h => hop
+                    ⟨hs1_op.symm.trans h.1, (congrArg conn.Sending.fin hs1_send).symm.trans h.2⟩⟩)
                 have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
                 have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
                   (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)

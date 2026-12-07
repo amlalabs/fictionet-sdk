@@ -34,7 +34,6 @@ import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Output.BackoffWaitingFirst
-import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 /-! # `retransmit_timeout` does not raise a row's burst measure
 
@@ -129,156 +128,126 @@ theorem retransmit_timeout_burst {B E : Type}
     cases maximum : (RttProofs.config row.rtt_config).maximum with
     | none => exact le_min clock backoff
     | some cap => exact le_min clock (le_min (hcap cap maximum) backoff)
-  have hb1 : ((TcpEffect.retransColdMask before).val &&& conn.COLD_DEFERRED.val) =
-      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    unfold TcpEffect.retransColdMask
+  have hb1 : ((TcpLayerRetransmitTimeout.advised before).incarnation.cold_mask.val &&&
+      conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    show ((TcpLayerRetransmitTimeout.coldMask before).val &&& conn.COLD_DEFERRED.val) = _
+    unfold TcpLayerRetransmitTimeout.coldMask
     split
     · exact (or_cold_rx_deferred before.incarnation.cold_mask).trans deferred
     · exact deferred
-  have finish_armed : ∀ (syn : Bool) (estimate : fictionet_core.rtt.Tcp) (rto : U64),
-      fictionet_core.rtt.Tcp.expire row.rtt_config row.rtt syn = ok estimate →
-      conn.Conn.rto_ms iR iM eR eM
-        (TcpEffect.backoffPreRto (TcpEffect.retransAged before) syn estimate) = ok rto →
-      (do
-        let s1 ← alive.Conn.arm_idle iR iM eR eM
-          (TcpEffect.backoffArmed (TcpEffect.retransAged before) now syn estimate rto)
+  cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with
+  | timeWait clear _ _ _ fromTw hasSaved restore =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    have hftw : row.reopen.from_tw = true := fromTw
+    have savedSome : row.reopen.saved.isSome = true :=
+      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
+    obtain ⟨saved, present⟩ := Option.isSome_iff_exists.mp savedSome
+    obtain ⟨mask, hspec, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
+      (TcpLayerRetransmitTimeout.advised before) saved present
+    unfold arrive.Conn.restore_time_wait_at at restore
+    rw [hspec, bind_ok] at restore
+    obtain ⟨b4, _, restore⟩ := bind_ok_inv restore
+    have hpa_lt : probeAnsBit { TcpLayerTopTimersTickRto.timeWaitRestoreRow
+        (TcpLayerRetransmitTimeout.advised before) saved with
+          incarnation.cold_mask := mask, changed := true } < probeAnsBit row := by
+      unfold probeAnsBit TcpLayerTopTimersTickRto.timeWaitRestoreRow
+      simp only [conn.ReopenState.NONE, hftw, Bool.false_eq_true, ↓reduceIte]
+      cases saved.probe_answered <;> cases row.incarnation.probe_answered <;> decide
+    split at restore
+    · obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' restore
+      exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
+    · obtain rfl := ok_inj restore
+      exact Or.inl hpa_lt
+  | listen clear _ _ synRcvd _ _ _ listen =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    obtain ⟨rs, row1, _, hspec, hrow1, hcm0, _, hftw, _⟩ :=
+      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpLayerRetransmitTimeout.advised before)
+    rw [hspec] at listen; obtain rfl := ok_inj listen
+    right; left
+    refine ⟨?_, Or.inr ⟨synRcvd, by rw [hrow1], hcm0, by rw [hrow1]⟩⟩
+    rw [hrow1]; unfold probeAnsBit; simp only [hftw, Bool.false_eq_true, ↓reduceIte]
+    have sameProbe : (TcpLayerRetransmitTimeout.advised before).incarnation.probe_answered =
+        row.incarnation.probe_answered := rfl
+    rw [sameProbe]
+    cases row.reopen.from_tw <;> simp
+  | close clear _ _ _ _ _ _ _ _ _ _ closeRow =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
+    exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
+  | waitingFirst clear _ _ _ backoff =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    unfold output.Conn.backoff_waiting_first at backoff
+    rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at backoff
+    obtain ⟨estimate, expired, backoff⟩ := bind_ok_inv backoff
+    obtain ⟨rto, readRto, backoff⟩ := bind_ok_inv backoff
+    simp only [lift, bind_ok] at backoff
+    let marked : conn.Conn B E := { TcpLayerRetransmitTimeout.advised before with
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil
+        (TcpLayerRetransmitTimeout.advised before).send (TcpLayerRetransmitTimeout.synUnacked before)
+      incarnation.congestion.recover := before.incarnation.send.una }
+    let deadline := core.num.U64.saturating_add now rto
+    let backed : conn.Conn B E :=
+      { marked with
+        incarnation.rtt := estimate, incarnation.timers.retransmit := deadline,
+        incarnation.keep_alive_owed := conn.KeepAlive.No }
+    have floor := expiry_floor hcfg hbnd hmin expired
+    have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
+    have retry := timerReached_sat_add_pos now rto positive
+    change (do
+      let active ← alive.Conn.idle_on iR iM eR eM backed
+      if active then do
+        let s1 ← alive.Conn.arm_idle iR iM eR eM backed
         let b1 ← seq.reached s1.incarnation.keep_alive_at now
         if b1 then do
           let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
           alive.Conn.arm_idle iR iM eR eM s2
-        else ok s1) = ok row' →
-      probeAnsBit row' < probeAnsBit row ∨
-      (probeAnsBit row' ≤ probeAnsBit row ∧
-       ((tickingCount now row' = 0 ∧ (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-         row'.incarnation.state = conn.State.Closed ∧ row'.incarnation.timers = conn.Timers.NONE) ∨
-        (row.incarnation.state = conn.State.SynReceived ∧ row'.incarnation.state = conn.State.Listen ∧
-         (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-         row'.incarnation.timers = conn.Timers.NONE))) ∨
-      (probeAnsBit row' = probeAnsBit row ∧
-       row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val = row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val ∧
-       row'.incarnation.state = row.incarnation.state ∧
-       (row'.reopen = row.reopen ∧ row'.incarnation.tw_at_far = row.incarnation.tw_at_far) ∧
-       row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
-       timerReached row'.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now ∧
-       timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
-       timerReached row'.incarnation.timers.retransmit now = 0) := by
-    intro syn estimate rto expired readRto finish
-    let marked : conn.Conn B E :=
-      { TcpEffect.retransAged before with
-        incarnation.congestion.recover := before.incarnation.send.una,
-        incarnation.ecn.reduced_until :=
-          TcpEffect.backoffReducedUntil (TcpEffect.retransAged before) syn }
-    let deadline := core.num.U64.saturating_add now rto
-    let backed : conn.Conn B E :=
-      TcpEffect.backoffArmed (TcpEffect.retransAged before) now syn estimate rto
-    have floor := expiry_floor hcfg hbnd hmin expired
-    have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
-    have retry := timerReached_sat_add_pos now rto positive
-    obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ :=
-      TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM backed row' now rfl finish
-    have grows : marked.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
-    have cached' : marked.timers.idle.val ≤ min (kaDeadline marked) (utDeadline marked) := cached
-    let marked' : conn.Conn B E :=
-      { marked with
-        incarnation.ack_owed := ackOwed,
-        incarnation.timers := { marked.incarnation.timers with ack := ackAt } }
-    have idle := (waiting_idle_rearm_owed iR iM eR eM marked' row' estimate deadline now ko
-      cached' grows hko armed).2
-    obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
-      arm_idle_spec_with_far iR iM eR eM _ row' armed
-    have hackLe : timerReached row'.incarnation.timers.ack now ≤
-        timerReached row.incarnation.timers.ack now := by
-      rw [ack]
-      rcases hda.timer_cases with hfar | hsame
-      · change timerReached ackAt now ≤ _
-        rw [show ackAt = seq.FAR from hfar, timerReached_far]
-        exact Nat.zero_le _
-      · change timerReached ackAt now ≤ _
-        rw [show ackAt = row.incarnation.timers.ack from hsame]
-    exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [reopen.1, probe], by rw [cold]; exact hb1,
-      state, reopen, tw, idle, hackLe, by rw [retransmit]; exact retry⟩)
-  match (TcpEffect.retransmit_timeout_effect iR iM eR eM row now row').mp h with
-  | .restore_time_wait (clear_ok := hclr) (from_tw := hftw) (has_saved := savedRun)
-      (restore_ok := hrest) .. =>
-    rw [cleared, Result.ok.injEq] at hclr
-    subst hclr
-    have actualSaved : ∃ saved, before.reopen.saved = some saved := by
-      rewrite [conn.ReopenState.has_saved_eq] at savedRun
-      change (match before.reopen.saved with | none => _ | some _ => _) = _ at savedRun
-      cases present : before.reopen.saved with
-      | none => simp [present] at savedRun
-      | some sv => exact ⟨sv, rfl⟩
-    obtain ⟨saved, present⟩ := actualSaved
-    obtain ⟨mask, hspec, _⟩ :=
-      TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM (TcpEffect.retransAged before) saved present
-    let restored : conn.Conn B E :=
-      { TcpLayerTopTimersTickRto.timeWaitRestoreRow (TcpEffect.retransAged before) saved with
-        incarnation.cold_mask := mask, changed := true }
-    have fromTimeWait : row.reopen.from_tw = true := hftw
-    have hpa_lt : probeAnsBit restored < probeAnsBit row := by
-      unfold restored probeAnsBit TcpLayerTopTimersTickRto.timeWaitRestoreRow
-      simp only [conn.ReopenState.NONE_eq, fromTimeWait, Bool.false_eq_true, ↓reduceIte]
-      cases saved.probe_answered <;> cases row.incarnation.probe_answered <;> decide
-    cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM (TcpEffect.retransAged before) now row').mp hrest with
-    | keep restore_ok _ =>
-      rw [hspec] at restore_ok
-      obtain rfl := ok_inj restore_ok
-      exact Or.inl hpa_lt
-    | due restore_ok _ close_ok =>
-      rw [hspec] at restore_ok
-      obtain rfl := ok_inj restore_ok
-      obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' close_ok
-      exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
-  | .listen_again (clear_ok := hclr) (syn_recv := hsr) (listen_ok := hlis) .. =>
-    rw [cleared, Result.ok.injEq] at hclr
-    subst hclr
-    obtain ⟨rs, row1, _, hspec, hrow1, hcm0, _, hftw, _⟩ :=
-      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpEffect.retransAged before)
-    rw [hspec] at hlis
-    obtain rfl := ok_inj hlis
-    right; left
-    refine ⟨?_, Or.inr ⟨hsr, by rw [hrow1], hcm0, by rw [hrow1]⟩⟩
-    rw [hrow1]; unfold probeAnsBit; simp only [hftw, Bool.false_eq_true, ↓reduceIte]
-    have sameProbe : (TcpEffect.retransAged before).incarnation.probe_answered = row.incarnation.probe_answered := rfl
-    rw [sameProbe]
-    cases row.reopen.from_tw <;> simp
-  | .abort_close (clear_ok := hclr) (close_ok := hcls) .. =>
-    rw [cleared, Result.ok.injEq] at hclr
-    subst hclr
-    obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' hcls
-    exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
-  | .backoff_waiting_first (clear_ok := hclr) (backoff_ok := hbwf) .. =>
-    rw [cleared, Result.ok.injEq] at hclr
-    subst hclr
-    match (TcpEffect.backoff_waiting_first_effect iR iM eR eM
-        (TcpEffect.retransAged before) now _ row').mp hbwf with
-    | .idle_off (expire_ok := expired) (rto_ok := readRto) .. =>
-      have floor := expiry_floor hcfg hbnd hmin expired
-      have positive := rto_ms_pos iR iM eR eM _ _ floor readRto
-      have retry := timerReached_sat_add_pos now _ positive
+        else ok s1
+      else ok backed) = ok row' at backoff
+    obtain ⟨active, _, finish⟩ := bind_ok_inv backoff
+    cases active with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at finish
+      obtain rfl := ok_inj finish
       exact Or.inr (Or.inr ⟨rfl, hb1, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, le_refl _, retry⟩)
-    | .idle_quiet (expire_ok := expired) (rto_ok := readRto)
-        (arm1_ok := harm1) (ka_not_due := hka_not) .. =>
-      exact finish_armed _ _ _ expired readRto (by
-        rw [harm1, bind_ok, hka_not, bind_ok]
-        simp only [Bool.false_eq_true, ↓reduceIte])
-    | .idle_keep_alive (expire_ok := expired) (rto_ok := readRto)
-        (arm1_ok := harm1) (ka_due := hka_due) (ka_ok := hka_ok) (arm2_ok := harm2) .. =>
-      exact finish_armed _ _ _ expired readRto (by
-        rw [harm1, bind_ok, hka_due, bind_ok]
-        simp only [↓reduceIte, hka_ok, bind_ok]
-        exact harm2)
-  | .retransmit (self2 := self1) (rto := i5) (t := t) (clear_ok := hclr)
-      (refresh_ok := href) (expire_ok := ht) (rto_ok := hi5) .. =>
-    rw [cleared, Result.ok.injEq] at hclr
-    subst hclr
-    obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ self1 href
-    have ht_ge : 1000 ≤ t.rto.val := expiry_floor
-      (config := self1.incarnation.rtt_config) (est := self1.incarnation.rtt)
-      (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) ht
-    have hi5_pos : 0 < i5.val := rto_ms_pos iR iM eR eM _ i5 ht_ge hi5
-    exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def.trans hb1, by rw [hm_eq],
-      ⟨by rw [hm_eq], by rw [hm_eq]⟩, by rw [hm_eq], by rw [hm_eq], by rw [hm_eq],
-      timerReached_sat_add_pos now i5 hi5_pos⟩)
+    | true =>
+      simp only [↓reduceIte] at finish
+      obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ :=
+        TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM backed row' now rfl finish
+      have grows : marked.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
+      have cached' : marked.timers.idle.val ≤ min (kaDeadline marked) (utDeadline marked) := cached
+      let marked' : conn.Conn B E :=
+        { marked with
+          incarnation.ack_owed := ackOwed,
+          incarnation.timers := { marked.incarnation.timers with ack := ackAt } }
+      have idle := (waiting_idle_rearm_owed iR iM eR eM marked' row' estimate deadline now ko
+        cached' grows hko armed).2
+      obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
+        arm_idle_spec_with_far iR iM eR eM _ row' armed
+      have hackLe : timerReached row'.incarnation.timers.ack now ≤
+          timerReached row.incarnation.timers.ack now := by
+        rw [ack]
+        rcases hda.timer_cases with hfar | hsame
+        · change timerReached ackAt now ≤ _
+          rw [show ackAt = seq.FAR from hfar, timerReached_far]
+          exact Nat.zero_le _
+        · change timerReached ackAt now ≤ _
+          rw [show ackAt = row.incarnation.timers.ack from hsame]
+      exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [reopen.1, probe]; rfl, by rw [cold]; exact hb1,
+        state, reopen, tw, idle, hackLe, by rw [retransmit]; exact retry⟩)
+  | @retransmit _ x _ _ _ _ _ _ _ _ _ _ _ clear _ _ _ _ _ _ _ refresh expire _ rtoMs =>
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
+    obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ x refresh
+    have keep {α : Type} (f : conn.Conn B E → α) := congrArg f hm_eq
+    have ht_ge : 1000 ≤ _ := expiry_floor
+      (config := x.incarnation.rtt_config) (est := x.incarnation.rtt)
+      (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) expire
+    have hi5_pos := rto_ms_pos iR iM eR eM _ _ ht_ge rtoMs
+    exact Or.inr (Or.inr ⟨keep probeAnsBit, hcm_def.trans hb1,
+      keep (fun y => y.incarnation.state),
+      ⟨keep (fun y => y.reopen), keep (fun y => y.incarnation.tw_at_far)⟩,
+      keep (fun y => y.incarnation.timers.time_wait),
+      le_of_eq (keep (fun y => timerReached y.incarnation.timers.idle now)),
+      le_of_eq (keep (fun y => timerReached y.incarnation.timers.ack now)),
+      timerReached_sat_add_pos now _ hi5_pos⟩)
 
 end TcpLayerTopTimersBurstRows

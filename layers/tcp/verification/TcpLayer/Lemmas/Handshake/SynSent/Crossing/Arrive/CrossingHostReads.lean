@@ -283,6 +283,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
     (hact : x.d.action = .process) (hact_open : x.d.activeOpen = true)
+    (hreopen : x.d.reopen = false)
     (hinit : x.seg.isInitialSyn = true)
     (hrr : x.arrival.returnRoute = none)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -324,7 +325,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf rb) key a' _ rfl hzero)
     (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
     inc.start.isReopened x m htr0 hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
-    hact hact_open hchallenge hinit
+    hact hact_open hreopen hchallenge hinit
     hloc hrr hports (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) hag hrecv
   have hlast_ok : ({ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] } : Inc Msg).Ok
       (tcpLocalConfigOf rb) key 0 tcpEndpointConfig := by

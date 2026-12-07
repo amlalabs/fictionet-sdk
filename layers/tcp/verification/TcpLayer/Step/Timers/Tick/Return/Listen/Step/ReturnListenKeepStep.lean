@@ -67,7 +67,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive)
+    (hback : TcpLayerReturnsToListen.returnsToListen row = true)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
     (hmax : row.send.una.val < row.send.max.val)
     (retry : SynRetryMatches (cs := cs) at_ row)
@@ -91,7 +91,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
-  exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop
+  exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hback
     hnotw hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1
 
 #print axioms return_listen_keep_step

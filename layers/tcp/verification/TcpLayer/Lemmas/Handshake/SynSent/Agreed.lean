@@ -1,6 +1,7 @@
 import TcpProtoSpec.Progress
 import RfcFormTcpReading
 import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Cong.Rules
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
@@ -126,7 +127,8 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
         · exact Or.inr ⟨(phase_agreed a a' hn).trans hph, hinit, hrst⟩)
   · have phases (i : Nat) : phase a (proj (tr.take i)) = phase a' (proj (tr.take i)) :=
       phase_agreed a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)
-    simpa only [ChallengeThrottleOk, challengeAnswered, phases] using h44.2.2.1
+    simpa only [ChallengeThrottleOk, challengeAnswered, phases,
+      TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using h44.2.2.1
   · intro fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 h member

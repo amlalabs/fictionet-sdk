@@ -216,7 +216,7 @@ theorem deferred_backoff_step_plus
     TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ready rowRto clk (by rw [hmax_eq]) (by rw [hmax_eq, Nat.sub_self]; decide)
+      ready rowRto clk
       hmssR (hcfgR.trans hS.rtt_min_floor.2) hvalR hbndR hloR hhiR hnoR2R hrtoRun
   obtain ⟨rtoOut, hrunOut, _, hspecOut⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

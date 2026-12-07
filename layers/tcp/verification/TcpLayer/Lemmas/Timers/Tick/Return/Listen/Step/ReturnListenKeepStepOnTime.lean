@@ -24,6 +24,9 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
+import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
@@ -144,8 +147,9 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (hclk : clk = now)
     (hlat : (tcpHostForm config.receive_bytes key).latest l = now.val)
     (hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val)
+    (noWire : NoWireClose (toHostLog l))
     (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive)
+    (hback : TcpLayerReturnsToListen.returnsToListen row = true)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
     (hmax : row.send.una.val < row.send.max.val)
     (retry : SynRetryMatches (cs := cs) at_ row)
@@ -175,6 +179,8 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
           (endInc inc (retEntries now.val fresh) now.val) ∧
         TcpLayerTopTimersTickFrameRe.IncFacts (endInc inc (retEntries now.val fresh) now.val) := by
   set nm := slotRecordId at_ row with hnm_def
+  have hop : row.opened = conn.Opened.Passive :=
+    ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hback).1
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hle : row.now.val ≤ now.val := by rw [← hclk]; exact hold.row_now_le
   have a12 := hold.slot_wf.user_timeout_ms_ok
@@ -219,10 +225,14 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     finite oldest logicalClock preCount hr2.2.1
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
     (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).2) hno
+  have relisten : relistens inc.agreed inc.proto = true := by
+    rw [relistens_of_row hm hst
+      (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem), htw, hback]
+    rfl
   refine ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
-    hm hst ((hm.syn_recv_passive hst).2 (Or.inl hop)) huna_iss hmax (span_of_room b6)
+    hm hst relisten huna_iss hmax (span_of_room b6)
     hlimit o1 hut_false o4 logicalClock count hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs (hRows.reopen_no_syn_data _ hnm)
@@ -244,7 +254,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive)
+    (hback : TcpLayerReturnsToListen.returnsToListen row = true)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
     (hmax : row.send.una.val < row.send.max.val)
     (retry : SynRetryMatches (cs := cs) at_ row)
@@ -283,6 +293,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } with hrI_def
   set fresh := r1Fresh rI with hfresh_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
+  have hop : row.opened = conn.Opened.Passive :=
+    ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hback).1
   have hci := hRel.clock_inv
   have hlat : (tcpHostForm config.receive_bytes key).latest l = t := by rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
@@ -300,7 +312,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hp2 at_ row hslot)
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
-    listen_record hR hRows hold hnow hlat hhost_t hst hop hnotw hmax retry hr2 hno hrt hsyn_pa
+    listen_record hR hRows hold hnow hlat hhost_t hRel.no_wire_close hst hback hnotw hmax retry hr2
+      hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   have hF := hold.slot_wf.connected

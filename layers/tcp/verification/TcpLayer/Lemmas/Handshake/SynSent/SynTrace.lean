@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Handshake.OpenedActively
 
 /-! # SYN-SENT: the endpoint log after a crossing `<SYN>` (simultaneous open)
 
@@ -284,6 +285,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hact : x.d.action = .process)
     (hact_open : x.d.activeOpen = true)
+    (hreopen : x.d.reopen = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a' tr x)
     (hinit : x.seg.isInitialSyn = true)
     (hloc : m.localAddress = net.localAddress)
@@ -310,16 +312,20 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
         listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
         activeOpening tr = true) ∧
       ((peerSyn (proj tr)).isNone = true → x.seg.isSyn = true → x.d.action = .process →
-        x.d.activeOpen = openedActively tr) := by
+        x.d.activeOpen = openedActively tr ∧ x.d.reopen = (reopened && tr.all Entry.setting)) := by
     rcases hph with hss | hao
     · have hop := openedActively_of_phase_synSent htr hps hss hended
       exact ⟨fun hstart _ => (by rw [phase_agreed a' a hnp, hss] at hstart; cases hstart),
-        fun _ _ _ => hact_open.trans hop.symm⟩
+        fun _ _ _ => ⟨hact_open.trans hop.symm, by
+          rw [hreopen, TcpLayerTopCloseArriveReopenRfc.not_all_settings_of_openedActively hop,
+            Bool.and_false]⟩⟩
     · have hop : openedActively tr = true := by
         unfold activeOpening at hao
         simp only [Bool.and_eq_true] at hao
         exact hao.1.1.1
-      exact ⟨fun _ _ => Or.inr (Or.inr hao), fun _ _ _ => hact_open.trans hop.symm⟩
+      exact ⟨fun _ _ => Or.inr (Or.inr hao), fun _ _ _ => ⟨hact_open.trans hop.symm, by
+        rw [hreopen, TcpLayerTopCloseArriveReopenRfc.not_all_settings_of_openedActively hop,
+          Bool.and_false]⟩⟩
   exact endpointTraceUntimed_preEst_rx_stayLive cfgOf secret net tolPpm cfg a' tr reopened x m
     htr' hno' hchallenge ht (established_false a' hnp) (timeWait_false a' hnp)
     (established_snoc_initialSyn a' hnp x hinit)

@@ -89,7 +89,7 @@ theorem actionOk_sr_iff (rb : Usize) (key : Std.Array U8 32#usize)
        else
          x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb key).rfc5961Syn = true ∧
-           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
+           relistens a p = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
@@ -163,44 +163,42 @@ theorem actionOk_sr_synced (rb : Usize) (key : Std.Array U8 32#usize)
 
 private theorem sr_beq : (Phase.synReceived == Phase.synReceived) = true := rfl
 
-/-- A reset at RCV.NXT: back to LISTEN after a passive OPEN, else the
-connection is reset. -/
+/-- A reset at RCV.NXT: back (`relistens`: a passive OPEN the user has not
+closed, or a TIME-WAIT reopen), else the connection is reset. -/
 theorem sr_rst_at (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hph : phase a p = .synReceived)
     (hrst : x.seg.header.flags.rst = true) (hseq : x.seg.header.seq = x.d.rcvNxt)
-    (hact : act = if passiveOpen p then RxAction.toListen else RxAction.reset) :
+    (hact : act = if relistens a p then RxAction.toListen else RxAction.reset) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, ↓reduceIte, hph, sr_beq, Bool.true_and, hseq, ne_eq,
-    not_true_eq_false, and_false]
+  simp only [hrst, ↓reduceIte, hseq, ne_eq, not_true_eq_false, and_false]
   exact hact
 
-/-- A SYN on an actively opened SYN-RECEIVED connection: the challenge ACK
-(RFC 5961 section 4.2). -/
+/-- A SYN on a SYN-RECEIVED connection that does not go back (`relistens`
+false: actively opened, or closed by the user): the challenge ACK (RFC 5961
+section 4.2). -/
 theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hph : phase a p = .synReceived) (hpo : passiveOpen p = false)
+    (hrel : relistens a p = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
     (hact : ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled act) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
-  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and,
-    hpo, h5961, true_and, and_self]
+  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, h5961, true_and, and_self]
   exact hact
 
-/-- A SYN that reaches the fourth check on a passively opened SYN-RECEIVED
-connection returns it to LISTEN. -/
+/-- A SYN that reaches the fourth check on a SYN-RECEIVED connection that goes
+back (`relistens`) returns it to LISTEN. -/
 theorem sr_syn_listen (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hph : phase a p = .synReceived) (hpo : passiveOpen p = true)
+    (hrel : relistens a p = true)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
     (hact : act = .toListen) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and,
-    hpo, Bool.true_eq_false, false_and, and_false, true_and, and_self, true_or]
+  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, Bool.true_eq_false, false_and,
+    and_false, true_and, and_self, true_or]
   exact hact
 
 /-- No <ACK>, past the SYN check: dropped. -/

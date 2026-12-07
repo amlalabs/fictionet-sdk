@@ -151,7 +151,9 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     obtain ⟨-, hos⟩ := aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst
       hunsent hpass hsyn
     obtain ⟨c2, hc2, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst (by rw [hft]; intro h; cases h.1) hop hiss
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst (by rw [hft]; intro h; cases h.1)
+      (by unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive; rw [hop]; rfl)
+      hiss
     obtain ⟨c2', hc2', sent, ch, he2, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec
       iR iM eR eM c
     rw [hc2] at hc2'

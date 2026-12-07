@@ -235,14 +235,13 @@ private theorem endpoint_snoc_close_early_core
       rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
       have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
       obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hpo, hk⟩
+      rcases hk with hk | ⟨hph, hk⟩
       · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
           Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
       · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
           Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-            by rwa [take_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt hklt]⟩⟩
   -- TimeoutCloseOk
   · intro i ti c hc hi

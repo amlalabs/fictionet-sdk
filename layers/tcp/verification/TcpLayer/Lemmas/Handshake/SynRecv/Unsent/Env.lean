@@ -20,6 +20,9 @@ import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 
 /-! # The facts of a SYN-RECEIVED row whose SYN,ACK has not gone (`TcpLayerTopHandshakeSynRecvUnsentEnv`)
 
@@ -78,6 +81,11 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   time_wait : timeWait a p = false
   /-- `RowMatchesInc.syn_recv_passive`. -/
   passive : passiveOpen p = true ↔ (c.opened = .Passive ∨ c.reopen.from_tw = true)
+  /-- `relistens_of_row`: the log goes back (`relistens`) exactly when the row
+  does: reopened from TIME-WAIT, or `returns_to_listen` (opened passively, no
+  FIN queued or sent). -/
+  relistens_row : TcpProtoSpec.relistens a p =
+    (c.reopen.from_tw || TcpLayerReturnsToListen.returnsToListen c)
   /-- `RowMatchesInc.agreed_sync`. -/
   paws : a.pawsEnabled = true
   /-- `RowMatchesInc.unsent_syn_no_syns`. -/
@@ -134,6 +142,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem unsentEnv_of_slot
     (hRows : RowsInv mem laws config key s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (noWire : NoWireClose (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -162,6 +171,9 @@ theorem unsentEnv_of_slot
       inc.agreed inc.proto := het0.2.2.2.2.1
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h; cases h
+  have back := relistens_of_row hm hsr
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
+      (List.mem_of_getLast? hlast))
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -182,6 +194,7 @@ theorem unsentEnv_of_slot
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr
+      relistens_row := back
       paws := hpaws
       syns := (hm.unsent_syn_no_syns hft (by rw [hmax])).1
       lr_le := fun tc htc =>

@@ -14,6 +14,8 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -547,36 +549,14 @@ theorem arrive_fin_ack_owed (y d : conn.Conn B E)
 theorem reset_next (y d : conn.Conn B E) (hns : y.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM y = ok d) :
     d.incarnation.recv.next = y.incarnation.recv.next := by
-  unfold arrive.Conn.reset at h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
-  have hsb' : s = y.incarnation.state ∧ b = false := by
-    cases hst : y.incarnation.state <;> simp only [hst] at hsb hns
-    all_goals first | contradiction | (have e := Prod.mk.inj (ok_inj hsb); exact ⟨e.1.symm, e.2.symm⟩)
-  obtain ⟨rfl, rfl⟩ := hsb'
-  simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  have hb1f : b1 = false := by
-    cases hst : y.incarnation.state <;> simp only [hst] at hb1 hns
-    all_goals first | contradiction | exact (ok_inj hb1).symm
-  subst hb1f
-  obtain ⟨⟨o, b2⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
-  obtain ⟨d2, hd2, h⟩ := bind_ok_inv h
-  obtain ⟨r1, -, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd2
-  rw [← ok_inj h]
-  simp only
-  rw [r1]
-  iterate 2 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-  obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
-  iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-  rw [← ok_inj hd1]
-  unfold arrive.Conn.close_row at hd0
-  obtain ⟨_, _, hd0⟩ := bind_ok_inv hd0
-  simp only [lift, bind_ok] at hd0
-  obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0
-  rw [← ok_inj hd0]
+  obtain ⟨_, x, _, _, _, _, closeRow, -, -, -, -, refresh, rfl⟩ :=
+    TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM y d).mp h) hns
+  obtain ⟨recv, -, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
+  rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
+  obtain rfl := ok_inj closeRow
+  show x.incarnation.recv.next = _
+  rw [recv]
+  rfl
 
 end text
 

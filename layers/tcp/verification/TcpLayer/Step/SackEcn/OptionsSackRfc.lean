@@ -17,11 +17,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.SettleIdle
-import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Arrive.ListenAgain
-import TcpLayer.Effect.Arrive.RestoreTimeWait
-import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
@@ -37,6 +33,8 @@ import TcpLayer.Effect.Output.BackoffWaitingFirst
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.SackBlocksCap
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Retransmit.RtoOutcomes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,165 +229,71 @@ theorem retransmit_timeout_clears_sack_rfc
       c'.incarnation.resend = c.incarnation.resend ∧
       c'.incarnation.send = c.incarnation.send ∧
       c'.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una }) := by
-  have clearFields : ∀ {self1 : conn.Conn B E},
-      conn.Conn.clear_limited_transmit iR iM eR eM c = ok self1 →
-      self1 = { c with incarnation := { c.incarnation with
-        cold_mask := self1.cold_mask, send_cold := self1.send_cold } } := by
-    intro self1 clearRun
-    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun]
-  let result (final : conn.Conn B E) : Prop :=
-      (c.incarnation.state = conn.State.SynReceived ∧
-        (final.incarnation.state = conn.State.TimeWait ∨ final.incarnation.state = conn.State.Listen ∨
-          (final.incarnation.state = conn.State.Closed ∧ final.reports.close = conn.CloseReport.Normal))) ∨
-      (final.sacked.len = 0#usize ∧
-       ((final.incarnation.state = conn.State.Closed ∧ final.reports.close = conn.CloseReport.Aborted) ∨
-        (final.incarnation.karn.active = false ∧
-         final.incarnation.ecn.timer_hold = false ∧
-         (final.incarnation.resend = conn.Resend.No ∨
-           (final.incarnation.resend = conn.Resend.First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
-             c.incarnation.send.window = 0#u64)) ∧
-         final.incarnation.send.next = (if c.incarnation.send.una = c.incarnation.send.iss then c.incarnation.send.iss else c.incarnation.send.una) ∧
-         (¬ (c.incarnation.send.una ≠ c.incarnation.send.iss ∧ c.incarnation.send.window = 0#u64) →
-           c.incarnation.agreed.ecn = conn.Ecn.On →
-           final.incarnation.ecn.cwr_owed = true ∧ final.incarnation.ecn.reduced_until = c.incarnation.send.max)))) ∨
-      (c.incarnation.send.max = c.incarnation.send.una ∧ final.incarnation.state = c.incarnation.state ∧ final.sacked = c.sacked ∧
-        final.incarnation.karn = c.incarnation.karn ∧
-        final.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
-          (TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))) } ∧
-        final.incarnation.resend = c.incarnation.resend ∧
-        final.incarnation.send = c.incarnation.send ∧
-        final.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una })
-  have goRetrans : ∀ out, TcpEffect.RetransmitTimeoutRun iR iM eR eM c now out → result out := by
-    intro out hrun
-    match hrun with
-    | .restore_time_wait (self1 := self1) (clear_ok := hclr) (syn_recv := hsynr)
-        (has_saved := readSaved) (restore_ok := hrtw) .. =>
-      dsimp only [result]
-      rw [clearFields hclr] at hsynr readSaved hrtw
-      dsimp only at hsynr readSaved hrtw
-      have hsome : c.reopen.saved.isSome = true := by
-        cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved_eq, hs] at readSaved ⊢
-      obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
-      cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM _ now out).mp hrtw with
-      | keep restore_ok _ =>
-        cases (TcpEffect.restore_time_wait_effect iR iM eR eM _ _).mp restore_ok with
-        | no_saved no_saved =>
-          have hnone : c.reopen.saved = none := no_saved
-          rw [hs] at hnone
-          cases hnone
-        | restored _ refresh_ok =>
-          obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh_ok
-          exact Or.inl ⟨hsynr, Or.inl (by rw [hm]; rfl)⟩
-      | due _ _ close_ok =>
-        rw [TcpEffect.close_row_eq] at close_ok
-        rw [← ok_inj close_ok]
-        exact Or.inl ⟨hsynr, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-    | .listen_again (self1 := self1) (clear_ok := hclr) (syn_recv := hsynr) (listen_ok := hlis) .. =>
-      dsimp only [result]
-      rw [clearFields hclr] at hsynr hlis
-      dsimp only at hsynr hlis
-      rw [TcpEffect.listen_again_eq] at hlis
-      rw [← ok_inj hlis]
-      exact Or.inl ⟨hsynr, Or.inr (Or.inl rfl)⟩
-    | .abort_close (self1 := self1) (clear_ok := hclr) (clear_sacked := hr5) (close_ok := hcls) .. =>
-      dsimp only [result]
-      rw [clearFields hclr] at hr5 hcls
-      dsimp only at hr5 hcls
-      rw [TcpEffect.runs_clear_eq] at hr5
-      have hr5' := ok_inj hr5
-      rw [TcpEffect.close_row_eq] at hcls
-      rw [← ok_inj hcls, ← hr5']
-      exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
-    | .backoff_waiting_first (self1 := self1) (clear_ok := hclr) (no_flight := waiting)
-        (backoff_ok := hbwf) .. =>
-      dsimp only [result]
-      rw [clearFields hclr] at waiting hbwf
-      dsimp only at waiting hbwf
-      let aged := TcpEffect.retransAged { c with incarnation := { c.incarnation with
-        cold_mask := self1.cold_mask, send_cold := self1.send_cold } }
-      have reducedEq :
-          TcpEffect.backoffReducedUntil aged
-            (decide (c.incarnation.send.una = c.incarnation.send.iss)) =
-            TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss)) := by
-        unfold TcpEffect.backoffReducedUntil TcpLayerTier1.waitingFirstReducedUntil
-        dsimp only [aged, TcpEffect.retransAged, conn.Conn.send]
-        by_cases syn : c.incarnation.send.una = c.incarnation.send.iss <;>
-          by_cases maxEq : c.incarnation.send.max = c.incarnation.send.iss <;> simp [syn, maxEq]
-      have goBwf : ∀ final, TcpEffect.BackoffWaitingFirstRun iR iM eR eM aged now
-          (decide (c.incarnation.send.una = c.incarnation.send.iss)) final →
-          final.incarnation.state = c.incarnation.state ∧ final.sacked = c.sacked ∧
-          final.incarnation.karn = c.incarnation.karn ∧
-          final.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
-            (TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))) } ∧
-          final.incarnation.resend = c.incarnation.resend ∧
-          final.incarnation.send = c.incarnation.send ∧
-          final.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una } := by
-        intro final run
-        match run with
-        | .idle_off .. =>
-          simp only [TcpEffect.backoffArmed, reducedEq]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        | .idle_quiet (arm1_ok := h1) .. =>
-          obtain ⟨_, _, _, u1⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h1
-          rw [u1]
-          simp only [TcpEffect.backoffArmed, reducedEq]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        | .idle_keep_alive (arm1_ok := h1) (ka_ok := h2) (arm2_ok := h3) .. =>
-          obtain ⟨_, _, _, u1⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h1
-          obtain ⟨_, _, _, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
-          obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h3
-          rw [u3, u2, u1]
-          simp only [TcpEffect.backoffArmed, reducedEq]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact Or.inr (Or.inr ⟨waiting, goBwf _
-        ((TcpEffect.backoff_waiting_first_effect iR iM eR eM aged now
-          (decide (c.incarnation.send.una = c.incarnation.send.iss)) _).mp hbwf)⟩)
-    | .retransmit (self1 := self1) (self2 := self2) (unsent := unsent) (clear_ok := hclr)
-        (clear_sacked := he) (cong_run := hcong) (refresh_ok := hself2) .. =>
-      dsimp only [result]
-      rw [clearFields hclr] at he hcong hself2 ⊢
-      dsimp only at he hcong hself2
-      rw [TcpEffect.runs_clear_eq] at he
-      have he' := ok_inj he
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself2
-      have hres :
-          TcpEffect.retransResend { c with incarnation := { c.incarnation with
-              cold_mask := self1.cold_mask, send_cold := self1.send_cold } } unsent = conn.Resend.No ∨
-            (TcpEffect.retransResend { c with incarnation := { c.incarnation with
-              cold_mask := self1.cold_mask, send_cold := self1.send_cold } } unsent = conn.Resend.First ∧
-              c.incarnation.send.una ≠ c.incarnation.send.iss ∧ c.incarnation.send.window = 0#u64) := by
-        unfold TcpEffect.retransResend TcpEffect.retransZeroWindow
-        by_cases hcz : ((decide (¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
-            decide (c.incarnation.send.window = 0#u64)) && decide (unsent > 0#u64)) = true
-        · simp only [hcz, ↓reduceIte]
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcz
-          obtain ⟨⟨notSyn, zeroWindow⟩, _⟩ := hcz
-          exact Or.inr ⟨True.intro, notSyn, zeroWindow⟩
-        · simp only [hcz, Bool.false_eq_true, ↓reduceIte]
-          exact Or.inl True.intro
-      have hnext_eq :
-          TcpEffect.retransNextSeq { c with incarnation := { c.incarnation with
-              cold_mask := self1.cold_mask, send_cold := self1.send_cold } } self2 =
-            (if c.incarnation.send.una = c.incarnation.send.iss then c.incarnation.send.iss
-              else c.incarnation.send.una) := by
-        unfold TcpEffect.retransNextSeq
-        rw [hm]
-      rw [hnext_eq, hm, ← he']
-      refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, hres, rfl, ?_⟩⟩)
-      intro hnot_zwp hecn_on
-      match hcong with
-      | .zero_window_probe (zero_win := hzw) .. =>
-        unfold TcpEffect.retransZeroWindow at hzw
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hzw
+  cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM c now c').mp h with
+  | timeWait clear _ _ synRcvd _ hasSaved restore =>
+    obtain rfl := Library.ok_inj
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+    have present : c.reopen.saved.isSome = true :=
+      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
+    refine Or.inl ⟨synRcvd, ?_⟩
+    rcases TcpLayerRtoOutcomes.restore_at_outcome iR iM eR eM
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) c' now
+      present restore with
+      tw | ⟨closed, normal, -⟩
+    · exact Or.inl tw
+    · exact Or.inr (Or.inr ⟨closed, normal⟩)
+  | listen clear _ _ synRcvd _ _ _ listen =>
+    obtain rfl := Library.ok_inj
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+    exact Or.inl ⟨synRcvd, Or.inr (Or.inl (TcpLayerArrive.listen_again_state iR iM eR eM _ _ listen))⟩
+  | close clear _ _ _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
+    obtain rfl := Library.ok_inj
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+    obtain ⟨closed, abort, -, -, -, -, sackedEmpty⟩ := TcpLayerRtoOutcomes.aborted_outcome
+      iR iM eR eM (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c))
+      c' sendClear recvClear earlyClear sackedClear closeRow
+    exact Or.inr (Or.inl ⟨sackedEmpty, Or.inl ⟨closed, abort⟩⟩)
+  | waitingFirst clear _ _ waiting backoff =>
+    obtain rfl := Library.ok_inj
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+    obtain ⟨state, sacked, -, -, -, karn, ecn, resend, send, congestion, -⟩ :=
+      TcpLayerRtoOutcomes.backoff_frame iR iM eR eM _ c' now _ backoff
+    exact Or.inr (Or.inr ⟨waiting, state, sacked, karn, ecn, resend, send, congestion⟩)
+  | retransmit clear _ _ _ sackedClear _ _ cut refresh _ _ _ =>
+    obtain rfl := Library.ok_inj
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+    obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
+    rw [TcpEffect.runs_clear_eq] at sackedClear
+    obtain rfl := Library.ok_inj sackedClear
+    refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, ?_, ?_, ?_⟩⟩)
+    · show TcpLayerRetransmitTimeout.resendOf _ _ = _ ∨ (TcpLayerRetransmitTimeout.resendOf _ _ = _ ∧ _)
+      unfold TcpLayerRetransmitTimeout.resendOf TcpLayerRetransmitTimeout.zeroWindow
+      split
+      · rename_i zero
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at zero
+        exact Or.inr ⟨rfl, zero.1.1, zero.1.2⟩
+      · exact Or.inl rfl
+    · show TcpLayerRetransmitTimeout.nextFrom _ _ = _
+      unfold TcpLayerRetransmitTimeout.nextFrom
+      rfl
+    · intro notProbe agreedOn
+      cases cut with
+      | probe probing _ =>
         exfalso
-        exact hnot_zwp hzw
-      | .reno .. | .cubic .. =>
-        unfold TcpEffect.retransCwrOwed
-        rw [hecn_on]
-        exact ⟨rfl, rfl⟩
-  exact goRetrans _ ((TcpEffect.retransmit_timeout_effect iR iM eR eM c now c').mp h)
+        apply notProbe
+        simp only [TcpLayerRetransmitTimeout.probeOnly, TcpLayerRetransmitTimeout.zeroWindow,
+          Bool.and_eq_true, decide_eq_true_eq] at probing
+        exact probing.1
+      | reno =>
+        refine ⟨?_, rfl⟩
+        show TcpLayerRetransmitTimeout.cwrOwed _ = true
+        simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
+          TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn]
+      | cubic =>
+        refine ⟨?_, rfl⟩
+        show TcpLayerRetransmitTimeout.cwrOwed _ = true
+        simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
+          TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn]
 
 /-- RFC 3168 §§6.1.1–6.1.2: `output.Conn.outgoing` sets ECN header bits on
 outgoing segments:

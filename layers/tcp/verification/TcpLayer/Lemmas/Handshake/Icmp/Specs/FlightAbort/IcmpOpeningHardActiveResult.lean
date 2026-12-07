@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Icmp.HardIcmpClose
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,12 +198,13 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.tw_at_far := false
     reopen := reopen }
 
-/-- A hard ICMP error on an active open clears the row and its buffers, then
-refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
+/-- A hard ICMP error on a row that does not return to LISTEN clears the row and its
+buffers, then refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
 theorem hard_icmp_close_active_exact {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (opened : row.incarnation.opened = .Active) (reset : row.reset = .None) :
+    (row : conn.Conn B E) (stays : TcpLayerReturnsToListen.returnsToListen row = false)
+    (reset : row.reset = .None) :
     ∃ rs mask, rs.from_tw = false ∧
       icmp.Conn.hard_icmp_close bR bM eR eM row =
         ok ({ synSentAbortedRow row rs with incarnation.cold_mask := mask }) ∧
@@ -218,12 +220,12 @@ theorem hard_icmp_close_active_exact {B E : Type}
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
   have frame : cleared = synSentAbortedRow row rs := by
     simp only [cleared, shape, synSentAbortedRow, reset]
-  have closedRun := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
-    (.active (opened := opened) (close := close) (clearSend := TcpEffect.ring_clear_eq bR bM closed.send_buffer)
-      (clearRecv := TcpEffect.ring_clear_eq bR bM closed.recv_buffer)
-      (clearEarly := TcpEffect.runs_clear_eq eR eM closed.early) (refresh := refresh))
-  exact ⟨rs, mask, fromTw, by simpa only [frame] using closedRun,
-    by rw [← frame]; exact sound, kept.trans deferred⟩
+  have run := (TcpLayerHardIcmpClose.hard_icmp_close_effect bR bM eR eM row _).mpr
+    (.close ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM row).trans (congrArg ok stays))
+      close (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+      (TcpEffect.runs_clear_eq _ _ _) refresh)
+  exact ⟨rs, mask, fromTw, by rw [← frame]; exact run, by rw [← frame]; exact sound,
+    kept.trans deferred⟩
 
 #print axioms hard_icmp_close_active_exact
 
@@ -238,7 +240,7 @@ theorem icmp_opening_hard_active_result {B E : Type}
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived)
-    (active : row.incarnation.opened = .Active) (reset : row.reset = .None) :
+    (stays : TcpLayerReturnsToListen.returnsToListen row = false) (reset : row.reset = .None) :
     let marked := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     ∃ rs mask,
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
@@ -254,10 +256,10 @@ theorem icmp_opening_hard_active_result {B E : Type}
   have abort : (TcpEffect.icmpDisposition row msg v6 .Hard).1 = .Abort := by
     rcases opening with state | state <;>
       simp [TcpEffect.icmpDisposition, state]
-  have markedActive : marked.incarnation.opened = .Active := active
+  have markedStays : TcpLayerReturnsToListen.returnsToListen marked = false := stays
   have markedReset : marked.reset = .None := reset
   obtain ⟨rs, mask, reopen, closed, sound, deferred⟩ :=
-    hard_icmp_close_active_exact bR bM eR eM marked markedActive markedReset
+    hard_icmp_close_active_exact bR bM eR eM marked markedStays markedReset
   have disposition : TcpEffect.icmpDisposition row msg v6 .Hard = (.Abort, marked) := by
     apply Prod.ext
     · exact abort

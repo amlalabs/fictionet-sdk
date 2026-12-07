@@ -280,8 +280,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
       ∀ tk, lastKeepAliveTime a (proj tr) = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
   | .r2Timeout => TimerR2CloseCond cfg a tr t
-  | .r2ToListen => TimerR2CloseCond cfg a tr t ∧
-      phase a (proj tr) = .synReceived ∧ passiveOpen (proj tr) = true
+  | .r2ToListen => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = true
 
 theorem timerClose_proj_take_r2 {M : Type} (tr : List (Entry M)) (t : Nat) :
     (tr ++ timerCloseEntries t .r2Timeout).take (tr.length + 1) = tr ++ [Entry.timerExpired t] := by

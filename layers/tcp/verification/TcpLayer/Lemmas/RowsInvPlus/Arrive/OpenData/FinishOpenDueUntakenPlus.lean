@@ -244,7 +244,8 @@ theorem challenge_answered_of_available
     hrst5961, hsyn5961, beq_self_eq_true, Bool.or_true, Bool.true_and, Bool.and_true]
   rcases hflag with hr | ⟨hs, hnr⟩
   · simp [Rx.seg, hr]
-  · simp [Rx.seg, hs, hnr]
+  · have stays : relistens a p = false := by simp [relistens, hph]
+    simp [Rx.seg, hs, hnr, stays]
 
 end ClassifierPlus
 

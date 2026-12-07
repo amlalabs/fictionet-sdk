@@ -584,7 +584,8 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
       simpa using TcpLayerTopDataGeneralClassify.challengeOk_of rb key true
     exact TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced rb key a p _ env.phase env.time_wait
       hv1 hv2 (Or.inr (Or.inl hin))
-      (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_syn_challenge rb key a p _ .replyAck env.phase hpo hrst hsyn
+      (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_syn_challenge rb key a p _ .replyAck
+        (by unfold relistens; rw [hpo, Bool.and_false, Bool.false_and]) hrst hsyn
         hch)
 
 #print axioms actionOk_crossing

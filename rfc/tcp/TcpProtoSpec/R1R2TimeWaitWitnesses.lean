@@ -374,9 +374,9 @@ theorem r2_reached_no_close_rejected : ¬ R2Ok ecfgR agreed r2NoCloseTr := by
     (.timeoutsAndElapsed 4 500) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   have h13 := lt_of_inResponse hres
   have hk15 : k < 15 := by
-    rcases hk with hk | ⟨-, -, hk⟩ <;> exact (List.getElem?_eq_some_iff.1 hk).1
+    rcases hk with hk | ⟨-, hk⟩ <;> exact (List.getElem?_eq_some_iff.1 hk).1
   obtain rfl : k = 14 := by omega
-  rcases hk with hk | ⟨-, -, hk⟩ <;> cases hk
+  rcases hk with hk | ⟨-, hk⟩ <;> cases hk
 
 /-- R1 three retransmission timeouts, the user's R2
 one transmission, the connection closed at the first timeout. -/
@@ -628,10 +628,10 @@ theorem deferred_data_ecn_hold_no_r2_close_rejected :
     (by decide +kernel) (by decide +kernel)
   have later := lt_of_inResponse response
   have selected : k < 16 := by
-    rcases close with closed | ⟨_, _, closed⟩ <;>
+    rcases close with closed | ⟨_, closed⟩ <;>
       exact (List.getElem?_eq_some_iff.mp closed).1
   obtain rfl : k = 15 := by omega
-  rcases close with closed | ⟨_, _, closed⟩ <;> cases closed
+  rcases close with closed | ⟨_, closed⟩ <;> cases closed
 
 /-- A retransmission timeout while the stall's first segment (SND.UNA = 1002) is held by the
 layer below counts that segment as transmitted (RFC 6582 section 3.2 step 4): NewReno's

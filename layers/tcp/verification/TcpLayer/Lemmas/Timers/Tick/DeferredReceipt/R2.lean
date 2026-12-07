@@ -387,7 +387,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       exact hfirst)
   rcases hkind with rfl | rfl
   · exact hcore hcond
-  · exact ⟨hcore hcond.1, by rw [hproj]; exact hcond.2.1, by rw [hproj]; exact hcond.2.2⟩
+  · exact ⟨hcore hcond.1, by rw [hproj]; exact hcond.2⟩
 
 /-- Full RFC trace preservation for the deferred R2 abort close or return-to-LISTEN
 prefix (`[.negativeAdvice t]` + optional `[.report t .excessiveRetransmission]` +
@@ -572,13 +572,13 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact hece i x m hi ha heceF hmay hred c hc hcw
       (fun j hj1 hj2 e' he' => by cases e' <;> exact hno j hj1 hj2 _ he')
 
-/-- `TimerCloseCond .r2ToListen` on a passive `SYN-RECEIVED` waiting deferred handoff
-reaching `RtoR2Hit`. -/
+/-- `TimerCloseCond .r2ToListen` on a `SYN-RECEIVED` waiting deferred handoff reaching
+`RtoR2Hit` whose log returns to LISTEN (`relistens`). -/
 theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hst : row.state = .SynReceived) (hpass : passiveOpen inc.proto = true)
+    (hst : row.state = .SynReceived) (hrel : relistens inc.agreed inc.proto = true)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
@@ -594,9 +594,7 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
   exact ⟨deferred_r2_close_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-      hret hr2 armed,
-    by show phase inc.agreed inc.proto = .synReceived; rw [hrm.phase_eq]; simp [rowPhase, hst],
-    hpass⟩
+      hret hr2 armed, hrel⟩
 
 /-- When `RtoR2Hit` holds on a waiting deferred handoff, the R1 report threshold is
 also reached on the pre-expiry trace (since `retransmissions + 1 > 3 → retransmissions ≥ 3`). -/

@@ -582,13 +582,13 @@ theorem challengeAnswered_sr_rst (rb0 : Usize) (k0 : Std.Array U8 32#usize)
 
 theorem challengeAnswered_sr_syn (rb0 : Usize) (k0 : Std.Array U8 32#usize)
     {a : Agreed} {p : List Event} {x : Rx}
-    (hph : phase a p = .synReceived) (hpo : passiveOpen p = false)
+    (hph : phase a p = .synReceived) (stays : relistens a p = false)
     (hact : x.d.action = .replyAck)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true) :
     challengeAnswered (tcpLocalConfigOf rb0 k0) a p x = true := by
   unfold challengeAnswered tcpLocalConfigOf
-  rw [hph, hpo, hact, bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, hrst, hsyn]
+  rw [hph, stays, hact, bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, hrst, hsyn]
   rfl
 
 theorem nonProcExtra_of_challenge_owe {M : Type}

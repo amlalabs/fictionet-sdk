@@ -4170,7 +4170,7 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     probesAnswered a (proj (tr.take i)) = false →
     ∃ k t', inResponse tr i k = true ∧
       (tr[k]? = some (.wire (.closed t' .timeout)) ∨
-        (phase a (proj (tr.take i)) = .synReceived ∧ passiveOpen (proj (tr.take i)) = true ∧
+        (relistens a (proj (tr.take i)) = true ∧
           tr[k]? = some (.wire (.closed t' .toListenTimeout)))))
 
 /- RFC 9293 §3.8.4, verbatim:
@@ -6761,7 +6761,7 @@ def SynRequiresOpenOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool 
         listening pe.1 = true ∨ (reopened = true ∧ pe.1.all Entry.setting = true) ∨
         activeOpening pe.1 = true) ∧
       ((peerSyn (proj pe.1)).isNone = true → x.seg.isSyn = true → x.d.action = .process →
-        x.d.activeOpen = openedActively pe.1)
+        x.d.activeOpen = openedActively pe.1 ∧ x.d.reopen = (reopened && pe.1.all Entry.setting))
     | _ => True
 
 /- RFC 9293 §3.10.1 (LISTEN STATE), verbatim:
@@ -8036,7 +8036,7 @@ def challengeAnswered (lcfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx
   x.d.action == .replyAck && x.d.verdict != .rejectSendAck && x.d.verdict != .dropMissingTs &&
   ((x.seg.header.flags.rst && lcfg.rfc5961Rst) ||
     (x.seg.header.flags.syn && !x.seg.header.flags.rst && lcfg.rfc5961Syn &&
-      !(phase a p == .synReceived && passiveOpen p)))
+      !relistens a p))
 
 /- RFC 5961 §7, verbatim:
 

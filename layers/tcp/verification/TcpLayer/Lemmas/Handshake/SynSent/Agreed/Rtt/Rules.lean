@@ -295,7 +295,8 @@ theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
     take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
     take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
-    TcpLayerTopDataAgreedIndep.phase_agreed_indep a a'] using H
+    TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, for any `Agreed` before a segment is

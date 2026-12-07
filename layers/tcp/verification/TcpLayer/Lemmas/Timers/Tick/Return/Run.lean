@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRun`): the R2 returns of `Conn::tick`, run
 
@@ -33,7 +34,8 @@ SYN-ACK outstanding runs `retransmit_timeout`. When R2 is reached there (`R2Hit`
 takes the R1 marks (`R1Marked`: negative advice owed, and the first time with reports on the
 excessive-retransmission report), then
 
-* `ReturnListen`, the row was opened passively and is not a TIME-WAIT reopen: `listen_again`
+* `ReturnListen`, the row returns to LISTEN (opened passively, the user has not called CLOSE)
+  and is not a TIME-WAIT reopen: `listen_again`
   puts it back in LISTEN (`tick_return_listen_run`);
 * `ReturnTimeWait`, the row reopened a saved TIME-WAIT: `restore_time_wait` puts that back,
   and the row is deleted (`close_row`, report `Normal`) when its 2 MSL already ran out
@@ -122,11 +124,12 @@ structure ReturnDue (row : conn.Conn B E) (now : U64) : Prop where
   outstanding : row.send.una.val < row.send.max.val
   r2_hit : R2Hit row now
 
-/-- The R2 return to LISTEN: opened passively, not a TIME-WAIT reopen. -/
+/-- The R2 return to LISTEN: not a TIME-WAIT reopen, and the row returns to
+LISTEN (`returns_to_listen`: opened passively, the user has not called CLOSE). -/
 def ReturnListen (row : conn.Conn B E) (now : U64) : Prop :=
   ReturnDue row now ∧
   ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-  row.opened = conn.Opened.Passive
+  TcpLayerReturnsToListen.returnsToListen row = true
 
 /-- The R2 return to the saved TIME-WAIT. -/
 def ReturnTimeWait (row : conn.Conn B E) (now : U64) : Prop :=
@@ -297,7 +300,7 @@ theorem retransmit_r2_spec
               = ok row2) ∧
           (b4 = false → row2 = self1)) ∧
       (rowI.state = .SynReceived ∧ ¬ (rowI.reopen.from_tw = true ∧ rowI.reopen.saved.isSome = true) ∧
-        rowI.opened = conn.Opened.Passive →
+        TcpLayerReturnsToListen.returnsToListen rowI = true →
         arrive.Conn.listen_again bR bM eR eM rowR1 = ok row2) := by
   have keptIdleFields := idleKept_fields hk
   have hprb := idleKept_probe hk
@@ -339,12 +342,13 @@ theorem tick_return_listen_run
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have hop : rowI.opened = row.opened := by
+  have hback : TcpLayerReturnsToListen.returnsToListen rowI =
+      TcpLayerReturnsToListen.returnsToListen row := by
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have hl := hla ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1,
-    by rw [hop]; exact hdue.2.2⟩
+    by rw [hback]; exact hdue.2.2⟩
   obtain ⟨rs, row', _, hla', hrow', _, hwk, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM rowR1
   rw [hl] at hla'

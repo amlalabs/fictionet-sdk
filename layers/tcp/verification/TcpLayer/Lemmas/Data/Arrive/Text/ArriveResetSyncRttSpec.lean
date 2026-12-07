@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,95 +143,55 @@ theorem arrive_reset_sync_spec {B E : Type}
       c'.generation = c.generation ∧
       c'.ends = c.ends ∧
       c'.now = c.now := by
-  unfold arrive.Conn.reset
-  have hbody : ∀ (s : conn.State) (o : conn.Opened),
-      s = c.incarnation.state → o = c.incarnation.opened →
-      ∃ c', (do
-        let self1 ← (do
-          let self2 ← arrive.Conn.close_row bR bM eR eM
-            { c with incarnation.state := s, incarnation.opened := o,
-                     reports := { c.reports with close := .Aborted, pending := true } }
-          let r ← ring.Ring.clear bR bM self2.send_buffer
-          let r1 ← ring.Ring.clear bR bM self2.recv_buffer
-          let r2 ← assemble.Runs.clear eR eM self2.early
-          let r3 ← assemble.Runs.clear eR eM self2.sacked
-          ok { self2 with
-            send_buffer := r
-            recv_buffer := r1, early := r2
-            sacked := r3 })
-        let self3 ← conn.Conn.refresh_cold_mask bR bM eR eM self1
-        ok { self3 with changed := true }) = ok c' ∧
-        c'.state = .Closed ∧ c'.ack_owed = false ∧ c'.changed = true ∧
-        c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
-        c'.send_buffer.len = 0#usize ∧ c'.recv_buffer.len = 0#usize ∧
-        c'.early.len = 0#usize ∧ c'.sacked.len = 0#usize ∧
-        c'.reports.close = .Aborted ∧ c'.reports.pending = true ∧
-        RingWf lwB c'.send_buffer ∧ RingWf lwB c'.recv_buffer ∧
-        c'.send_buffer.storage = c.send_buffer.storage ∧
-        c'.recv_buffer.storage = c.recv_buffer.storage ∧
-        c'.early.rows = c.early.rows ∧
-        c'.sacked.rows = c.sacked.rows ∧
-        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-        c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now := by
-    intro s o hs ho
-    subst hs; subst ho
-    obtain ⟨c2, hc2, hc2eq, -, hdef2⟩ := arrive_close_row_spec bR bM eR eM
-      { c with reports := { c.reports with close := .Aborted, pending := true } }
-    have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq]
-    have hc2_rx : c2.recv_buffer = c.recv_buffer := by rw [hc2eq]
-    obtain ⟨rtx, hrtx, hrtx_st, -, hrtx_len, hrtx_wf, -⟩ :=
-      ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
-    obtain ⟨rrx, hrrx, hrrx_st, -, hrrx_len, hrrx_wf, -⟩ :=
-      ring_clear_spec lwB c2.recv_buffer (by rw [hc2_rx]; exact hwf_rx)
-    have hcl_early : assemble.Runs.clear eR eM c2.early = ok { c2.early with len := 0#usize, dropped := 0#u64 } :=
-      TcpEffect.runs_clear_eq eR eM c2.early
-    have hcl_sack : assemble.Runs.clear eR eM c2.sacked = ok { c2.sacked with len := 0#usize, dropped := 0#u64 } :=
-      TcpEffect.runs_clear_eq eR eM c2.sacked
-    set c1 := { c2 with
-      send_buffer := rtx
-      recv_buffer := rrx, early := { c2.early with len := 0#usize, dropped := 0#u64 }
-      sacked := { c2.sacked with len := 0#usize, dropped := 0#u64 } }
-    obtain ⟨c3, hc3, hc3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM c1
-    dsimp only [c1] at hc3
-    let c0_dup : conn.Conn B E :=
-      { c with
-        incarnation.state := c.state
-        incarnation.opened := c.opened
-        reports := { c.reports with close := .Aborted, pending := true } }
-    let c0_ref : conn.Conn B E :=
-      { c with reports := { c.reports with close := .Aborted, pending := true } }
-    have hrec_id : c0_dup = c0_ref := rfl
-    dsimp only [c0_dup, c0_ref] at hrec_id
-    simp only [hrec_id, hc2, hrtx, hrrx, hcl_early, hcl_sack, bind_ok]
-    rw [hc3, bind_ok]
-    refine ⟨{ c3 with changed := true }, rfl, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; exact hrtx_len
-    · rw [hc3eq]; exact hrrx_len
-    · rw [hc3eq]
-    · rw [hc3eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; exact hrtx_wf
-    · rw [hc3eq]; exact hrrx_wf
-    · rw [hc3eq]; dsimp only [c1]; rw [hrtx_st, hc2_tx]
-    · rw [hc3eq]; dsimp only [c1]; rw [hrrx_st, hc2_rx]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · show (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0; rw [hdef3]; exact hdef2
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-    · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-  cases hst : c.incarnation.state with
-  | SynReceived => exact absurd hst hne
-  | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    cases hop : c.incarnation.opened <;> cases hsav : c.reopen.saved <;>
-      simpa only [conn.ReopenState.has_saved_eq, hsav, lift, bind_ok, uncurry_apply_pair,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte] using hbody _ _ hst.symm hop.symm
+  have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
+    cases hst : c.incarnation.state <;> first | exact absurd hst hne | rfl
+  have reported : TcpLayerReset.reported c =
+      { c with reports := { c.reports with close := .Aborted, pending := true } } := by
+    simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
+      ↓reduceIte]
+  obtain ⟨c2, hc2, hc2eq, -, hdef2⟩ := arrive_close_row_spec bR bM eR eM
+    { c with reports := { c.reports with close := .Aborted, pending := true } }
+  rw [← reported] at hc2
+  have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq]
+  have hc2_rx : c2.recv_buffer = c.recv_buffer := by rw [hc2eq]
+  obtain ⟨rtx, hrtx, hrtx_st, -, hrtx_len, hrtx_wf, -⟩ :=
+    ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
+  obtain ⟨rrx, hrrx, hrrx_st, -, hrrx_len, hrrx_wf, -⟩ :=
+    ring_clear_spec lwB c2.recv_buffer (by rw [hc2_rx]; exact hwf_rx)
+  have hcl_early : assemble.Runs.clear eR eM c2.early = ok { c2.early with len := 0#usize, dropped := 0#u64 } := rfl
+  have hcl_sack : assemble.Runs.clear eR eM c2.sacked = ok { c2.sacked with len := 0#usize, dropped := 0#u64 } := rfl
+  set c1 := { c2 with
+    send_buffer := rtx
+    recv_buffer := rrx, early := { c2.early with len := 0#usize, dropped := 0#u64 }
+    sacked := { c2.sacked with len := 0#usize, dropped := 0#u64 } }
+  obtain ⟨c3, hc3, hc3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM c1
+  dsimp only [c1] at hc3
+  have run := TcpLayerReset.ResetRun.close (iR := bR) (iM := bM) (eR := eR) (eM := eM) (row := c)
+    (TcpLayerTier1.reopen_has_saved_eq _) (by simp [notSynRcvd])
+    (TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM c) (by simp [notSynRcvd])
+    hc2 hrtx hrrx hcl_early hcl_sack hc3
+  refine ⟨{ c3 with changed := true }, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr run,
+    ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; exact hrtx_len
+  · rw [hc3eq]; exact hrrx_len
+  · rw [hc3eq]
+  · rw [hc3eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; exact hrtx_wf
+  · rw [hc3eq]; exact hrrx_wf
+  · rw [hc3eq]; dsimp only [c1]; rw [hrtx_st, hc2_tx]
+  · rw [hc3eq]; dsimp only [c1]; rw [hrrx_st, hc2_rx]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · show (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0; rw [hdef3]; exact hdef2
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
 
 theorem arrive_reset_sync_rtt_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -252,28 +213,16 @@ theorem arrive_reset_sync_rtt_spec {B E : Type}
     htxs, hrxs, hes, hss, -, hgen, hends, hnow⟩ :=
     arrive_reset_sync_spec lwB lwE c hne hwf_tx hwf_rx
   have hrtt : c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt := by
-    unfold arrive.Conn.reset at hc'
-    cases hs : c.incarnation.state <;> cases ho : c.incarnation.opened <;>
-      cases hsav : c.reopen.saved <;>
-      simp [conn.Conn.state, conn.ReopenState.has_saved_eq, hs, ho, hsav, lift, bind_ok] at hne hc'
-    all_goals
-      obtain ⟨c2, hc2, hc'⟩ := bind_ok_inv hc'
-      obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
-      obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
-      obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
-      obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
-      obtain ⟨c4, hc4, hc4eq, -⟩ := arrive_close_row_spec bR bM eR eM
-        { c with
-          incarnation.state := c.incarnation.state,
-          incarnation.opened := c.incarnation.opened,
-          reports := { c.reports with close := .Aborted, pending := true } }
-      rw [hs, ho] at hc4
-      rw [hc4] at hc2; obtain rfl := ok_inj hc2
-      obtain ⟨c2', hc2', hc2'eq, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-      rw [hc2', bind_ok] at hc'
-      have hc'eq := ok_inj hc'
-      rw [← hc'eq, hc2'eq, hc4eq]
-      exact ⟨rfl, rfl⟩
+    obtain ⟨cl, _, _, _, _, _, closeRow, -, -, -, -, refresh, rfl⟩ :=
+      TcpLayerReset.reset_closes bR bM eR eM ((TcpLayerReset.reset_effect bR bM eR eM c c').mp hc') hne
+    obtain ⟨c4, hc4, hc4eq, -⟩ := arrive_close_row_spec bR bM eR eM (TcpLayerReset.reported c)
+    have e : cl = c4 := ok_inj (closeRow.symm.trans hc4)
+    subst e
+    obtain ⟨_, hx⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refresh
+    subst hx
+    have e1 := congrArg (fun y : conn.Conn B E => y.incarnation.rtt_config) hc4eq
+    have e2 := congrArg (fun y : conn.Conn B E => y.incarnation.rtt) hc4eq
+    exact ⟨e1, e2⟩
   exact ⟨c', hc', hst, hack, hsack, hrep, htx, hrx, htxs, hrxs, hes, hss,
     hrtt.1, hrtt.2, hgen, hends, hnow⟩
 

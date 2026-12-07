@@ -536,6 +536,11 @@ theorem go_slice_match_fields
     intro state
     rw [t_st] at state
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
+  by_cases hreopenLog : f = .syn_recv_reopen_log
+  · subst f
+    intro state
+    rw [t_st] at state
+    rcases hest with e | e | e <;> rw [e] at state <;> cases state
   by_cases hresumed : f = .syn_recv_not_resumed
   · subst f
     intro state
@@ -786,7 +791,7 @@ theorem go_slice_match_fields
       (by rw [rowEq]) (by rw [rowEq])
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
-    hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
+    hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
     hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew).elim
 

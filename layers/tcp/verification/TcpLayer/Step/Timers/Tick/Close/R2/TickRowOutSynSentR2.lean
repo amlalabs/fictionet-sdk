@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,7 +74,7 @@ theorem tick_row_out_r2_with_reads
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)))
+        TcpLayerReturnsToListen.returnsToListen row = true)))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -104,7 +105,7 @@ theorem tick_row_out_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)))
+        TcpLayerReturnsToListen.returnsToListen row = true)))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
@@ -130,7 +131,7 @@ theorem tick_row_out_syn_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        row.opened = conn.Opened.Passive)))
+        TcpLayerReturnsToListen.returnsToListen row = true)))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness

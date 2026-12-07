@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,7 +172,7 @@ theorem synRecv_due_tick_plus_branch
         current.state = .Closed ∨
         (current.state = .TimeWait ∧ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) ∨
         (current.state = .Listen ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-          row.opened = conn.Opened.Passive)) := by
+          TcpLayerReturnsToListen.returnsToListen row = true)) := by
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -334,7 +335,7 @@ theorem synRecv_due_tick_plus_branch
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
             exact ⟨true, after, row1, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed row1 hcl, fun _ => Or.inl hcl⟩
-        · by_cases hpassive : row.opened = conn.Opened.Passive
+        · by_cases hpassive : TcpLayerReturnsToListen.returnsToListen row = true
           · -- Branch 3: R2 passive return to LISTEN (keeps `.Listen` or closes on conflict).
             obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
               TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
@@ -406,12 +407,13 @@ theorem synRecv_due_tick_plus_branch
                   ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
               exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
                 ⟨rows', hrec'⟩, nb', due', atNow, onTime',
-                .listen cur hlis hnowEq hwakeFar hportEq hboundEq hpassive hnotTwRow,
+                .listen cur hlis hnowEq hwakeFar hportEq hboundEq
+                  ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hpassive).1 hnotTwRow,
                 fun _ => Or.inr (Or.inr ⟨hlis, hsaved, hpassive⟩)⟩
           · -- Branch 4: R2 active abort (`closed = true`).
             have hnsr : ¬ (row.state = .SynReceived ∧
                 ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                  row.opened = conn.Opened.Passive)) := by
+                  TcpLayerReturnsToListen.returnsToListen row = true)) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
               TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs

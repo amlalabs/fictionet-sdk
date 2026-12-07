@@ -495,6 +495,14 @@ theorem call_close_sync
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
         rw [hr1_eq']; exact hm.syn_recv_reopened hsr0 hre
+    case syn_recv_reopen_log =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_reopen_log
+      exact fun hsr1 => by
+        have hsr0 : r.state = .SynReceived := by
+          rw [hr1_eq'] at hsr1
+          rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
+        rw [hinc1_proto, reopenedLog_snoc_closeRequested, hr1_eq']
+        exact hm.syn_recv_reopen_log hsr0
     case syn_recv_not_resumed =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_not_resumed
       exact fun hsr1 => by

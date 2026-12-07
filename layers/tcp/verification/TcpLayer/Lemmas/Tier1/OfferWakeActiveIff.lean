@@ -56,6 +56,7 @@ import Library
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -492,7 +493,7 @@ theorem restore_time_wait_fields {B E : Type}
        rw [← ok_inj h]
        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
 
-private theorem close_row_fields {B E : Type}
+theorem close_row_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : arrive.Conn.close_row iR iM eR eM c = ok c') :
@@ -559,400 +560,6 @@ theorem arm_idle_update {B E : Type}
         timers := timers, keep_alive_at := keepAlive, user_timeout_at := userTimeout } } := by
   rw [TcpEffect.arm_idle_eq] at run
   exact ⟨_, _, _, (ok_inj run).symm⟩
-
-theorem r1_r2_thresholds_rfc {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (now : U64)
-    (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
-    let syn : Bool := decide (c.incarnation.send.una = c.incarnation.send.iss)
-    let since : U64 :=
-      if !syn && c.incarnation.send.window == 0#u64 then c.incarnation.retrans.probe_since else c.incarnation.retrans.retry_since
-    let r2 : U64 := if syn then c.incarnation.retrans.r2_syn_ms else c.settings.r2_ms
-    let elapsed : Nat := now.val - since.val
-    let counted := core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8
-    let zwpAnswered : Prop :=
-      c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧ syn = false
-    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
-        r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
-      (c.incarnation.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true →
-        c'.incarnation.state = .TimeWait ∨
-          (c'.incarnation.state = .Closed ∧ c'.reports.close = .Normal ∧ c'.reports.pending = true)) ∧
-      (c.incarnation.state = .SynReceived ∧ ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
-        c.incarnation.opened = .Passive →
-        c'.incarnation.state = .Listen) ∧
-      (¬ (c.incarnation.state = .SynReceived ∧
-          ((c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∨ c.incarnation.opened = .Passive)) →
-        c'.incarnation.state = .Closed ∧
-        c'.reports.close = .Aborted ∧
-        c'.reports.pending = true ∧
-        c'.send_buffer.len = 0#usize ∧
-        c'.recv_buffer.len = 0#usize ∧
-        c'.early.len = 0#usize ∧
-        c'.sacked.len = 0#usize)) ∧
-    (zwpAnswered → c'.incarnation.state = c.incarnation.state) ∧
-    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
-        ¬ zwpAnswered) →
-      c'.incarnation.retrans.r1_advised = true ∧
-      c'.incarnation.retrans.negative_advice_owed = true ∧
-      (c.incarnation.retrans.r1_advised = false → c.settings.reports = .On →
-        c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
-    (180000 ≤ conn.RetransLimits.DEFAULT.r2_syn_ms.val ∧
-      3 ≤ conn.R1_RETRANSMISSIONS.val ∧
-      TcpProtoSpec.Threshold.lt
-        (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
-        (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val)) := by
-  dsimp only
-  have clear_fields : ∀ (self1 : conn.Conn B E),
-      conn.Conn.clear_limited_transmit iR iM eR eM c = ok self1 →
-      self1.incarnation.send = c.incarnation.send ∧ self1.incarnation.retrans = c.incarnation.retrans ∧
-      self1.incarnation.probe_answered = c.incarnation.probe_answered ∧ self1.incarnation.state = c.incarnation.state ∧
-      self1.reopen = c.reopen ∧ self1.incarnation.opened = c.incarnation.opened ∧ self1.reports = c.reports ∧
-      self1.settings = c.settings := by
-    intro self1 clearRun
-    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hzwp_eq : (TcpEffect.retransZeroWindow c && TcpEffect.retransProbeAnswered c) = true ↔
-      (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-        decide (c.incarnation.send.una = c.incarnation.send.iss) = false) := by
-    unfold TcpEffect.retransZeroWindow TcpEffect.retransProbeAnswered
-    cases hp : c.incarnation.probe_answered <;>
-      by_cases hs : c.incarnation.send.una = c.incarnation.send.iss <;>
-      by_cases hw : c.incarnation.send.window = 0#u64 <;>
-      simp [hs, hw]
-  have hsince_def : TcpEffect.retransSince c =
-      (if !(decide (c.incarnation.send.una = c.incarnation.send.iss)) && (c.incarnation.send.window == 0#u64)
-       then c.incarnation.retrans.probe_since else c.incarnation.retrans.retry_since) := by
-    unfold TcpEffect.retransSince TcpEffect.retransZeroWindow
-    by_cases hs : c.incarnation.send.una = c.incarnation.send.iss <;>
-      by_cases hw : c.incarnation.send.window = 0#u64 <;>
-      simp [hs, hw]
-  have hr2_def : TcpEffect.retransR2Ms c =
-      (if decide (c.incarnation.send.una = c.incarnation.send.iss)
-        then c.incarnation.retrans.r2_syn_ms else c.settings.r2_ms) := by
-    unfold TcpEffect.retransR2Ms
-    by_cases hs : c.incarnation.send.una = c.incarnation.send.iss <;> simp [hs]
-  have hr1_of :
-      (TcpEffect.retransSince c).val < seq.FAR.val ∧
-      conn.R1_RETRANSMISSIONS.val ≤
-        (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8).val ∧
-      ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-        decide (c.incarnation.send.una = c.incarnation.send.iss) = false) →
-      TcpEffect.retransR1Reached c = true := by
-    rintro ⟨hfin, hr1, hnz⟩
-    have h1 : decide (TcpEffect.retransSince c < seq.FAR) = true := decide_eq_true hfin
-    have hnzb : (TcpEffect.retransZeroWindow c && TcpEffect.retransProbeAnswered c) = false :=
-      Bool.eq_false_iff.mpr (fun h => hnz (hzwp_eq.mp h))
-    have hcounts : TcpEffect.retransCounts c = true := by
-      unfold TcpEffect.retransCounts
-      rw [h1, hnzb]
-      rfl
-    have hcnt : TcpEffect.retransCount c =
-        core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8 := by
-      simp [TcpEffect.retransCount, hcounts]
-    unfold TcpEffect.retransR1Reached
-    have h2 : decide (TcpEffect.retransCount c >= conn.R1_RETRANSMISSIONS) = true := by
-      rw [hcnt]; exact decide_eq_true (by change conn.R1_RETRANSMISSIONS.val ≤ _; exact hr1)
-    rw [h1, h2, hnzb]
-    rfl
-  have hr1_post :
-      (TcpEffect.retransSince c).val < seq.FAR.val ∧
-      conn.R1_RETRANSMISSIONS.val ≤
-        (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8).val ∧
-      ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-        decide (c.incarnation.send.una = c.incarnation.send.iss) = false) →
-      TcpEffect.retransR1Advised c = true ∧
-      TcpEffect.retransNegativeAdvice c = true ∧
-      (c.incarnation.retrans.r1_advised = false → c.settings.reports = .On →
-        (TcpEffect.retransReports c).r1 = true ∧ (TcpEffect.retransReports c).pending = true) := by
-    intro hprem
-    have hr := hr1_of hprem
-    refine ⟨by simp [TcpEffect.retransR1Advised, hr], by simp [TcpEffect.retransNegativeAdvice, hr],
-      fun hf hon => ?_⟩
-    simp [TcpEffect.retransReports, hr, hf, hon]
-  have hr2_iff : ∀ elapsed, seq.sub0 now (TcpEffect.retransSince c) = ok elapsed →
-      (TcpEffect.retransR2Expired c elapsed = true ↔
-        ((TcpEffect.retransSince c).val < seq.FAR.val ∧
-          conn.R1_RETRANSMISSIONS.val <
-            (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8).val ∧
-          (TcpEffect.retransR2Ms c).val < seq.FAR.val ∧
-          (TcpEffect.retransR2Ms c).val ≤ now.val - (TcpEffect.retransSince c).val ∧
-          ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-            decide (c.incarnation.send.una = c.incarnation.send.iss) = false))) := by
-    intro elapsed hel
-    obtain ⟨r, hr, hrv⟩ := sub0_eq now (TcpEffect.retransSince c)
-    rw [hr] at hel
-    have hel_val : elapsed.val = now.val - (TcpEffect.retransSince c).val := by
-      rw [← ok_inj hel, hrv]
-    constructor
-    · intro hexp
-      unfold TcpEffect.retransR2Expired at hexp
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hexp
-      obtain ⟨⟨⟨⟨hfin, hcnt⟩, hr2f⟩, helge⟩, hnz⟩ := hexp
-      have hnz' : ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-          decide (c.incarnation.send.una = c.incarnation.send.iss) = false) :=
-        fun h => hnz (Bool.and_eq_true _ _ |>.mp (hzwp_eq.mpr h))
-      have hcounts : TcpEffect.retransCounts c = true := by
-        unfold TcpEffect.retransCounts
-        have hnz_b : (TcpEffect.retransZeroWindow c && TcpEffect.retransProbeAnswered c) = false :=
-          Bool.eq_false_iff.mpr (fun h => hnz' (hzwp_eq.mp h))
-        simp [hfin, hnz_b]
-      have hcnt_eq : TcpEffect.retransCount c =
-          core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8 := by
-        simp [TcpEffect.retransCount, hcounts]
-      rw [hcnt_eq] at hcnt
-      have helge' : (TcpEffect.retransR2Ms c).val ≤ elapsed.val := helge
-      rw [hel_val] at helge'
-      exact ⟨hfin, hcnt, hr2f, helge', hnz'⟩
-    · rintro ⟨hfin, hcnt, hr2f, helge, hnz⟩
-      have hnz_b : ¬ ((TcpEffect.retransZeroWindow c && TcpEffect.retransProbeAnswered c) = true) :=
-        fun h => hnz (hzwp_eq.mp h)
-      have hcounts : TcpEffect.retransCounts c = true := by
-        unfold TcpEffect.retransCounts
-        simp [decide_eq_true hfin, hnz_b]
-      have hcnt_eq : TcpEffect.retransCount c =
-          core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8 := by
-        simp [TcpEffect.retransCount, hcounts]
-      unfold TcpEffect.retransR2Expired
-      simp only [Bool.and_eq_true, decide_eq_true_eq, hcnt_eq]
-      have helge' : elapsed ≥ TcpEffect.retransR2Ms c := by
-        change (TcpEffect.retransR2Ms c).val ≤ elapsed.val
-        rwa [hel_val]
-      exact ⟨⟨⟨⟨hfin, hcnt⟩, hr2f⟩, helge'⟩,
-        fun h => hnz (hzwp_eq.mp (Bool.and_eq_true _ _ |>.mpr h))⟩
-  have hdef := retrans_limits_default_rfc
-  have hsame_helpers : ∀ (self1 : conn.Conn B E),
-      self1.incarnation.send = c.incarnation.send →
-      self1.incarnation.retrans = c.incarnation.retrans →
-      self1.incarnation.probe_answered = c.incarnation.probe_answered →
-      self1.incarnation.state = c.incarnation.state →
-      self1.reopen = c.reopen →
-      self1.incarnation.opened = c.incarnation.opened →
-      self1.reports = c.reports →
-      self1.settings = c.settings →
-      TcpEffect.retransZeroWindow self1 = TcpEffect.retransZeroWindow c ∧
-      TcpEffect.retransSince self1 = TcpEffect.retransSince c ∧
-      TcpEffect.retransR2Ms self1 = TcpEffect.retransR2Ms c ∧
-      TcpEffect.retransProbeAnswered self1 = TcpEffect.retransProbeAnswered c ∧
-      TcpEffect.retransCounts self1 = TcpEffect.retransCounts c ∧
-      TcpEffect.retransCount self1 = TcpEffect.retransCount c ∧
-      TcpEffect.retransR1Reached self1 = TcpEffect.retransR1Reached c ∧
-      TcpEffect.retransR1Advised self1 = TcpEffect.retransR1Advised c ∧
-      TcpEffect.retransNegativeAdvice self1 = TcpEffect.retransNegativeAdvice c ∧
-      TcpEffect.retransReports self1 = TcpEffect.retransReports c ∧
-      (∀ e, TcpEffect.retransR2Expired self1 e = TcpEffect.retransR2Expired c e) := by
-    intro self1 h1 h2 h3 h4 h5 h6 h7 h8
-    have hzw : TcpEffect.retransZeroWindow self1 = TcpEffect.retransZeroWindow c := by
-      unfold TcpEffect.retransZeroWindow; rw [h1]
-    have hsn : TcpEffect.retransSince self1 = TcpEffect.retransSince c := by
-      unfold TcpEffect.retransSince; rw [hzw, h2]
-    have hr2 : TcpEffect.retransR2Ms self1 = TcpEffect.retransR2Ms c := by
-      unfold TcpEffect.retransR2Ms; rw [h1, h2, h8]
-    have hpa : TcpEffect.retransProbeAnswered self1 = TcpEffect.retransProbeAnswered c := by
-      unfold TcpEffect.retransProbeAnswered; rw [h3]
-    have hcs : TcpEffect.retransCounts self1 = TcpEffect.retransCounts c := by
-      unfold TcpEffect.retransCounts; rw [hsn, hzw, hpa]
-    have hc : TcpEffect.retransCount self1 = TcpEffect.retransCount c := by
-      unfold TcpEffect.retransCount; rw [hcs, h2]
-    have hr1 : TcpEffect.retransR1Reached self1 = TcpEffect.retransR1Reached c := by
-      unfold TcpEffect.retransR1Reached; rw [hsn, hc, hzw, hpa]
-    refine ⟨hzw, hsn, hr2, hpa, hcs, hc, hr1, ?_, ?_, ?_, ?_⟩
-    · unfold TcpEffect.retransR1Advised; rw [hr1, h2]
-    · unfold TcpEffect.retransNegativeAdvice; rw [hr1, h2]
-    · unfold TcpEffect.retransReports; rw [hr1, h2, h8, h7]
-    · intro e; unfold TcpEffect.retransR2Expired; rw [hsn, hc, hr2, hzw, hpa]
-  match (TcpEffect.retransmit_timeout_effect iR iM eR eM c now c').mp h with
-  | .restore_time_wait (self1 := self1) (elapsed := elapsed)
-      (clear_ok := clearRun) (elapsed_ok := hel) (r2_expired := hr2)
-      (has_saved := hsaved) (restore_ok := hres) .. =>
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := clear_fields self1 clearRun
-    obtain ⟨_, hsn, _, _, _, _, _, hr1a_eq, hneg_eq, hrep_eq, hr2_eq⟩ :=
-      hsame_helpers self1 s1 s2 s3 s4 s5 s6 s7 s8
-    rw [hsn] at hel
-    rw [hr2_eq] at hr2
-    have hcond_p := (hr2_iff elapsed hel).mp hr2
-    have hsaved_some : c.reopen.saved.isSome = true := by
-      rw [← s5]; rw [reopen_has_saved_eq] at hsaved; exact ok_inj hsaved
-    unfold arrive.Conn.restore_time_wait_at at hres
-    obtain ⟨self2, hrtw_eq, hres⟩ := bind_ok_inv hres
-    obtain ⟨hs1_st, hs1_r1a, hs1_neg, hs1_r1, hs1_pend, _⟩ :=
-      restore_time_wait_fields iR iM eR eM _ self2 hrtw_eq (by rw [s5]; exact hsaved_some)
-    obtain ⟨b4, -, hres⟩ := bind_ok_inv hres
-    have hr1a_val : (TcpEffect.retransAged self1).incarnation.retrans.r1_advised =
-        TcpEffect.retransR1Advised c := hr1a_eq
-    have hneg_val : (TcpEffect.retransAged self1).incarnation.retrans.negative_advice_owed =
-        TcpEffect.retransNegativeAdvice c := hneg_eq
-    have hrep_val : (TcpEffect.retransAged self1).reports = TcpEffect.retransReports c := hrep_eq
-    split at hres
-    · obtain ⟨hc'_st, hc'_rxt, hc'_rep⟩ := close_row_fields iR iM eR eM _ c' hres
-      refine ⟨fun _ => ⟨fun _ => Or.inr ⟨hc'_st, by rw [hc'_rep], by rw [hc'_rep]⟩,
-        fun h2 => absurd ⟨by rwa [← s5], hsaved_some⟩ h2.2.1,
-        fun h3 => absurd ⟨by rwa [← s4], Or.inl ⟨by rwa [← s5], hsaved_some⟩⟩ h3⟩,
-        fun hz => False.elim (hcond_p.2.2.2.2 hz),
-        fun hr1 => by
-          obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-          refine ⟨by rw [hc'_rxt, hs1_r1a, hr1a_val]; exact hb1,
-            by rw [hc'_rxt, hs1_neg, hneg_val]; exact hb2, fun h1 h2 =>
-            ⟨by rw [hc'_rep]; dsimp only; rw [hs1_r1, hrep_val]; exact (hrep h1 h2).1,
-             by rw [hc'_rep]⟩⟩,
-        ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-    · have hc' := ok_inj hres
-      rw [← hc']
-      refine ⟨fun _ => ⟨fun _ => Or.inl hs1_st,
-        fun h2 => absurd ⟨by rwa [← s5], hsaved_some⟩ h2.2.1,
-        fun h3 => absurd ⟨by rwa [← s4], Or.inl ⟨by rwa [← s5], hsaved_some⟩⟩ h3⟩,
-        fun hz => False.elim (hcond_p.2.2.2.2 hz),
-        fun hr1 => by
-          obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-          exact ⟨hs1_r1a.trans (hr1a_val.trans hb1), hs1_neg.trans (hneg_val.trans hb2),
-            fun h1 h2 => ⟨hs1_r1.trans (by rw [hrep_val]; exact (hrep h1 h2).1),
-              hs1_pend.trans (by rw [hrep_val]; exact (hrep h1 h2).2)⟩⟩,
-        ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-  | .listen_again (self1 := self1) (elapsed := elapsed)
-      (clear_ok := clearRun) (elapsed_ok := hel) (r2_expired := hr2)
-      (has_saved := hsaved) (not_restore := hnr)
-      (listen_ok := hlis) .. =>
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := clear_fields self1 clearRun
-    obtain ⟨_, hsn, _, _, _, _, _, hr1a_eq, hneg_eq, hrep_eq, hr2_eq⟩ :=
-      hsame_helpers self1 s1 s2 s3 s4 s5 s6 s7 s8
-    rw [hsn] at hel
-    rw [hr2_eq] at hr2
-    have hcond_p := (hr2_iff elapsed hel).mp hr2
-    have hno_rtw_p : ¬ (c.incarnation.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-      rintro ⟨_, hftw, hs⟩
-      rw [reopen_has_saved_eq] at hsaved
-      obtain rfl := ok_inj hsaved
-      rw [s5, hftw, hs] at hnr
-      cases hnr
-    unfold arrive.Conn.listen_again at hlis
-    obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-    obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-    obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-    obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-    simp only [lift, bind_ok] at hlis
-    have hc' := ok_inj hlis
-    rw [← hc']
-    refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun _ => rfl,
-      fun h3 => absurd ⟨by rwa [← s4], Or.inr (by rwa [← s6])⟩ h3⟩,
-      fun hz => False.elim (hcond_p.2.2.2.2 hz),
-      fun hr1 => by
-        obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-        exact ⟨hr1a_eq.trans hb1, hneg_eq.trans hb2, fun h1 h2 => by rw [hrep_eq]; exact hrep h1 h2⟩,
-      ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-  | .abort_close (self1 := self1) (elapsed := elapsed)
-      (clear_ok := clearRun) (elapsed_ok := hel) (r2_expired := hr2)
-      (has_saved := hsaved) (not_restore := hnr) (not_listen := hnl)
-      (clear_send := hr1_c) (clear_recv := hr3_c) (clear_early := hr4_c) (clear_sacked := hr5_c)
-      (close_ok := hcls) =>
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := clear_fields self1 clearRun
-    obtain ⟨_, hsn, _, _, _, _, _, hr1a_eq, hneg_eq, hrep_eq, hr2_eq⟩ :=
-      hsame_helpers self1 s1 s2 s3 s4 s5 s6 s7 s8
-    rw [hsn] at hel
-    rw [hr2_eq] at hr2
-    have hcond_p := (hr2_iff elapsed hel).mp hr2
-    have hno_rtw_p : ¬ (c.incarnation.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-      rintro ⟨hst, hftw, hs⟩
-      rw [reopen_has_saved_eq] at hsaved
-      obtain rfl := ok_inj hsaved
-      have : TcpEffect.retransIsSynReceived self1 = true := by
-        unfold TcpEffect.retransIsSynReceived; rw [s4, hst]
-      rw [this, s5, hftw, hs] at hnr
-      cases hnr
-    have hno_lis_p : ¬ (c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive) := by
-      rintro ⟨hst, hop⟩
-      have : TcpEffect.retransIsSynReceived self1 = true := by
-        unfold TcpEffect.retransIsSynReceived; rw [s4, hst]
-      rw [this, s6, hop] at hnl
-      cases hnl
-    rewrite [TcpEffect.ring_clear_eq] at hr1_c; have hr1' := ok_inj hr1_c
-    rewrite [TcpEffect.ring_clear_eq] at hr3_c; have hr3' := ok_inj hr3_c
-    rw [TcpEffect.runs_clear_eq] at hr4_c; have hr4' := ok_inj hr4_c
-    rw [TcpEffect.runs_clear_eq] at hr5_c; have hr5' := ok_inj hr5_c
-    unfold arrive.Conn.close_row at hcls
-    obtain ⟨_, -, hcls⟩ := bind_ok_inv hcls
-    simp only [lift, bind_ok] at hcls
-    obtain ⟨⟨_, _⟩, -, hcls⟩ := bind_ok_inv hcls
-    have hc' := ok_inj hcls
-    rw [← hc', ← hr1', ← hr3', ← hr4', ← hr5']
-    refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun h2 => absurd ⟨h2.1, h2.2.2⟩ hno_lis_p,
-      fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩,
-      fun hz => False.elim (hcond_p.2.2.2.2 hz),
-      fun hr1 => by
-        obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-        exact ⟨hr1a_eq.trans hb1, hneg_eq.trans hb2, fun hf hon => by
-          change (TcpEffect.retransReports self1).r1 = true ∧ true = true
-          rw [hrep_eq]; exact ⟨(hrep hf hon).1, rfl⟩⟩,
-      ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-  | .backoff_waiting_first (self1 := self1) (elapsed := elapsed)
-      (clear_ok := clearRun) (elapsed_ok := hel) (r2_active := hr2) (backoff_ok := hbwf) .. =>
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := clear_fields self1 clearRun
-    obtain ⟨_, hsn, _, _, _, _, _, hr1a_eq, hneg_eq, hrep_eq, hr2_eq⟩ :=
-      hsame_helpers self1 s1 s2 s3 s4 s5 s6 s7 s8
-    rw [hsn] at hel
-    rw [hr2_eq] at hr2
-    have hnot_p : ¬ ((TcpEffect.retransSince c).val < seq.FAR.val ∧
-        conn.R1_RETRANSMISSIONS.val <
-          (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8).val ∧
-        (TcpEffect.retransR2Ms c).val < seq.FAR.val ∧
-        (TcpEffect.retransR2Ms c).val ≤ now.val - (TcpEffect.retransSince c).val ∧
-        ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-          decide (c.incarnation.send.una = c.incarnation.send.iss) = false)) := by
-      intro hp
-      rw [(hr2_iff elapsed hel).mpr hp] at hr2
-      cases hr2
-    have frame : c'.incarnation.state = c.incarnation.state ∧
-        c'.incarnation.retrans.r1_advised = TcpEffect.retransR1Advised c ∧
-        c'.incarnation.retrans.negative_advice_owed = TcpEffect.retransNegativeAdvice c ∧
-        c'.reports = TcpEffect.retransReports c := by
-      match (TcpEffect.backoff_waiting_first_effect iR iM eR eM (TcpEffect.retransAged self1) now _ c').mp hbwf with
-      | .idle_off .. => exact ⟨s4, hr1a_eq, hneg_eq, hrep_eq⟩
-      | .idle_quiet (arm1_ok := ha1) .. =>
-        obtain ⟨_, _, _, u1⟩ := arm_idle_update iR iM eR eM _ _ ha1
-        rw [u1]
-        exact ⟨s4, hr1a_eq, hneg_eq, hrep_eq⟩
-      | .idle_keep_alive (arm1_ok := ha1) (ka_ok := hka) (arm2_ok := ha2) .. =>
-        obtain ⟨_, _, _, u1⟩ := arm_idle_update iR iM eR eM _ _ ha1
-        obtain ⟨_, _, _, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ hka
-        obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ ha2
-        rw [u3, u2, u1]
-        exact ⟨s4, hr1a_eq, hneg_eq, hrep_eq⟩
-    rw [frame.1, frame.2.1, frame.2.2.1, frame.2.2.2]
-    exact ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
-      fun _ => rfl,
-      fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
-      ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-  | .retransmit (self1 := self1) (elapsed := elapsed)
-      (clear_ok := clearRun) (elapsed_ok := hel) (r2_active := hr2) (refresh_ok := hself2_eq) .. =>
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := clear_fields self1 clearRun
-    obtain ⟨_, hsn, _, _, _, _, _, hr1a_eq, hneg_eq, hrep_eq, hr2_eq⟩ :=
-      hsame_helpers self1 s1 s2 s3 s4 s5 s6 s7 s8
-    rw [hsn] at hel
-    rw [hr2_eq] at hr2
-    have hnot_p : ¬ ((TcpEffect.retransSince c).val < seq.FAR.val ∧
-        conn.R1_RETRANSMISSIONS.val <
-          (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8).val ∧
-        (TcpEffect.retransR2Ms c).val < seq.FAR.val ∧
-        (TcpEffect.retransR2Ms c).val ≤ now.val - (TcpEffect.retransSince c).val ∧
-        ¬ (c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧
-          decide (c.incarnation.send.una = c.incarnation.send.iss) = false)) := by
-      intro hp
-      rw [(hr2_iff elapsed hel).mpr hp] at hr2
-      cases hr2
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-    rw [hmask] at hself2_eq
-    have hself2 := ok_inj hself2_eq
-    rw [← hself2]
-    refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
-      fun _ => s4,
-      fun hr1 => by
-        obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-        exact ⟨hr1a_eq.trans hb1, hneg_eq.trans hb2, fun h1 h2 => by
-          dsimp only [TcpEffect.retransArmed, TcpEffect.retransPreRefresh, TcpEffect.retransAged]
-          rw [hrep_eq]; exact hrep h1 h2⟩,
-      ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-
-/-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
 /-- RFC 6298 §3 and RFC 9293 §3.8.1 (MUST-18, `RttSamplesOk`):
 - `sent_karn`: clears `karn.active` on any retransmission (`seq < prev_max`);
@@ -1991,22 +1598,25 @@ theorem restore_time_wait_reset_rfc {B E : Type}
        subst c_rst
        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   · intro state reopened
-    unfold arrive.Conn.reset at h_res
-    rw [show c.incarnation.state = .SynReceived from state] at h_res
-    simp only [bind_ok, uncurry_apply_pair, reopen_has_saved_eq, selected,
-      Option.isSome_some, reopened, Bool.and_self, ↓reduceIte] at h_res
-    have hceq : { c with incarnation.state := conn.State.SynReceived } = c := by
-      rw [← state]
-    rw [hceq] at h_res
-    have restored := restore_time_wait_at_state iR iM eR eM c c_res c.now saved selected h_res
-    refine ⟨restored, fun live => ?_⟩
-    unfold arrive.Conn.restore_time_wait_at at h_res
-    rw [h_rst, bind_ok] at h_res
-    obtain ⟨due, _, h_res⟩ := bind_ok_inv h_res
-    cases due
-    · exact (ok_inj h_res).symm
-    · rw [(close_row_fields iR iM eR eM _ _ h_res).1, live] at restored
-      cases restored
+    have hasSaved : conn.ReopenState.has_saved c.reopen = ok true := by
+      rw [reopen_has_saved_eq, selected]; rfl
+    cases (TcpLayerReset.reset_effect iR iM eR eM c c_res).mp h_res with
+    | timeWait _ _ _ restore =>
+      have restored := restore_time_wait_at_state iR iM eR eM c c_res c.now saved selected restore
+      refine ⟨restored, fun live => ?_⟩
+      unfold arrive.Conn.restore_time_wait_at at restore
+      rw [h_rst, bind_ok] at restore
+      obtain ⟨due, _, restore⟩ := bind_ok_inv restore
+      cases due
+      · exact (ok_inj restore).symm
+      · rw [(close_row_fields iR iM eR eM _ _ restore).1, live] at restored
+        cases restored
+    | listen _ hasSaved' notRestored =>
+      obtain rfl := Library.ok_inj (hasSaved.symm.trans hasSaved')
+      simp [reopened] at notRestored
+    | close hasSaved' notRestored =>
+      obtain rfl := Library.ok_inj (hasSaved.symm.trans hasSaved')
+      simp [state, reopened, TcpLayerStateRead.synReceived] at notRestored
 
 private theorem hold_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

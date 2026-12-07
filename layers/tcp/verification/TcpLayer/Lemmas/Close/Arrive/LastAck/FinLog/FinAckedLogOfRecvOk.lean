@@ -437,12 +437,11 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       by_cases hi1 : i + 1 < tr.length
       · obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
         have hltk : k < tr.length := by
-          rcases hk with hk | ⟨_, _, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
+          rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
         refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-        rcases hk with hk | ⟨hp, hpo, hk⟩
+        rcases hk with hk | ⟨hp, hk⟩
         · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
         · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-            by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
             by rw [getElem?_snoc_lt hltk]; exact hk⟩
       · exact False.elim (hr2_tail i t (by omega) hi' y hy r2 hr2 hreach hpa)
   · intro i t cause hcause hi

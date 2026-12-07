@@ -57,6 +57,7 @@ import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -370,7 +371,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     by_cases opensHard : said = .Hard ∧ (row.state = .SynSent ∨ row.state = .SynReceived)
                     · have hardReading : icmp.reading msg v6 = ok .Hard := opensHard.1 ▸ hreading
                       have openState := opensHard.2
-                      by_cases opened : row.opened = .Active
+                      by_cases back : TcpLayerReturnsToListen.returnsToListen row = false
                       · have reset := hrows.live_no_reset at_ row hslot (by
                           rcases openState with state | state <;> rw [state] <;> intro impossible <;> cases impossible)
                         obtain ⟨rs, mask, nativeReport, nativeClose, _, sound, deferred⟩ :=
@@ -380,7 +381,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             mem.coreconvertAsRefSelf_RunsSliceRunInst
                             mem.coreconvertAsMutSelf_RunsSliceRunInst
                             row msg v6 qseq qtl qihl pos hardReading hlift ⟨huna_le, hpos_lt⟩
-                            openState opened reset
+                            openState back reset
                         obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
                         let closed : conn.Conn Bf Rn :=
                           { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
@@ -436,7 +437,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have active : ActiveRowInc mem laws s1 cs _ at_ row clockedInc :=
                           ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, rowMatch⟩
                         obtain ⟨relation, eventsAt, timely, records⟩ := active_hard_icmp_native_step (b := .Upward (.Error p e))
-                          clockedRel clockedReads clockedRows clockedTimers clockedDue active opening opened
+                          clockedRel clockedReads clockedRows clockedTimers clockedDue active opening back
                           update reportFlag adviceFlag selectedReport msg v6 (tcpErroredOf e)
                           hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
                           hlift ⟨huna_le, hpos_lt⟩ rfl rs mask rfl sound deferred
@@ -444,14 +445,13 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                         exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
-                      · have passive : row.opened = .Passive := by
-                          cases role : row.opened
-                          · exact (opened role).elim
-                          · rfl
+                      · obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff row).mp
+                          (by simpa using back)
                         obtain ⟨oldInc, _, oldMatch, _⟩ := slot_tcb_inc hrows hslot hft
                         have received : row.state = .SynReceived := by
                           rcases openState with sent | received
-                          · exact (opened (syn_sent_opened_active oldMatch sent)).elim
+                          · have active := syn_sent_opened_active oldMatch sent
+                            cases active.symm.trans passive
                           · exact received
                         obtain ⟨rs, mask, nativeReport, _, clean, saved, nativeClose, sound, deferred⟩ :=
                           icmp_opening_hard_passive_result
@@ -460,7 +460,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             mem.coreconvertAsRefSelf_RunsSliceRunInst
                             mem.coreconvertAsMutSelf_RunsSliceRunInst
                             row msg v6 qseq qtl qihl pos hardReading hlift ⟨huna_le, hpos_lt⟩
-                            received passive
+                            received ((TcpLayerReturnsToListen.returnsToListen_iff row).mpr
+                              ⟨passive, noFin⟩)
                         obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
                         let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
                         let listener : conn.Conn Bf Rn :=
@@ -570,7 +571,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
                           obtain ⟨relation, eventsAt, timely, records⟩ :=
                             passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
-                              clockedRel reads rows timers due active received passive update reportFlag adviceFlag
+                              clockedRel reads rows timers due active received passive noFin update reportFlag adviceFlag
                               generation ends bound reset afterDeferred listening pending msg v6 (tcpErroredOf e)
                               rfl hkind_eq.symm hcode_eq.symm reports hproto6 pair hard notTooBig flight rfl
                               entryTime (mtu s1.clock.val true) (by

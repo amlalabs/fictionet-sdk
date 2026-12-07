@@ -385,7 +385,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (hver : rx.d.verdict = .accept) (hinv : rx.d.invalidate = false)
     (hiw : rx.d.inWindow = true) (hrtt : rx.d.rttSampleTicks = none)
     (hre : rx.d.rstEcho = none) (hce : rx.d.ceHonored = false)
-    (hpassive : rx.d.activeOpen = false)
+    (hpassive : rx.d.activeOpen = false) (hnoReopen : rx.d.reopen = false)
     (hsyn : rx.seg.header.flags.syn = true) (hrst : rx.seg.header.flags.rst = false)
     (hack : rx.seg.header.flags.ack = false)
     (hrec : Received net' rx.bytes (.accept rx.seg))
@@ -713,7 +713,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       · cases h
         refine ⟨fun _ _ => Or.inl hlisten, ?_⟩
         intro _ _ _
-        rw [hpassive, openedActively_false_of_listenClean hent_ok]
+        rw [hpassive, openedActively_false_of_listenClean hent_ok, hnoReopen, Bool.false_and]
+        exact ⟨rfl, rfl⟩
     -- 38. UserTimeoutOk
     · refine ⟨fun i t0 hi => absurd hi (hno_tmr i t0),
         fun i t0 hi => absurd hi (hno_wire i (.closed t0 .timeout))⟩

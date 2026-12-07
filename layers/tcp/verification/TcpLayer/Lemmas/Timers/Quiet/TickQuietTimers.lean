@@ -397,7 +397,8 @@ theorem tick_quiet_timers {B E : Type}
                       subst value
                       by_contra hlate
                       exact Bool.false_ne_true (dueCond.mpr ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩)
-                  · by_cases passive : ready.incarnation.state = .SynReceived ∧ ready.incarnation.opened = .Passive
+                  · by_cases passive : ready.incarnation.state = .SynReceived ∧
+                      TcpLayerReturnsToListen.returnsToListen ready = true
                     · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
                         TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM marked
                       have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
@@ -585,7 +586,8 @@ theorem tick_quiet_timers {B E : Type}
                     subst value
                     by_contra hlate
                     exact Bool.false_ne_true (dueCond.mpr ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩)
-                · by_cases passive : self1.incarnation.state = .SynReceived ∧ self1.incarnation.opened = .Passive
+                · by_cases passive : self1.incarnation.state = .SynReceived ∧
+                      TcpLayerReturnsToListen.returnsToListen self1 = true
                   · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
                       TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM marked
                     have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩

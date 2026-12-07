@@ -849,7 +849,8 @@ private theorem tw_branch_ack
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, and_self]
       cases sent <;>
-        simp [actCh, twChallengeSuppressed, hrst_s, hsyn_s, pawsAccepts, ← available]
+        simp [actCh, twChallengeSuppressed, hrst_s, hsyn_s, pawsAccepts, ← available,
+          relistens, env.hph_sync]
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival, actCh]
       rw [hsyn_s]; cases sent <;> simp
@@ -935,7 +936,7 @@ private theorem tw_branch_ack
                 cases twInWin row segSpec <;> simp
               unfold challengeAnswered
               simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, actCh, hs, hv1, hv2, hrst_s, hsyn_s,
-                tcpLocalConfigOf]⟩)
+                tcpLocalConfigOf, relistens]⟩)
 
 /-- Core branch classifier for `arrive_open_with` on a live `TimeWait` row with
 `reopenTwScope row seg = false`. Constructs `x : Rx`, proves `RecvOk` and `AgreedOk`,

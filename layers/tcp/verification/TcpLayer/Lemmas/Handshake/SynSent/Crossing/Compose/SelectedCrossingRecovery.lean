@@ -488,12 +488,21 @@ theorem crossingRowOk_of
   have hactOpen : x.d.activeOpen = true := by
     rw [congrArg Rx.d hx]
     rfl
+  have hreopen : x.d.reopen = false := by
+    rw [congrArg Rx.d hx]
+    rfl
   have hpass : passiveOpen (inc.proto ++ [.received x]) = false := by
     unfold passiveOpen peerSyn
     rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
     have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
       noPeer
     simp [Event.rx?, hnpNone, hsyn, hact, hactOpen]
+  have hreo : reopenedLog (inc.proto ++ [.received x]) = false := by
+    unfold reopenedLog peerSyn
+    rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
+    have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
+      noPeer
+    simp [Event.rx?, hnpNone, hsyn, hact, hreopen]
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
@@ -555,7 +564,7 @@ theorem crossingRowOk_of
     (entries inc.log) inc.start.isReopened x m traceOld matched.no_pending_obl noPeer
     (Or.inl phaseEq)
     matched.not_ended matched.not_awaiting_rst matched.not_pending_abort matched.no_abort_call
-    flightBound entryTimes hact hactOpen challenge hinit (hloc _ pairNet) route hports
+    flightBound entryTimes hact hactOpen hreopen challenge hinit (hloc _ pairNet) route hports
     (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) agreedOk receive
   have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
     have e := crossingInc_proto inc a' x m
@@ -775,7 +784,7 @@ theorem crossingRowOk_of
     positive shiftBound after harr).2.2.2.2.1
   have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong) (l' := l ++ es) (a' := a')
     (m := m) matched state una maxEq hnotSent stateAfter noProc hact hackf hsyn hinit hq hrcv
-    fx.no_owed hsa0 hrs hpass hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
+    fx.no_owed hsa0 hrs hpass hreo hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
     (nextAfter.trans issAfter.symm) hwin hmw hwl1 hwl2 hirs hrnext urgentAfter
     (rfinAfter.trans rfin0) hkf
     (by show after.incarnation.recv_cold.early_fin = _; rw [efinN, fx.early_far])

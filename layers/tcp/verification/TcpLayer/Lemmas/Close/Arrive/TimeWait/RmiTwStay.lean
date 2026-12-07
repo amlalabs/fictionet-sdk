@@ -214,6 +214,9 @@ theorem rmi_tw_stay
   case syn_recv_passive =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_passive
     exact fun h => by rw [hstay.state] at h; cases h
+  case syn_recv_reopen_log =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_reopen_log
+    exact fun h => by rw [hstay.state] at h; cases h
   case syn_recv_listen_carried =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_listen_carried
     exact fun h => by rw [hstay.state] at h; cases h

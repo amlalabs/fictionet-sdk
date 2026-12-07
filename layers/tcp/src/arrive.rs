@@ -457,10 +457,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A reset taken (section 3.10.7.4, second check): back to TIME-WAIT if
     /// reopened from TIME-WAIT (RFC 6191 / MAY-2 condition (2)), back to
-    /// LISTEN from a passive SYN-RECEIVED (the octets SEND queued there added
-    /// to `reports.abandoned`), else CLOSED with flushed buffers
-    /// and `CloseReport::Refused` from an actively opened SYN-RECEIVED ("the
-    /// connection was refused; signal the user "connection refused"") or
+    /// LISTEN from a passive SYN-RECEIVED the user has not closed
+    /// (`returns_to_listen`; the octets SEND queued there added to
+    /// `reports.abandoned`), else CLOSED with flushed buffers and
+    /// `CloseReport::Refused` from any other SYN-RECEIVED ("the connection
+    /// was refused; signal the user "connection refused"") or
     /// `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
@@ -472,8 +473,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.restore_time_wait_at(self.now);
             return;
         }
-        let back = matches!(self.incarnation.state, State::SynReceived)
-            & matches!(self.incarnation.opened, Opened::Passive);
+        let back = matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen();
         if back {
             // SENDs queued in SYN-RECEIVED (section 3.10.2) go with this
             // connection; the user is told (`Report::Abandoned`). With none
@@ -904,6 +904,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
     }
 
+    /// Whether a SYN-RECEIVED row that a reset, a SYN, the R2 timeout or a
+    /// hard ICMP error ends goes back to LISTEN (RFC 9293 section 3.10.7.4:
+    /// "If this connection was initiated with a passive OPEN ..., then
+    /// return this connection to LISTEN state"): opened passively, and the
+    /// user has not called CLOSE (section 3.10.4, SYN-RECEIVED: the FIN is
+    /// queued). After CLOSE the user has let the socket go, and no one is
+    /// left to take a connection on the port, so the row is ended as an
+    /// actively opened one.
+    #[must_use]
+    pub const fn returns_to_listen(&self) -> bool {
+        matches!(self.incarnation.opened, Opened::Passive)
+            & matches!(self.incarnation.send.fin, Fin::None)
+    }
+
     /// The row back in LISTEN on its port, its buffers empty.
     pub(crate) const fn listen_again(&mut self) {
         self.recovery_exit = None;
@@ -1133,10 +1147,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Handles a SYN that reached the fourth check on an open connection
-    /// (RFC 9293 §3.10.7.4): in SYN-RECEIVED from a passive OPEN the row goes
-    /// back to LISTEN (or, reopened from TIME-WAIT, back to TIME-WAIT),
-    /// whatever the SYN's sequence number; otherwise the RFC 5961 §4.2 and
-    /// §7 rate-limited challenge ACK. The segment goes no further.
+    /// (RFC 9293 §3.10.7.4): in SYN-RECEIVED from a passive OPEN the user
+    /// has not closed (`returns_to_listen`) the row goes back to LISTEN (or,
+    /// reopened from TIME-WAIT, back to TIME-WAIT), whatever the SYN's
+    /// sequence number; otherwise the RFC 5961 §4.2 and §7 rate-limited
+    /// challenge ACK. The segment goes no further.
     #[cold]
     #[inline(never)]
     #[allow(clippy::missing_const_for_fn)]
@@ -1146,7 +1161,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.restore_time_wait_at(self.now);
                 return;
             }
-            if matches!(self.incarnation.opened, Opened::Passive) {
+            if self.returns_to_listen() {
                 self.listen_again();
                 return;
             }

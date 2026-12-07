@@ -365,7 +365,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     have heff := F.eff_eq
     have hn : row.now.val ≤ eff.val := by
       rw [heff]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
-    obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
+    obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hRel.no_wire_close hslot hsr hgl hm
       hsent (hm.crossing_offers hft) eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump

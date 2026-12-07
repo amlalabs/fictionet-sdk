@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the due row tick and the offer after it -/
 
@@ -170,10 +171,10 @@ private theorem tick_r2_post_state
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r now = ok row) :
     (r.state = .SynReceived → ¬ (r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true) →
-      r.opened = conn.Opened.Passive → row.state = .Listen) ∧
+      TcpLayerReturnsToListen.returnsToListen r = true → row.state = .Listen) ∧
     (¬ (r.state = .SynReceived ∧
         ((r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true) ∨
-          r.opened = conn.Opened.Passive)) →
+          TcpLayerReturnsToListen.returnsToListen r = true)) →
       row.state = .Closed) := by
   obtain ⟨_, p2, p3, p4, p5, p6, p7, p8, p9, _⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
@@ -192,7 +193,10 @@ private theorem tick_r2_post_state
     (by rw [keptIdleFields.rtt]; exact p7)
     (by rw [keptIdleFields.rtt]; exact p8) (by rw [keptIdleFields.rtt]; exact p9)
   have hr2_eq' : r2 = r2' := ok_inj (hrto_r.symm.trans hrto_sp)
-  have hopI : rowI.incarnation.opened = r.opened := keptIdleFields.opened
+  have hopI : TcpLayerReturnsToListen.returnsToListen rowI =
+      TcpLayerReturnsToListen.returnsToListen r :=
+    TcpLayerReturnsToListen.returnsToListen_congr keptIdleFields.opened
+      (congrArg (fun send : conn.Sending => send.fin) keptIdleFields.send)
   have hreopI : rowI.reopen = r.reopen := keptIdleFields.reopen
   refine ⟨fun hsr hns hp => ?_, fun hnot => ?_⟩
   · have hlisten := (hr2_hit hitI).2.1 ⟨keptIdleFields.state.trans hsr, by rw [hreopI]; exact hns,
@@ -395,7 +399,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                       exact TcpLayerTopRowsInvPlusReturns.rowRecords_return_tw_of_run rows.1 inv present
                         inv.row_now_le ⟨returnDue, saved⟩ run tw' hL savedEst)
                 exact ⟨out, es, kept, atNow, own, cs', postReads, postReadsRows, postNb, postDue, off, timed⟩
-              · by_cases passive : r.opened = conn.Opened.Passive
+              · by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
                 · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
                     rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩
                     (inputs.2.1 four outstanding hit).1 tick

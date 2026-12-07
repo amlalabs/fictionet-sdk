@@ -375,7 +375,7 @@ theorem arrive_synSent_crossing
   have readsAfter := crossing_hostReads (m := m)
     (hzero := ((records at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call matched.no_pending_obl flightBound rfl rfl
+    matched.no_abort_call matched.no_pending_obl flightBound rfl rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
     rfl ports dispatch challenge agreedOk receive
   have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due records slot state sent list matched

@@ -149,7 +149,7 @@ theorem opening_hard_icmp_batch_entry_ok {dropSynFin : Bool}
     (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
-    (role : openedPassively (entries inc.log) = passive) :
+    (role : (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) = passive) :
     let tags := (openingHardIcmpEntries t ie passive reported).map
       (TcpLayerTopTimersTickReads.tickTag inc.pair)
     ∀ j x, tags[j]? = some x →

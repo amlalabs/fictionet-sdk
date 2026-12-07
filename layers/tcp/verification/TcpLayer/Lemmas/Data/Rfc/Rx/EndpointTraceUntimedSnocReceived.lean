@@ -49,7 +49,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
         activeOpening tr = true)
     (hactive : (peerSyn (proj tr)).isNone = true → x.seg.isSyn = true →
-      x.d.action = .process → x.d.activeOpen = openedActively tr)
+      x.d.action = .process →
+        x.d.activeOpen = openedActively tr ∧ x.d.reopen = (reopened && tr.all Entry.setting))
     (hca_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
       (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
@@ -188,12 +189,11 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hi1 := hnp6 i t hi' y hy r2 hr2 hreach hpa
       obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
       have hltk : k < tr.length := by
-        rcases hk with hk | ⟨_, _, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
+        rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
       refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-      rcases hk with hk | ⟨hp, hpo, hk⟩
+      rcases hk with hk | ⟨hp, hk⟩
       · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
       · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-          by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
           by rw [getElem?_snoc_lt hltk]; exact hk⟩
   -- 13. TimeoutCloseOk
   · intro i t cause hcause hi

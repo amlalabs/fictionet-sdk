@@ -34,7 +34,7 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
         listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
         activeOpening tr = true) ∧
       ((peerSyn (proj tr)).isNone = true → x.seg.isSyn = true → x.d.action = .process →
-        x.d.activeOpen = openedActively tr))
+        x.d.activeOpen = openedActively tr ∧ x.d.reopen = (reopened && tr.all Entry.setting)))
     (hts_start : phase a (proj tr) = .start → x.seg.isInitialSyn = true → x.d.action = .replyRst →
       x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hnab : tr.any Entry.abortCall = false)

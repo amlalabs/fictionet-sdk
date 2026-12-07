@@ -219,14 +219,13 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
           obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-          rcases hk with hk | ⟨hp, hpo, hk⟩
+          rcases hk with hk | ⟨hp, hk⟩
           · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
             exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt],
               Or.inl (by rwa [List.getElem?_append_left hklt])⟩
           · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-            refine ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], Or.inr ⟨?_, ?_, ?_⟩⟩
+            refine ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], Or.inr ⟨?_, ?_⟩⟩
             · rw [List.take_append_of_le_length (by omega)]; exact hp
-            · rw [List.take_append_of_le_length (by omega)]; exact hpo
             · rwa [List.getElem?_append_left hklt]
         · cases kind with
           | timeWaitDone | idleUserTimeout | idleKeepAlive =>
@@ -265,7 +264,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             subst hieq
             rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
             refine ⟨tr.length + 1, t, inResponse_append_next tr _ _ _,
-              Or.inr ⟨hcond.2.1, hcond.2.2, ?_⟩⟩
+              Or.inr ⟨hcond.2, ?_⟩⟩
             rw [List.getElem?_append_right (by omega)]; simp [es, timerCloseEntries]
     -- TimeoutCloseOk
     · intro i ti c hc hi
@@ -355,7 +354,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
-          obtain ⟨⟨_, ⟨episode⟩, _⟩, _, _⟩ := hcond
+          obtain ⟨⟨_, ⟨episode⟩, _⟩, _⟩ := hcond
           left
           refine ⟨tr.length, t, episode.sequence, episode.threshold, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries], ?_⟩

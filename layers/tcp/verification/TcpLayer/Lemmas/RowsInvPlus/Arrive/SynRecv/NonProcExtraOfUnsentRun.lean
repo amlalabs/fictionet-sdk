@@ -508,13 +508,13 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
-        cases hop : c.opened with
-        | Passive =>
+        cases hop : TcpLayerReturnsToListen.returnsToListen c with
+        | true =>
           obtain ⟨mask, rs, hc1', _, _, _⟩ := hpas_c hn hop
           rw [hc1'] at hst'
           by_cases hqueued : UScalar.cast .U64 c.send_buffer.len > 0#u64 <;>
             simp [passiveResetRow, hqueued, listenRow] at hst'
-        | Active => obtain ⟨_, _, hc1', _, _, _⟩ := hact_c hn hop; rw [hc1'] at hst'; cases hst'
+        | false => obtain ⟨_, _, hc1', _, _, _⟩ := hact_c hn hop; rw [hc1'] at hst'; cases hst'
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
           ((arv.segment.header.seq - rxRcvNxt c).toNat : Int)
@@ -581,20 +581,15 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       split at hst' <;> cases hst'
     | false =>
       have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
-      cases hop : c.opened with
-      | Passive =>
+      cases hop : TcpLayerReturnsToListen.returnsToListen c with
+      | true =>
         exfalso
         obtain ⟨_, hsy2, _, _⟩ := hpascase hn hop
         obtain rfl := ok_inj (hrow_run.symm.trans hsy2)
         cases hst'
-      | Active =>
-        have hpo : passiveOpen (proj tr) = false := by
-          cases hpp : passiveOpen (proj tr) with
-          | false => rfl
-          | true =>
-            rcases env.passive.mp hpp with hh | hh
-            · rw [hop] at hh; cases hh
-            · rw [hftw] at hh; cases hh
+      | false =>
+        have stays : relistens a (proj tr) = false := by
+          rw [env.relistens_row, hftw, hop]; rfl
         obtain ⟨cc, hcc1, hmark⟩ :=
           TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run iR iM eR eM c sg hst hn hop env.iss_lt
         rcases hmark with same | ⟨_, _, _, _, ⟨ack, _, hlo, hhi⟩, _⟩
@@ -619,9 +614,9 @@ theorem nonProcExtra_of_unsent_run {M : Type}
               have ht0 : x.d.throttled = false := hthrF
               have ha0 : x.d.action = .dropSilent := rfl
               change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
-              simp [SyncedActionOk, env.phase, hrst, hx, hpo, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
+              simp [SyncedActionOk, hrst, hx, stays, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
             · rfl
-          exact challengeAnswered_sr_syn rb0 k0 env.phase hpo hact_eq hv1 hv2 hrs hss
+          exact challengeAnswered_sr_syn rb0 k0 env.phase stays hact_eq hv1 hv2 hrs hss
         · exfalso
           have hl : c.incarnation.send.iss.val < ack.val := hlo
           have hh : ack.val ≤ c.incarnation.send.max.val := hhi

@@ -215,7 +215,7 @@ theorem hostReads_entries_ports_localAddr
     have beforeClose : a.log.take k = a.carried ++ a.own.take j := by
       unfold Conn.log
       rw [List.take_append, List.take_of_length_le (by dsimp [k]; omega), Nat.add_sub_cancel_left]
-    exact ⟨k, atClose, beforeClose.symm ▸ passive⟩
+    exact ⟨k, atClose, beforeClose.symm ▸ ((Bool.and_eq_true _ _).mp passive).1⟩
   -- First, for every `c ∈ cs nm`, every `ev ∈ c.own` satisfies `TagOk c.pair` (in particular `Ev.ends`).
   have hown_ends : ∀ c ∈ cs nm, ∀ ev ∈ c.own,
       ∀ lp rp la, ev.ends = some (lp, rp, la) →

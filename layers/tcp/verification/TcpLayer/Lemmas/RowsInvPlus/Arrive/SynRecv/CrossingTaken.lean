@@ -115,7 +115,7 @@ theorem challengeCountSince_agreed {M : Type} (lcfg : LocalConfig) (a a' : Agree
     (tr : List (Entry M)) (w : Nat) :
     TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr w =
       TcpLayerTopDataRfcRx.challengeCountSince lcfg a' tr w := by
-  unfold TcpLayerTopDataRfcRx.challengeCountSince challengeAnswered
+  unfold TcpLayerTopDataRfcRx.challengeCountSince challengeAnswered relistens
   simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a']
 
 /-- An effective zero-window probe is read alike under two `Agreed`s that read the log alike. -/

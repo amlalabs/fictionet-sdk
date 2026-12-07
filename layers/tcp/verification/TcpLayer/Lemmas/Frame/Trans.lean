@@ -372,8 +372,8 @@ ESTABLISHED and the Agreed is swapped. This section widens the frame:
 def Fld.all : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .no_owed_rst,
     .no_pending_obl, .sent_le_now, .pair_eq, .phase_eq, .listening_eq, .listen_sync,
-    .syn_sent_syns, .syn_recv_passive, .syn_recv_reopened, .syn_recv_not_resumed,
-    .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
+    .syn_sent_syns, .syn_recv_passive, .syn_recv_reopened, .syn_recv_reopen_log,
+    .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
     .repair_sack_sync, .live_sync, .state_sync,
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
@@ -395,7 +395,7 @@ theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
 def Fld.offIn : Fld → conn.State → Bool
   | .listen_sync, s => match s with | .Listen => false | _ => true
   | .syn_sent_syns, s | .syn_sent_edge, s => match s with | .SynSent => false | _ => true
-  | .syn_recv_passive, s | .syn_recv_reopened, s | .syn_recv_not_resumed, s
+  | .syn_recv_passive, s | .syn_recv_reopened, s | .syn_recv_reopen_log, s | .syn_recv_not_resumed, s
   | .syn_recv_listen_carried, s | .syn_recv_crossing_offer, s =>
     match s with | .SynReceived => false | _ => true
   | .fin_in_closing, s => match s with

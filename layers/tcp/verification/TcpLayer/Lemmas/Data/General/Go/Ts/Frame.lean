@@ -22,6 +22,9 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Timers.Rto.Specs
 
 /-! # TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep) -/
 
@@ -293,6 +296,35 @@ theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
       rw [← (Prod.mk.inj (ok_inj h)).2]
       exact h2.1.trans h1
 
+/-- A reset keeps the Timestamps receive state, except the reset that sends a
+SYN-RECEIVED row reopened from TIME-WAIT back to its saved incarnation. -/
+private theorem reset_ts {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM c = ok d) :
+    (c.incarnation.state = .SynReceived ∧ (d.state = .TimeWait ∨ d.state = .Closed)) ∨
+      tsKeep d = tsKeep c := by
+  cases (TcpLayerReset.reset_effect iR iM eR eM c d).mp h with
+  | timeWait synRcvd _ hasSaved restore =>
+    refine Or.inl ⟨synRcvd, ?_⟩
+    have present : c.reopen.saved.isSome = true :=
+      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
+    obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp present
+    change d.incarnation.state = .TimeWait ∨ d.incarnation.state = .Closed
+    rw [TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c d c.now saved selected restore]
+    unfold TcpLayerTier1.restoredTimeWaitState
+    split <;> simp
+  | listen _ _ _ _ listen refresh =>
+    refine Or.inr ?_
+    obtain ⟨reports, abandoned⟩ := TcpLayerReset.abandon_frame _ _
+    rw [abandoned] at refresh
+    obtain ⟨_, listened, -, run, shape, -⟩ := TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+    obtain rfl := Library.ok_inj (listen.symm.trans run)
+    subst shape
+    exact (refresh_ts_at iR iM eR eM refresh).1
+  | close _ _ _ _ closeRow _ _ _ _ refresh =>
+    refine Or.inr ?_
+    rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
+    obtain rfl := Library.ok_inj closeRow
+    exact (refresh_ts_at iR iM eR eM refresh).1
+
 private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
     (c'.state = .TimeWait ∨ c'.state = .Closed) ∨ tsKeep c' = tsKeep c := by
@@ -315,60 +347,9 @@ private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {by
         ⟨_, _, -, eq, _⟩ <;> rw [eq]
   cases limit with
   | reset _ h =>
-    unfold arrive.Conn.reset at h
-    obtain ⟨⟨state, synReceived⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok] at h
-    split at h
-    · rename_i restoring
-      simp only [Bool.and_eq_true] at restoring
-      obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp restoring.2
-      have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM
-        { c3 with incarnation.state := state } c' c3.now saved selected h
-      left
-      change c'.incarnation.state = .TimeWait ∨ c'.incarnation.state = .Closed
-      rw [restored]
-      unfold TcpLayerTier1.restoredTimeWaitState
-      split <;> simp
-    · right
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-      have h4 : tsKeep c4 = tsKeep c3 := by
-        split at hc4
-        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨listening, hListen, hc4⟩ := bind_ok_inv hc4
-          have hListenTs : tsKeep listening = tsKeep c3 := by
-            unfold arrive.Conn.listen_again at hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            simp only [lift, bind_ok] at hListen
-            rw [← ok_inj hListen]
-          split at hc4
-          · simp only [lift, bind_ok] at hc4
-            rw [← ok_inj hc4]
-            exact hListenTs
-          · rw [← ok_inj hc4]
-            exact hListenTs
-        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-          have hcl : tsKeep c_cl = tsKeep c3 := by
-            unfold arrive.Conn.close_row at hc_cl
-            obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-            simp only [lift, bind_ok] at hc_cl
-            obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
-            rw [← ok_inj hc_cl]
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          rw [← ok_inj hc4]; exact hcl
-      obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
-      have h5 := refresh_ts_at iR iM eR eM hc5
-      rw [← ok_inj h]
-      exact h5.1.trans (h4.trans (h3.trans (h2.trans h1)))
+    rcases reset_ts iR iM eR eM h with ⟨-, restored⟩ | keep
+    · exact Or.inl restored
+    · exact Or.inr (keep.trans (h3.trans (h2.trans h1)))
   | below => right; exact h3.trans (h2.trans h1)
 
 private theorem arrive_text_tsKeep_synced {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
@@ -400,56 +381,9 @@ private theorem arrive_text_tsKeep_synced {c c' : conn.Conn B E} {seg : arrive.S
   have live3 : TcpLayerTopCloseArrivePeerFinGoRow.Synced c3.state = true := h3.2 (h2.2 (h1.2 hgood))
   cases limit with
   | reset _ h =>
-    unfold arrive.Conn.reset at h
-    obtain ⟨⟨state, synReceived⟩, hsr, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok] at h
-    split at h
-    · rename_i restoring
-      exfalso
-      have hns : c3.incarnation.state ≠ .SynReceived := (TcpLayerTopCloseArrivePeerFinGoRow.synced_ne live3).2.2
-      have hsr0 : synReceived = false := by
-        cases hx : c3.incarnation.state <;> simp only [hx] at hsr <;>
-          first | exact (Prod.mk.inj (ok_inj hsr)).2.symm | exact absurd hx hns
-      simp [hsr0] at restoring
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-      have h4 : tsKeep c4 = tsKeep c3 := by
-        split at hc4
-        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨listening, hListen, hc4⟩ := bind_ok_inv hc4
-          have hListenTs : tsKeep listening = tsKeep c3 := by
-            unfold arrive.Conn.listen_again at hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
-            simp only [lift, bind_ok] at hListen
-            rw [← ok_inj hListen]
-          split at hc4
-          · simp only [lift, bind_ok] at hc4
-            rw [← ok_inj hc4]
-            exact hListenTs
-          · rw [← ok_inj hc4]
-            exact hListenTs
-        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-          have hcl : tsKeep c_cl = tsKeep c3 := by
-            unfold arrive.Conn.close_row at hc_cl
-            obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-            simp only [lift, bind_ok] at hc_cl
-            obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
-            rw [← ok_inj hc_cl]
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          rw [← ok_inj hc4]; exact hcl
-      obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
-      have h5 := refresh_ts_at iR iM eR eM hc5
-      rw [← ok_inj h]
-      exact h5.1.trans (h4.trans (h3.1.trans (h2.1.trans h1.1)))
+    rcases reset_ts iR iM eR eM h with ⟨synRcvd, -⟩ | keep
+    · exact absurd synRcvd (TcpLayerTopCloseArrivePeerFinGoRow.synced_ne live3).2.2
+    · exact keep.trans (h3.1.trans (h2.1.trans h1.1))
   | below => exact h3.1.trans (h2.1.trans h1.1)
 
 /-- `arrive_text` from a synchronized row (ESTABLISHED through TIME-WAIT) keeps the Timestamps

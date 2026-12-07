@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.OpenedActively
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -87,6 +88,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hact : x.d.action = .process)
     (hact_open : x.d.activeOpen = true)
+    (hreopen : x.d.reopen = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a' tr x)
     (hloc : m.localAddress = net.localAddress)
     (hrr : x.arrival.returnRoute = none)
@@ -147,7 +149,9 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
   exact TcpLayerTopHandshakeEstRxTrace.endpointTraceUntimed_and_noPending_est_rx cfgOf secret net
     tolPpm cfg a' tr reopened x m rtt cg urg htr' hno' ht (established_false a' hnp)
     (timeWait_false a' hnp) hest (by rw [← phase_agreed a a' hnp, hph]; decide) hnab hno_loss hact
-    (fun _ _ => hact_open.trans hop.symm)
+    (fun _ _ => ⟨hact_open.trans hop.symm, by
+      rw [hreopen, TcpLayerTopCloseArriveReopenRfc.not_all_settings_of_openedActively hop,
+        Bool.and_false]⟩)
     hchallenge hloc hrr hvalid' hcg_iw hcg_sl hcg_smss hrtt_some hrtt_none hurg_some hurg_none
 
 /-! ## The host's reading -/

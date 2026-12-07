@@ -170,7 +170,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (hno_loss : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y)
     (hact : x.d.action = .process)
     (hact_open : (peerSyn (proj tr)).isNone = true → x.seg.isSyn = true →
-      x.d.activeOpen = openedActively tr)
+      x.d.activeOpen = openedActively tr ∧ x.d.reopen = (reopened && tr.all Entry.setting))
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hloc : m.localAddress = net.localAddress)
     (hrr : x.arrival.returnRoute = none)
@@ -557,13 +557,12 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hpo, hk⟩
+        rcases hk with hk | ⟨hph, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], Or.inl (by rwa [getElem?_append_lt hklt])⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
             Or.inr ⟨by rwa [take_append_le tr suf (by omega)],
-              by rwa [take_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt hklt]⟩⟩
     -- TimeoutCloseOk
     · intro i ti c hc hi
@@ -1015,7 +1014,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
               listening (tr ++ pe.1) = true ∨ (reopened = true ∧ (tr ++ pe.1).all Entry.setting = true) ∨
               activeOpening (tr ++ pe.1) = true) ∧
             ((peerSyn (proj (tr ++ pe.1))).isNone = true → x1.seg.isSyn = true → x1.d.action = .process →
-              x1.d.activeOpen = openedActively (tr ++ pe.1))
+              x1.d.activeOpen = openedActively (tr ++ pe.1) ∧
+                x1.d.reopen = (reopened && (tr ++ pe.1).all Entry.setting))
           | _ => True)
         (fun h0 => ⟨fun hph _ => by rw [h0 rfl, List.append_nil] at hph; exact absurd hph hphase_ns,
           fun hps hsyn _ => by rw [h0 rfl, List.append_nil] at hps ⊢; exact hact_open hps hsyn⟩)

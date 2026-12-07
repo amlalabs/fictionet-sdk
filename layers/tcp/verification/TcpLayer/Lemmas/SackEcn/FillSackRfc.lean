@@ -15,6 +15,9 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Output.FillSack
 import TcpLayer.Effect.Output.UsedContains
+import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Timers.Rto.Specs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -493,43 +496,22 @@ theorem arrive_text_ecn_eq
   have hftw : c3.reopen.from_tw = false := by rw [h3.2, h2.2, h1.2, hno_tw]
   cases limit with
   | reset _ h =>
-    unfold arrive.Conn.reset at h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, hftw, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-    have h4 : c4.incarnation.ecn = c3.incarnation.ecn := by
-      split at hc4
-      · simp only [lift, bind_ok] at hc4
-        obtain ⟨c_la, hla, hc4⟩ := bind_ok_inv hc4
-        have hla_ecn : c_la.incarnation.ecn = c3.incarnation.ecn := by
-          unfold arrive.Conn.listen_again at hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          simp only [lift, bind_ok] at hla
-          rw [← ok_inj hla]
-        split at hc4 <;> (rw [← ok_inj hc4]; exact hla_ecn)
-      · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-        have hcl_ecn : c_cl.ecn = c3.incarnation.ecn := by
-          unfold arrive.Conn.close_row at hc_cl
-          simp only [lift, bind_ok] at hc_cl
-          obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
-          rw [← ok_inj hc_cl]
-        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        rw [← ok_inj hc4]; exact hcl_ecn
-    obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
-    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM c4 c5 hc5
-    rw [← ok_inj h, hm, h4, h3.1, h2.1, h1.1]
+    cases (TcpLayerReset.reset_effect iR iM eR eM c3 c').mp h with
+    | timeWait _ fromTw => rw [hftw] at fromTw; cases fromTw
+    | listen _ _ _ _ listen refresh =>
+      obtain ⟨reports, abandoned⟩ := TcpLayerReset.abandon_frame _ _
+      rw [abandoned] at refresh
+      obtain ⟨_, listened, -, run, shape, -⟩ :=
+        TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c3
+      obtain rfl := Library.ok_inj (listen.symm.trans run)
+      subst shape
+      obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
+      exact h3.1.trans (h2.1.trans h1.1)
+    | close _ _ _ _ closeRow _ _ _ _ refresh =>
+      rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
+      obtain rfl := Library.ok_inj closeRow
+      obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
+      exact h3.1.trans (h2.1.trans h1.1)
   | below => rw [h3.1, h2.1, h1.1]
 
 end TcpLayerSackEcn

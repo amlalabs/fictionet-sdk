@@ -181,7 +181,7 @@ def crossingNeeds : List Fld :=
 
 theorem crossingNeeds_eq :
     crossingNeeds =
-      [.no_owed_rst, .syn_recv_passive, .syn_recv_listen_carried, .agreed_scaling_sync,
+      [.no_owed_rst, .syn_recv_passive, .syn_recv_reopen_log, .syn_recv_listen_carried, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
@@ -221,6 +221,15 @@ theorem f_syn_recv_passive (hm : RowMatchesInc lwB lwE l nm row inc)
   intro _
   rw [passiveOpen_snoc_nonProcess _ _ hne]
   exact hm.syn_recv_passive hst
+
+theorem f_syn_recv_reopen_log (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hst : row.state = .SynReceived) (hne : x.d.action ≠ .process) :
+    Fld.syn_recv_reopen_log.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_proto]
+  intro _
+  rw [reopenedLog_snoc_nonProcess _ _ hne]
+  exact hm.syn_recv_reopen_log hst
 
 theorem f_syn_recv_listen_carried (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false) :

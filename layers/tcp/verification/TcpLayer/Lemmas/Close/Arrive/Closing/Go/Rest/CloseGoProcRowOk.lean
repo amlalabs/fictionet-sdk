@@ -700,6 +700,8 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_sent_syns => exact lf.syn_sent_syns
   case syn_recv_passive => exact lf.syn_recv_passive
   case syn_recv_reopened => exact lf.syn_recv_reopened
+  case syn_recv_reopen_log =>
+    exact TcpLayerTopFrame.Fld.off_holds _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
   case syn_recv_not_resumed => exact lf.syn_recv_not_resumed
   case syn_recv_listen_carried => exact lf.syn_recv_listen_carried
   case agreed_scaling_sync => exact lf.agreed_scaling_sync

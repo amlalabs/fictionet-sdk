@@ -19,6 +19,8 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Rows
@@ -133,6 +135,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     (hclk : clk = now)
     (hlat : (tcpHostForm config.receive_bytes key).latest l = now.val)
     (hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val)
+    (noWire : NoWireClose (toHostLog l))
     (hst : row.state = .SynReceived)
     (hftw : row.reopen.from_tw = true)
     (hmax : row.send.una.val < row.send.max.val)
@@ -211,10 +214,14 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     finite oldest logicalClock preCount hr2.2.1
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
     (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).2) hno
+  have relisten : relistens inc.agreed inc.proto = true := by
+    rw [relistens_of_row hm hst
+      (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem), hftw]
+    rfl
   refine ⟨pre, prev, inc, saved, net, y, z, my, hcs, hm, hnet, htr0, hreop, present, hsv, hlastp, hcarry, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
-    hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax (span_of_room b6)
+    hm hst relisten huna_iss hmax (span_of_room b6)
     hlimit o1 hut_false o4 logicalClock count hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs' (hRows.reopen_no_syn_data _ hnm)
@@ -328,7 +335,8 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (B := twOf rI saved mask) rfl (hp2 at_ row hslot)
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨pre, prev, inc, stored, net, y, z, my, hcs, hm, hnet, htr0, hreop, found, hsv, hlastp, hcarry, hph, hend⟩ :=
-    tw_record hR hRows hold hnow hlat hhost_t hst hftw hmax retry hr2 hno hrt hsyn_pa
+    tw_record hR hRows hold hnow hlat hhost_t hRel.no_wire_close hst hftw hmax retry hr2 hno hrt
+      hsyn_pa
   have storedEq : stored = saved := Option.some.inj (found.symm.trans present)
   subst stored
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh

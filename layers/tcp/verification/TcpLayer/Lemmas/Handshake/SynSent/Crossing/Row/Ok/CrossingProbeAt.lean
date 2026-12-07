@@ -131,7 +131,7 @@ def crossingNeeds : List Fld :=
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .syn_recv_passive, .syn_recv_reopened,
-        .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
+        .syn_recv_reopen_log, .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
         .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
@@ -669,6 +669,15 @@ theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
   · rcases hstart with h | h <;> rw [h] <;> rfl
   · rw [hopen] at hp
     cases hp
+
+/-- An active open's row (not from TIME-WAIT) whose peer SYN carries no reopen
+marker. -/
+theorem crossing_syn_recv_reopen_log (htw : row'.reopen.from_tw = false)
+    (hreo : TcpProtoSpec.reopenedLog inc'.proto = false) :
+    Fld.syn_recv_reopen_log.holds lwB lwE l nm row' inc' := by
+  simp only [Fld.holds]
+  intro _
+  rw [hreo, htw]
 
 end
 
