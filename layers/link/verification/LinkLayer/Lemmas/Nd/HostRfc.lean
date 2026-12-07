@@ -595,7 +595,8 @@ theorem dad_done_unique_iff {retrans last now : U64}
     v = .Unique ↔ d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val := by
   have verdict := dad_done_rfc 1#u32 retrans last now d
   rw [run, Std.WP.spec_ok] at verdict
-  change verdict⟦v⟧ = (if d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val then .unique else .pending) at verdict
+  dsimp only [Link.Nd.Host.dadDone] at verdict
+  rw [show (1#u32).val = 1 from rfl] at verdict
   by_cases ready : d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val <;>
     cases v <;> simp [ready] at verdict ⊢
 
