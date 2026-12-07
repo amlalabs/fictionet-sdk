@@ -1,4 +1,8 @@
-import FictionetLayerTcp
+module
+
+public import FictionetLayerTcp
+
+@[expose] public section
 
 /-! # The constants of `seq.rs`: the sequence space bounds
 
