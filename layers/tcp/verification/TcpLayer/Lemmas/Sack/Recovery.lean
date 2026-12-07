@@ -12,6 +12,7 @@ import TcpLayer.Effect.Assemble.FirstHole
 public import TcpLayer.Effect.Congestion.Flight
 public import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.Constants
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
@@ -1232,7 +1233,7 @@ private theorem sat_add_lit {x y z : U64} (h : x.val + y.val = z.val) :
 theorem witness_plan_lost :
     ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq,
     runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
     runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
     TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
@@ -1257,7 +1258,7 @@ example (pl : output.Plan)
 theorem witness_plan_lost_none :
     output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq,
     runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
     runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
     TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
@@ -1337,7 +1338,7 @@ theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
   cases hrc : c0.congestion.recovery <;>
-  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent_eq,
+  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq, conn.Conn.unsent_eq,
     runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, exConn, witness_first_hole_max,
     TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),

@@ -2031,7 +2031,7 @@ theorem arrive_phase3_reopen_taken
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
         · simp [hrf.timers, hrf.keep_alive_at, hrf.user_timeout_at, hrf.keep_alive_owed, hrf.idle,
             keepAliveDeadline, userTimeoutDeadline, KaOwedDue, hrf.state, hrf.send_una, hrf.send_max,
-            hrf.send_iss, hrf.probes_unanswered, hrf.probe_answered, conn.Timers.NONE]
+            hrf.send_iss, hrf.probes_unanswered, hrf.probe_answered, conn.Timers.NONE_eq]
         · exact hNb.idle_deadlines_exact j r' hsl0
       rtt_min_floor := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

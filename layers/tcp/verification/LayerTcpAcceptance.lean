@@ -2619,8 +2619,8 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
-  unfold output.Conn.retransmit_timeout
-    conn.ReopenState.has_saved arrive.Conn.close_row
+  unfold output.Conn.retransmit_timeout arrive.Conn.close_row
+  simp only [conn.ReopenState.has_saved_eq]
   simp only [TcpEffect.sub0_eq, TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by

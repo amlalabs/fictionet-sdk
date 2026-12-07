@@ -35,6 +35,8 @@ import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Conn.SendingEmpty
 import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.ReopenNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -323,7 +325,7 @@ theorem reset_closed_in_place_spec {B E : Type}
 
   constructor <;> intro hcm <;>
     simp [coldTx, coldRx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.congestion,
-      hcg_rec, conn.Settings.DEFAULT, conn.ReopenState.NONE, conn.EcnState.OFF,
+      hcg_rec, conn.Settings.DEFAULT_eq, conn.ReopenState.NONE_eq, conn.EcnState.OFF_eq,
       conn.SendCold.EMPTY_eq, conn.RetransLimits.DEFAULT_eq, conn.RecvCold.EMPTY_eq] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}

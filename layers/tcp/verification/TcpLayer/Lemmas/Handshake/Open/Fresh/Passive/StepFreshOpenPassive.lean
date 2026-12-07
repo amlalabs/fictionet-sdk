@@ -46,6 +46,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Conn.SettingsDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -291,7 +292,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hinc_log]
       simp [nagleOn, cubicOn, r2Now, r2AboveR1, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, settingsNow, Settings.read, lastCall,
-        tcpEndpointConfig, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS_eq, hr'_set, hr'_op,
+        tcpEndpointConfig, conn.Settings.DEFAULT_eq, conn.DEFAULT_R2_MS_eq, hr'_set, hr'_op,
         conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
         conn.Conn.hop_limit, seq.FAR_val]
     case path_room =>
@@ -300,7 +301,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
-        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT_eq,
+        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
         conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
     case probe_at_sync =>
       exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))

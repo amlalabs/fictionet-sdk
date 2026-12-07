@@ -351,7 +351,7 @@ theorem tick_body_burst_le {B E : Type}
         have htc_out : tickingCount now { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t } = 0 := by
           unfold tickingCount
           simp only [hcm2, ne_eq, not_true_eq_false, ↓reduceIte, hs2_eq, hst2_cl,
-            ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE, timerReached_far]
+            ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE_eq, timerReached_far]
           have : timerReached i1 now = 0 := by
             have := hi1_le.1; rw [htim2, conn.Timers.NONE_eq, timerReached_far] at this; omega
           simp [this]
@@ -367,7 +367,7 @@ theorem tick_body_burst_le {B E : Type}
         have htc_out : tickingCount now { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t } = 1 := by
           unfold tickingCount
           simp only [hcm2, ne_eq, not_true_eq_false, ↓reduceIte, hs2_eq, hlsn,
-            ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE, timerReached_far]
+            ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE_eq, timerReached_far]
           have : timerReached i1 now = 0 := by
             have := hi1_le.1; rw [htim2, conn.Timers.NONE_eq, timerReached_far] at this; omega
           simp [this]

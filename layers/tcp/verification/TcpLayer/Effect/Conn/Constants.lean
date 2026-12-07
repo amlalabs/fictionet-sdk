@@ -1,4 +1,8 @@
-import FictionetLayerTcp
+module
+
+public import FictionetLayerTcp
+
+@[expose] public section
 
 /-! # The constants of `conn.rs`: the cold-state mask bits, the MSS defaults and the retransmission limits
 

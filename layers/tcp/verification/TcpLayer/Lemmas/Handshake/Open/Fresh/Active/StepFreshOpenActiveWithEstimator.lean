@@ -53,6 +53,7 @@ import TcpLayer.Effect.Conn.CcDefault
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.EcnStateOff
 import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SettingsDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -437,8 +438,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rw [hinc_log]
       simp [uc, nagleOn, cubicOn, r2Now, r2AboveR1, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, settingsNow, Settings.read, lastCall, tcpEndpointConfig,
-        hr'_nag, hr'_cc, conn.Cc.DEFAULT, hr'_r2m, hr'_ut, hr'_ka,
-        hr'_repen, hr'_tos, hr'_hl, hr'_op, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_R2_MS_eq,
+        hr'_nag, hr'_cc, conn.Cc.DEFAULT_eq, hr'_r2m, hr'_ut, hr'_ka,
+        hr'_repen, hr'_tos, hr'_hl, hr'_op, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_R2_MS_eq,
         seq.FAR_val]
     case cong_sync =>
       exact fun _ hest => by
@@ -499,7 +500,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
       simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
-        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT_eq,
+        lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
         conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
     case retrans_sync =>
       exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
