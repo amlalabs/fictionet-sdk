@@ -1,0 +1,584 @@
+import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
+import TcpLayer.Effect.Seq.Reached
+import Library
+
+/-! # `Conn::tick`, the one place proofs read it
+
+`tick` advances the row's clock to `max self.now now`, checks `time_wait_due`
+and whether `timers.wake` is reached, and either leaves the row quiet at the
+stepped clock, closes an expired TIME-WAIT row via `close_row`, delegates to
+`idle_due` (returning early if it closes the row), or handles retransmission
+(releasing an idle ECN timer hold if active, firing `retransmit_timeout` when
+due), delayed ACK, persist clearing, and `Timers::settle`.
+
+`tick_effect` states all outcomes as `TickRun` (with `TickRetransRun` for the
+retransmission stage and `TickTailRun` for the delayed-ACK, persist, and
+settle tail). This is the only file that unfolds `output.Conn.tick`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+section Helpers
+
+variable {B E : Type}
+
+/-- Clock value after advancing to at least `now`. -/
+def tickClock (self : conn.Conn B E) (now : U64) : U64 :=
+  if now > self.now then now else self.now
+
+/-- Row with `now` updated to `tickClock self now`. -/
+abbrev tickClocked (self : conn.Conn B E) (now : U64) : conn.Conn B E :=
+  { self with now := tickClock self now }
+
+/-- Row with `owes := true` and `now := tickClock self now`. -/
+abbrev tickOwedRow (self : conn.Conn B E) (now : U64) : conn.Conn B E :=
+  { self with owes := true, now := tickClock self now }
+
+/-- Row passed to `close_row` when TIME-WAIT is due. -/
+abbrev tickTwCloseRow (self : conn.Conn B E) (now : U64) : conn.Conn B E :=
+  { self with
+    owes := true,
+    now := tickClock self now,
+    reports := { self.reports with close := .Normal, pending := true } }
+
+/-- Row passed to `rto_ms` when releasing an ECN timer hold. -/
+abbrev tickEcnUnhold (self1 : conn.Conn B E) : conn.Conn B E :=
+  { self1 with incarnation := { self1.incarnation with
+      ecn := { self1.incarnation.ecn with timer_hold := false } } }
+
+/-- Row passed to `refresh_cold_mask` when releasing an ECN timer hold. -/
+abbrev tickEcnReleased (self1 : conn.Conn B E) (retransmit reducedUntil : U64) :
+    conn.Conn B E :=
+  { self1 with incarnation := { self1.incarnation with
+      timers := { self1.incarnation.timers with retransmit := retransmit },
+      ecn := { self1.incarnation.ecn with reduced_until := reducedUntil, timer_hold := false } } }
+
+/-- Updated `ack_owed` after checking the delayed-ACK timer. -/
+def tickAckOwed (self2 : conn.Conn B E) (ackDue : Bool) : Bool :=
+  if ackDue then true else self2.incarnation.ack_owed
+
+/-- Updated `timers.ack` after checking the delayed-ACK timer. -/
+def tickAckTimer (self2 : conn.Conn B E) (ackDue : Bool) : U64 :=
+  if ackDue then seq.FAR else self2.incarnation.timers.ack
+
+/-- Row passed to `unsent` after the delayed-ACK update. -/
+abbrev tickAcked (self2 : conn.Conn B E) (ackDue : Bool) : conn.Conn B E :=
+  { self2 with incarnation := { self2.incarnation with
+      ack_owed := tickAckOwed self2 ackDue,
+      timers := { self2.incarnation.timers with ack := tickAckTimer self2 ackDue } } }
+
+/-- Whether a connection state is a SYN handshake state (`SynSent` or `SynReceived`). -/
+def tickSynState : conn.State → Bool
+  | .SynSent | .SynReceived => true
+  | _ => false
+
+/-- Updated `timers.persist` after checking the persist timer and `unsent`. -/
+def tickPersistTimer (self2 : conn.Conn B E) (persistDue : Bool) (unsent : U64) : U64 :=
+  if persistDue &&
+      (((unsent = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
+        tickSynState self2.incarnation.state) then
+    seq.FAR
+  else self2.incarnation.timers.persist
+
+/-- Final row returned after settling timers in the active tail of `Conn::tick`. -/
+abbrev tickTailRow (self2 : conn.Conn B E) (ackDue : Bool) (settled : conn.Timers) :
+    conn.Conn B E :=
+  { self2 with incarnation := { self2.incarnation with
+      ack_owed := tickAckOwed self2 ackDue,
+      timers := settled } }
+
+end Helpers
+
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- What the retransmission step of `Conn::tick` produces from `self1` at `now`. -/
+inductive TickRetransRun (self1 : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
+  | not_due
+      (retrans_not_due : seq.reached self1.incarnation.timers.retransmit now = ok false) :
+      TickRetransRun self1 now self1
+  | timeout {self2 : conn.Conn B E}
+      (retrans_due : seq.reached self1.incarnation.timers.retransmit now = ok true)
+      (not_ecn_hold :
+        ((self1.incarnation.send.max = self1.incarnation.send.una) &&
+          self1.incarnation.ecn.timer_hold) = false)
+      (timeout_ok : output.Conn.retransmit_timeout iR iM eR eM self1 now = ok self2) :
+      TickRetransRun self1 now self2
+  | ecn_hold_none {dataEnd : U64} {self2 : conn.Conn B E}
+      (retrans_due : seq.reached self1.incarnation.timers.retransmit now = ok true)
+      (ecn_hold :
+        ((self1.incarnation.send.max = self1.incarnation.send.una) &&
+          self1.incarnation.ecn.timer_hold) = true)
+      (first_none : self1.incarnation.retrans.first_handoff = .None)
+      (data_end_ok : conn.Sending.data_end self1.incarnation.send = ok dataEnd)
+      (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
+        (tickEcnReleased self1 seq.FAR dataEnd) = ok self2) :
+      TickRetransRun self1 now self2
+  | ecn_hold_deferred_wait {rto : U64} {self2 : conn.Conn B E}
+      (retrans_due : seq.reached self1.incarnation.timers.retransmit now = ok true)
+      (ecn_hold :
+        ((self1.incarnation.send.max = self1.incarnation.send.una) &&
+          self1.incarnation.ecn.timer_hold) = true)
+      (first_deferred : self1.incarnation.retrans.first_handoff = .Deferred)
+      (rto_ok : conn.Conn.rto_ms iR iM eR eM (tickEcnUnhold self1) = ok rto)
+      (retry_not_due :
+        seq.reached (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto) now =
+          ok false)
+      (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
+        (tickEcnReleased self1
+          (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
+          self1.incarnation.ecn.reduced_until) = ok self2) :
+      TickRetransRun self1 now self2
+  | ecn_hold_deferred_due {rto dataEnd : U64} {self3 self2 : conn.Conn B E}
+      (retrans_due : seq.reached self1.incarnation.timers.retransmit now = ok true)
+      (ecn_hold :
+        ((self1.incarnation.send.max = self1.incarnation.send.una) &&
+          self1.incarnation.ecn.timer_hold) = true)
+      (first_deferred : self1.incarnation.retrans.first_handoff = .Deferred)
+      (rto_ok : conn.Conn.rto_ms iR iM eR eM (tickEcnUnhold self1) = ok rto)
+      (retry_due :
+        seq.reached (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto) now =
+          ok true)
+      (data_end_ok : conn.Sending.data_end self1.incarnation.send = ok dataEnd)
+      (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
+        (tickEcnReleased self1
+          (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto) dataEnd) =
+          ok self3)
+      (timeout_ok : output.Conn.retransmit_timeout iR iM eR eM self3 now = ok self2) :
+      TickRetransRun self1 now self2
+
+/-- What the delayed-ACK, persist-clear and settle tail of `Conn::tick` produces. -/
+inductive TickTailRun (self2 : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
+  | mk {ackDue persistDue : Bool} {unsent : U64} {settled : conn.Timers}
+      (ack_due_ok : seq.reached self2.incarnation.timers.ack now = ok ackDue)
+      (persist_due_ok : seq.reached self2.incarnation.timers.persist now = ok persistDue)
+      (unsent_ok : conn.Conn.unsent iR iM eR eM (tickAcked self2 ackDue) = ok unsent)
+      (settle_ok : conn.Timers.settle
+        { self2.incarnation.timers with
+          persist := tickPersistTimer self2 persistDue unsent,
+          ack := tickAckTimer self2 ackDue } = ok settled) :
+      TickTailRun self2 now (tickTailRow self2 ackDue settled)
+
+/-- What a run of `Conn::tick` on `self` at `now` answers. -/
+inductive TickRun (self : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
+  | quiet
+      (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
+      (wake_not_due : seq.reached self.incarnation.timers.wake now = ok false) :
+      TickRun self now (tickClocked self now)
+  | time_wait_close {wake : Bool} {out : conn.Conn B E}
+      (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok true)
+      (wake_ok : seq.reached self.incarnation.timers.wake now = ok wake)
+      (close_ok : arrive.Conn.close_row iR iM eR eM (tickTwCloseRow self now) = ok out) :
+      TickRun self now out
+  | idle_closed {self1 : conn.Conn B E}
+      (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
+      (wake_due : seq.reached self.incarnation.timers.wake now = ok true)
+      (idle_due_ok : alive.Conn.idle_due iR iM eR eM (tickOwedRow self now) now = ok (true, self1)) :
+      TickRun self now self1
+  | timers {self1 self2 out : conn.Conn B E}
+      (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
+      (wake_due : seq.reached self.incarnation.timers.wake now = ok true)
+      (idle_due_ok : alive.Conn.idle_due iR iM eR eM (tickOwedRow self now) now = ok (false, self1))
+      (retrans_run : TickRetransRun iR iM eR eM self1 now self2)
+      (tail_run : TickTailRun iR iM eR eM self2 now out) :
+      TickRun self now out
+
+private abbrev tickRetransBranch (self1 : conn.Conn B E) (now : U64) : Result (conn.Conn B E) :=
+  if (self1.incarnation.send.max = self1.incarnation.send.una) &&
+      self1.incarnation.ecn.timer_hold then do
+    let (fh, deferred) ←
+      match self1.incarnation.retrans.first_handoff with
+      | .None => ok (conn.FirstHandoff.None, false)
+      | .Deferred => ok (conn.FirstHandoff.Deferred, true)
+    let i1 ←
+      if deferred then do
+        let i2 ←
+          conn.Conn.rto_ms iR iM eR eM
+            { self1 with incarnation := { self1.incarnation with
+                retrans := { self1.incarnation.retrans with first_handoff := fh },
+                ecn := { self1.incarnation.ecn with timer_hold := false } } }
+        ok (core.num.U64.saturating_add self1.incarnation.retrans.retry_since i2)
+      else ok seq.FAR
+    let retry_due ← seq.reached i1 now
+    let i2 ←
+      if (¬ deferred) || retry_due then conn.Sending.data_end self1.incarnation.send
+      else ok self1.incarnation.ecn.reduced_until
+    let self3 ←
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { self1 with incarnation := { self1.incarnation with
+            timers := { self1.incarnation.timers with retransmit := i1 },
+            retrans := { self1.incarnation.retrans with first_handoff := fh },
+            ecn := { self1.incarnation.ecn with reduced_until := i2, timer_hold := false } } }
+    if retry_due then output.Conn.retransmit_timeout iR iM eR eM self3 now
+    else ok self3
+  else output.Conn.retransmit_timeout iR iM eR eM self1 now
+
+private abbrev tickTailBranch (self2 : conn.Conn B E) (now : U64) : Result (conn.Conn B E) := do
+  let b3 ← seq.reached self2.incarnation.timers.ack now
+  let (b4, i1) ←
+    if b3 then ok (true, seq.FAR)
+    else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
+  let b5 ← seq.reached self2.incarnation.timers.persist now
+  let i2 ←
+    conn.Conn.unsent iR iM eR eM
+      { self2 with incarnation := { self2.incarnation with
+          ack_owed := b4,
+          timers := { self2.incarnation.timers with ack := i1 } } }
+  let (s, b6) ←
+    match self2.incarnation.state with
+    | .Closed => ok (conn.State.Closed, false)
+    | .Listen => ok (conn.State.Listen, false)
+    | .SynSent => ok (conn.State.SynSent, true)
+    | .SynReceived => ok (conn.State.SynReceived, true)
+    | .Established => ok (conn.State.Established, false)
+    | .FinWait1 => ok (conn.State.FinWait1, false)
+    | .FinWait2 => ok (conn.State.FinWait2, false)
+    | .CloseWait => ok (conn.State.CloseWait, false)
+    | .Closing => ok (conn.State.Closing, false)
+    | .LastAck => ok (conn.State.LastAck, false)
+    | .TimeWait => ok (conn.State.TimeWait, false)
+  let i3 ←
+    if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
+    then ok seq.FAR
+    else ok self2.incarnation.timers.persist
+  let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
+  ok { self2 with incarnation := { self2.incarnation with state := s, ack_owed := b4, timers := t } }
+
+private theorem tickClock_step (self : conn.Conn B E) (now : U64) :
+    (if now > self.now then ok now else ok self.now) = ok (tickClock self now) := by
+  unfold tickClock
+  split <;> rfl
+
+private theorem with_fh_unhold_eq (c : conn.Conn B E) (fh : conn.FirstHandoff)
+    (hfh : c.incarnation.retrans.first_handoff = fh) :
+    { c with incarnation := { c.incarnation with
+        retrans := { c.incarnation.retrans with first_handoff := fh },
+        ecn := { c.incarnation.ecn with timer_hold := false } } } =
+      tickEcnUnhold c := by
+  rw [← hfh]
+
+private theorem with_fh_released_eq (c : conn.Conn B E) (fh : conn.FirstHandoff)
+    (hfh : c.incarnation.retrans.first_handoff = fh) (retransmit reducedUntil : U64) :
+    { c with incarnation := { c.incarnation with
+        timers := { c.incarnation.timers with retransmit := retransmit },
+        retrans := { c.incarnation.retrans with first_handoff := fh },
+        ecn := { c.incarnation.ecn with reduced_until := reducedUntil, timer_hold := false } } } =
+      tickEcnReleased c retransmit reducedUntil := by
+  rw [← hfh]
+
+private theorem ack_step_eq (self2 : conn.Conn B E) (ackDue : Bool) :
+    (if ackDue then ok (true, seq.FAR)
+     else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)) =
+    ok (tickAckOwed self2 ackDue, tickAckTimer self2 ackDue) := by
+  unfold tickAckOwed tickAckTimer
+  cases ackDue <;> rfl
+
+private theorem state_step_eq (self2 : conn.Conn B E) :
+    (match self2.incarnation.state with
+      | .Closed => ok (conn.State.Closed, false)
+      | .Listen => ok (conn.State.Listen, false)
+      | .SynSent => ok (conn.State.SynSent, true)
+      | .SynReceived => ok (conn.State.SynReceived, true)
+      | .Established => ok (conn.State.Established, false)
+      | .FinWait1 => ok (conn.State.FinWait1, false)
+      | .FinWait2 => ok (conn.State.FinWait2, false)
+      | .CloseWait => ok (conn.State.CloseWait, false)
+      | .Closing => ok (conn.State.Closing, false)
+      | .LastAck => ok (conn.State.LastAck, false)
+      | .TimeWait => ok (conn.State.TimeWait, false)) =
+    ok (self2.incarnation.state, tickSynState self2.incarnation.state) := by
+  unfold tickSynState
+  cases self2.incarnation.state <;> rfl
+
+private theorem persist_step_eq (self2 : conn.Conn B E) (persistDue : Bool) (unsent : U64) :
+    (if persistDue &&
+        (((unsent = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
+          tickSynState self2.incarnation.state)
+     then ok seq.FAR
+     else ok self2.incarnation.timers.persist) =
+    ok (tickPersistTimer self2 persistDue unsent) := by
+  unfold tickPersistTimer
+  split <;> rfl
+
+private theorem not_or_bool (a b : Bool) : ((¬ a) || b) = (!a || b) := by
+  cases a <;> cases b <;> rfl
+
+private theorem tickRetrans_to_run {self1 : conn.Conn B E} {now : U64} {b2 : Bool}
+    {self2 : conn.Conn B E}
+    (hb2 : seq.reached self1.incarnation.timers.retransmit now = ok b2)
+    (h : (if b2 then tickRetransBranch iR iM eR eM self1 now else ok self1) = ok self2) :
+    TickRetransRun iR iM eR eM self1 now self2 := by
+  cases b2 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact .not_due hb2
+  | true =>
+    simp only [↓reduceIte, tickRetransBranch] at h
+    cases hecn :
+        ((self1.incarnation.send.max = self1.incarnation.send.una) &&
+          self1.incarnation.ecn.timer_hold) with
+    | false =>
+      simp only [hecn, Bool.false_eq_true, ↓reduceIte] at h
+      exact .timeout hb2 hecn h
+    | true =>
+      simp only [hecn, ↓reduceIte, not_or_bool] at h
+      cases hfh : self1.incarnation.retrans.first_handoff with
+      | None =>
+        rw [hfh] at h
+        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+          Bool.true_or] at h
+        rw [TcpLayerTier1.reached_far now, bind_ok] at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨dataEnd, hde, h⟩ := Library.bind_ok_inv h
+        obtain ⟨self3, hrefresh, hok⟩ := Library.bind_ok_inv h
+        have hself3 := Library.ok_inj hok
+        subst hself3
+        rw [with_fh_released_eq self1 .None hfh seq.FAR dataEnd] at hrefresh
+        exact .ecn_hold_none hb2 hecn hfh hde hrefresh
+      | Deferred =>
+        rw [hfh] at h
+        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.not_true, Bool.false_or] at h
+        obtain ⟨deadline, hdl, h⟩ := Library.bind_ok_inv h
+        obtain ⟨rto, hrto, hdl_eq⟩ := Library.bind_ok_inv hdl
+        have hdeq : deadline = core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto :=
+          (Library.ok_inj hdl_eq).symm
+        subst hdeq
+        rw [with_fh_unhold_eq self1 .Deferred hfh] at hrto
+        obtain ⟨retryDue, hretry, h⟩ := Library.bind_ok_inv h
+        cases retryDue with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+          obtain ⟨self3, hrefresh, hok⟩ := Library.bind_ok_inv h
+          have hself3 := Library.ok_inj hok
+          subst hself3
+          rw [with_fh_released_eq self1 .Deferred hfh
+            (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
+            self1.incarnation.ecn.reduced_until] at hrefresh
+          exact .ecn_hold_deferred_wait hb2 hecn hfh hrto hretry hrefresh
+        | true =>
+          simp only [↓reduceIte] at h
+          obtain ⟨dataEnd, hde, h⟩ := Library.bind_ok_inv h
+          obtain ⟨self3, hrefresh, htimeout⟩ := Library.bind_ok_inv h
+          rw [with_fh_released_eq self1 .Deferred hfh
+            (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
+            dataEnd] at hrefresh
+          exact .ecn_hold_deferred_due hb2 hecn hfh hrto hretry hde hrefresh htimeout
+
+private theorem tickRetrans_of_run {self1 : conn.Conn B E} {now : U64} {self2 : conn.Conn B E}
+    (run : TickRetransRun iR iM eR eM self1 now self2) :
+    ∃ b2, seq.reached self1.incarnation.timers.retransmit now = ok b2 ∧
+      (if b2 then tickRetransBranch iR iM eR eM self1 now else ok self1) = ok self2 := by
+  match run with
+  | .not_due (retrans_not_due := hb2) =>
+    refine ⟨false, hb2, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  | .timeout (retrans_due := hb2) (not_ecn_hold := hecn) (timeout_ok := hto) =>
+    refine ⟨true, hb2, ?_⟩
+    simp only [↓reduceIte, tickRetransBranch, hecn, Bool.false_eq_true, hto]
+  | .ecn_hold_none (dataEnd := dataEnd) (retrans_due := hb2) (ecn_hold := hecn)
+      (first_none := hfh) (data_end_ok := hde) (refresh_ok := hrefresh) =>
+    refine ⟨true, hb2, ?_⟩
+    simp only [↓reduceIte, tickRetransBranch, hecn, not_or_bool]
+    rw [hfh]
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+      Bool.true_or]
+    rw [TcpLayerTier1.reached_far now, bind_ok]
+    simp only [hde, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    rw [with_fh_released_eq self1 .None hfh seq.FAR dataEnd]
+    rw [hrefresh, bind_ok]
+  | .ecn_hold_deferred_wait (rto := rto) (retrans_due := hb2) (ecn_hold := hecn)
+      (first_deferred := hfh) (rto_ok := hrto) (retry_not_due := hretry)
+      (refresh_ok := hrefresh) =>
+    refine ⟨true, hb2, ?_⟩
+    simp only [↓reduceIte, tickRetransBranch, hecn, not_or_bool]
+    rw [hfh]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.not_true, Bool.false_or]
+    rw [with_fh_unhold_eq self1 .Deferred hfh, hrto, bind_ok, bind_ok]
+    rw [hretry, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    rw [with_fh_released_eq self1 .Deferred hfh
+      (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
+      self1.incarnation.ecn.reduced_until]
+    rw [hrefresh, bind_ok]
+  | .ecn_hold_deferred_due (rto := rto) (dataEnd := dataEnd) (retrans_due := hb2)
+      (ecn_hold := hecn) (first_deferred := hfh) (rto_ok := hrto) (retry_due := hretry)
+      (data_end_ok := hde) (refresh_ok := hrefresh) (timeout_ok := hto) =>
+    refine ⟨true, hb2, ?_⟩
+    simp only [↓reduceIte, tickRetransBranch, hecn, not_or_bool]
+    rw [hfh]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.not_true, Bool.false_or]
+    rw [with_fh_unhold_eq self1 .Deferred hfh, hrto, bind_ok, bind_ok]
+    rw [hretry, bind_ok]
+    simp only [↓reduceIte]
+    rw [hde, bind_ok]
+    rw [with_fh_released_eq self1 .Deferred hfh
+      (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto) dataEnd]
+    rw [hrefresh, bind_ok]
+    exact hto
+
+private theorem tickTail_to_run {self2 : conn.Conn B E} {now : U64} {out : conn.Conn B E}
+    (h : tickTailBranch iR iM eR eM self2 now = ok out) :
+    TickTailRun iR iM eR eM self2 now out := by
+  dsimp only [tickTailBranch] at h
+  obtain ⟨ackDue, hack, h⟩ := Library.bind_ok_inv h
+  rw [ack_step_eq self2 ackDue, bind_ok] at h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨persistDue, hpersist, h⟩ := Library.bind_ok_inv h
+  obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
+  rw [state_step_eq self2, bind_ok] at h
+  simp only [uncurry_apply_pair] at h
+  rw [persist_step_eq self2 persistDue unsent, bind_ok] at h
+  obtain ⟨settled, hsettle, hret⟩ := Library.bind_ok_inv h
+  have hout := Library.ok_inj hret
+  subst hout
+  exact .mk hack hpersist hunsent hsettle
+
+private theorem tickTail_of_run {self2 : conn.Conn B E} {now : U64} {out : conn.Conn B E}
+    (run : TickTailRun iR iM eR eM self2 now out) :
+    tickTailBranch iR iM eR eM self2 now = ok out := by
+  dsimp only [tickTailBranch]
+  match run with
+  | .mk (ack_due_ok := hack) (persist_due_ok := hpersist) (unsent_ok := hunsent)
+      (settle_ok := hsettle) =>
+    rw [hack, bind_ok]
+    rw [ack_step_eq, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [hpersist, bind_ok]
+    rw [hunsent, bind_ok]
+    rw [state_step_eq, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [persist_step_eq, bind_ok]
+    rw [hsettle, bind_ok]
+
+/-- Evaluate the retransmission and remaining timers of a tick. -/
+theorem tick_timers_of_run {self1 self2 out : conn.Conn B E} {now : U64}
+    (retransRun : TickRetransRun iR iM eR eM self1 now self2)
+    (tailRun : TickTailRun iR iM eR eM self2 now out) :
+    (do
+      let due ← seq.reached self1.incarnation.timers.retransmit now
+      let timed ← if due then tickRetransBranch iR iM eR eM self1 now else ok self1
+      tickTailBranch iR iM eR eM timed now) = ok out := by
+  obtain ⟨due, dueRead, retransRead⟩ := tickRetrans_of_run iR iM eR eM retransRun
+  rw [dueRead, bind_ok]
+  refine (congrArg (fun r => Aeneas.Std.bind r _) retransRead).trans ?_
+  rw [bind_ok]
+  exact tickTail_of_run iR iM eR eM tailRun
+
+/-- `TickRetransRun` is deterministic. -/
+theorem TickRetransRun.det {self1 : conn.Conn B E} {now : U64} {r1 r2 : conn.Conn B E}
+    (h1 : TickRetransRun iR iM eR eM self1 now r1)
+    (h2 : TickRetransRun iR iM eR eM self1 now r2) : r1 = r2 := by
+  obtain ⟨b1, hb1, hr1⟩ := tickRetrans_of_run iR iM eR eM h1
+  obtain ⟨b2, hb2, hr2⟩ := tickRetrans_of_run iR iM eR eM h2
+  rw [hb1, Result.ok.injEq] at hb2
+  subst hb2
+  rw [hr1, Result.ok.injEq] at hr2
+  exact hr2
+
+/-- `TickTailRun` is deterministic. -/
+theorem TickTailRun.det {self2 : conn.Conn B E} {now : U64} {r1 r2 : conn.Conn B E}
+    (h1 : TickTailRun iR iM eR eM self2 now r1)
+    (h2 : TickTailRun iR iM eR eM self2 now r2) : r1 = r2 := by
+  have e1 := tickTail_of_run iR iM eR eM h1
+  have e2 := tickTail_of_run iR iM eR eM h2
+  rw [e1, Result.ok.injEq] at e2
+  exact e2
+
+theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
+    (h : output.Conn.tick iR iM eR eM self now = ok out) :
+    TickRun iR iM eR eM self now out := by
+  unfold output.Conn.tick at h
+  rw [tickClock_step self now, bind_ok] at h
+  obtain ⟨twDue, htw, h⟩ := Library.bind_ok_inv h
+  obtain ⟨wake, hwake, h⟩ := Library.bind_ok_inv h
+  cases wake with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    cases twDue with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+      subst h
+      exact .quiet htw hwake
+    | true =>
+      simp only [↓reduceIte] at h
+      exact .time_wait_close htw hwake h
+  | true =>
+    simp only [↓reduceIte] at h
+    cases twDue with
+    | true =>
+      simp only [↓reduceIte] at h
+      exact .time_wait_close htw hwake h
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨⟨b1, self1⟩, hidle, h⟩ := Library.bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      cases b1 with
+      | true =>
+        simp only [↓reduceIte, Result.ok.injEq] at h
+        subst h
+        exact .idle_closed htw hwake hidle
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, hb2, h⟩ := Library.bind_ok_inv h
+        obtain ⟨self2, hret, htail⟩ := Library.bind_ok_inv h
+        exact .timers htw hwake hidle (tickRetrans_to_run iR iM eR eM hb2 hret)
+          (tickTail_to_run iR iM eR eM htail)
+
+theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
+    (run : TickRun iR iM eR eM self now out) :
+    output.Conn.tick iR iM eR eM self now = ok out := by
+  unfold output.Conn.tick
+  rw [tickClock_step self now, bind_ok]
+  match run with
+  | .quiet (tw_due_ok := htw) (wake_not_due := hwake) =>
+    rw [htw, bind_ok, hwake, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  | .time_wait_close (wake := wake) (tw_due_ok := htw) (wake_ok := hwake) (close_ok := hclose) =>
+    rw [htw, bind_ok, hwake, bind_ok]
+    cases wake
+    · simp only [Bool.false_eq_true, ↓reduceIte, hclose]
+    · simp only [↓reduceIte, hclose]
+  | .idle_closed (tw_due_ok := htw) (wake_due := hwake) (idle_due_ok := hidle) =>
+    rw [htw, bind_ok, hwake, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hidle, bind_ok]
+    simp only [uncurry_apply_pair, ↓reduceIte]
+  | .timers (tw_due_ok := htw) (wake_due := hwake) (idle_due_ok := hidle)
+      (retrans_run := hret_run) (tail_run := htail_run) =>
+    rw [htw, bind_ok, hwake, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hidle, bind_ok]
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    exact tick_timers_of_run iR iM eR eM hret_run htail_run
+
+/-- `Conn::tick` moves the row clock first: pre-bumping `now` is idempotent. -/
+theorem tick_now_bumped (self : conn.Conn B E) (now : U64) :
+    output.Conn.tick iR iM eR eM { self with now := if now > self.now then now else self.now } now =
+      output.Conn.tick iR iM eR eM self now := by
+  unfold output.Conn.tick
+  by_cases h : now > self.now
+  · have hn : ¬ (now > now) := fun h0 => Nat.lt_irrefl now.val h0
+    simp only [h, hn, ↓reduceIte, bind_ok]
+  · simp only [h, ↓reduceIte, bind_ok]
+
+/-- The effect lemma of `Conn::tick`, the only proof that unfolds it. -/
+theorem tick_effect (self : conn.Conn B E) (now : U64) (out : conn.Conn B E) :
+    output.Conn.tick iR iM eR eM self now = ok out ↔ TickRun iR iM eR eM self now out :=
+  ⟨tick_to_run iR iM eR eM, tick_of_run iR iM eR eM⟩
+
+/-- `TickRun` is deterministic. -/
+theorem TickRun.det {self : conn.Conn B E} {now : U64} {r1 r2 : conn.Conn B E}
+    (h1 : TickRun iR iM eR eM self now r1)
+    (h2 : TickRun iR iM eR eM self now r2) : r1 = r2 := by
+  have e1 := tick_of_run iR iM eR eM h1
+  have e2 := tick_of_run iR iM eR eM h2
+  rw [e1, Result.ok.injEq] at e2
+  exact e2
+
+end TcpEffect
