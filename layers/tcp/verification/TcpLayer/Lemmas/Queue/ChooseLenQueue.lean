@@ -362,73 +362,69 @@ theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
   obtain ⟨a, _, h⟩ := bind_ok_inv h
   exact choose_rows_cold_loop_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
 
-theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
-    ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
-      HostOk lw s → Tcp.choose_len_loop0 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
+theorem choose_len_loop0_queue (now : U64) (count start : Usize) (k : Nat)
+    (hstart : start.val < count.val) :
+    ∀ (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s',
+      at'.val < count.val → TcpEffect.Tcp.chooseLenRem count start at' ≤ k →
+      HostOk lw s → Tcp.choose_len_loop0 mem now s count start at' = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
-    intro s at' seen o s' hk hq h
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
-    split at h
-    · rename_i hlt
-      have : seen.val < count.val := hlt
-      omega
-    · finp
+    intro s at' o s' hat hk _ _
+    have := TcpEffect.Tcp.chooseLenRem_pos hstart hat
+    omega
   | succ k ih =>
-    intro s at' seen o s' hk hq h
+    intro s at' o s' hat hk hq h
     rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
+    obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    have q1 := offer_queue lw s at' now o1 s1 hq h1
     split at h
-    · rename_i hlt
-      have hlt' : seen.val < count.val := hlt
-      obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      have q1 := offer_queue lw s at' now o1 s1 hq h1
+    · obtain ⟨at1, ha1, h⟩ := bind_ok_inv h
+      obtain ⟨at2, ha2, h⟩ := bind_ok_inv h
+      have ha1v : at1.val = at'.val + 1 := by
+        have := add_ok _ _ _ ha1; simpa using this
+      obtain ⟨hat2, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hstart hat ha1v ha2
       split at h
-      · obtain ⟨seen1, hs1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have := add_ok _ _ _ hs1
-        simp at this
-        split at h
-        · exact ih _ _ _ _ _ (by omega) q1 h
-        · exact ih _ _ _ _ _ (by omega) q1 h
       · have e := (Prod.mk.inj (ok_inj h)).2
         subst e
         exact q1
-    · finp
+      · rename_i hne
+        exact ih s1 at2 o s' hat2 (by have := hrem hne; omega) q1 h
+    · have e := (Prod.mk.inj (ok_inj h)).2
+      subst e
+      exact q1
 
-theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
-    ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
-      HostOk lw s → Tcp.choose_len_loop1 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
+theorem choose_len_loop1_queue (now : U64) (count start : Usize) (k : Nat)
+    (hstart : start.val < count.val) :
+    ∀ (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s',
+      at'.val < count.val → TcpEffect.Tcp.chooseLenRem count start at' ≤ k →
+      HostOk lw s → Tcp.choose_len_loop1 mem now s count start at' = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
-    intro s at' seen o s' hk hq h
-    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
-    split at h
-    · rename_i hlt
-      have : seen.val < count.val := hlt
-      omega
-    · finp
+    intro s at' o s' hat hk _ _
+    have := TcpEffect.Tcp.chooseLenRem_pos hstart hat
+    omega
   | succ k ih =>
-    intro s at' seen o s' hk hq h
+    intro s at' o s' hat hk hq h
     rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
+    obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    have q1 := offer_queue lw s at' now o1 s1 hq h1
     split at h
-    · rename_i hlt
-      have hlt' : seen.val < count.val := hlt
-      obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      have q1 := offer_queue lw s at' now o1 s1 hq h1
+    · obtain ⟨at1, ha1, h⟩ := bind_ok_inv h
+      obtain ⟨at2, ha2, h⟩ := bind_ok_inv h
+      have ha1v : at1.val = at'.val + 1 := by
+        have := add_ok _ _ _ ha1; simpa using this
+      obtain ⟨hat2, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hstart hat ha1v ha2
       split at h
-      · obtain ⟨seen1, hs1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have := add_ok _ _ _ hs1
-        simp at this
-        split at h
-        · exact ih _ _ _ _ _ (by omega) q1 h
-        · exact ih _ _ _ _ _ (by omega) q1 h
       · have e := (Prod.mk.inj (ok_inj h)).2
         subst e
         exact q1
-    · finp
+      · rename_i hne
+        exact ih s1 at2 o s' hat2 (by have := hrem hne; omega) q1 h
+    · have e := (Prod.mk.inj (ok_inj h)).2
+      subst e
+      exact q1
 
 theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : HostOk lw s' := by
@@ -469,11 +465,21 @@ theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
         · intro h
           have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
     · obtain ⟨count, _, h⟩ := bind_ok_inv h
-      obtain ⟨a, _, h⟩ := bind_ok_inv h
-      exact choose_len_loop0_queue lw _ _ _ s1 a 0#usize o s' (le_refl _) q1 h
+      split at h
+      · rename_i hpos
+        obtain ⟨start, hstart, h⟩ := bind_ok_inv h
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hstart
+        exact choose_len_loop0_queue lw _ count start count.val hslt s1 start o s' hslt
+          (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) q1 h
+      · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
   · obtain ⟨count, _, h⟩ := bind_ok_inv h
-    obtain ⟨a, _, h⟩ := bind_ok_inv h
-    exact choose_len_loop1_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
+    split at h
+    · rename_i hpos
+      obtain ⟨start, hstart, h⟩ := bind_ok_inv h
+      have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hstart
+      exact choose_len_loop1_queue lw _ count start count.val hslt s start o s' hslt
+        (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hq h
+    · finp
 
 end host
 end TcpLayerQueue

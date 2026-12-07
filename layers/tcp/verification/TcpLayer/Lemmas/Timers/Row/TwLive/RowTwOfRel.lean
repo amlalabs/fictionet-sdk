@@ -505,76 +505,89 @@ private theorem visit_rowTw {s : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ seen 
 
 theorem choose_len_loop0_tw
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize)
       (o : Option Usize),
-      count.val - seen.val ≤ fuel →
-      (seen.val < count.val → at_.val < count.val) →
+      start.val < count.val → at_.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
       effNow s now = eff →
-      UnvisitedTw mem s eff count at_ seen →
-      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
+      (∀ j row, j.val < count.val →
+        cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+        RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff row) →
+      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s1) →
       ∀ ridx, s1.prepared = Prepared.Row ridx → s1.clock = eff ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           TwLive eff c := by
   intro fuel
   induction fuel with
   | zero =>
-    intro s s1 now count at_ seen o _ _ _ _ hloop ridx hprep
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-    cases hprep
+    intro s s1 now count start at_ o hs ha hfuel _ _ _ _ _
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha
+    omega
   | succ fuel ih =>
-    intro s s1 now count at_ seen o hfuel hat heff huv hloop ridx hprep
+    intro s s1 now count start at_ o hs ha hfuel heff huv hloop ridx hprep
     rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      have hat_lt : at_.val < count.val := hat hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
-      | some len0 =>
-        obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj hloop)
-        subst hs_eq
-        obtain ⟨o0', back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
-        cases o0' with
-        | none =>
-          exfalso
-          simp only [TcpEffect.Tcp.offer_eq] at hoff
-          simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
-          rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
-          cases (Prod.mk.inj (ok_inj hoff)).1
-        | some r =>
-          rcases offer_tw_live mem hRows s _ at_ now eff len0 r heff hrow0
-              (visit_rowTw mem hlt hat_lt huv r hrow0) hoff with hres | ⟨hpr, hcl2, c, hc, hl⟩
-          · rw [hprep] at hres; cases hres
-          · rw [hprep] at hpr; obtain rfl := Prepared.Row.inj hpr
-            exact ⟨hcl2, c, hc, hl⟩
+    obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
+    cases o0 with
+    | some len0 =>
+      obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj hloop)
+      subst hs_eq
+      obtain ⟨o0', back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
+      cases o0' with
       | none =>
-        obtain ⟨hclk1, hclk2, _, _, _, _, _, hother, _⟩ :=
-          offer_none_facts mem hRows s s2 at_ now hoff
-        have heff2 : effNow s2 now = eff := (effNow_between_tw s s2 now hclk1 hclk2).trans heff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        obtain ⟨hnext, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1v hat1v hother huv
-        split at hloop
-        · rename_i heq
-          have huv2' : UnvisitedTw mem s2 eff count 0#usize seen1 := by
-            have : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-            rw [this] at huv2; exact huv2
-          exact ih s2 s1 now count 0#usize seen1 o (by omega) (fun _ => by
-            have : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-            rw [this] at hnext; exact hnext) heff2 huv2' hloop ridx hprep
-        · rename_i hne_cnt
-          have hsel : (if at1 = count then (0#usize : Usize) else at1) = at1 := by simp [hne_cnt]
-          rw [hsel] at huv2 hnext
-          exact ih s2 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff2 huv2 hloop ridx hprep
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-      cases hprep
+        exfalso
+        simp only [TcpEffect.Tcp.offer_eq] at hoff
+        simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
+        rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
+        cases (Prod.mk.inj (ok_inj hoff)).1
+      | some r =>
+        have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hs ha
+        rcases offer_tw_live mem hRows s _ at_ now eff len0 r heff hrow0
+            (huv at_ r ha (by unfold cycDist; simp; omega) hrow0) hoff with hres | ⟨hpr, hcl2, c, hc, hl⟩
+        · rw [hprep] at hres; cases hres
+        · rw [hprep] at hpr; obtain rfl := Prepared.Row.inj hpr
+          exact ⟨hcl2, c, hc, hl⟩
+    | none =>
+      obtain ⟨hclk1, hclk2, _, _, _, _, _, hother, _⟩ :=
+        offer_none_facts mem hRows s s2 at_ now hoff
+      have heff2 : effNow s2 now = eff := (effNow_between_tw s s2 now hclk1 hclk2).trans heff
+      obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
+      obtain ⟨nextAt, hnextAt, hloop⟩ := bind_ok_inv hloop
+      have hat1v : at1.val = at_.val + 1 := by simpa using add_ok at_ 1#usize at1 hat1
+      obtain ⟨hnext_lt, -, -, hrem_step, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hnextAt
+      by_cases hdone : nextAt = start
+      · simp only [hdone, ↓reduceIte] at hloop
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
+        cases hprep
+      · simp only [hdone, ↓reduceIte] at hloop
+        have hrem_next := hrem_step hdone
+        have huv2 : ∀ j row, j.val < count.val →
+            cycDist count.val nextAt.val j.val < TcpEffect.Tcp.chooseLenRem count start nextAt →
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some row) →
+            RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff row := by
+          intro j row hj hdist hrow2
+          have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
+            split at hnextAt
+            · rename_i heq
+              have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
+              rw [← ok_inj hnextAt]; simp [h1]
+            · rename_i hne1
+              have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
+              rw [← ok_inj hnextAt]; simp [h1, hat1v]
+          have hne : j ≠ at_ := by
+            intro heq; subst heq
+            have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
+              unfold cycDist; rw [hnv]; split <;> (split <;> omega)
+            have := TcpEffect.Tcp.chooseLenRem_add_seen hs ha
+            omega
+          have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) := by
+            rw [← hother j hne]; exact hrow2
+          have hne_v : j.val ≠ at_.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+          have ⟨_, hds⟩ := cycDist_step_tw count.val at_.val nextAt.val j.val ha hj hne_v hnv
+          exact huv j row hj (by omega) hrow0
+        exact ih s2 s1 now count start nextAt o hs hnext_lt (by omega) heff2 huv2 hloop ridx hprep
 
 theorem choose_rows_cold_loop_tw
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64) :

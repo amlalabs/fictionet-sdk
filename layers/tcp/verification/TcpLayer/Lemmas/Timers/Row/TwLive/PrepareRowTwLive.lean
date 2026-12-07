@@ -159,16 +159,18 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           cases hprep
     · simp only [how, ↓reduceIte, hs2_cnt, bind_ok] at hcl
-      obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-      have hat0_lt : 0 < count.val → at0.val < count.val := by
-        intro hpos
-        split at hat0
-        · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-        · obtain rfl := ok_inj hat0; exact hpos
-      have heff2 : effNow s2 now = effNow s now := by
-        apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk, effNow_val]; omega
-      exact choose_len_loop0_tw mem hRows (effNow s now) count.val s2 s1 now count at0 0#usize o
-        (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0) hcl ridx hprep
+      split at hcl
+      · rename_i hpos
+        obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+        have heff2 : effNow s2 now = effNow s now := by
+          apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk, effNow_val]; omega
+        exact choose_len_loop0_tw mem hRows (effNow s now) count.val s2 s1 now count at0 at0 o
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) heff2
+          (fun j r hj _ hr => rowTw_of_rel rel2 (effNow s now) hs2_da j r (slotSome_of_count hs2_cnt hj hr))
+          hcl ridx hprep
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        cases hprep
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hcnt, bind_ok] at hcl
@@ -176,17 +178,17 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       have h2 : (s.deferred_mask != 0#u8) = false := (Bool.or_eq_false_iff.mp hcond_f).2
       have : ¬ (s.deferred_mask ≠ 0#u8) := fun h0 => by rw [bne_iff_ne.mpr h0] at h2; cases h2
       exact Classical.not_not.mp this
-    obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-    have hat0_lt : 0 < count.val → at0.val < count.val := by
-      intro hpos
-      split at hat0
-      · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-      · obtain rfl := ok_inj hat0; exact hpos
-    rw [choose_len_loop1_eq_loop0 mem s now count at0 0#usize] at hcl
-    exact choose_len_loop0_tw mem hRows (effNow s now) count.val s s1 now count at0 0#usize o
-      (by simp) (fun h0 => hat0_lt (by omega)) rfl
-      (fun j r hj _ hr => rowTw_of_rel rel (effNow s now) (fun hn => absurd hdm0 hn) j r
-        (slotSome_of_count hcnt hj hr)) hcl ridx hprep
+    split at hcl
+    · rename_i hpos
+      obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+      have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+      rw [choose_len_loop1_eq_loop0 mem s now count at0 at0 hslt hslt] at hcl
+      exact choose_len_loop0_tw mem hRows (effNow s now) count.val s s1 now count at0 at0 o
+        hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) rfl
+        (fun j r hj _ hr => rowTw_of_rel rel (effNow s now) (fun hn => absurd hdm0 hn) j r
+          (slotSome_of_count hcnt hj hr)) hcl ridx hprep
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+      cases hprep
 
 /-- **The prepared row is live in TIME-WAIT** at the prepared host's clock. -/
 theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

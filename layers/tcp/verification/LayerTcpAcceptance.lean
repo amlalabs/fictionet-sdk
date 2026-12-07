@@ -4135,9 +4135,7 @@ def ackDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
 theorem topHost_prepare_none :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
-  simp only [TcpEffect.Tcp.layer_prepare_eq]
-  simp only [TcpEffect.Tcp.choose_len_eq]
-  simp (config := {singlePass := true}) only [TcpEffect.Tcp.choose_len_loop1_eq]
+  simp only [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq]
   simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
 
 theorem topHost_wake_far :

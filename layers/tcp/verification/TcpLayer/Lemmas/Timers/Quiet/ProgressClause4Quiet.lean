@@ -178,21 +178,25 @@ private theorem offer_none_quiet
         fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
         fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
 
-/-- Every slot in the unvisited window `cycDist count at_ j < count - seen` whose final row
+/-- Every slot in the unvisited window `cycDist count at_ j < chooseLenRem count start at_` whose final row
 has `COLD_DEFERRED = 0` becomes quiet after `choose_len_loop0` returns `none`. -/
 private theorem choose_len_loop0_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize),
-      count.val - seen.val ≤ fuel →
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize),
+      start.val < count.val → at_.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
-      (seen.val < count.val → at_.val < count.val) →
       s.owed_len = 0#usize →
       (∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length) →
-      UnvisitedQuietWf mem lwE s count at_ seen →
-      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (none, s1) →
-      ∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
+      (∀ j row, j.val < count.val →
+        cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+        QuietRowWf lwE s.clock row) →
+      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1) →
+      ∀ j row, j.val < count.val →
+        cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
         ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
          ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
@@ -203,274 +207,183 @@ private theorem choose_len_loop0_none_quiet
   intro fuel
   induction fuel with
   | zero =>
-    intro s s1 now count at_ seen hfuel _ _ _ _ _ _ j row _ hdist _ _
+    intro s s1 now count start at_ hs ha hfuel _ _ _ _ _ j row _ hdist _ _
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha
     omega
   | succ k ih =>
-    intro s s1 now count at_ seen hfuel hcnt hat howed hcap huv hloop j row hj hdist hrow1 hnd_row
+    intro s s1 now count start at_ hs ha hfuel hcnt howed hcap huv hloop j row hj hdist hrow1 hnd_row
     rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o1, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o1 with
-      | some len => cases (Prod.mk.inj (ok_inj hloop)).1
-      | none =>
-        obtain ⟨hclk2_ge, hclk2_le, howed2, _, _, _, hcnt2, hother2, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
-        have hcnt2' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := hcnt2.trans hcnt
-        have hcap2 : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok sl → 0 < sl.length := by
-          have howed_eq : s2.owed = s.owed := offer_none_owed mem hRows s s2 at_ now hoff
-          rw [howed_eq]; exact hcap
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := by simpa using add_ok seen 1#usize seen1 hseen1
-        have hat1v : at1.val = at_.val + 1 := by simpa using add_ok at_ 1#usize at1 hat1
-        let nextAt : Usize := if at1 = count then 0#usize else at1
-        have ⟨hnext_lt, huv2⟩ := unvisitedQuietWf_step mem lwE hlt (hat hlt) hseen1v hat1v hclk2_ge hother2 huv
-        have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-          dsimp [nextAt]; split
-          · rename_i heq; have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
-            simp [h1]
-          · rename_i hne1; have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-            simp [h1, hat1v]
-        have hloop' : Tcp.choose_len_loop0 mem s2 (TcpLayerStepClock.clockAt now) count nextAt seen1 = ok (none, s1) := by
-          dsimp [nextAt]; split at hloop <;> (rename_i he; simp only [he, ↓reduceIte]; exact hloop)
+    obtain ⟨⟨o1, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
+    cases o1 with
+    | some len => cases (Prod.mk.inj (ok_inj hloop)).1
+    | none =>
+      obtain ⟨hclk2_ge, hclk2_le, howed2, _, _, _, hcnt2, hother2, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
+      have hcnt2' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := hcnt2.trans hcnt
+      have hcap2 : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok sl → 0 < sl.length := by
+        have howed_eq : s2.owed = s.owed := offer_none_owed mem hRows s s2 at_ now hoff
+        rw [howed_eq]; exact hcap
+      obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
+      obtain ⟨nextAt, hnextAt, hloop⟩ := bind_ok_inv hloop
+      have hat1v : at1.val = at_.val + 1 := by simpa using add_ok at_ 1#usize at1 hat1
+      obtain ⟨hnext_lt, -, hdone_iff, hrem_step, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hnextAt
+      have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
+        split at hnextAt
+        · rename_i heq
+          have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
+          rw [← ok_inj hnextAt]; simp [h1]
+        · rename_i hne1
+          have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
+          rw [← ok_inj hnextAt]; simp [h1, hat1v]
+      have finish_at : j = at_ →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some row) →
+          row.owes = false ∧
+          (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
+          (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+        intro hjeq hrow2
+        subst hjeq
+        obtain ⟨o0, _, hrow0, hmut0⟩ := hRows.1 s.rows j
+        cases o0 with
+        | none =>
+          exfalso
+          simp only [TcpEffect.Tcp.offer_eq] at hoff
+          simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
+          rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
+          rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow2; cases ok_inj hrow2
+        | some r0 =>
+          have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hs ha
+          have hwf0 := huv j r0 hj (by unfold cycDist; simp; omega) hrow0
+          have hnd0 : (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+            rcases hnd_row with hnd_f | hnd_i
+            · by_contra hne
+              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row howed hcap hrow0 hrow2 hne hoff hnd_f
+            · exact hnd_i r0 hrow0
+          obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 howed hcap hrow0 hnd0 hwf0 hoff
+          rw [hrow'] at hrow2; obtain rfl := Option.some.inj (ok_inj hrow2)
+          exact ⟨how', hw', ha'⟩
+      by_cases hdone : nextAt = start
+      · simp only [hdone, ↓reduceIte] at hloop
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
+        have hrem1 : TcpEffect.Tcp.chooseLenRem count start at_ = 1 := hdone_iff.mp hdone
+        have hj_eq : j = at_ := UScalar.eq_of_val_eq (by unfold cycDist at hdist; split at hdist <;> omega)
+        exact finish_at hj_eq hrow1
+      · simp only [hdone, ↓reduceIte] at hloop
+        have hrem_next := hrem_step hdone
         by_cases hjeq : j = at_
-        · subst hjeq
-          have hrow_same : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+        · have hrow_same : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
               mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j := by
             have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
-              unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow) (a0 s0 : Usize),
-                count.val - s0.val ≤ f →
-                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sa.rows = ok count →
-                (s0.val < count.val → a0.val < count.val) →
-                count.val - s0.val ≤ cycDist count.val a0.val j.val →
-                Tcp.choose_len_loop0 mem sa (TcpLayerStepClock.clockAt now) count a0 s0 = ok (none, sb) →
+              subst hjeq; unfold cycDist; rw [hnv]; split <;> (split <;> omega)
+            have hrem_le : TcpEffect.Tcp.chooseLenRem count start nextAt ≤ cycDist count.val nextAt.val j.val := by
+              have := TcpEffect.Tcp.chooseLenRem_add_seen hs ha
+              omega
+            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow) (a0 : Usize),
+                a0.val < count.val →
+                TcpEffect.Tcp.chooseLenRem count start a0 ≤ f →
+                TcpEffect.Tcp.chooseLenRem count start a0 ≤ cycDist count.val a0.val j.val →
+                Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) sa count start a0 = ok (none, sb) →
                 mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sb.rows j =
                   mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sa.rows j := by
               intro f
               induction f with
               | zero =>
-                intro sa sb a0 s0 hf _ _ _ hl
-                rw [TcpEffect.Tcp.choose_len_loop0_eq] at hl
-                have hge : ¬ (s0 < count) := fun h => by have : s0.val < count.val := h; omega
-                simp only [hge, ↓reduceIte] at hl
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
+                intro sa sb a0 ha0 hf _ _
+                have := TcpEffect.Tcp.chooseLenRem_pos hs ha0
+                omega
               | succ m ihm =>
-                intro sa sb a0 s0 hf hc ha hcd' hl
+                intro sa sb a0 ha0 hf hcd' hl
                 rw [TcpEffect.Tcp.choose_len_loop0_eq] at hl
-                by_cases hltm : s0.val < count.val
-                · have hltm' : s0 < count := hltm
-                  simp only [hltm', ↓reduceIte] at hl
-                  obtain ⟨⟨om, sc⟩, hofm, hl⟩ := bind_ok_inv hl; simp only [uncurry_apply_pair] at hl
-                  cases om with
-                  | some _ => cases (Prod.mk.inj (ok_inj hl)).1
-                  | none =>
-                    obtain ⟨_, _, _, _, _, _, hcm, hothm, _⟩ := offer_none_facts mem hRows sa sc a0 now hofm
-                    obtain ⟨s0', hs0', hl⟩ := bind_ok_inv hl
-                    obtain ⟨a0', ha0', hl⟩ := bind_ok_inv hl
-                    have hs0'v : s0'.val = s0.val + 1 := by simpa using add_ok s0 1#usize s0' hs0'
-                    have ha0'v : a0'.val = a0.val + 1 := by simpa using add_ok a0 1#usize a0' ha0'
-                    have hne_m : j ≠ a0 := by
-                      intro he; subst he; unfold cycDist at hcd'; simp at hcd'; omega
-                    have hne_mv : j.val ≠ a0.val := fun hv => hne_m (UScalar.eq_of_val_eq hv)
-                    let na : Usize := if a0' = count then 0#usize else a0'
-                    have hnav : na.val = if a0.val + 1 = count.val then 0 else a0.val + 1 := by
-                      dsimp [na]; split
-                      · rename_i he; have : a0.val + 1 = count.val := by have := congrArg UScalar.val he; omega
-                        simp [this]
-                      · rename_i hn; have : a0.val + 1 ≠ count.val := fun he => hn (UScalar.eq_of_val_eq (by omega))
-                        simp [this, ha0'v]
-                    have ⟨hna_lt, hds_m⟩ := cycDist_step_q count.val a0.val na.val j.val (ha hltm) hj hne_mv hnav
-                    have hl' : Tcp.choose_len_loop0 mem sc (TcpLayerStepClock.clockAt now) count na s0' = ok (none, sb) := by
-                      dsimp [na]; split at hl <;> (rename_i he; simp only [he, ↓reduceIte]; exact hl)
-                    exact (ihm sc sb na s0' (by omega) (hcm.trans hc) (fun _ => hna_lt) (by omega) hl').trans (hothm j hne_m)
-                · have hge : ¬ (s0 < count) := hltm
-                  simp only [hge, ↓reduceIte] at hl
-                  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
-            exact huntouched (count.val - seen1.val) s2 s1 nextAt seen1 (le_refl _) hcnt2' (fun _ => hnext_lt) (by omega) hloop'
+                obtain ⟨⟨om, sc⟩, hofm, hl⟩ := bind_ok_inv hl; simp only [uncurry_apply_pair] at hl
+                cases om with
+                | some _ => cases (Prod.mk.inj (ok_inj hl)).1
+                | none =>
+                  obtain ⟨_, _, _, _, _, _, _, hothm, _⟩ := offer_none_facts mem hRows sa sc a0 now hofm
+                  have hrem_pos_m := TcpEffect.Tcp.chooseLenRem_pos hs ha0
+                  have hne_m : j ≠ a0 := by
+                    intro he; subst he; unfold cycDist at hcd'; simp at hcd'; omega
+                  have hne_mv : j.val ≠ a0.val := fun hv => hne_m (UScalar.eq_of_val_eq hv)
+                  obtain ⟨a0', ha0', hl⟩ := bind_ok_inv hl
+                  obtain ⟨na, hna, hl⟩ := bind_ok_inv hl
+                  have ha0'v : a0'.val = a0.val + 1 := by simpa using add_ok a0 1#usize a0' ha0'
+                  obtain ⟨hna_lt, -, -, hrem_m, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha0 ha0'v hna
+                  have hnav : na.val = if a0.val + 1 = count.val then 0 else a0.val + 1 := by
+                    split at hna
+                    · rename_i he
+                      have : a0.val + 1 = count.val := by have := congrArg UScalar.val he; omega
+                      rw [← ok_inj hna]; simp [this]
+                    · rename_i hn
+                      have : a0.val + 1 ≠ count.val := fun he => hn (UScalar.eq_of_val_eq (by omega))
+                      rw [← ok_inj hna]; simp [this, ha0'v]
+                  have ⟨_, hds_m⟩ := cycDist_step_q count.val a0.val na.val j.val ha0 hj hne_mv hnav
+                  by_cases hdm : na = start
+                  · simp only [hdm, ↓reduceIte] at hl
+                    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl)
+                    exact hothm j hne_m
+                  · simp only [hdm, ↓reduceIte] at hl
+                    have := hrem_m hdm
+                    exact (ihm sc sb na hna_lt (by omega) (by omega) hl).trans (hothm j hne_m)
+            exact huntouched (TcpEffect.Tcp.chooseLenRem count start nextAt) s2 s1 nextAt
+              hnext_lt (le_refl _) hrem_le hloop
           rw [hrow_same] at hrow1
-          obtain ⟨o0, _, hrow0, hmut0⟩ := hRows.1 s.rows j
-          cases o0 with
-          | none =>
-            exfalso
-            simp only [TcpEffect.Tcp.offer_eq] at hoff
-            simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
-            rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
-            rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow1; cases ok_inj hrow1
-          | some r0 =>
-            have hwf0 := huv j r0 hj (by unfold cycDist; simp; omega) hrow0
-            have hnd0 : (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-              rcases hnd_row with hnd_f | hnd_i
-              · by_contra hne
-                exact offer_none_preserves_deferred mem hRows s s2 j now r0 row howed hcap hrow0 hrow1 hne hoff hnd_f
-              · exact hnd_i r0 hrow0
-            obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 howed hcap hrow0 hnd0 hwf0 hoff
-            rw [hrow'] at hrow1; obtain rfl := Option.some.inj (ok_inj hrow1)
-            exact ⟨how', hw', ha'⟩
-        · have hne_v : j.val ≠ at_.val := fun hv => hjeq (UScalar.eq_of_val_eq hv)
-          have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j.val (hat hlt) hj hne_v hnv
+          exact finish_at hjeq hrow1
+        · have huv2 : ∀ j' r', j'.val < count.val →
+              cycDist count.val nextAt.val j'.val < TcpEffect.Tcp.chooseLenRem count start nextAt →
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j' = ok (some r') →
+              QuietRowWf lwE s2.clock r' := by
+            intro j' r' hj' hd' hr'
+            have hne' : j' ≠ at_ := by
+              intro heq; subst heq
+              have hcd : cycDist count.val nextAt.val j'.val = count.val - 1 := by
+                unfold cycDist; rw [hnv]; split <;> (split <;> omega)
+              have := TcpEffect.Tcp.chooseLenRem_add_seen hs ha
+              omega
+            rw [hother2 j' hne'] at hr'
+            have hne_v : j'.val ≠ at_.val := fun hv => hne' (UScalar.eq_of_val_eq hv)
+            have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j'.val ha hj' hne_v hnv
+            exact quietRowWf_mono (huv j' r' hj' (by omega) hr') hclk2_ge
+          have hne_v : j.val ≠ at_.val := fun hv => hjeq (UScalar.eq_of_val_eq hv)
+          have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j.val ha hj hne_v hnv
           have hnd_next : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
               ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
                 (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
             rcases hnd_row with h1 | h2
             · exact Or.inl h1
             · exact Or.inr fun r0 hr0 => h2 r0 (by rw [← hother2 j hjeq]; exact hr0)
-          have hih := ih s2 s1 now count nextAt seen1 (by omega) hcnt2' (fun _ => hnext_lt)
-            (howed2.trans howed) hcap2 huv2 hloop' j row hj (by omega) hrow1 hnd_next
+          have hih := ih s2 s1 now count start nextAt hs hnext_lt (by omega) hcnt2'
+            (howed2.trans howed) hcap2 huv2 hloop j row hj (by omega) hrow1 hnd_next
           have hmax_eq : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by omega
           rw [hmax_eq] at hih
           exact hih
-    · omega
 
 private theorem choose_len_loop1_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize),
-      count.val - seen.val ≤ fuel →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
-      (seen.val < count.val → at_.val < count.val) →
-      s.owed_len = 0#usize →
-      (∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length) →
-      UnvisitedQuietWf mem lwE s count at_ seen →
-      (∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
-        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
-      Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (none, s1) →
-      ∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-        row.owes = false ∧
-        (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
-        (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
-  -- Identical body to `choose_len_loop0`!
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s s1 now count at_ seen hfuel _ _ _ _ _ _ _ j row _ hdist _
-    omega
-  | succ k ih =>
-    intro s s1 now count at_ seen hfuel hcnt hat howed hcap huv hnd hloop j row hj hdist hrow1
-    rw [TcpEffect.Tcp.choose_len_loop1_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o1, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o1 with
-      | some len => cases (Prod.mk.inj (ok_inj hloop)).1
-      | none =>
-        obtain ⟨hclk2_ge, hclk2_le, howed2, _, _, _, hcnt2, hother2, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
-        have hcnt2' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := hcnt2.trans hcnt
-        have hcap2 : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok sl → 0 < sl.length := by
-          have howed_eq : s2.owed = s.owed := offer_none_owed mem hRows s s2 at_ now hoff
-          rw [howed_eq]; exact hcap
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := by simpa using add_ok seen 1#usize seen1 hseen1
-        have hat1v : at1.val = at_.val + 1 := by simpa using add_ok at_ 1#usize at1 hat1
-        let nextAt : Usize := if at1 = count then 0#usize else at1
-        have ⟨hnext_lt, huv2⟩ := unvisitedQuietWf_step mem lwE hlt (hat hlt) hseen1v hat1v hclk2_ge hother2 huv
-        have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-          dsimp [nextAt]; split
-          · rename_i heq; have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
-            simp [h1]
-          · rename_i hne1; have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-            simp [h1, hat1v]
-        have hloop' : Tcp.choose_len_loop1 mem s2 (TcpLayerStepClock.clockAt now) count nextAt seen1 = ok (none, s1) := by
-          dsimp [nextAt]; split at hloop <;> (rename_i he; simp only [he, ↓reduceIte]; exact hloop)
-        have hnd2 : ∀ j' r', j'.val < count.val → cycDist count.val nextAt.val j'.val < count.val - seen1.val →
-            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j' = ok (some r') →
-            (r'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-          intro j' r' hj' hd' hr'
-          have hne' : j' ≠ at_ := by
-            intro heq; subst heq
-            have hcd : cycDist count.val nextAt.val j'.val = count.val - 1 := by
-              unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-            omega
-          rw [hother2 j' hne'] at hr'
-          have hne_v : j'.val ≠ at_.val := fun hv => hne' (UScalar.eq_of_val_eq hv)
-          have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j'.val (hat hlt) hj' hne_v hnv
-          exact hnd j' r' hj' (by omega) hr'
-        by_cases hjeq : j = at_
-        · subst hjeq
-          have hrow_same : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
-              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j := by
-            have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
-              unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow) (a0 s0 : Usize),
-                count.val - s0.val ≤ f →
-                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sa.rows = ok count →
-                (s0.val < count.val → a0.val < count.val) →
-                count.val - s0.val ≤ cycDist count.val a0.val j.val →
-                Tcp.choose_len_loop1 mem sa (TcpLayerStepClock.clockAt now) count a0 s0 = ok (none, sb) →
-                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sb.rows j =
-                  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sa.rows j := by
-              intro f
-              induction f with
-              | zero =>
-                intro sa sb a0 s0 hf _ _ _ hl
-                rw [TcpEffect.Tcp.choose_len_loop1_eq] at hl
-                have hge : ¬ (s0 < count) := fun h => by have : s0.val < count.val := h; omega
-                simp only [hge, ↓reduceIte] at hl
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
-              | succ m ihm =>
-                intro sa sb a0 s0 hf hc ha hcd' hl
-                rw [TcpEffect.Tcp.choose_len_loop1_eq] at hl
-                by_cases hltm : s0.val < count.val
-                · have hltm' : s0 < count := hltm
-                  simp only [hltm', ↓reduceIte] at hl
-                  obtain ⟨⟨om, sc⟩, hofm, hl⟩ := bind_ok_inv hl; simp only [uncurry_apply_pair] at hl
-                  cases om with
-                  | some _ => cases (Prod.mk.inj (ok_inj hl)).1
-                  | none =>
-                    obtain ⟨_, _, _, _, _, _, hcm, hothm, _⟩ := offer_none_facts mem hRows sa sc a0 now hofm
-                    obtain ⟨s0', hs0', hl⟩ := bind_ok_inv hl
-                    obtain ⟨a0', ha0', hl⟩ := bind_ok_inv hl
-                    have hs0'v : s0'.val = s0.val + 1 := by simpa using add_ok s0 1#usize s0' hs0'
-                    have ha0'v : a0'.val = a0.val + 1 := by simpa using add_ok a0 1#usize a0' ha0'
-                    have hne_m : j ≠ a0 := by
-                      intro he; subst he; unfold cycDist at hcd'; simp at hcd'; omega
-                    have hne_mv : j.val ≠ a0.val := fun hv => hne_m (UScalar.eq_of_val_eq hv)
-                    let na : Usize := if a0' = count then 0#usize else a0'
-                    have hnav : na.val = if a0.val + 1 = count.val then 0 else a0.val + 1 := by
-                      dsimp [na]; split
-                      · rename_i he; have : a0.val + 1 = count.val := by have := congrArg UScalar.val he; omega
-                        simp [this]
-                      · rename_i hn; have : a0.val + 1 ≠ count.val := fun he => hn (UScalar.eq_of_val_eq (by omega))
-                        simp [this, ha0'v]
-                    have ⟨hna_lt, hds_m⟩ := cycDist_step_q count.val a0.val na.val j.val (ha hltm) hj hne_mv hnav
-                    have hl' : Tcp.choose_len_loop1 mem sc (TcpLayerStepClock.clockAt now) count na s0' = ok (none, sb) := by
-                      dsimp [na]; split at hl <;> (rename_i he; simp only [he, ↓reduceIte]; exact hl)
-                    exact (ihm sc sb na s0' (by omega) (hcm.trans hc) (fun _ => hna_lt) (by omega) hl').trans (hothm j hne_m)
-                · have hge : ¬ (s0 < count) := hltm
-                  simp only [hge, ↓reduceIte] at hl
-                  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
-            exact huntouched (count.val - seen1.val) s2 s1 nextAt seen1 (le_refl _) hcnt2' (fun _ => hnext_lt) (by omega) hloop'
-          rw [hrow_same] at hrow1
-          obtain ⟨o0, _, hrow0, hmut0⟩ := hRows.1 s.rows j
-          cases o0 with
-          | none =>
-            exfalso
-            simp only [TcpEffect.Tcp.offer_eq] at hoff
-            simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
-            rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
-            rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow1; cases ok_inj hrow1
-          | some r0 =>
-            have hwf0 := huv j r0 hj (by unfold cycDist; simp; omega) hrow0
-            have hnd0 := hnd j r0 hj (by unfold cycDist; simp; omega) hrow0
-            obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 howed hcap hrow0 hnd0 hwf0 hoff
-            rw [hrow'] at hrow1; obtain rfl := Option.some.inj (ok_inj hrow1)
-            exact ⟨how', hw', ha'⟩
-        · have hne_v : j.val ≠ at_.val := fun hv => hjeq (UScalar.eq_of_val_eq hv)
-          have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j.val (hat hlt) hj hne_v hnv
-          have hih := ih s2 s1 now count nextAt seen1 (by omega) hcnt2' (fun _ => hnext_lt)
-            (howed2.trans howed) hcap2 huv2 hnd2 hloop' j row hj (by omega) hrow1
-          have hmax_eq : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by omega
-          rw [hmax_eq] at hih
-          exact hih
-    · omega
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize)
+    (hs : start.val < count.val) (ha : at_.val < count.val)
+    (hfuel : TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (howed : s.owed_len = 0#usize)
+    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
+    (huv : ∀ j row, j.val < count.val →
+      cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+      QuietRowWf lwE s.clock row)
+    (hnd : ∀ j row, j.val < count.val →
+      cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hloop : Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1)) :
+    ∀ j row, j.val < count.val →
+      cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
+      row.owes = false ∧
+      (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
+      (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+  rw [choose_len_loop1_eq_loop0 mem s now count start at_ hs ha] at hloop
+  intro j row hj hdist hrow1
+  exact choose_len_loop0_none_quiet mem hRows lwE fuel s s1 now count start at_ hs ha hfuel hcnt
+    howed hcap huv hloop j row hj hdist hrow1 (Or.inr fun r0 hr0 => hnd j r0 hj hdist hr0)
 
 /-- Master post-`none` quietness theorem for `Layer.prepare`:
 when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every non-deferred row
@@ -597,40 +510,46 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
         have : (0#usize).val = 0 := rfl; omega
       obtain ⟨c2, hc2, hcl⟩ := bind_ok_inv hcl
       rw [hcnt2] at hc2; obtain rfl := ok_inj hc2
-      obtain ⟨at_, hat_, hcl⟩ := bind_ok_inv hcl
-      have hat_lt : 0 < count.val → at_.val < count.val := by
-        intro hpos; split at hat_
-        · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-        · obtain rfl := ok_inj hat_; exact hpos
-      have hf0 := choose_len_loop0_facts mem laws.rows count.val s2 s' now count at_ 0#usize none
-        (by simp) hcl
-      have hcnt'_eq : n' = count := by rw [hf0.2.1.trans hcnt2] at hn'; exact (ok_inj hn').symm
-      have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
-      have hdm'_eq : s'.deferred_mask = s2.deferred_mask := (hf0.2.2.2 rfl).2.2.1
-      have hnd_row : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
-          ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
-            (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-        by_cases hdm_r : ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
-        · left; by_contra hne; exact hnotdef ⟨hdm_r, hne⟩
-        · right
-          have hdm_r0 : (s2.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
-            rw [← hdm'_eq]; exact bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hdm_r)
-          by_cases hdm2 : s2.deferred_mask = 0#u8
-          · exact fun r0 hr0 => hnd2_z hdm2 j r0 hj_lt hr0
-          · have hs2_eq := hnd2_nz hdm2
-            intro r0 hr0; rw [hs2_eq, hst_rows] at hr0
-            rw [hs2_eq, hst_dm] at hdm_r0
-            exact hnd_of_zero hdm_r0 j r0 hj_lt hr0
-      have hdist_j : cycDist count.val at_.val j.val < count.val - (0#usize).val := by
-        have : (0#usize).val = 0 := rfl
-        have := hat_lt (by omega)
-        unfold cycDist; split <;> omega
-      have hres := choose_len_loop0_none_quiet mem laws.rows (runsLaw laws) count.val s2 s' now count at_ 0#usize
-        (by simp) hcnt2 (fun h => hat_lt (by omega)) howed2 (by rw [how2]; exact hcap)
-        (fun i r hi _ hr => hwf2 i r hi hr) hcl j row hj_lt hdist_j hrow' hnd_row
-      have hmax2 : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by rw [hclk2, heff_v]; omega
-      rw [hmax2] at hres
-      exact hres
+      split at hcl
+      · rename_i hpos
+        obtain ⟨at_, hat_, hcl⟩ := bind_ok_inv hcl
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat_
+        have hf0 := choose_len_loop0_facts mem laws.rows count.val s2 s' now count at_ at_ none
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
+        have hcnt'_eq : n' = count := by rw [hf0.2.1.trans hcnt2] at hn'; exact (ok_inj hn').symm
+        have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
+        have hdm'_eq : s'.deferred_mask = s2.deferred_mask := (hf0.2.2.2 rfl).2.2.1
+        have hnd_row : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
+            ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
+              (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+          by_cases hdm_r : ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
+          · left; by_contra hne; exact hnotdef ⟨hdm_r, hne⟩
+          · right
+            have hdm_r0 : (s2.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
+              rw [← hdm'_eq]; exact bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hdm_r)
+            by_cases hdm2 : s2.deferred_mask = 0#u8
+            · exact fun r0 hr0 => hnd2_z hdm2 j r0 hj_lt hr0
+            · have hs2_eq := hnd2_nz hdm2
+              intro r0 hr0; rw [hs2_eq, hst_rows] at hr0
+              rw [hs2_eq, hst_dm] at hdm_r0
+              exact hnd_of_zero hdm_r0 j r0 hj_lt hr0
+        have hdist_j : cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count at_ at_ := by
+          rw [TcpEffect.Tcp.chooseLenRem_self hslt]
+          unfold cycDist; split <;> omega
+        have hres := choose_len_loop0_none_quiet mem laws.rows (runsLaw laws) count.val s2 s' now count at_ at_
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt2 howed2 (by rw [how2]; exact hcap)
+          (fun i r hi _ hr => hwf2 i r hi hr) hcl j row hj_lt hdist_j hrow' hnd_row
+        have hmax2 : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by rw [hclk2, heff_v]; omega
+        rw [hmax2] at hres
+        exact hres
+      · rename_i hnpos
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        have hzero : ¬ (0 < count.val) := hnpos
+        have hcnt'_eq : n' = count := by
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n' at hn'
+          rw [hcnt2] at hn'; exact (ok_inj hn').symm
+        rw [hcnt'_eq] at hj'
+        omega
   · -- `s.owed_len = 0 ∧ s.deferred_mask = 0`: `choose_len_loop1`
     rename_i hfast
     simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, not_or] at hfast
@@ -645,24 +564,30 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
       change (0 &&& DEFERRED_ROWS.val) = 0; simp
     obtain ⟨c2, hc2, hcl⟩ := bind_ok_inv hcl
     rw [hcnt] at hc2; obtain rfl := ok_inj hc2
-    obtain ⟨at_, hat_, hcl⟩ := bind_ok_inv hcl
-    have hat_lt : 0 < count.val → at_.val < count.val := by
-      intro hpos; split at hat_
-      · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-      · obtain rfl := ok_inj hat_; exact hpos
-    have hcnt'_eq : n' = count := by
-      have hf := choose_len_loop1_facts mem laws.rows count.val s s' now count at_ 0#usize none
-        (by simp) hcl
-      rw [hf.2.1.trans hcnt] at hn'; exact (ok_inj hn').symm
-    have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
-    have hdist_j : cycDist count.val at_.val j.val < count.val - (0#usize).val := by
-      have : (0#usize).val = 0 := rfl
-      have := hat_lt (by omega)
-      unfold cycDist; split <;> omega
-    exact choose_len_loop1_none_quiet mem laws.rows (runsLaw laws) count.val s s' now count at_ 0#usize
-      (by simp) hcnt (fun h => hat_lt (by omega)) howed0 hcap
-      (fun i r hi _ hr => hwf_all i r hi hr) (fun i r hi _ hr => hnd_of_zero hdm_r0 i r hi hr)
-      hcl j row hj_lt hdist_j hrow'
+    split at hcl
+    · rename_i hpos
+      obtain ⟨at_, hat_, hcl⟩ := bind_ok_inv hcl
+      have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat_
+      have hcnt'_eq : n' = count := by
+        have hf := choose_len_loop1_facts mem laws.rows count.val s s' now count at_ at_ none
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
+        rw [hf.2.1.trans hcnt] at hn'; exact (ok_inj hn').symm
+      have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
+      have hdist_j : cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count at_ at_ := by
+        rw [TcpEffect.Tcp.chooseLenRem_self hslt]
+        unfold cycDist; split <;> omega
+      exact choose_len_loop1_none_quiet mem laws.rows (runsLaw laws) count.val s s' now count at_ at_
+        hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt howed0 hcap
+        (fun i r hi _ hr => hwf_all i r hi hr) (fun i r hi _ hr => hnd_of_zero hdm_r0 i r hi hr)
+        hcl j row hj_lt hdist_j hrow'
+    · rename_i hnpos
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+      have hzero : ¬ (0 < count.val) := hnpos
+      have hcnt'_eq : n' = count := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n' at hn'
+        rw [hcnt] at hn'; exact (ok_inj hn').symm
+      rw [hcnt'_eq] at hj'
+      omega
 
 end QuietHost
 

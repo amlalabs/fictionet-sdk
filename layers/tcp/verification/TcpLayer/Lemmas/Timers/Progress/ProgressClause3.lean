@@ -270,9 +270,10 @@ theorem choose_rows_cold_loop_facts
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop0`. -/
 theorem choose_len_loop0_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
-      count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s') →
+    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (o : Option Usize),
+      start.val < count.val → at_.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
+      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -285,8 +286,8 @@ theorem choose_len_loop0_facts
         s'.owed_len = s.owed_len ∧
         s'.deferred_mask = s.deferred_mask ∧
         s'.deferred_at = s.deferred_at ∧
-        (at_.val < count.val → ∀ j0 row0, j0.val < count.val →
-          cycDist count.val at_.val j0.val < count.val - seen.val →
+        (∀ j0 row0, j0.val < count.val →
+          cycDist count.val at_.val j0.val < TcpEffect.Tcp.chooseLenRem count start at_ →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j0 = ok (some row0) →
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
@@ -294,46 +295,51 @@ theorem choose_len_loop0_facts
   intro fuel
   induction fuel with
   | zero =>
-    intro s s' now count at_ seen o hfuel hloop
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-    exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-      fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
+    intro s s' now count start at_ o hs ha hfuel _
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha
+    omega
   | succ fuel ih =>
-    intro s s' now count at_ seen o hfuel hloop
+    intro s s' now count start at_ o hs ha hfuel hloop
     rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
-      | some len =>
-        rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-        obtain ⟨hclk1, hcnt1, hprep1⟩ := offer_some_facts mem hRows s s1 at_ (TcpLayerStepClock.clockAt now) len hoff
-        refine ⟨hclk1, hcnt1, fun _ _ => ?_, fun hc => by cases hc⟩
-        rcases hprep1 with hres | ⟨hrow_eq, row, hrow⟩
-        · exact Or.inl hres
-        · exact Or.inr ⟨at_, row, hrow_eq, hrow⟩
-      | none =>
-        obtain ⟨hclk1, hclk1_le, how1, hdm1, hda1, _, hcnt1, hother1, hhit1⟩ :=
-          offer_none_facts mem hRows s s1 at_ now hoff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        let nextAt : Usize := if at1 = count then 0#usize else at1
-        have hloop' : Tcp.choose_len_loop0 mem s1 (TcpLayerStepClock.clockAt now) count nextAt seen1 = ok (o, s') := by
-          dsimp [nextAt]; split at hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-        obtain ⟨hclk2, hcnt2, hsome2, hnone2⟩ := ih s1 s' now count nextAt seen1 o (by omega) hloop'
+    obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
+    cases o0 with
+    | some len =>
+      rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs'⟩; subst ho; subst hs'
+      obtain ⟨hclk1, hcnt1, hprep1⟩ := offer_some_facts mem hRows s s1 at_ (TcpLayerStepClock.clockAt now) len hoff
+      refine ⟨hclk1, hcnt1, fun _ _ => ?_, fun hc => by cases hc⟩
+      rcases hprep1 with hres | ⟨hrow_eq, row, hrow⟩
+      · exact Or.inl hres
+      · exact Or.inr ⟨at_, row, hrow_eq, hrow⟩
+    | none =>
+      obtain ⟨hclk1, hclk1_le, how1, hdm1, hda1, _, hcnt1, hother1, hhit1⟩ :=
+        offer_none_facts mem hRows s s1 at_ now hoff
+      obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
+      have hat1v : at1.val = at_.val + 1 := by
+        have := add_ok at_ 1#usize at1 hat1; simpa using this
+      obtain ⟨nextAt, hnextAt, hloop⟩ := bind_ok_inv hloop
+      obtain ⟨hnext_lt, -, hdone_iff, hrem_step, -⟩ :=
+        TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hnextAt
+      by_cases hdone : nextAt = start
+      · simp only [hdone, ↓reduceIte] at hloop
+        rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs'⟩; subst ho; subst hs'
+        have hrem1 : TcpEffect.Tcp.chooseLenRem count start at_ = 1 := hdone_iff.mp hdone
+        refine ⟨hclk1, hcnt1, (fun _ hc => by cases hc), fun _ => ?_⟩
+        refine ⟨hclk1_le, how1, hdm1, hda1, fun j0 row0 hj0 hdist hrow0 hwf hwk => ?_⟩
+        have hj : j0.val = at_.val := by
+          unfold cycDist at hdist
+          split at hdist <;> omega
+        have hjeq : j0 = at_ := UScalar.eq_of_val_eq hj
+        subst hjeq
+        exact hhit1 row0 hrow0 hwf hwk
+      · simp only [hdone, ↓reduceIte] at hloop
+        have hrem_next := hrem_step hdone
+        obtain ⟨hclk2, hcnt2, hsome2, hnone2⟩ :=
+          ih s1 s' now count start nextAt o hs hnext_lt (by omega) hloop
         have hmax_eq : max s1.clock.val (callTime now) = max s.clock.val (callTime now) := by omega
         refine ⟨le_trans hclk1 hclk2, hcnt2.trans hcnt1, hsome2, fun ho => ?_⟩
         obtain ⟨hclk2_le, how2, hdm2, hda2, hhit2⟩ := hnone2 ho
         refine ⟨by omega, how2.trans how1, hdm2.trans hdm1, hda2.trans hda1, ?_⟩
-        intro hat_lt j0 row0 hj0 hdist hrow0 hwf hwk
+        intro j0 row0 hj0 hdist hrow0 hwf hwk
         by_cases hj : j0.val = at_.val
         · have hjeq : j0 = at_ := UScalar.eq_of_val_eq hj
           subst hjeq
@@ -341,31 +347,27 @@ theorem choose_len_loop0_facts
           omega
         · have hne : j0 ≠ at_ := fun heq => hj (congrArg UScalar.val heq)
           have hnextv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-            dsimp [nextAt]; split
-            · rename_i heq; have h1 : at_.val + 1 = count.val := by
-                have := congrArg UScalar.val heq; omega
-              simp [h1]
+            split at hnextAt
+            · rename_i heq
+              have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
+              rw [← ok_inj hnextAt]; simp [h1]
             · rename_i hne1
               have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-              simp [h1, hat1v]
-          obtain ⟨hnext_lt, hdist_step⟩ := cycDist_step count.val at_.val nextAt.val j0.val
-            hat_lt hj0 hj hnextv
+              rw [← ok_inj hnextAt]; simp [h1, hat1v]
+          obtain ⟨_, hdist_step⟩ := cycDist_step count.val at_.val nextAt.val j0.val
+            ha hj0 hj hnextv
           have hrow0' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j0 = ok (some row0) := by
             rw [hother1 j0 hne]; exact hrow0
-          have := hhit2 hnext_lt j0 row0 hj0 (by omega) hrow0' hwf (by omega)
+          have := hhit2 j0 row0 hj0 (by omega) hrow0' hwf (by omega)
           omega
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-      exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-        fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
 
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
 theorem choose_len_loop1_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
-      count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s') →
+    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (o : Option Usize),
+      start.val < count.val → at_.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
+      Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -378,15 +380,15 @@ theorem choose_len_loop1_facts
         s'.owed_len = s.owed_len ∧
         s'.deferred_mask = s.deferred_mask ∧
         s'.deferred_at = s.deferred_at ∧
-        (at_.val < count.val → ∀ j0 row0, j0.val < count.val →
-          cycDist count.val at_.val j0.val < count.val - seen.val →
+        (∀ j0 row0, j0.val < count.val →
+          cycDist count.val at_.val j0.val < TcpEffect.Tcp.chooseLenRem count start at_ →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j0 = ok (some row0) →
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
           max s.clock.val (callTime now) ≤ s'.clock.val)) := by
-  intro fuel s final now count at_ seen o remaining run
-  rw [choose_len_loop1_eq_loop0 mem s now count at_ seen] at run
-  exact choose_len_loop0_facts mem hRows fuel s final now count at_ seen o remaining run
+  intro fuel s final now count start at_ o hs ha remaining run
+  rw [choose_len_loop1_eq_loop0 mem s now count start at_ hs ha] at run
+  exact choose_len_loop0_facts mem hRows fuel s final now count start at_ o hs ha remaining run
 
 #print axioms choose_len_loop1_facts
 
@@ -503,20 +505,33 @@ theorem choose_len_facts
     · have how' : ¬ (s2.owed_len > 0#usize) := how
       have hs2_owed0 : s2.owed_len = 0#usize := UScalar.eq_of_val_eq (by change s2.owed_len.val = 0; omega)
       simp only [how', ↓reduceIte, hs2_cnt, bind_ok] at hcl
-      obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-      obtain ⟨hclk3, hcnt3, hsome3, hnone3⟩ := choose_len_loop0_facts mem hRows count.val s2 s'
-        now count at0 0#usize o (by simp) hcl
-      refine ⟨by omega, hcnt3.trans hs2_cnt, hsome3, fun ho => ?_⟩
-      obtain ⟨hclk3_le, how3, hdm3, hda3, _⟩ := hnone3 ho
-      have hclk_eq : s'.clock.val = max s.clock.val (callTime now) := by omega
-      have hclk_u64 : s'.clock = effNow s now := UScalar.eq_of_val_eq (by rw [effNow_val]; omega)
-      refine ⟨by omega, how3.trans hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩,
-        fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
-      · rw [hda3, hs2_da (by rw [← hdm3]; exact hdm_ne), ← hclk_u64]
-      · exfalso
-        simp only [how0, hdm0, bne_self_eq_false, Bool.or_false, decide_eq_true_eq] at hcond
-        have : (0#usize).val < (0#usize).val := hcond
-        omega
+      by_cases hpos : count > 0#usize
+      · simp only [hpos, ↓reduceIte] at hcl
+        obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+        obtain ⟨hclk3, hcnt3, hsome3, hnone3⟩ := choose_len_loop0_facts mem hRows count.val s2 s'
+          now count at0 at0 o hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
+        refine ⟨by omega, hcnt3.trans hs2_cnt, hsome3, fun ho => ?_⟩
+        obtain ⟨hclk3_le, how3, hdm3, hda3, _⟩ := hnone3 ho
+        have hclk_eq : s'.clock.val = max s.clock.val (callTime now) := by omega
+        have hclk_u64 : s'.clock = effNow s now := UScalar.eq_of_val_eq (by rw [effNow_val]; omega)
+        refine ⟨by omega, how3.trans hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩,
+          fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
+        · rw [hda3, hs2_da (by rw [← hdm3]; exact hdm_ne), ← hclk_u64]
+        · exfalso
+          simp only [how0, hdm0, bne_self_eq_false, Bool.or_false, decide_eq_true_eq] at hcond
+          have : (0#usize).val < (0#usize).val := hcond
+          omega
+      · simp only [hpos, ↓reduceIte] at hcl
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        have hclk_eq : s2.clock.val = max s.clock.val (callTime now) := by omega
+        refine ⟨by dsimp only; omega, hs2_cnt, (fun _ hc => by cases hc), fun _ => ?_⟩
+        refine ⟨by dsimp only; omega, hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩, fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
+        · rw [hs2_da hdm_ne, ← hs2_clk]
+        · exfalso
+          simp only [how0, hdm0, bne_self_eq_false, Bool.or_false, decide_eq_true_eq] at hcond
+          have : (0#usize).val < (0#usize).val := hcond
+          omega
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hcnt, bind_ok] at hcl
@@ -529,21 +544,27 @@ theorem choose_len_facts
       have h2 : (s.deferred_mask != 0#u8) = false := (Bool.or_eq_false_iff.mp hcond_f).2
       have : ¬ (s.deferred_mask ≠ 0#u8) := fun h => by rw [bne_iff_ne.mpr h] at h2; cases h2
       exact Classical.not_not.mp this
-    obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-    obtain ⟨hclk1, hcnt1, hsome1, hnone1⟩ := choose_len_loop1_facts mem hRows count.val s s'
-      now count at0 0#usize o (by simp) hcl
-    refine ⟨hclk1, hcnt1.trans hcnt, hsome1, fun ho => ?_⟩
-    obtain ⟨hclk1_le, how1, hdm1, _, hhit1⟩ := hnone1 ho
-    refine ⟨hclk1_le, how1.trans how0, fun hne => absurd (hdm1.trans hdm0) hne,
-      fun hne => absurd hdm0 hne, fun _ _ j0 row0 hj0 hrow0 hwf hwk => ?_⟩
-    have hat0_lt : at0.val < count.val := by
-      split at hat0
-      · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-      · obtain rfl := ok_inj hat0; change 0 < count.val; omega
-    have hdist_lt : cycDist count.val at0.val j0.val < count.val - (0#usize).val := by
-      unfold cycDist; change (if at0.val ≤ j0.val then j0.val - at0.val else count.val - at0.val + j0.val) < count.val - 0
-      split <;> omega
-    exact hhit1 hat0_lt j0 row0 hj0 hdist_lt hrow0 hwf hwk
+    by_cases hpos : count > 0#usize
+    · simp only [hpos, ↓reduceIte] at hcl
+      obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+      have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+      obtain ⟨hclk1, hcnt1, hsome1, hnone1⟩ := choose_len_loop1_facts mem hRows count.val s s'
+        now count at0 at0 o hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
+      refine ⟨hclk1, hcnt1.trans hcnt, hsome1, fun ho => ?_⟩
+      obtain ⟨hclk1_le, how1, hdm1, _, hhit1⟩ := hnone1 ho
+      refine ⟨hclk1_le, how1.trans how0, fun hne => absurd (hdm1.trans hdm0) hne,
+        fun hne => absurd hdm0 hne, fun _ _ j0 row0 hj0 hrow0 hwf hwk => ?_⟩
+      have hdist_lt : cycDist count.val at0.val j0.val < TcpEffect.Tcp.chooseLenRem count at0 at0 := by
+        rw [TcpEffect.Tcp.chooseLenRem_self hslt]
+        unfold cycDist
+        split <;> omega
+      exact hhit1 j0 row0 hj0 hdist_lt hrow0 hwf hwk
+    · simp only [hpos, ↓reduceIte] at hcl
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+      have hzero : ¬ (0 < count.val) := hpos
+      refine ⟨le_refl _, hcnt, (fun _ hc => by cases hc), fun _ => ?_⟩
+      exact ⟨Nat.le_max_left _ _, how0, fun hne => absurd hdm0 hne, fun hne => absurd hdm0 hne,
+        fun _ _ j0 _ hj0 => by omega⟩
 
 /-- `Layer.prepare` returning `none` always comes from `Tcp.choose_len` returning `none`. -/
 theorem prepare_none_inv

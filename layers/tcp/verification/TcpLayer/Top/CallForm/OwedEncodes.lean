@@ -28,6 +28,7 @@ import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.ConnectionLoop
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Tcp.EarliestDeferred
@@ -274,47 +275,60 @@ theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (n : Usize) (now : U64) :
-    ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
-      n.val - seen.val ≤ k →
-      (seen.val < n.val → at'.val < n.val) →
+    (n start : Usize) (now : U64) (hs : start.val < n.val) :
+    ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' : Usize),
+      at'.val < n.val →
+      TcpEffect.Tcp.chooseLenRem n start at' ≤ k →
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows →
-      ∃ t', Tcp.choose_len_loop1 mem s now n at' seen =
+      ∃ t', Tcp.choose_len_loop1 mem now s n start at' =
           ok (none, { s with rows := t', prepared := .Nothing }) ∧
         ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
-  | 0, s, at', seen, hk, _, hcl => by
+  | 0, _, at', ha, hk, _ => by
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha
+    omega
+  | k + 1, s, at', ha, hk, hcl => by
     rw [TcpEffect.Tcp.choose_len_loop1_eq]
-    have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
-    simp only [hge, ↓reduceIte]
+    obtain ⟨t1, hoff, hcl1⟩ := offer_closed hRows s n at' now hcl ha
+    rw [hoff, bind_ok]
+    simp only [uncurry]
+    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize)
+      (by have := n.hBounds; simp; scalar_tac))
+    rw [hat1, bind_ok]
+    have hat1v' : at1.val = at'.val + 1 := by simpa using hat1v
+    let at2 : Usize := if at1 = n then 0#usize else at1
+    have hat2_eq : (if at1 = n then ok 0#usize else ok at1) = ok at2 := by
+      dsimp [at2]; split <;> rfl
+    rw [hat2_eq, bind_ok]
+    obtain ⟨hat2_lt, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v' hat2_eq
+    by_cases hdone : at2 = start
+    · simp only [hdone, ↓reduceIte]
+      exact ⟨t1, rfl, hcl1⟩
+    · simp only [hdone, ↓reduceIte]
+      obtain ⟨t2, hloop, hcl2⟩ := choose_len_loop1_closed hRows n start now hs k { s with rows := t1 }
+        at2 hat2_lt (by have := hrem hdone; omega) hcl1
+      exact ⟨t2, hloop, hcl2⟩
+
+theorem choose_len_loop1_closed_or_empty {mem : memory.Memory M Bf Rn Rw Ow}
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (n : Usize) (now : U64) (s : Tcp M Bf Rn Rw Ow)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
+    ∃ t', (if n > 0#usize then do
+        let start ← if s.turn < n then ok s.turn else ok 0#usize
+        Tcp.choose_len_loop1 mem now s n start start
+      else ok (none, { s with prepared := .Nothing })) =
+        ok (none, { s with rows := t', prepared := .Nothing }) ∧
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
+  by_cases hpos : n > 0#usize
+  · simp only [hpos, ↓reduceIte]
+    let start : Usize := if s.turn < n then s.turn else 0#usize
+    have hstart_eq : (if s.turn < n then ok s.turn else ok 0#usize) = ok start := by
+      dsimp [start]; split <;> rfl
+    have hslt : start.val < n.val := TcpEffect.Tcp.chooseLenStart_lt hpos hstart_eq
+    obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows n start now hslt n.val s start
+      hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
+    exact ⟨t', by rw [hstart_eq, bind_ok, hloop], hcl'⟩
+  · simp only [hpos, ↓reduceIte]
     exact ⟨s.rows, rfl, hcl⟩
-  | k + 1, s, at', seen, hk, hat, hcl => by
-    rw [TcpEffect.Tcp.choose_len_loop1_eq]
-    by_cases hlt : seen < n
-    · simp only [hlt, ↓reduceIte]
-      have hs_lt : seen.val < n.val := hlt
-      have ha_lt : at'.val < n.val := hat hs_lt
-      obtain ⟨t1, hoff, hcl1⟩ := offer_closed hRows s n at' now hcl ha_lt
-      rw [hoff, bind_ok]
-      simp only [uncurry]
-      obtain ⟨seen1, hseen1, hseen1v⟩ := ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize)
-        (by have := n.hBounds; simp; scalar_tac))
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize)
-        (by have := n.hBounds; simp; scalar_tac))
-      rw [hseen1, bind_ok, hat1, bind_ok]
-      by_cases heq : at1 = n
-      · simp only [heq, ↓reduceIte]
-        obtain ⟨t2, hloop, hcl2⟩ := choose_len_loop1_closed hRows n now k { s with rows := t1 }
-          0#usize seen1 (by simp at hseen1v; omega) (fun _ => by simp; omega) hcl1
-        exact ⟨t2, hloop, hcl2⟩
-      · simp only [heq, ↓reduceIte]
-        have hat1_lt : at1.val < n.val := by
-          have : at1.val ≠ n.val := fun e => heq (UScalar.eq_of_val_eq e)
-          simp at hat1v; omega
-        obtain ⟨t2, hloop, hcl2⟩ := choose_len_loop1_closed hRows n now k { s with rows := t1 }
-          at1 seen1 (by simp at hseen1v; omega) (fun _ => hat1_lt) hcl1
-        exact ⟨t2, hloop, hcl2⟩
-    · simp only [hlt, ↓reduceIte]
-      exact ⟨s.rows, rfl, hcl⟩
 
 theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

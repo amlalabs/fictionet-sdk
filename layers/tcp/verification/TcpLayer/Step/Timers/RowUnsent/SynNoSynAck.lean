@@ -566,9 +566,10 @@ private theorem prepare_syn_no_syn_ack
               exact hoffer sx s2 j len0 eff hoff hp2 c hc hcs
       · have hge : ¬ (seen < count) := hlt
         simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
-  have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (count r0 seen len : Usize),
-      count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop0 mem sx (TcpLayerStepClock.clockAt now) count r0 seen = ok (some len, s1) →
+  have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (count start r0 len : Usize),
+      start.val < count.val → r0.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start r0 ≤ fuel →
+      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) sx count start r0 = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) →
       c.incarnation.state = .SynSent →
@@ -576,34 +577,31 @@ private theorem prepare_syn_no_syn_ack
     intro fuel
     induction fuel with
     | zero =>
-      intro sx s1 count r0 seen len _ hloop
-      rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-      have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-      simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
+      intro sx s1 count start r0 len hs ha hfuel _ _ _ _ _
+      have := TcpEffect.Tcp.chooseLenRem_pos hs ha
+      omega
     | succ fuel ih =>
-      intro sx s1 count r0 seen len hfuel hloop hp1 c hc hcs
+      intro sx s1 count start r0 len hs ha hfuel hloop hp1 c hc hcs
       rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
-      by_cases hlt : seen.val < count.val
-      · have hlt' : seen < count := hlt
-        simp only [hlt', ↓reduceIte] at hloop
-        obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-        cases o0 with
-        | some len0 =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows sx s2 r0 (TcpLayerStepClock.clockAt now) len0 hoff
-          rcases hs2 with hr | ⟨hrow_eq, _⟩
-          · rw [hp1] at hr; cases hr
-          · rw [hp1] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
-            exact hoffer sx s2 at_ len0 (TcpLayerStepClock.clockAt now) hoff hp1 c hc hcs
-        | none =>
-          obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-          have hseen1v : seen1.val = seen.val + 1 := TcpLayerScoreboard.add_ok seen 1#usize seen1 hseen1
-          obtain ⟨at1, _, hloop⟩ := bind_ok_inv hloop
-          split at hloop
-          · exact ih s2 s1 count 0#usize seen1 len (by omega) hloop hp1 c hc hcs
-          · exact ih s2 s1 count at1 seen1 len (by omega) hloop hp1 c hc hcs
-      · have hge : ¬ (seen < count) := hlt
-        simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
+      obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
+      cases o0 with
+      | some len0 =>
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
+        obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows sx s2 r0 (TcpLayerStepClock.clockAt now) len0 hoff
+        rcases hs2 with hr | ⟨hrow_eq, _⟩
+        · rw [hp1] at hr; cases hr
+        · rw [hp1] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
+          exact hoffer sx s2 at_ len0 (TcpLayerStepClock.clockAt now) hoff hp1 c hc hcs
+      | none =>
+        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
+        obtain ⟨at2, hat2, hloop⟩ := bind_ok_inv hloop
+        have hat1v : at1.val = r0.val + 1 := by
+          have := TcpLayerScoreboard.add_ok r0 1#usize at1 hat1; simpa using this
+        obtain ⟨hat2_lt, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hat2
+        split at hloop
+        · cases (Prod.mk.inj (ok_inj hloop)).1
+        · rename_i hne
+          exact ih s2 s1 count start at2 len hs hat2_lt (by have := hrem hne; omega) hloop hp1 c hc hcs
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
@@ -680,14 +678,24 @@ private theorem prepare_syn_no_syn_ack
               · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
           · simp only [howed, ite_false] at hcl
             obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-            exact hloop0 count.val s2 self1 count at0 0#usize len (Nat.sub_le _ _) hcl hsp row hrow hss
+            split at hcl
+            · rename_i hpos
+              obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+              have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+              exact hloop0 count.val s2 self1 count at0 at0 len hslt hslt
+                (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl hsp row hrow hss
+            · cases (Prod.mk.inj (ok_inj hcl)).1
         · have hcond' : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := Bool.eq_false_iff.mpr hcond
           simp only [hcond', Bool.false_eq_true, ↓reduceIte] at hcl
           obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-          rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0] at hcl
-          exact hloop0 count.val s self1 count at0 0#usize len (Nat.sub_le _ _) hcl hsp row hrow hss
+          split at hcl
+          · rename_i hpos
+            obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+            have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+            rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0 _ _ _ _ _ _ hslt hslt] at hcl
+            exact hloop0 count.val s self1 count at0 at0 len hslt hslt
+              (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl hsp row hrow hss
+          · cases (Prod.mk.inj (ok_inj hcl)).1
 
 end Section4B_UnsentRel
 

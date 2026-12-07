@@ -209,13 +209,21 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
                 · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
                   rw [← hs_r] at selected; cases selected
             · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-              obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-              exact choose_len_loop0_origin laws.rows cnt.val self2 s' now cnt at0 0#usize at_ len
-                (by simp) hcl selected
+              split at hcl
+              · rename_i hpos
+                obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+                have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+                exact choose_len_loop0_origin laws.rows cnt.val self2 s' now cnt at0 at0 at_ len
+                  hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+              · cases (Prod.mk.inj (ok_inj hcl)).1
           · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-            exact choose_len_loop1_origin laws.rows cnt.val s s' now cnt at0 0#usize at_ len
-              (by simp) hcl selected
+            split at hcl
+            · rename_i hpos
+              obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+              have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+              exact choose_len_loop1_origin laws.rows cnt.val s s' now cnt at0 at0 at_ len
+                hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+            · cases (Prod.mk.inj (ok_inj hcl)).1
         obtain ⟨hnow_le, r0, row_p, built0, flags, hflags_ne, hrow_p, hclk_le_row, runs⟩ := horig
         have hrow_eq : row_p = row := Option.some.inj (ok_inj (hrow_p.symm.trans hslot_row))
         subst row_p

@@ -275,31 +275,42 @@ theorem choose_len_loop_and_rows_cold_of_offer
       ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready offered next ∧
         ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
     ∃ length choice after,
-      Tcp.choose_len_loop0 mem s now count (if s.turn < count then s.turn else 0#usize) 0#usize =
+      (if count > 0#usize then
+        let first := if s.turn < count then s.turn else 0#usize
+        Tcp.choose_len_loop0 mem now s count first first
+      else ok (none, { s with prepared := .Nothing })) =
         ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
       Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready length after ∧ Admits choice := by
-  have loop (fuel : Nat) :
-      ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
-        Ready none current → count.val - seen.val ≤ fuel →
-        (seen < count → i < count) →
-        ∃ length choice after,
-          Tcp.choose_len_loop0 mem current now count i seen =
-            ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
-          Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
-          Ready length after ∧ Admits choice := by
-    induction fuel with
-    | zero =>
-      intro current i seen sound bound _
-      have done : ¬ (seen < count) := fun inside => by
-        change seen.val < count.val at inside
+  by_cases hpos : count > 0#usize
+  · let first := if s.turn < count then s.turn else 0#usize
+    have hfirst_lt : first.val < count.val := by
+      have hpos' : 0 < count.val := hpos
+      unfold first
+      split
+      · rename_i hlt; exact hlt
+      · exact hpos'
+    have loop (fuel : Nat) :
+        ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
+          Ready none current → i.val < count.val →
+          TcpEffect.Tcp.chooseLenRem count first i ≤ fuel →
+          TcpEffect.Tcp.chooseLenSeen count first i = seen.val →
+          ∃ length choice after,
+            Tcp.choose_len_loop0 mem now current count first i =
+              ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+            Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
+            Ready length after ∧ Admits choice := by
+      induction fuel with
+      | zero =>
+        intro current i seen _ hi bound _
+        have := TcpEffect.Tcp.chooseLenRem_pos hfirst_lt hi
         omega
-      exact ⟨none, none, current,
-        by rw [TcpEffect.Tcp.choose_len_loop0_eq]; simp only [done, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
-        by rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [done, ↓reduceIte], sound, noSelection⟩
-    | succ fuel ih =>
-      intro current i seen sound bound index
-      by_cases inside : seen < count
-      · obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound (index inside)
+      | succ fuel ih =>
+        intro current i seen sound hi bound hseen
+        have hadd_rem := TcpEffect.Tcp.chooseLenRem_add_seen hfirst_lt hi
+        have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hfirst_lt hi
+        have inside : seen < count := by change seen.val < count.val; omega
+        have iInside : i < count := hi
+        obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound iInside
         rw [TcpEffect.Tcp.choose_len_loop0_eq, TcpEffect.Tcp.choose_rows_cold_loop_eq]
         simp only [inside, ↓reduceIte, read, bind_ok, uncurry_apply_pair]
         cases offered with
@@ -310,56 +321,51 @@ theorem choose_len_loop_and_rows_cold_of_offer
           | Row row => exact ⟨some len, some (row, len), middle, rfl, rfl, middleReady, allowed len row rfl prepared⟩
         | none =>
           have hSeen : seen.val + (1#usize).val ≤ Usize.max := by scalar_tac
-          have iInside := index inside
           have hIndex : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
           obtain ⟨nextSeen, stepSeen, nextSeenVal⟩ := ok_of_spec
             (Usize.add_spec (x := seen) (y := 1#usize) hSeen)
           obtain ⟨nextIndex, stepIndex, nextIndexVal⟩ := ok_of_spec
             (Usize.add_spec (x := i) (y := 1#usize) hIndex)
-          have seenInside : seen.val < count.val := inside
-          have indexInside : i.val < count.val := iInside
-          have less : count.val - nextSeen.val ≤ fuel := by
-            change nextSeen.val = seen.val + 1 at nextSeenVal
-            omega
+          have hni : nextIndex.val = i.val + 1 := by simpa using nextIndexVal
+          have hns : nextSeen.val = seen.val + 1 := by simpa using nextSeenVal
           let next := if nextIndex = count then 0#usize else nextIndex
-          have nextInside : nextSeen < count → next < count := by
-            intro _
-            change next.val < count.val
-            change nextIndex.val = i.val + 1 at nextIndexVal
-            unfold next
-            split
-            · change 0 < count.val
-              omega
-            · rename_i different
-              have vals : nextIndex.val ≠ count.val := fun eq => different (UScalar.eq_of_val_eq eq)
-              omega
-          obtain ⟨length, choice, after, warm, cold, kept, admissible⟩ :=
-            ih middle next nextSeen middleReady less nextInside
-          refine ⟨length, choice, after, ?_, ?_, kept, admissible⟩
-          · simp only [stepSeen, stepIndex, bind_ok]
-            unfold next at warm
-            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using warm
-          · simp only [stepSeen, stepIndex, bind_ok]
-            unfold next at cold
-            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using cold
-      · exact ⟨none, none, current,
-          by rw [TcpEffect.Tcp.choose_len_loop0_eq]; simp only [inside, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
-          by rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [inside, ↓reduceIte],
-          sound, noSelection⟩
-  let first := if s.turn < count then s.turn else 0#usize
-  have firstInside : (0#usize : Usize) < count → first < count := by
-    intro nonempty
-    unfold first
-    split
-    · assumption
-    · exact nonempty
-  obtain ⟨length, choice, after, warm, run, kept, admitted⟩ :=
-    loop count.val s first 0#usize ready (by omega) firstInside
-  refine ⟨length, choice, after, warm, ?_, kept, admitted⟩
-  simp only [TcpEffect.Tcp.choose_rows_cold_eq]
-  rw [counted, bind_ok]
-  unfold first at run
-  split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
+          have hnext_eq : (if nextIndex = count then ok 0#usize else ok nextIndex) = ok next := by
+            dsimp [next]; split <;> rfl
+          obtain ⟨hnext_lt, -, hdone_iff, hrem_step, hseen_step⟩ :=
+            TcpEffect.Tcp.chooseLenStep_next hfirst_lt hi hni hnext_eq
+          by_cases hdone : next = first
+          · have hrem1 : TcpEffect.Tcp.chooseLenRem count first i = 1 := hdone_iff.mp hdone
+            have hns_ge : ¬ (nextSeen < count) := by change ¬ nextSeen.val < count.val; omega
+            refine ⟨none, none, middle, ?_, ?_, middleReady, noSelection⟩
+            · simp only [stepIndex, bind_ok, hnext_eq, hdone, ↓reduceIte,
+                Option.isSome_none, Bool.false_eq_true]
+            · simp only [stepSeen, stepIndex, bind_ok]
+              split <;> (rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [hns_ge, ↓reduceIte])
+          · have hrem_next := hrem_step hdone
+            have hseen_next := hseen_step hdone
+            obtain ⟨length, choice, after, warm, cold, kept, admissible⟩ :=
+              ih middle next nextSeen middleReady hnext_lt (by omega) (by omega)
+            refine ⟨length, choice, after, ?_, ?_, kept, admissible⟩
+            · simp only [stepIndex, bind_ok, hnext_eq, hdone, ↓reduceIte]
+              exact warm
+            · simp only [stepSeen, stepIndex, bind_ok]
+              unfold next at cold
+              split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using cold
+    obtain ⟨length, choice, after, warm, run, kept, admitted⟩ :=
+      loop count.val s first 0#usize ready hfirst_lt
+        (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hfirst_lt))
+        (by rw [TcpEffect.Tcp.chooseLenSeen_self]; rfl)
+    refine ⟨length, choice, after, ?_, ?_, kept, admitted⟩
+    · simp only [hpos, ↓reduceIte]; exact warm
+    · simp only [TcpEffect.Tcp.choose_rows_cold_eq]
+      rw [counted, bind_ok]
+      unfold first at run
+      split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
+  · have hzero : ¬ ((0#usize : Usize) < count) := hpos
+    refine ⟨none, none, s, ?_, ?_, ready, noSelection⟩
+    · simp only [hpos, ↓reduceIte, Option.isSome_none, Bool.false_eq_true]
+    · simp only [TcpEffect.Tcp.choose_rows_cold_eq, counted, bind_ok]
+      split <;> (simp only [bind_ok]; rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [hzero, ↓reduceIte])
 
 #print axioms choose_len_loop_and_rows_cold_of_offer
 
@@ -398,15 +404,22 @@ theorem choose_len_of_row_offers_when_empty
         obtain ⟨length, next, actual, nextReady⟩ := offer current i sound bound
         exact ⟨length, next, actual, nextReady, fun _ _ _ _ => trivial⟩)
   refine ⟨length, after, ?_, kept⟩
-  have start : (if s.turn < count then ok s.turn else ok 0#usize) =
-      ok (if s.turn < count then s.turn else 0#usize) := by
-    split <;> rfl
   simp only [TcpEffect.Tcp.choose_len_eq]
   rw [TcpLayerStepClock.clock_at_eq, bind_ok]
-  simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
-    Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
-  rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0]
-  exact warm
+  have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := by
+    simp [empty, clear]
+  simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, counted, bind_ok]
+  by_cases hpos : count > 0#usize
+  · simp only [hpos, ↓reduceIte] at warm ⊢
+    have start : (if s.turn < count then ok s.turn else ok 0#usize) =
+        ok (if s.turn < count then s.turn else 0#usize) := by
+      split <;> rfl
+    have hslt : (if s.turn < count then s.turn else 0#usize).val < count.val :=
+      TcpEffect.Tcp.chooseLenStart_lt hpos start
+    rw [start, bind_ok, TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0 _ _ _ _ _ _ hslt hslt]
+    exact warm
+  · simp only [hpos, ↓reduceIte] at warm ⊢
+    exact warm
 
 #print axioms choose_len_of_row_offers_when_empty
 
@@ -463,15 +476,21 @@ theorem choose_len_of_row_offers_empty_queue
   refine ⟨length, after, ?_, kept⟩
   have skipQueue : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true := by
     simp only [empty, lt_irrefl, decide_false, Bool.false_or, bne_iff_ne.mpr mask]
-  have first : (if start.turn < count then ok start.turn else ok 0#usize) =
-      ok (if start.turn < count then start.turn else 0#usize) := by
-    split <;> rfl
+  have hstartNotPos : ¬ (start.owed_len > 0#usize) := by rw [startEmpty]; decide
   dsimp only [clocked] at clockedMask started
   simp only [TcpEffect.Tcp.choose_len_eq]
   rw [TcpLayerStepClock.clock_at_eq, bind_ok]
   simp only [skipQueue, ↓reduceIte, TcpLayerStepClock.step_clock_clockAt, bind_ok, uncurry_apply_pair, clockedMask, started,
-    startEmpty, lt_irrefl, startCount, first]
-  exact warm
+    hstartNotPos, startCount]
+  by_cases hpos : count > 0#usize
+  · simp only [hpos, ↓reduceIte] at warm ⊢
+    have first : (if start.turn < count then ok start.turn else ok 0#usize) =
+        ok (if start.turn < count then start.turn else 0#usize) := by
+      split <;> rfl
+    rw [first, bind_ok]
+    exact warm
+  · simp only [hpos, ↓reduceIte] at warm ⊢
+    exact warm
 
 #print axioms choose_len_of_row_offers_empty_queue
 

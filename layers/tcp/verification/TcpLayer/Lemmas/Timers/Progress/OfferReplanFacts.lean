@@ -590,40 +590,46 @@ theorem cycDist_step (count at_ at1 j0 : Nat)
 /-- The two generated cyclic row walks run the same operations, including
 early output, checked cursor additions and the final prepared marker. -/
 theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
-    (count at_ seen : Usize) :
-    Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at_ seen =
-      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen := by
+    (count start at_ : Usize)
+    (hstart : start.val < count.val) (hat : at_.val < count.val) :
+    Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ =
+      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ := by
   suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow) (now : U64)
-      (count at_ seen : Usize), count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at_ seen =
-        Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen by
-    exact equal (count.val - seen.val) s now count at_ seen (Nat.le_refl _)
+      (count start at_ : Usize),
+      start.val < count.val → at_.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
+      Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ =
+        Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ by
+    exact equal (TcpEffect.Tcp.chooseLenRem count start at_) s now count start at_ hstart hat (Nat.le_refl _)
   intro fuel
   induction fuel with
   | zero =>
-    intro s now count at_ seen remaining
-    have done : ¬ seen < count := by change ¬ seen.val < count.val; omega
-    rw [TcpEffect.Tcp.choose_len_loop1_eq, TcpEffect.Tcp.choose_len_loop0_eq]
-    simp only [done, ↓reduceIte]
+    intro s now count start at_ hs ha remaining
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha
+    omega
   | succ fuel ih =>
-    intro s now count at_ seen remaining
+    intro s now count start at_ hs ha remaining
     rw [TcpEffect.Tcp.choose_len_loop1_eq, TcpEffect.Tcp.choose_len_loop0_eq]
-    by_cases inside : seen < count
-    · simp only [inside, ↓reduceIte]
-      apply congrArg (fun next => Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) >>= next)
-      funext result
-      obtain ⟨output, after⟩ := result
-      simp only [uncurry_apply_pair]
-      cases output with
-      | some length => rfl
-      | none =>
-        obtain ⟨seen1, added, value⟩ :=
-          ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
-        simp only [added, Std.bind_ok]
-        apply congrArg (fun next => (at_ + 1#usize) >>= next)
-        funext at1
-        split <;> exact ih after now count _ seen1 (by scalar_tac)
-    · simp only [inside, ↓reduceIte]
+    apply congrArg (fun next => Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) >>= next)
+    funext result
+    obtain ⟨output, after⟩ := result
+    simp only [uncurry_apply_pair]
+    cases output with
+    | some length => rfl
+    | none =>
+      obtain ⟨at1, added, value⟩ :=
+        ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      simp only [added, Std.bind_ok]
+      have hat1v : at1.val = at_.val + 1 := by simpa using value
+      let at2 : Usize := if at1 = count then 0#usize else at1
+      have hat2_eq : (if at1 = count then ok 0#usize else ok at1) = ok at2 := by
+        dsimp [at2]; split <;> rfl
+      simp only [hat2_eq, Std.bind_ok]
+      obtain ⟨hat2, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hat2_eq
+      by_cases hdone : at2 = start
+      · simp only [hdone, ↓reduceIte]
+      · simp only [hdone, ↓reduceIte]
+        exact ih after now count start at2 hs hat2 (by have := hrem hdone; omega)
 
 #print axioms choose_len_loop1_eq_loop0
 

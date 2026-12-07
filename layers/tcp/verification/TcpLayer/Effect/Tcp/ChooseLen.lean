@@ -59,18 +59,24 @@ theorem Tcp.choose_len_eq
           let count ←
             memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
               self2.rows
-          let «at» ← if self2.turn < count
-                         then ok self2.turn
-                         else ok 0#usize
-          Tcp.choose_len_loop0 memoryMemoryInst self2 now1 count «at» 0#usize
+          if count > 0#usize
+          then
+            let start ← if self2.turn < count
+                          then ok self2.turn
+                          else ok 0#usize
+            Tcp.choose_len_loop0 memoryMemoryInst now1 self2 count start start
+          else ok (none, { self2 with prepared := Prepared.Nothing })
       else
         let count ←
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
             self.rows
-        let «at» ← if self.turn < count
-                       then ok self.turn
-                       else ok 0#usize
-        Tcp.choose_len_loop1 memoryMemoryInst self now1 count «at» 0#usize
+        if count > 0#usize
+        then
+          let start ← if self.turn < count
+                        then ok self.turn
+                        else ok 0#usize
+          Tcp.choose_len_loop1 memoryMemoryInst now1 self count start start
+        else ok (none, { self with prepared := Prepared.Nothing })
       ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 end TcpEffect

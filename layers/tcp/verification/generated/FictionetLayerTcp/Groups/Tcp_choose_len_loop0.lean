@@ -34,24 +34,23 @@ namespace fictionet_layer_tcp
 def Tcp.choose_len_loop0
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
+  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize) :
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
-  if seen < count
-  then
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let seen1 ← seen + 1#usize
-      let at1 ← «at» + 1#usize
-      if at1 = count
-      then Tcp.choose_len_loop0 memoryMemoryInst self1 now count 0#usize seen1
-      else Tcp.choose_len_loop0 memoryMemoryInst self1 now count at1 seen1
-    | some _ => ok (o, self1)
-  else ok (none, { self with prepared := Prepared.Nothing })
+  let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+  match o with
+  | none =>
+    let at1 ← «at» + 1#usize
+    let at2 ← if at1 = count
+                then ok 0#usize
+                else ok at1
+    if at2 = start
+    then ok (none, { self1 with prepared := Prepared.Nothing })
+    else Tcp.choose_len_loop0 memoryMemoryInst now self1 count start at2
+  | some _ => ok (o, self1)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_len]: loop 1:
@@ -60,24 +59,23 @@ partial_fixpoint
 def Tcp.choose_len_loop1
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
+  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize) :
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
-  if seen < count
-  then
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let seen1 ← seen + 1#usize
-      let at1 ← «at» + 1#usize
-      if at1 = count
-      then Tcp.choose_len_loop1 memoryMemoryInst self1 now count 0#usize seen1
-      else Tcp.choose_len_loop1 memoryMemoryInst self1 now count at1 seen1
-    | some _ => ok (o, self1)
-  else ok (none, { self with prepared := Prepared.Nothing })
+  let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+  match o with
+  | none =>
+    let at1 ← «at» + 1#usize
+    let at2 ← if at1 = count
+                then ok 0#usize
+                else ok at1
+    if at2 = start
+    then ok (none, { self1 with prepared := Prepared.Nothing })
+    else Tcp.choose_len_loop1 memoryMemoryInst now self1 count start at2
+  | some _ => ok (o, self1)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_len]:
@@ -137,18 +135,24 @@ def Tcp.choose_len
       let count ←
         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
           self2.rows
-      let «at» ← if self2.turn < count
-                     then ok self2.turn
-                     else ok 0#usize
-      Tcp.choose_len_loop0 memoryMemoryInst self2 now1 count «at» 0#usize
+      if count > 0#usize
+      then
+        let start ← if self2.turn < count
+                      then ok self2.turn
+                      else ok 0#usize
+        Tcp.choose_len_loop0 memoryMemoryInst now1 self2 count start start
+      else ok (none, { self2 with prepared := Prepared.Nothing })
   else
     let count ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         self.rows
-    let «at» ← if self.turn < count
-                   then ok self.turn
-                   else ok 0#usize
-    Tcp.choose_len_loop1 memoryMemoryInst self now1 count «at» 0#usize
+    if count > 0#usize
+    then
+      let start ← if self.turn < count
+                    then ok self.turn
+                    else ok 0#usize
+      Tcp.choose_len_loop1 memoryMemoryInst now1 self count start start
+    else ok (none, { self with prepared := Prepared.Nothing })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose]:
     Source: 'layers/tcp/src/lib.rs'

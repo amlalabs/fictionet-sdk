@@ -386,63 +386,63 @@ private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw
 
 private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
-      count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop0 mem s now count at0 seen = ok (some len, s1) →
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at0 at_ len : Usize),
+      start.val < count.val → at0.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at0 ≤ fuel →
+      Tcp.choose_len_loop0 mem now s count start at0 = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
-  | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
+  | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
+  | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by
     rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
-    have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
-  | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h, hsel => by
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
-    by_cases hlt : seen < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      cases o with
-      | none =>
-        obtain ⟨seen1, hseen1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have hseen_v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        have hlt_v : seen.val < count.val := hlt
-        split at h <;> exact choose_len_loop0_flag_facts hRows fuel self1 s1 now count _ seen1 at_ len (by omega) h hsel
-      | some l0 =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact offer_flag_facts hRows s self1 at0 at_ now l0 hof hsel
-    · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
+    obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    cases o with
+    | none =>
+      obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
+      obtain ⟨at2, hat2, h⟩ := bind_ok_inv h
+      have hat1v : at1.val = at0.val + 1 := by simpa using add_ok at0 1#usize at1 hat1
+      obtain ⟨hat2_lt, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hat2
+      split at h
+      · cases (Prod.mk.inj (ok_inj h)).1
+      · rename_i hne
+        exact choose_len_loop0_flag_facts hRows fuel self1 s1 now count start at2 at_ len
+          hs hat2_lt (by have := hrem hne; omega) h hsel
+    | some l0 =>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact offer_flag_facts hRows s self1 at0 at_ now l0 hof hsel
 
 private theorem choose_len_loop1_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
-      count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop1 mem s now count at0 seen = ok (some len, s1) →
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at0 at_ len : Usize),
+      start.val < count.val → at0.val < count.val →
+      TcpEffect.Tcp.chooseLenRem count start at0 ≤ fuel →
+      Tcp.choose_len_loop1 mem now s count start at0 = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
-  | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
+  | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
+    have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
+  | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by
     rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
-    have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
-  | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h, hsel => by
-    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
-    by_cases hlt : seen < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      cases o with
-      | none =>
-        obtain ⟨seen1, hseen1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have hseen_v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        have hlt_v : seen.val < count.val := hlt
-        split at h <;> exact choose_len_loop1_flag_facts hRows fuel self1 s1 now count _ seen1 at_ len (by omega) h hsel
-      | some l0 =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact offer_flag_facts hRows s self1 at0 at_ now l0 hof hsel
-    · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
+    obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    cases o with
+    | none =>
+      obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
+      obtain ⟨at2, hat2, h⟩ := bind_ok_inv h
+      have hat1v : at1.val = at0.val + 1 := by simpa using add_ok at0 1#usize at1 hat1
+      obtain ⟨hat2_lt, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hs ha hat1v hat2
+      split at h
+      · cases (Prod.mk.inj (ok_inj h)).1
+      · rename_i hne
+        exact choose_len_loop1_flag_facts hRows fuel self1 s1 now count start at2 at_ len
+          hs hat2_lt (by have := hrem hne; omega) h hsel
+    | some l0 =>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact offer_flag_facts hRows s self1 at0 at_ now l0 hof hsel
 
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`**: whenever `prepare s now` selects
 `s'.prepared = .Row at_` with slot row `row`, `PlanFlagFacts row s'.built.plan` holds. -/
@@ -531,13 +531,21 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
                   obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
                 · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
             · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-              obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-              exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' (TcpLayerStepClock.clockAt now) cnt at0 0#usize
-                at_ len (by simp) hcl selected
+              split at hcl
+              · rename_i hpos
+                obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+                have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+                exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' (TcpLayerStepClock.clockAt now) cnt at0 at0
+                  at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+              · cases (Prod.mk.inj (ok_inj hcl)).1
           · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-            exact choose_len_loop1_flag_facts laws.rows cnt.val s s' (TcpLayerStepClock.clockAt now) cnt at0 0#usize
-              at_ len (by simp) hcl selected
+            split at hcl
+            · rename_i hpos
+              obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+              have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+              exact choose_len_loop1_flag_facts laws.rows cnt.val s s' (TcpLayerStepClock.clockAt now) cnt at0 at0
+                at_ len hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl selected
+            · cases (Prod.mk.inj (ok_inj hcl)).1
         obtain ⟨row0, hrow0, hff⟩ := hres
         obtain ⟨_, _, _, hr_at⟩ := hslot
         have hrow_eq : row0 = row := Option.some.inj (ok_inj (hrow0.symm.trans hr_at))

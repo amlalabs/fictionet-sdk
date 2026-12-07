@@ -140,19 +140,19 @@ private theorem choose_len_row_deferred_facts
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           cases hprep
     · simp only [how, ↓reduceIte, hs2_cnt, bind_ok] at hcl
-      obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-      have hat0_lt : 0 < count.val → at0.val < count.val := by
-        intro hpos
-        split at hat0
-        · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-        · obtain rfl := ok_inj hat0; exact hpos
-      obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
-        choose_len_loop0_row_deferred_facts mem hRows count.val s2 s1 now count at0 0#usize o
-          (by simp) hat0_lt hcl ridx hprep
-      have heff_s2 : effNow s2 now = effNow s now :=
-        effNow_of_clock_eq_effNow s s2 now hs2_clk
-      rw [heff_s2] at hclk3 hnow
-      exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
+      split at hcl
+      · rename_i hpos
+        obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+        have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+        obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
+          choose_len_loop0_row_deferred_facts mem hRows count.val s2 s1 now count at0 at0 o
+            hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl ridx hprep
+        have heff_s2 : effNow s2 now = effNow s now :=
+          effNow_of_clock_eq_effNow s s2 now hs2_clk
+        rw [heff_s2] at hclk3 hnow
+        exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        cases hprep
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hcnt, bind_ok] at hcl
@@ -160,17 +160,17 @@ private theorem choose_len_row_deferred_facts
       have h2 : (s.deferred_mask != 0#u8) = false := (Bool.or_eq_false_iff.mp hcond_f).2
       have : ¬ (s.deferred_mask ≠ 0#u8) := fun h => by rw [bne_iff_ne.mpr h] at h2; cases h2
       exact Classical.not_not.mp this
-    obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
-    have hat0_lt : 0 < count.val → at0.val < count.val := by
-      intro hpos
-      split at hat0
-      · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-      · obtain rfl := ok_inj hat0; exact hpos
-    rw [choose_len_loop1_eq_loop0 mem s now count at0 0#usize] at hcl
-    obtain ⟨hridx_lt, hclk1, hdm1, _, c, hc, hlive, hnow, hseat⟩ :=
-      choose_len_loop0_row_deferred_facts mem hRows count.val s s1 now count at0 0#usize o
-        (by simp) hat0_lt hcl ridx hprep
-    exact ⟨hridx_lt, hclk1, fun hne => absurd (hdm1.trans hdm0) hne, c, hc, hlive, hnow, hseat⟩
+    split at hcl
+    · rename_i hpos
+      obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
+      have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
+      rw [choose_len_loop1_eq_loop0 mem s now count at0 at0 hslt hslt] at hcl
+      obtain ⟨hridx_lt, hclk1, hdm1, _, c, hc, hlive, hnow, hseat⟩ :=
+        choose_len_loop0_row_deferred_facts mem hRows count.val s s1 now count at0 at0 o
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl ridx hprep
+      exact ⟨hridx_lt, hclk1, fun hne => absurd (hdm1.trans hdm0) hne, c, hc, hlive, hnow, hseat⟩
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+      cases hprep
 
 end Helpers
 
