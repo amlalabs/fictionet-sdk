@@ -308,7 +308,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 627300466067717264)
+  (pin := 17207149437690072147)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,

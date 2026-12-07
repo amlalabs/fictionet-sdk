@@ -980,7 +980,7 @@ theorem enhanced_dad_send_refuses_missing_nonce (ip : IpFields) (icmp : Bytes) (
       (.dadNs 0 xLl [] ip icmp r w) q' := by
   rintro ⟨-, -, -, -, -, -, -, -, -, hopt, -⟩
   have h := hopt rfl
-  simp [tentativeEnhanced, nonceRawOption] at h
+  simp [tentativeEnhanced, dadNonceOptions] at h
 
 /-- Negative: when the nonce stream is exhausted (`dadNonce = none`), a DAD
 solicitation cannot invent a wire nonce. -/
@@ -990,7 +990,7 @@ theorem enhanced_dad_send_refuses_invented_nonce (n : Nat) (ip : IpFields) (icmp
       (.dadNs 0 xLl [nonceRawOption n] ip icmp r w) q' := by
   rintro ⟨-, -, -, -, -, -, -, -, -, hopt, -⟩
   have h := hopt rfl
-  simp [tentativeEnhanced] at h
+  simp [tentativeEnhanced, dadNonceOptions] at h
 
 /-- Positive: after a probe has been sent, an incoming solicitation carrying
 the matching six-octet nonce is treated as loopback and leaves the state pending. -/
