@@ -276,7 +276,6 @@ theorem advancing_ack_text_stage {B E : Type}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -338,7 +337,7 @@ theorem advancing_ack_text_stage {B E : Type}
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   obtain ⟨step, post, ackRun, _, tail⟩ :=
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      reply final c run noRst hunsent stamp checks ⟨noSyn, rfl⟩ hasAck
+      reply final c run noRst hunsent checks ⟨noSyn, rfl⟩ hasAck
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   obtain ⟨noReply, _, input, output, textInput, finalTimer, finalNow, finalRtt, entered, finalState, outputSound, finalRecv,
@@ -380,7 +379,6 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -422,7 +420,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   obtain ⟨una, noReply, input, output, state, hr, hb, he, cold, _, mask, textInput, finalState,
     finalRecv, finalRing, finalEarly, _, _, ackFrame, owedFrame,
     inputTimer, inputNow, inputRtt, finalTimer, finalNow, finalRtt, _⟩ :=
-    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+    advancing_ack_text_stage lwB lwE env established run noRst checks noSyn hasAck
       go liftAck advancing sent
   have hf : input.recv_cold.early_fin = c.recv_cold.early_fin := congrArg (fun fields => fields.1.1) cold
   have keptInput : TcpLayerArrive.KeptFin input := by

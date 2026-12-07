@@ -459,7 +459,6 @@ theorem go_tail_bit (c c' c2 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -467,7 +466,7 @@ theorem go_tail_bit (c c' c2 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U
     (hns : c2.incarnation.state ≠ .SynReceived) : limBit c' = limBit c2 := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, h3, h4a, h4b, h5a, h5b, h6, open_, closed⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply
-      c' c2 h hr hm hpass hsyn hya hgo
+      c' c2 h hr hpass hsyn hya hgo
   have k5 := pre_text_bit iR iM eR eM h3 h4a h4b h5a h5b
   have b6 := arrive_text_bit iR iM eR eM c5 c6 sg bytes (fun e => hns (k5.2 e)) h6
   have b' : limBit c' = limBit c6 := by

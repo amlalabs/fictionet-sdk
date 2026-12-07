@@ -82,36 +82,24 @@ theorem take_general_silent_drop_row
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
     (hdrop :
-      ((Flags.ofNat sg.flags.val).rst = true ∧
+      (Flags.ofNat sg.flags.val).rst = true ∧
         sg.seq.val ≠ c.recv.next.val % 4294967296 ∧
         ¬ rstInCurrentWindow 0 (c.recv.edge.val - c.recv.next.val)
-          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int)) ∨
-      ((Flags.ofNat sg.flags.val).rst = false ∧
-        TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = true)) :
+          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int)) :
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := c.now } := by
   have run : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
         ok (arrive.Reply.None, c) := by
-    rcases hdrop with ⟨hrst, hseq, hout⟩ | ⟨hrst, hmissing⟩
-    · obtain ⟨c', hr, _, _, _, _, _, _, _, _, _⟩ :=
-        TcpLayerTopDataArriveAck.arrive_reset_check_sync_spec (bufLaw laws) (runsLaw laws)
-          c sg.seq (by change c.state ≠ .SynReceived; rw [hest]; intro h; cases h) htx hrx hnhi
-      have same := (TcpLayerArrive.arrive_reset_eq _ _ _ _ c c' sg.seq hnlo hnhi hwnd hr).2.2 hseq hout
-      subst c'
-      exact (TcpEffect.arrive_open_general_with_effect _ _ _ _ c sg bytes sack sack_len ce' _ _).mpr
-        (.reset (by rw [TcpLayerArrive.has_rst, hrst]) hr)
-    · have inactive : c.state ≠ .SynReceived := by
-        rw [hest]
-        exact conn.State.noConfusion
-      have hunsent := TcpLayerArrive.syn_ack_unsent_false
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        c (.inl inactive)
-      obtain ⟨on, noStamp⟩ := TcpLayerTopDataGeneralOpenBranch.missing_iff.mp hmissing
-      exact (TcpEffect.arrive_open_general_with_effect _ _ _ _ c sg bytes sack sack_len ce' _ _).mpr
-        (.stampMissing (by rw [TcpLayerArrive.has_rst, hrst]) hunsent on noStamp)
+    obtain ⟨hrst, hseq, hout⟩ := hdrop
+    obtain ⟨c', hr, _, _, _, _, _, _, _, _, _⟩ :=
+      TcpLayerTopDataArriveAck.arrive_reset_check_sync_spec (bufLaw laws) (runsLaw laws)
+        c sg.seq (by change c.state ≠ .SynReceived; rw [hest]; intro h; cases h) htx hrx hnhi
+    have same := (TcpLayerArrive.arrive_reset_eq _ _ _ _ c c' sg.seq hnlo hnhi hwnd hr).2.2 hseq hout
+    subst c'
+    exact (TcpEffect.arrive_open_general_with_effect _ _ _ _ c sg bytes sack sack_len ce' _ _).mpr
+      (.reset (by rw [TcpLayerArrive.has_rst, hrst]) hr)
   obtain ⟨rows', takeRun, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_go_row mem laws s netR bytes sy ce now
       hdec hsg hign hfind hslot hest hnow hquiet hfar hroute run

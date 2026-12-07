@@ -74,7 +74,7 @@ open TcpLayerTopDataGeneralGoLog
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc CwndOnly)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGo (tailEcn tailOwes IdleView aogw_go_tail)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 
 set_option autoImplicit false
 
@@ -235,11 +235,11 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨-, -, hm', hpass⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨-, hpass⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hsyn hverd
   obtain ⟨_, _, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
-      ce reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
+      ce reply c' c2 hrun hr' hpass hsyn' hack' hgo
   obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
@@ -425,18 +425,14 @@ theorem close_go_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       rw [howed] at hr
       rcases List.mem_append.mp hr with hr | hr
       · exact Or.inl hr
-      · have hmiss : rxMissing c arv.segment = false := by
-          cases h1 : rxMissing c arv.segment
-          · rfl
-          · simp [rxVerd, h1] at h0
-        have hrej : rxPawsRej c arv.segment = false := by
+      · have hrej : rxPawsRej c arv.segment = false := by
           cases h1 : rxPawsRej c arv.segment
           · rfl
-          · simp [rxVerd, hmiss, h1] at h0
+          · simp [rxVerd, h1] at h0
         have hout : rxInWin c arv.segment = false := by
           cases h1 : rxInWin c arv.segment
           · rfl
-          · simp [rxVerd, hmiss, hrej, h1] at h0
+          · simp [rxVerd, hrej, h1] at h0
         exact Or.inr ⟨List.mem_singleton.mp hr, t_out hout⟩
   have hws := cwndOnly_proj hes
   dsimp only [Fld.holds]

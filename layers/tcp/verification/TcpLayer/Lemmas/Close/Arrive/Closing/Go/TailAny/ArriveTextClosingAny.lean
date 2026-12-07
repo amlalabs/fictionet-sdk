@@ -410,13 +410,12 @@ theorem close_checks_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
     {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
-    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hsyn : s.header.flags.syn = false)
     (hverd : rxVerd c s = .accept ∨
       (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
         ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
          (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true)))) :
-    rxMissing c s = false ∧ rxPawsRej c s = false ∧ missingStamp c sg = false ∧
-      ChecksPass iR iM eR eM c sg := by
+    rxPawsRej c s = false ∧ ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
@@ -424,24 +423,19 @@ theorem close_checks_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rcases hverd with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hmiss : rxMissing c s = false := by
-    cases h0 : rxMissing c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  refine ⟨hmiss, hrej, hm', ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩⟩
+  refine ⟨hrej, ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩⟩
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
   rcases hverd with h0 | ⟨-, hw0, hseq⟩
   · have hin : rxInWin c s = true := by
       cases h1 : rxInWin c s
-      · simp [rxVerd, hmiss, hrej, h1] at h0
+      · simp [rxVerd, hrej, h1] at h0
       · rfl
     left
     rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]

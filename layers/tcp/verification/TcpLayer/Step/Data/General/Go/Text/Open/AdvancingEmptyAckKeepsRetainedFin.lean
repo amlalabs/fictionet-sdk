@@ -143,7 +143,6 @@ theorem advancing_ack_without_text {B E : Type}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -159,7 +158,7 @@ theorem advancing_ack_without_text {B E : Type}
     final.recv_cold.early_fin = c.recv_cold.early_fin := by
   obtain ⟨una, noReply, input, output, state, recv, buffer, early, cold, _, _, text, finalState,
     finalRecv, finalRing, finalEarly, finalCold, _, _, _, _, _, _, _, _, _⟩ :=
-    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+    advancing_ack_text_stage lwB lwE env established run noRst checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
     (Or.inl state) (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
@@ -237,9 +236,9 @@ theorem recvOk_of_advancing_ack {B E : Type}
     exact ite_eq_left_of_eq_true _ _ (eq_true bounds)
   open TcpLayerTopDataGeneralRx in
   have inWindow : rxInWin c arv.segment = true := by
-    cases missing : rxMissing c arv.segment <;> cases paws : rxPawsRej c arv.segment <;>
+    cases paws : rxPawsRej c arv.segment <;>
       cases window : rxInWin c arv.segment <;>
-      first | rfl | simp [rxVerd, missing, paws, window] at verdict
+      first | rfl | simp [rxVerd, paws, window] at verdict
   have keepDecision : x.d.verdict ≠ .rejectSendAck := by
     show TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ _
     rw [verdict]; intro h; cases h
@@ -334,29 +333,21 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
       RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
       RecvEarlyAt lwB lwE final inc'.agreed inc'.proto) := by
   open TcpLayerTopDataGeneralRx in
-  have noMissing : rxMissing c arv.segment = false := by
-    cases h : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h] at verdict
-  open TcpLayerTopDataGeneralRx in
   have noPaws : rxPawsRej c arv.segment = false := by
     cases h : rxPawsRej c arv.segment
     · rfl
-    · simp [rxVerd, noMissing, h] at verdict
+    · simp [rxVerd, h] at verdict
   open TcpLayerTopDataGeneralRx in
   have inWindow : rxInWin c arv.segment = true := by
     cases h : rxInWin c arv.segment
-    · simp [rxVerd, noMissing, noPaws, h] at verdict
+    · simp [rxVerd, noPaws, h] at verdict
     · rfl
   have nextLimit : c.recv.next.val < 2 ^ 62 := by
     have bound := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at bound
     exact bound
-  have receiveChecks :
-      TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
-    refine ⟨?_, ?_, ?_⟩
-    · rw [missingStamp_eq c segment noRst]; exact noMissing
+  have receiveChecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
+    refine ⟨?_, ?_⟩
     · rw [pawsRejects_eq c segment]; exact noPaws
     · intro L W accepted _ length window acceptable _
       obtain ⟨W', computed, width⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
@@ -384,7 +375,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
   obtain ⟨una, noReply, closed, consumed, next, empty, edgeFrame, irs, ackOwed, owes,
     timer, clock, rtt, _, _, beforeFin, _, _, _, _, _, _, _, received, ringFrame⟩ :=
     advancing_ack_joins_retained_fin lwB lwE env establishedRow run
-      (segment.flags ▸ noRst) receiveChecks.1 receiveChecks.2 synFlag
+      (segment.flags ▸ noRst) receiveChecks synFlag
       (segment.flags ▸ hasAck) go liftAck advancing sent ring runs kept edge fresh positionRun
       noAdvance (positionLifted.symm ▸ inOrder) (positionLifted.symm ▸ newText)
       noFinBit fit (positionLifted.symm ▸ backed)
@@ -450,7 +441,6 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
     (hasAck : arv.segment.header.flags.ack = true)
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
     (endpoints : ends_of wireNet sourcePort destPort = ok ends)
@@ -493,7 +483,7 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     rw [segment.text, empty]
     exact Nat.lt_irrefl 0
   obtain ⟨una, noReply, state, recv, buffer, early, marker⟩ :=
-    advancing_ack_without_text lwB lwE env established native (segment.flags ▸ noRst) stamp checks
+    advancing_ack_without_text lwB lwE env established native (segment.flags ▸ noRst) checks
       (segment.flags ▸ noSyn) (segment.flags ▸ hasAck) go liftAck advancing sent pureAck atNext noText
   obtain ⟨accepted, noPositions⟩ := empty_accept_taken (now := c.now.val) (bts := bts)
     (ceHonored := ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c)

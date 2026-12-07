@@ -121,20 +121,15 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  -- No missing TSopt and no PAWS rejection; acceptable, or the zero-window allowance.
+  -- No PAWS rejection; acceptable, or the zero-window allowance.
   have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
     rcases hverd with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hmiss : rxMissing c s = false := by
-    cases h0 : rxMissing c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
   have hpass : ChecksPass iR iM eR eM c sg := by
     refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
@@ -144,7 +139,7 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     rcases hverd with h0 | ⟨-, hw0, hseq⟩
     · have hin : rxInWin c s = true := by
         cases h1 : rxInWin c s
-        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · simp [rxVerd, hrej, h1] at h0
         · rfl
       left
       rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
@@ -153,7 +148,7 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, -, htail⟩ :=
     aogw_go_tail_keep iR iM eR eM c sg bytes sack sack_len ce _ c' c2
-      hrun hr' hm' hpass hsyn' hack' hgo
+      hrun hr' hpass hsyn' hack' hgo
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]

@@ -147,8 +147,6 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     reply c').mp h with
   | .reset (readRst := readRst) (reset := reset) .. =>
     exact .rst (ok_inj ((has_rst sg.flags).symm.trans readRst)) rfl reset
-  | .stampMissing (synAckUnsent := synAckUnsent) .. =>
-    rw [hunsent] at synAckUnsent; cases ok_inj synAckUnsent
   | .unacceptable (r := r) (checks := checks) (rejected := rejected) (answer := answer)
       (after := after) .. =>
     subst answer

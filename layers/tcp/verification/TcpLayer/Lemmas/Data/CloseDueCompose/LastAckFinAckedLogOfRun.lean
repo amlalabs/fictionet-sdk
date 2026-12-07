@@ -254,7 +254,7 @@ theorem lastAck_finAckedLog_of_run
   have hrmi0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row0 inc :=
     TcpLayerTopTimersTickRfc.rmi_now_bump hrmi hle
   -- Unpack `FinAckedRun` and get `final.state = .Closed` without requiring `quiet`
-  obtain ⟨hrst, hmissing, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
+  obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hrun_fin
   have hreset := hRows0.live_no_reset i row hslot (by rw [state]; exact conn.State.noConfusion)
   have hwf_now : TcpLayerTopCloseFrame.SlotWf laws config cs0 l i row0 :=
@@ -267,7 +267,7 @@ theorem lastAck_finAckedLog_of_run
   obtain ⟨step, ackRow, hack, hstop, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hmissing hchecks
+    row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hchecks
     ⟨hsyn, rfl⟩ hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩ hfin

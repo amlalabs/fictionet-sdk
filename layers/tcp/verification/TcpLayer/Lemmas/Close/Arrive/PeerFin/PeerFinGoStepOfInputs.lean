@@ -211,10 +211,9 @@ def PeerFinGoInputs : Prop :=
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
-    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -301,7 +300,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have hsg_syn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
   have hsg_ack : (Flags.ofNat sg.flags.val).ack = true := by rw [← hseg.flags]; exact hack
   obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
-    env hst hsg_rst hchecks.1 hchecks.2 hsg_syn hsg_ack hgo hrun result.not_closed
+    env hst hsg_rst hchecks hsg_syn hsg_ack hgo hrun result.not_closed
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
     (by rw [s_agr]) (s_una ack hlift) (result.rtt ack tv hlift htv)

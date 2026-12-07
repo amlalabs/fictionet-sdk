@@ -1218,15 +1218,6 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
     · rw [outside]
-  -- The receive test's parts.
-  have hv : rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
-    rcases hverd with h0 | h0
-    · exact Or.inl h0
-    · exact Or.inr h0.1
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   -- `heard` keeps the timestamp fields.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1353,13 +1344,13 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
       obtain ⟨tc', htc', hs⟩ := TcpLayerTopDataGeneralGo.tsSync_snoc_open_untaken inc.agreed
         inc.proto (x := x) (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase)
         env.paws hon' (by rw [env.ts_now]; exact hon') htc hsync (by rw [hxseg]; exact hrst) hinv
-        hinw (by rw [hxseg]; exact hin) (by rw [hxseg]; exact hmiss) hxt h3rec h3las h3at h3now
+        hinw (by rw [hxseg]; exact hin) hxt h3rec h3las h3at h3now
       exact ⟨tc', htc', hs, h3las, h3now⟩
     · exact TcpLayerTopDataGeneralGo.tsSync_snoc_open_take inc.agreed inc.proto
         (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws hon'
         (x := x) (by rw [env.ts_now]; exact hon') htc hsync (by rw [hxseg]; exact hseg)
         (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hrst) hact
-        htsv hinv hinw (by rw [hxseg]; exact hin) (by rw [hxseg]; exact hmiss) hxt
+        htsv hinv hinw (by rw [hxseg]; exact hin) hxt
         hlo recvLimit hwnd
         (by
           rw [hxseg]
@@ -3698,18 +3689,14 @@ theorem synRecv_go_procRowOk
         have hverd0 := hverd
         rcases hverd0 with h0 | ⟨h0, -, -⟩
         · exact r_ready (old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne))
-        · have hmiss : rxMissing c seg = false := by
-            cases h1 : rxMissing c seg
-            · rfl
-            · simp [rxVerd, h1] at h0
-          have hrej : rxPawsRej c seg = false := by
+        · have hrej : rxPawsRej c seg = false := by
             cases h1 : rxPawsRej c seg
             · rfl
-            · simp [rxVerd, hmiss, h1] at h0
+            · simp [rxVerd, h1] at h0
           have hout : rxInWin c seg = false := by
             cases h1 : rxInWin c seg
             · rfl
-            · simp [rxVerd, hmiss, hrej, h1] at h0
+            · simp [rxVerd, hrej, h1] at h0
           exact Or.inl (outsideOwes hout).2
       active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := by rw [hid]; exact hreact

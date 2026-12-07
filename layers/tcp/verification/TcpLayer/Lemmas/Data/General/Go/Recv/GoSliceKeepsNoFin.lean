@@ -343,9 +343,9 @@ theorem go_slice_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨hm', hpass, -⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨hpass, -⟩ := go_checks_any lwB lwE env hseg hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
-    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
       hack' hgo
   obtain ⟨hkeep, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b
   have none6 := text_keeps_no_fin lwB lwE hm hkeep hest hwf hruns hroom hle hedge hseg hsyn hfin0

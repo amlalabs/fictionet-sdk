@@ -408,7 +408,7 @@ section SliceUnack
 
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 
 /-- On the same-ACK slice the processed row counts at most one more segment not
 yet acknowledged than the old row: the ACK check, `heard`, `note_timestamp`
@@ -449,9 +449,9 @@ theorem go_slice_unack {B E : Type}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨hm', hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
-    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
       hack' hgo
   have hA : isAcc = rxInWin c arv.segment := hAcc L W isAcc hL hW hacc
   obtain ⟨hkeep, -, -, -, -, -, h52⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3

@@ -418,7 +418,6 @@ theorem peerFin_closeWait_dup_outside_ecn
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
     (hout : rxVerd c arv.segment = .outsideWindow)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -448,7 +447,7 @@ theorem peerFin_closeWait_dup_outside_ecn
   have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
+    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
   -- The segment is not acceptable (`acceptable` reads `rxInWin`).
   have hA : isAcc = false := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by

@@ -126,427 +126,307 @@ def arrive.Conn.arrive_open_general_with
       user.Conn.syn_ack_unsent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let (s, b1) ←
-      match self.incarnation.agreed.stamps with
-      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-      | conn.Stamps.On => ok (conn.Stamps.On, true)
-    let b2 := core.option.Option.is_none seg.stamps
-    if (b1 && b2) && (¬ unsent)
+    let length ← arrive.segment_length seg
+    let b1 ←
+      arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self seg
+    let window ←
+      conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let is_acc ←
+      arrive.acceptable self.incarnation.recv.next window seg.seq length
+    let lifted_seq ← seq.lift_seq self.incarnation.recv.next seg.seq
+    let b2 ← arrive.has seg.flags arrive.SYN
+    let b3 ← arrive.has seg.flags arrive.ACK
+    let b4 ← arrive.has seg.flags arrive.URG
+    let i ←
+      lift (core.num.U64.saturating_add self.incarnation.recv.next 1#u64)
+    if (b1 && (¬ unsent)) || ((¬ is_acc) && (¬ (((window = 0#u64) && (¬
+      b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
+      ((lifted_seq = i) && b3)))))
     then
-      ok (arrive.Reply.None,
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  agreed := { self.incarnation.agreed with stamps := s }
-              }
-        })
-    else
-      let length ← arrive.segment_length seg
-      let b3 ←
-        arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    agreed := { self.incarnation.agreed with stamps := s }
-                }
-          } seg
-      let window ←
-        conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    agreed := { self.incarnation.agreed with stamps := s }
-                }
-          }
-      let is_acc ←
-        arrive.acceptable self.incarnation.recv.next window seg.seq length
-      let lifted_seq ← seq.lift_seq self.incarnation.recv.next seg.seq
-      let b4 ← arrive.has seg.flags arrive.SYN
-      let b5 ← arrive.has seg.flags arrive.ACK
-      let b6 ← arrive.has seg.flags arrive.URG
-      let i ←
-        lift (core.num.U64.saturating_add self.incarnation.recv.next 1#u64)
-      if (b3 && (¬ unsent)) || ((¬ is_acc) && (¬ (((window = 0#u64) && (¬
-        b4)) && (((lifted_seq = self.incarnation.recv.next) && (b5 || b6)) ||
-        ((lifted_seq = i) && b5)))))
+      if b1 && (¬ unsent)
       then
-        if b3 && (¬ unsent)
-        then
-          ok (arrive.Reply.None,
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ack_owed := true,
-                      agreed := { self.incarnation.agreed with stamps := s }
-                  },
-                owes := true
-            })
-        else
-          let i1 ← lift (arrive.SYN ||| arrive.ACK)
-          let i2 ← lift (seg.flags &&& i1)
-          let i3 ← lift (arrive.SYN ||| arrive.ACK)
-          let self1 ←
-            if i2 = i3
-            then
-              arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          ack_owed := true,
-                          agreed :=
-                            { self.incarnation.agreed with stamps := s }
-                      },
-                    owes := true
-                } seg
-            else
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          ack_owed := true,
-                          agreed :=
-                            { self.incarnation.agreed with stamps := s }
-                      },
-                    owes := true
-                }
-          let self2 ←
-            arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self1 seg.flags seg.seq seg.text
-          ok (arrive.Reply.None, self2)
+        ok (arrive.Reply.None,
+          {
+            self
+              with
+              incarnation := { self.incarnation with ack_owed := true },
+              owes := true
+          })
       else
-        if b4
-        then
-          let self1 ←
-            arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst
+        let i1 ← lift (arrive.SYN ||| arrive.ACK)
+        let i2 ← lift (seg.flags &&& i1)
+        let i3 ← lift (arrive.SYN ||| arrive.ACK)
+        let self1 ←
+          if i2 = i3
+          then
+            arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
                 self
                   with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        agreed := { self.incarnation.agreed with stamps := s }
-                    }
+                  incarnation := { self.incarnation with ack_owed := true },
+                  owes := true
               } seg
-          ok (arrive.Reply.None, self1)
-        else
-          if b5
+          else
+            ok
+              {
+                self
+                  with
+                  incarnation := { self.incarnation with ack_owed := true },
+                  owes := true
+              }
+        let self2 ←
+          arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg.flags seg.seq seg.text
+        ok (arrive.Reply.None, self2)
+    else
+      if b2
+      then
+        let self1 ←
+          arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self seg
+        ok (arrive.Reply.None, self1)
+      else
+        if b3
+        then
+          if unsent
           then
-            if unsent
-            then
-              arrive.Conn.ack_before_syn_ack coreconvertAsRefBSliceU8Inst
+            arrive.Conn.ack_before_syn_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self seg.ack
+          else
+            let (reply, self1) ←
+              arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          agreed :=
-                            { self.incarnation.agreed with stamps := s }
-                      }
-                } seg.ack
-            else
-              let (reply, self1) ←
-                arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutESliceRunInst self seg sack sack_len
+            let b5 ←
+              match reply with
+              | arrive.Step.Go => ok true
+              | arrive.Step.Drop => ok false
+              | arrive.Step.Reset _ => ok false
+            if b5
+            then
+              let self2 ←
+                alive.Conn.heard coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            agreed :=
-                              { self.incarnation.agreed with stamps := s }
-                        }
-                  } seg sack sack_len
-              let b7 ←
-                match reply with
-                | arrive.Step.Go => ok true
-                | arrive.Step.Drop => ok false
-                | arrive.Step.Reset _ => ok false
-              if b7
-              then
-                let self2 ←
-                  alive.Conn.heard coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst self1 self1.now
-                let self3 ←
-                  if is_acc
+                  coreconvertAsMutESliceRunInst self1 self1.now
+              let self3 ←
+                if is_acc
+                then
+                  do
+                  let (s, b6) ←
+                    match self2.incarnation.agreed.stamps with
+                    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+                    | conn.Stamps.On => ok (conn.Stamps.On, true)
+                  if b6
                   then
-                    do
-                    let (s1, b8) ←
-                      match self2.incarnation.agreed.stamps with
-                      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-                      | conn.Stamps.On => ok (conn.Stamps.On, true)
-                    if b8
-                    then
-                      arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
-                        coreconvertAsMutBSliceU8Inst
-                        coreconvertAsRefESliceRunInst
-                        coreconvertAsMutESliceRunInst
-                        {
-                          self2
-                            with
-                            incarnation :=
-                              {
-                                self2.incarnation
-                                  with
-                                  agreed :=
-                                    {
-                                      self2.incarnation.agreed
-                                        with
-                                        stamps := s1
-                                    }
-                              }
-                        } seg
-                    else
-                      ok
-                        {
-                          self2
-                            with
-                            incarnation :=
-                              {
-                                self2.incarnation
-                                  with
-                                  agreed :=
-                                    {
-                                      self2.incarnation.agreed
-                                        with
-                                        stamps := s1
-                                    }
-                              }
-                        }
-                  else ok self2
-                let (e, b8) ←
-                  match self3.incarnation.agreed.ecn with
-                  | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-                  | conn.Ecn.On => ok (conn.Ecn.On, true)
-                let b9 ← arrive.has seg.flags arrive.CWR
-                let es ←
-                  if b8 && b9
-                  then ok { self3.incarnation.ecn with ece_owed := false }
-                  else ok self3.incarnation.ecn
-                let b10 ←
-                  match e with
-                  | conn.Ecn.Off => ok false
-                  | conn.Ecn.On => ok true
-                let self4 ←
-                  if (ce && is_acc) && b10
-                  then
-                    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                    arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
                       coreconvertAsMutESliceRunInst
                       {
-                        self3
+                        self2
                           with
                           incarnation :=
                             {
-                              self3.incarnation
+                              self2.incarnation
                                 with
                                 agreed :=
-                                  { self3.incarnation.agreed with ecn := e },
-                                ecn := { es with ece_owed := true }
+                                  { self2.incarnation.agreed with stamps := s }
                             }
-                      }
+                      } seg
                   else
                     ok
                       {
-                        self3
+                        self2
                           with
                           incarnation :=
                             {
-                              self3.incarnation
+                              self2.incarnation
                                 with
                                 agreed :=
-                                  { self3.incarnation.agreed with ecn := e },
-                                ecn := es
+                                  { self2.incarnation.agreed with stamps := s }
                             }
                       }
-                let self5 ←
-                  arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
+                else ok self2
+              let (e, b6) ←
+                match self3.incarnation.agreed.ecn with
+                | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+                | conn.Ecn.On => ok (conn.Ecn.On, true)
+              let b7 ← arrive.has seg.flags arrive.CWR
+              let es ←
+                if b6 && b7
+                then ok { self3.incarnation.ecn with ece_owed := false }
+                else ok self3.incarnation.ecn
+              let b8 ←
+                match e with
+                | conn.Ecn.Off => ok false
+                | conn.Ecn.On => ok true
+              let self4 ←
+                if (ce && is_acc) && b8
+                then
+                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst self4 seg bytes
-                let self6 ←
-                  if is_acc
-                  then ok self5
-                  else
-                    do
-                    let (s1, b11) ←
-                      match self5.incarnation.state with
-                      | conn.State.Closed => ok (conn.State.Closed, true)
-                      | conn.State.Listen => ok (conn.State.Listen, false)
-                      | conn.State.SynSent => ok (conn.State.SynSent, false)
-                      | conn.State.SynReceived =>
-                        ok (conn.State.SynReceived, false)
-                      | conn.State.Established =>
-                        ok (conn.State.Established, false)
-                      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-                      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-                      | conn.State.CloseWait =>
-                        ok (conn.State.CloseWait, false)
-                      | conn.State.Closing => ok (conn.State.Closing, false)
-                      | conn.State.LastAck => ok (conn.State.LastAck, false)
-                      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                    let b12 ←
-                      if b11
-                      then ok self5.incarnation.ack_owed
-                      else ok true
-                    ok
-                      {
-                        self5
-                          with
-                          incarnation :=
-                            {
-                              self5.incarnation
-                                with
-                                state := s1, ack_owed := b12
-                            }
-                      }
-                let (s1, b11) ←
-                  match self6.incarnation.state with
-                  | conn.State.Closed => ok (conn.State.Closed, true)
-                  | conn.State.Listen => ok (conn.State.Listen, false)
-                  | conn.State.SynSent => ok (conn.State.SynSent, false)
-                  | conn.State.SynReceived =>
-                    ok (conn.State.SynReceived, false)
-                  | conn.State.Established =>
-                    ok (conn.State.Established, false)
-                  | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-                  | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-                  | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-                  | conn.State.Closing => ok (conn.State.Closing, false)
-                  | conn.State.LastAck => ok (conn.State.LastAck, false)
-                  | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                if b11
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self3
+                        with
+                        incarnation :=
+                          {
+                            self3.incarnation
+                              with
+                              agreed :=
+                                { self3.incarnation.agreed with ecn := e },
+                              ecn := { es with ece_owed := true }
+                          }
+                    }
+                else
+                  ok
+                    {
+                      self3
+                        with
+                        incarnation :=
+                          {
+                            self3.incarnation
+                              with
+                              agreed :=
+                                { self3.incarnation.agreed with ecn := e },
+                              ecn := es
+                          }
+                    }
+              let self5 ←
+                arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self4 seg bytes
+              let self6 ←
+                if is_acc
+                then ok self5
+                else
+                  do
+                  let (s, b9) ←
+                    match self5.incarnation.state with
+                    | conn.State.Closed => ok (conn.State.Closed, true)
+                    | conn.State.Listen => ok (conn.State.Listen, false)
+                    | conn.State.SynSent => ok (conn.State.SynSent, false)
+                    | conn.State.SynReceived =>
+                      ok (conn.State.SynReceived, false)
+                    | conn.State.Established =>
+                      ok (conn.State.Established, false)
+                    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                    | conn.State.Closing => ok (conn.State.Closing, false)
+                    | conn.State.LastAck => ok (conn.State.LastAck, false)
+                    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+                  let b10 ←
+                    if b9
+                    then ok self5.incarnation.ack_owed
+                    else ok true
+                  ok
+                    {
+                      self5
+                        with
+                        incarnation :=
+                          { self5.incarnation with state := s, ack_owed := b10
+                          }
+                    }
+              let (s, b9) ←
+                match self6.incarnation.state with
+                | conn.State.Closed => ok (conn.State.Closed, true)
+                | conn.State.Listen => ok (conn.State.Listen, false)
+                | conn.State.SynSent => ok (conn.State.SynSent, false)
+                | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+                | conn.State.Established => ok (conn.State.Established, false)
+                | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                | conn.State.Closing => ok (conn.State.Closing, false)
+                | conn.State.LastAck => ok (conn.State.LastAck, false)
+                | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+              if b9
+              then
+                ok (arrive.Reply.None,
+                  {
+                    self6
+                      with
+                      incarnation := { self6.incarnation with state := s }
+                  })
+              else
+                let i1 ←
+                  conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self6
+                        with
+                        incarnation := { self6.incarnation with state := s }
+                    }
+                let (f, b10) ←
+                  match self6.incarnation.send.fin with
+                  | conn.Fin.None => ok (conn.Fin.None, true)
+                  | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+                  | conn.Fin.Sent _ => ok (self6.incarnation.send.fin, false)
+                let (r, b11) ←
+                  match self6.incarnation.resend with
+                  | conn.Resend.No => ok (conn.Resend.No, true)
+                  | conn.Resend.First => ok (conn.Resend.First, false)
+                  | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+                let (ka, b12) ←
+                  match self6.incarnation.keep_alive_owed with
+                  | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+                  | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+                if ((((self6.incarnation.ack_owed || (i1 > 0#u64)) || (¬ b10))
+                  || (¬ b11)) || b12) || (self6.incarnation.send.next =
+                  self6.incarnation.send.iss)
                 then
                   ok (arrive.Reply.None,
                     {
                       self6
                         with
-                        incarnation := { self6.incarnation with state := s1 }
+                        incarnation :=
+                          {
+                            self6.incarnation
+                              with
+                              state := s,
+                              resend := r,
+                              keep_alive_owed := ka,
+                              send := { self6.incarnation.send with fin := f }
+                          },
+                        owes := true
                     })
                 else
-                  let i1 ←
-                    conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self6
-                          with
-                          incarnation := { self6.incarnation with state := s1 }
-                      }
-                  let (f, b12) ←
-                    match self6.incarnation.send.fin with
-                    | conn.Fin.None => ok (conn.Fin.None, true)
-                    | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-                    | conn.Fin.Sent _ => ok (self6.incarnation.send.fin, false)
-                  let (r, b13) ←
-                    match self6.incarnation.resend with
-                    | conn.Resend.No => ok (conn.Resend.No, true)
-                    | conn.Resend.First => ok (conn.Resend.First, false)
-                    | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-                  let (ka, b14) ←
-                    match self6.incarnation.keep_alive_owed with
-                    | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-                    | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-                  if ((((self6.incarnation.ack_owed || (i1 > 0#u64)) || (¬
-                    b12)) || (¬ b13)) || b14) || (self6.incarnation.send.next
-                    = self6.incarnation.send.iss)
-                  then
-                    ok (arrive.Reply.None,
-                      {
-                        self6
-                          with
-                          incarnation :=
-                            {
-                              self6.incarnation
-                                with
-                                state := s1,
-                                resend := r,
-                                keep_alive_owed := ka,
-                                send :=
-                                  { self6.incarnation.send with fin := f }
-                            },
-                          owes := true
-                      })
-                  else
-                    ok (arrive.Reply.None,
-                      {
-                        self6
-                          with
-                          incarnation :=
-                            {
-                              self6.incarnation
-                                with
-                                state := s1,
-                                resend := r,
-                                keep_alive_owed := ka,
-                                send :=
-                                  { self6.incarnation.send with fin := f }
-                            }
-                      })
-              else
-                let b8 ←
-                  if self1.incarnation.ack_owed
-                  then ok true
-                  else ok self1.owes
-                match reply with
-                | arrive.Step.Go =>
-                  ok (arrive.Reply.None, { self1 with owes := b8 })
-                | arrive.Step.Drop =>
-                  ok (arrive.Reply.None, { self1 with owes := b8 })
-                | arrive.Step.Reset r => ok (r, { self1 with owes := b8 })
-          else
-            ok (arrive.Reply.None,
-              {
-                self
-                  with
-                  incarnation :=
+                  ok (arrive.Reply.None,
                     {
-                      self.incarnation
+                      self6
                         with
-                        agreed := { self.incarnation.agreed with stamps := s }
-                    }
-              })
+                        incarnation :=
+                          {
+                            self6.incarnation
+                              with
+                              state := s,
+                              resend := r,
+                              keep_alive_owed := ka,
+                              send := { self6.incarnation.send with fin := f }
+                          }
+                    })
+            else
+              let b6 ←
+                if self1.incarnation.ack_owed
+                then ok true
+                else ok self1.owes
+              match reply with
+              | arrive.Step.Go =>
+                ok (arrive.Reply.None, { self1 with owes := b6 })
+              | arrive.Step.Drop =>
+                ok (arrive.Reply.None, { self1 with owes := b6 })
+              | arrive.Step.Reset r => ok (r, { self1 with owes := b6 })
+        else ok (arrive.Reply.None, self)
 
 end fictionet_layer_tcp

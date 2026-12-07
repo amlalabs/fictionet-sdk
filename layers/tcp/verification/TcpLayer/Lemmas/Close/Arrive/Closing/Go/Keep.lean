@@ -275,7 +275,6 @@ theorem aogw_go_tail_keep {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -298,7 +297,7 @@ theorem aogw_go_tail_keep {B E : Type}
       (c6.state ≠ .Closed → reply = .None ∧ GoKeep c6 c') := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, live, closed⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply
-      c' c2 h hr hm hpass hsyn hya hgo
+      c' c2 h hr hpass hsyn hya hgo
   refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6,
     fun hcl => ?_, fun hncl => ?_⟩
   · rw [(closed hcl).2]
@@ -351,9 +350,7 @@ theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
     · exfalso
       unfold rxVerd at hv
       simp only [h0, ↓reduceIte] at hv
-      split at hv
-      · cases hv
-      · split at hv <;> cases hv
+      split at hv <;> cases hv
   rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff rb key a p _ hph htw] at hact
   dsimp only [openRx, Rx.seg] at hact
   simp only [hv, hin] at hact

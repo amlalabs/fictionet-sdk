@@ -745,11 +745,11 @@ theorem dataQuietGoStep_of_inputs (inputs : DataQuietGoInputs) : DataQuietGoStep
   have hsg_rst : (Flags.ofNat sg.flags.val).rst = false := by rw [← hseg.flags]; exact hrst
   have hsg_syn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
   have hsg_ack : (Flags.ofNat sg.flags.val).ack = true := by rw [← hseg.flags]; exact hack
-  obtain ⟨hm_false, hpass⟩ :=
-    TcpLayerTopDataArriveQuietResidual.open_go_missingStamp_and_checksPass (config := config)
+  have hpass :=
+    TcpLayerTopDataArriveQuietResidual.open_go_checksPass (config := config)
       (key := key) env c.now.val (arv.ce && ecnOn c) q samp hseg hv1 hv2 hrst hsyn hack (hact _ _ _)
   obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
-    env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hnc'
+    env hst hsg_rst hpass hsg_syn hsg_ack hgo hrun hnc'
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
     (by rw [s_agr]) (s_una ack hlift) (hlink ack tv hlift htv)

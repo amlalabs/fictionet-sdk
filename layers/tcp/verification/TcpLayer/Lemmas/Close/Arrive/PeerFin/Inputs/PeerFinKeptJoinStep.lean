@@ -99,7 +99,6 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : IsOpenDataState c.state)
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -121,7 +120,7 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
   have hne' := (hok.slot_wf.connected hfour').next_le_edge
   have hedge' := (hok.slot_wf.connected hfour').edge_lt_limit
-  exact peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hst hr hm hpass hsyn hya hgo hrun
+  exact peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hst hr hpass hsyn hya hgo hrun
     (by omega)
 
 end Universal
@@ -157,7 +156,6 @@ theorem peerFin_closeWait_dup_step
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -207,7 +205,7 @@ theorem peerFin_closeWait_dup_step
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
   have hstorage := TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg sack sackLen hgo
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, _, _, _, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
+    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
   obtain ⟨hc5shape, -⟩ := pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have hcw5 : c5.state = .CloseWait := by rw [hc5shape]; exact hcw2
   have hrecv5 : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
@@ -234,7 +232,7 @@ theorem peerFin_closeWait_dup_step
     rw [hc'shape]; rw [hc5shape]
     constructor <;> rfl
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
-    peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun
+    peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hpass hsyn' hack' hgo hrun
       (by rw [hrecv']; exact env.next_lim)
   -- The duplicate FIN owes an ACK (`arrive_text_closeWait_fin`), accepted or let through by the
   -- zero-window allowance alike, so the tail raises `owes`.
@@ -296,10 +294,9 @@ def PeerFinGoPlusStep : Prop :=
     rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
-    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -366,10 +363,9 @@ def PeerFinUntakenStep : Prop :=
     rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
-    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -438,10 +434,9 @@ def PeerFinKeptJoinStep : Prop :=
     rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
-    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →

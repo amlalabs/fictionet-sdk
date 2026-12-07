@@ -95,7 +95,7 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr' : (Flags.ofNat sg.flags.val).rst = false)
-    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false) (hm' : missingStamp c sg = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hpass : ChecksPass iR iM eR eM c sg) (hpost : PostSyn iR iM eR eM c sg c)
     (hack : (Flags.ofNat sg.flags.val).ack = true)
     (hrs : arv.segment.header.flags.rst = false) (hss : arv.segment.header.flags.syn = false)
@@ -107,7 +107,7 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
     OutcomePlus iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have has : arv.segment.header.flags.ack = true := by rw [hseg.flags]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
-    aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hm' hpass hpost hack
+    aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hpass hpost hack
   have hcycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hU : 4294967296 ≤ c.send.una.val := by rw [← hcycle]; exact Nat.le_trans env.iss_lo env.iss_le_una
   have hUnaLim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -144,8 +144,7 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
         omega) hw
   by_cases hrange : TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val
   · refine OutcomePlus.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
-      ⟨ack, step, c2, hstep, hack_l, hrange.1,
-        hrange.2, hng, fun hs => (hg hs).1⟩ ⟨hm', hpass⟩
+      ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩ hpass
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
     show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
@@ -196,12 +195,10 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   by_cases hr : (Flags.ofNat sg.flags.val).rst = true
   · have hrs : arv.segment.header.flags.rst = true := by rw [hfl]; exact hr
     obtain ⟨hrep, hreset⟩ := aogw_rst iR iM eR eM c sg bytes sack sack_len ce reply c' h hr
-    have hmiss : rxMissing c arv.segment = false := by simp [rxMissing, hrs]
     have hrej : rxPawsRej c arv.segment = false := by simp [rxPawsRej, hrs]
     have hv1 : rxVerd c arv.segment ≠ .rejectSendAck := by
-      unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
-    have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := by
-      unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+      unfold rxVerd; rw [hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+    have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := rxVerd_ne_dropMissingTs c arv.segment
     obtain ⟨_, a2, a3⟩ := TcpLayerArrive.arrive_reset_eq iR iM eR eM c c' sg.seq env.next_lo hB2
       env.wnd_le hreset
     have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
@@ -255,20 +252,8 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         rw [openRxWithThrottle_false, heff]; exact hw
   · have hr' : (Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
-    by_cases hm : missingStamp c sg = true
-    · obtain ⟨hrep, hcc⟩ := aogw_missing iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm
-      rw [hcc]
-      have hmiss : rxMissing c arv.segment = true := by rw [← missingStamp_eq c hseg hrs]; exact hm
-      have hv : rxVerd c arv.segment = .dropMissingTs := by simp [rxVerd, hmiss]
-      refine OutcomePlus.nonProc .dropSilent false hrep (Or.inl rfl) ?_
-        (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id)
-        rfl (Or.inl rfl) (fun hh => by cases hh) (by simp)
-      exact hunproc .dropSilent false false (by decide) (fun hh => by cases hh)
-        (actionOk_missing rb key a p _ env.phase env.time_wait hv rfl)
-    · have hm' : missingStamp c sg = false := Bool.eq_false_iff.mpr hm
-      have hmiss : rxMissing c arv.segment = false := by rw [← missingStamp_eq c hseg hrs]; exact hm'
-      obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
-        aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm'
+    · obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
+        aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent
       obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
       rw [hW] at hW'; obtain rfl := ok_inj hW'
       have hacc_eq : isAcc = rxInWin c arv.segment :=
@@ -279,7 +264,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       · obtain ⟨hrep, hcc⟩ := hpaws_case hp
         rw [hcc]
         have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
-        have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
+        have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hrej]
         refine OutcomePlus.nonProc .replyAck false hrep (Or.inr rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
           rfl (Or.inl rfl) (fun _ => ⟨rfl, rfl⟩) (by simp)
@@ -288,9 +273,8 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
         have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
         have hv1 : rxVerd c arv.segment ≠ .rejectSendAck := by
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
-        have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := by
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+          unfold rxVerd; rw [hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+        have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := rxVerd_ne_dropMissingTs c arv.segment
         by_cases hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true
         · have hpass : ChecksPass iR iM eR eM c sg := by
             refine ⟨hp', fun L' W'' isAcc' ls' hL' hW'' hacc' hls' => ?_⟩
@@ -313,7 +297,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
           · have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
             obtain ⟨hrep, hsy1⟩ :=
-              aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm' hpass hsyn
+              aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hpass hsyn
             obtain ⟨c2, hsy2, sent, ch, hc2, _, _, hle, hchallenge⟩ :=
               TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
             rw [hsy1] at hsy2; obtain rfl := ok_inj hsy2
@@ -341,11 +325,11 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
             have hpost : PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
             by_cases hack : (Flags.ofNat sg.flags.val).ack = true
             · exact classify_checked_ack_plus rb key net lwB lwE env t bts arv hseg ht hrecv hdisc
-                h hr' hunsent hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
+                h hr' hunsent hpass hpost hack hrs hss hv1 hv2 hpass_spec
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
               obtain ⟨hrep, hcc⟩ :=
-                aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hm' hpass hpost hack'
+                aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hpass hpost hack'
               subst c'
               refine OutcomePlus.nonProc .dropSilent false hrep (Or.inl rfl) ?_
                 (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id)
@@ -368,7 +352,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
             htw2 (fun hh => hntw hh.1)
           rw [hcc]
           have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hgo'.1
-          have hv : rxVerd c arv.segment = .outsideWindow := by simp [rxVerd, hmiss, hrej, hinw]
+          have hv : rxVerd c arv.segment = .outsideWindow := by simp [rxVerd, hrej, hinw]
           refine OutcomePlus.nonProc .replyAck false hrep (Or.inr rfl) ?_
             (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
             rfl (Or.inl rfl) (fun _ => ⟨rfl, rfl⟩) (by simp)

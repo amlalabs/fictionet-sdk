@@ -59,7 +59,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo (tailOwes aogw_go_tail)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
@@ -150,15 +150,10 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rcases hverd with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hmiss : rxMissing c s = false := by
-    cases h0 : rxMissing c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
   have hpass : ChecksPass iR iM eR eM c sg := by
     refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
@@ -168,7 +163,7 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rcases hverd with h0 | ⟨-, hw0, hseq⟩
     · have hin : rxInWin c s = true := by
         cases h1 : rxInWin c s
-        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · simp [rxVerd, hrej, h1] at h0
         · rfl
       left
       rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
@@ -176,7 +171,7 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · right
       exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
       hack' hgo
   have hIs : isAcc = rxInWin c s := by
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
@@ -261,7 +256,7 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     left
     obtain ⟨L', W', isAcc', c3', c4', c5', c6', hL', hW', hacc', hc3', hc4a', hc4b', hc5a', hc5b',
       hc6', htail'⟩ :=
-      aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+      aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
         hack' hgo
     have hA' : isAcc' = true := by
       obtain ⟨W0, hW0, hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c

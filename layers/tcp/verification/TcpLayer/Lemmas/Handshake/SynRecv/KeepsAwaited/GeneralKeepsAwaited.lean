@@ -495,7 +495,6 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   | .reset (readRst := readRst) .. =>
     rw [TcpLayerArrive.has_rst, hrst] at readRst
     cases ok_inj readRst
-  | .stampMissing .. => rfl
   | .unacceptable (answer := answer) (after := after) .. =>
     subst answer
     match after with

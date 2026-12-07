@@ -304,16 +304,10 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     rcases hverd with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c seg = false := by
     cases h0 : rxPawsRej c seg
     · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false := by
-    rw [missingStamp_eq c hseg hrst]; exact hmiss
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := by
     rw [pawsRejects_eq c hseg]; exact hrej
   have hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
@@ -328,7 +322,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     rcases hverd with h0 | ⟨-, hw0, hseq⟩
     · have hin : rxInWin c seg = true := by
         cases h1 : rxInWin c seg
-        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · simp [rxVerd, hrej, h1] at h0
         · rfl
       left
       rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
@@ -355,7 +349,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c sg bytes sack sack_len ce reply c' c hrun hr' hunsent hm' hpass ⟨hsyn', rfl⟩ hack'
+      c sg bytes sack sack_len ce reply c' c hrun hr' hunsent hpass ⟨hsyn', rfl⟩ hack'
   rw [hgo] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun')
   obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -,

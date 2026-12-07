@@ -103,7 +103,6 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -140,15 +139,13 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment; rfl; simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, hmiss, h0] at hverd
+    cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, h0] at hverd
   have hin : rxInWin c arv.segment = true := by
-    cases h0 : rxInWin c arv.segment; simp [rxVerd, hmiss, hrej, h0] at hverd; rfl
+    cases h0 : rxInWin c arv.segment; simp [rxVerd, hrej, h0] at hverd; rfl
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail _ _ _ _ c sg bytes sack sackLen ce _ c' c2
-      hrun hr' hm hpass hsyn' hack' hgo
+      hrun hr' hpass hsyn' hack' hgo
   have hA : isAcc = true := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
       have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; exact this
@@ -233,7 +230,7 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨tc', htc', hsync', h4las, h4now⟩ := TcpLayerTopDataGeneralGo.tsSync_snoc_open_take
     inc.agreed inc.proto (c := c) (c3 := c3) (c4 := c4) (sg := sg) (x := x) (tc := tc0)
     env.peer_syn env.paws hrxTsOn (env.ts_now.trans hrxTsOn) htc0 ⟨h7a, h7b, h7c, h7d⟩
-    hseg hsyn hack hrst rfl rfl rfl rfl hin hmiss rfl env.next_lo env.next_lim env.wnd_le
+    hseg hsyn hack hrst rfl rfl rfl rfl hin rfl env.next_lo env.next_lim env.wnd_le
     hsegLen hle_rcv h7e h7f h3rec h3las h3at h3now h3nxt (hc4a hA (by rw [h3agr]; exact hon))
   have hbs : ∀ t, bytesSent (inc.proto ++ [.received x]) t = bytesSent inc.proto t := by
     intro t
@@ -266,7 +263,6 @@ theorem peerFin_ts_sync_outside
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .outsideWindow)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -299,14 +295,12 @@ theorem peerFin_ts_sync_outside
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment; rfl; simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, hmiss, h0] at hverd
+    cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, h0] at hverd
   have hin_f : rxInWin c arv.segment = false := by
-    cases h0 : rxInWin c arv.segment; rfl; simp [rxVerd, hmiss, hrej, h0] at hverd
+    cases h0 : rxInWin c arv.segment; rfl; simp [rxVerd, hrej, h0] at hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, -, hc4b, -, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
+    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
   have hAf : isAcc = false := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
       have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; exact this
@@ -370,7 +364,7 @@ theorem peerFin_ts_sync_outside
   obtain ⟨tc', htc', hsync'⟩ := TcpLayerTopDataGeneralGo.tsSync_snoc_open_untaken
     inc.agreed inc.proto (c := c) (c3 := c3) (x := x) (tc := tc0)
     env.peer_syn env.paws hrxTsOn (env.ts_now.trans hrxTsOn) htc0 ⟨h7a, h7b, h7c, h7d⟩
-    hrst rfl rfl hin_f hmiss rfl h3rec h3las h3at h3now
+    hrst rfl rfl hin_f rfl h3rec h3las h3at h3now
   have hbs : ∀ t, bytesSent (inc.proto ++ [.received x]) t = bytesSent inc.proto t := by
     intro t
     exact TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx inc.proto x t
@@ -404,7 +398,6 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -429,7 +422,7 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have hnss : c.state ≠ .SynSent := by rw [hcw]; intro h; cases h
   obtain ⟨_, hrecv', _, hbuf', hearly', -⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
-      hack hfin hm hpass hgo hrun samp
+      hack hfin hpass hgo hrun samp
   have hle_rcv := ((hRows.slot_wf at_ c hslot).connected hft).next_le_edge
   have hws := cwndOnly_proj hes
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es

@@ -54,7 +54,7 @@ open TcpLayerTopDataGeneralGoLog
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc CwndOnly)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGo (tailEcn tailOwes IdleView aogw_go_tail)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 
 set_option autoImplicit false
 

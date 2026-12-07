@@ -303,7 +303,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       rw [F.disc, hsyn]; rfl
     -- The decision meets `RecvOk`.
     have hrecvx := recvOk_go_sr config.receive_bytes key (netSwap (netOf net)) env eff.val
-      segIn.bytes (arrOf srcA dstA segIn seg).arrival hrecvR rfl hdisc hverd.2 hflags.1 hsyn
+      segIn.bytes (arrOf srcA dstA segIn seg).arrival hrecvR rfl hdisc hflags.1 hsyn
       hflags.2 segIn.facts.ce (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg)
       rfl rfl (fun h0 => (hm.ecn_sync hft).2.2.1 h0
         (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase)) q samp (hact _ _ _) hrq hsamp

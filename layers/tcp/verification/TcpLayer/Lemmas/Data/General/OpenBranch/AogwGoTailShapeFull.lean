@@ -48,8 +48,6 @@ lemma, `TcpEffect.arrive_open_general_with_effect`, and states what it left
 through the callees' own results:
 
 * `aogw_rst`: an `<RST>`, `arrive_reset`;
-* `aogw_missing`: Timestamps negotiated and no TSopt (RFC 7323 section 3.2),
-  the row as it was;
 * `aogw_checks`: PAWS rejects (`ack_owed` and `owes` set), or not acceptable
   and no zero-window allowance (`time_wait_again` on that);
 * `aogw_syn_handled`: the SYN check (`arrive_open_syn`) handled the segment;
@@ -73,10 +71,6 @@ def pawsRejects {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
       | none => false
       | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.ts_recent.val) &&
         decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
-
-/-- Timestamps are negotiated and the segment carries no TSopt. -/
-def missingStamp {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
-  (match c.agreed.stamps with | .On => true | .Off => false) && core.option.Option.is_none sg.stamps
 
 /-- The checks before the SYN check passed: PAWS kept the segment and it is
 acceptable or has the zero-window allowance. -/
@@ -175,26 +169,6 @@ theorem checks_outside (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
     Bool.not_eq_true'] at rejected
   exact rejected
 
-/-- `missingStamp`: Timestamps on and no TSopt. -/
-theorem missing_iff : missingStamp c sg = true ↔
-    (c.incarnation.agreed.stamps = .On ∧ sg.stamps = none) := by
-  unfold missingStamp
-  simp only [conn.Conn.agreed]
-  cases c.incarnation.agreed.stamps <;> cases sg.stamps <;> simp
-
-/-- The TSopt test of the checks rules out `missingStamp`. -/
-theorem checks_missing (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
-    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = true) : False := by
-  have sent : r.unsent = false := ok_inj (checks.synAckUnsent.symm.trans hunsent)
-  obtain ⟨on, noStamp⟩ := missing_iff.mp hm
-  exact checks.stampsKept ⟨on, noStamp, sent⟩
-
-/-- `Timestamps on, no TSopt` is `missingStamp`. -/
-theorem missing_of (on : c.incarnation.agreed.stamps = .On) (noStamp : sg.stamps = none) :
-    missingStamp c sg = true :=
-  missing_iff.mpr ⟨on, noStamp⟩
-
 end Reads
 
 /-- The `<RST>` branch. -/
@@ -213,37 +187,12 @@ theorem aogw_rst {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (reset := reset) .. => exact ⟨rfl, reset⟩
-  | .stampMissing (readRst := readRst) .. => exact (clear readRst).elim
   | .unacceptable (checks := checks) .. => exact (clear checks.readRst).elim
   | .syn (checks := checks) .. => exact (clear checks.readRst).elim
   | .noAck (checks := checks) .. => exact (clear checks.readRst).elim
   | .beforeSynAck (checks := checks) .. => exact (clear checks.readRst).elim
   | .stopped (checks := checks) .. => exact (clear checks.readRst).elim
   | .go (checks := checks) .. => exact (clear checks.readRst).elim
-
-/-- Timestamps negotiated and no TSopt: dropped, the row as it was. -/
-theorem aogw_missing {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
-    (reply : arrive.Reply) (c' : conn.Conn B E)
-    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = true) :
-    reply = .None ∧ c' = c := by
-  match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
-    reply c').mp h with
-  | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing .. => exact ⟨rfl, rfl⟩
-  | .unacceptable (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
-  | .syn (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
-  | .noAck (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
-  | .beforeSynAck (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
-  | .stopped (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
-  | .go (checks := checks) .. => exact (checks_missing checks hunsent hm).elim
 
 /-- PAWS rejects, or the segment is not acceptable and has no zero-window
 allowance: an ACK is owed. -/
@@ -256,8 +205,7 @@ theorem aogw_checks {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = false) :
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false) :
     ∃ L W isAcc ls,
       arrive.segment_length sg = ok L ∧
       conn.Conn.receive_window iR iM eR eM c = ok W ∧
@@ -293,7 +241,6 @@ theorem aogw_checks {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing (on := on) (missing := noStamp) .. => rw [missing_of on noStamp] at hm; cases hm
   | .unacceptable (r := r) (checks := checks) (answer := answer) (after := after) .. =>
     subst answer
     refine ⟨r.length, r.window, r.acceptable, r.lifted, checks.segmentLength, checks.receiveWindow,
@@ -342,7 +289,6 @@ theorem aogw_syn_handled {B E : Type}
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true) :
     reply = .None ∧ arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok c' := by
@@ -352,7 +298,6 @@ theorem aogw_syn_handled {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing (on := on) (missing := noStamp) .. => rw [missing_of on noStamp] at hm; cases hm
   | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [checks_accepted checks hpass] at rejected; cases rejected
   | .syn (openSyn := openSyn) .. => exact ⟨rfl, openSyn⟩
@@ -373,7 +318,6 @@ theorem aogw_no_ack {B E : Type}
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
     (hna : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = false) :
@@ -386,7 +330,6 @@ theorem aogw_no_ack {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing (on := on) (missing := noStamp) .. => rw [missing_of on noStamp] at hm; cases hm
   | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [checks_accepted checks hpass] at rejected; cases rejected
   | .syn (checks := checks) (syn := syn) .. => rw [checks_syn checks, hsyn] at syn; cases syn
@@ -513,7 +456,6 @@ theorem aogw_ack_with_text {B E : Type}
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
@@ -548,7 +490,6 @@ theorem aogw_ack_with_text {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing (on := on) (missing := noStamp) .. => rw [missing_of on noStamp] at hm; cases hm
   | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [checks_accepted checks hpass] at rejected; cases rejected
   | .syn (checks := checks) (syn := syn) .. => rw [checks_syn checks, hsyn] at syn; cases syn
@@ -592,7 +533,6 @@ theorem aogw_go_run {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -603,7 +543,6 @@ theorem aogw_go_run {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .stampMissing (on := on) (missing := noStamp) .. => rw [missing_of on noStamp] at hm; cases hm
   | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [checks_accepted checks hpass] at rejected; cases rejected
   | .syn (checks := checks) (syn := syn) .. => rw [checks_syn checks, hsyn] at syn; cases syn
@@ -620,7 +559,6 @@ theorem aogw_go_run {B E : Type}
 
 #print axioms aogw_ack_with_text
 #print axioms aogw_rst
-#print axioms aogw_missing
 #print axioms aogw_checks
 #print axioms aogw_syn_handled
 #print axioms aogw_no_ack
@@ -631,7 +569,7 @@ namespace TcpLayerTopDataGeneralGo
 section GoTail
 
 open TcpLayerArrive (ok_inj has_cwr)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass zeroWindowAllow
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass zeroWindowAllow
   aogw_go_run answer_outside_shape go_owes_shape)
 
 /-- What raises `owes` at the end of the `Go` tail, from the row `c` and its
@@ -685,7 +623,6 @@ theorem aogw_go_tail {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -708,7 +645,7 @@ theorem aogw_go_tail {B E : Type}
         (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u })) := by
   obtain ⟨rfl, r, checks, tail⟩ :=
-    aogw_go_run iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+    aogw_go_run iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hpass hsyn hya hgo
   match tail with
   | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
       (stamp := stamp) (readCwr := readCwr) (mark := mark) (text := text) (owes := owes) .. =>
@@ -756,7 +693,6 @@ theorem aogw_go_tail_shape_full {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -785,7 +721,7 @@ theorem aogw_go_tail_shape_full {B E : Type}
             c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) ∧
       (c6.state = .Closed → reply = .None ∧ c' = c6) := by
   obtain ⟨rfl, r, checks, tail⟩ :=
-    aogw_go_run iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+    aogw_go_run iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hpass hsyn hya hgo
   match tail with
   | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
       (stamp := stamp) (readCwr := readCwr) (mark := mark) (text := text) (owes := owes) .. =>

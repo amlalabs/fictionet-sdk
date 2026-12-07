@@ -152,7 +152,6 @@ theorem recvOk_go_sr {B E : Type}
     (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (ce ceHon : Bool) (ce_read : arv.ce = ce)
@@ -183,24 +182,14 @@ theorem recvOk_go_sr {B E : Type}
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩
   refine recvOk_sr net rb key a p c t bts arv .process ceHon q samp false rs hrecv
     (synced_of_sr a p env.phase) (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some
-    env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound hhs hdisc ?_ hact
+    env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound hhs hdisc hact
     hrq hrttm ?_ ?_
-  · intro hm
-    exact absurd (by simp [rxVerd, hm]) hv2
   · intro h
     rw [ce_guard] at h
     simp only [Bool.and_eq_true] at h
     exact ⟨ce_read.trans h.1.1, hrst⟩
   · intro hc verdict _ _ hr
-    have window : rxInWin c arv.segment = true := by
-      unfold rxVerd at verdict
-      split at verdict
-      · cases verdict
-      split at verdict
-      · cases verdict
-      split at verdict
-      · assumption
-      · cases verdict
+    have window : rxInWin c arv.segment = true := rxInWin_of_accept verdict
     rw [ce_guard, ← ce_read, hc, window, hreq hr]
     rfl
 

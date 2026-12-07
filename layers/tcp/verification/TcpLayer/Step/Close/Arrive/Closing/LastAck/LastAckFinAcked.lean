@@ -139,7 +139,7 @@ theorem lastAck_fin_acked
       obtain rfl := Option.some.inj hinc_last
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
   -- the native run and the endpoint log
-  obtain ⟨hrst, hmissing, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
+  obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     acked dg src dst net bytes decoded sg harrival
   obtain ⟨x, rsE, hxt, hxb, hxarr, hact_proc, hrsE, htrk, hno1⟩ :=
     log cs inc hact dg src dst net bytes decoded sg segSpec harrival hrec_net
@@ -225,7 +225,7 @@ theorem lastAck_fin_acked
       hcs_eq state hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port
       hrem_port hnet_pair hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1
       htw1 hws1 hrsE htrk hno1 sy (dgCeBit dg) hdec hseg hign_seg hfind hsame hwake htw env hlift
-      hin hfin hrst hmissing hchecks hsyn hack_flag reply hrun
+      hin hfin hrst hchecks hsyn hack_flag reply hrun
   have harr : (tcpTakes mem).arrive s now b =
       ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
     rw [hb_eq]

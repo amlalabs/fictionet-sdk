@@ -641,15 +641,9 @@ def twVerdW {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (seg : arrive.Seg)
     (segSpec : TcpProtoSpec.Segment) : PawsVerdict :=
   if twPawsBool c1 seg then .rejectSendAck else if twInWin row segSpec then .accept else .outsideWindow
 
-/-- A non-RST segment without a TSopt on a row that negotiated timestamps
-(`arrive_open_general_with` drops it silently, RFC 7323 section 3.2). -/
-def twMiss {Bf Rn : Type} (c1 : conn.Conn Bf Rn) (seg : arrive.Seg) : Bool :=
-  !((seg.flags &&& arrive.RST) != 0#u8) && (match c1.agreed.stamps with | .On => true | .Off => false) &&
-    seg.stamps.isNone
-
 def twVerd {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (seg : arrive.Seg)
     (segSpec : TcpProtoSpec.Segment) : PawsVerdict :=
-  if twMiss c1 seg then .dropMissingTs else twVerdW row c1 seg segSpec
+  twVerdW row c1 seg segSpec
 
 def twChallengeSuppressed {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
     (seg : arrive.Seg) (segment : TcpProtoSpec.Segment) (action : RxAction) : Bool :=
@@ -658,7 +652,7 @@ def twChallengeSuppressed {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
       segment.header.seq != twRcvNxt row &&
         decide (rstInCurrentWindow 0 (twRcvWnd row)
           ((segment.header.seq - twRcvNxt row).toNat : Int))
-    else segment.header.flags.syn && !twMiss c1 seg && !twPawsBool c1 seg)
+    else segment.header.flags.syn && !twPawsBool c1 seg)
 
 def twMkRx {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))

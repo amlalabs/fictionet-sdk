@@ -442,7 +442,7 @@ end Producers
 #print axioms sameStall_snoc_received
 #print axioms rxVerd_accept_or_outsideWindow
 #print axioms outsideWindow_zeroWindow_of_actionOk
-#print axioms open_go_missingStamp_and_checksPass
+#print axioms open_go_checksPass
 #print axioms receiveQueueOk_of_untaken_or_nil
 #print axioms open_data_peerFinSeq_isSome_eq_recv_fin
 #print axioms open_data_ourFinAcked_eq

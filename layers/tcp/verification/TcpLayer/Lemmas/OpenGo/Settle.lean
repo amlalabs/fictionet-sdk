@@ -105,11 +105,11 @@ theorem outsideWindow_zeroWindow_of_actionOk {B E : Type}
   TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk config.receive_bytes key
     (Or.inl env.phase) env.time_wait t bts arv ceHon q samp hact hout hrst hsyn hack
 
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass) in
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass) in
 /-- On any open-row `.Go` arrival passing `rxVerd ≠ .rejectSendAck`, `rxVerd ≠ .dropMissingTs`,
-and `ActionOk` for `.process` with `RST = false`, `SYN = false`, `ACK = true`, both
-`missingStamp c sg = false` and `ChecksPass iR iM eR eM c sg` hold automatically. -/
-theorem open_go_missingStamp_and_checksPass {B E : Type}
+and `ActionOk` for `.process` with `RST = false`, `SYN = false`, `ACK = true`,
+`ChecksPass iR iM eR eM c sg` holds automatically. -/
+theorem open_go_checksPass {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -125,31 +125,25 @@ theorem open_go_missingStamp_and_checksPass {B E : Type}
     (hack : arv.segment.header.flags.ack = true)
     (hact : ActionOk (tcpLocalConfigOf config.receive_bytes key) a p
       (openRx c t bts arv .process ceHon q samp)) :
-    TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hv := rxVerd_accept_or_outsideWindow c arv.segment hv1 hv2
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c arv.segment = false := by
     cases h0 : rxPawsRej c arv.segment
     · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  refine ⟨hm', hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
+  refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
   rcases hv with h0 | hout
   · have hin : rxInWin c arv.segment = true := by
       cases h1 : rxInWin c arv.segment
-      · simp [rxVerd, hmiss, hrej, h1] at h0
+      · simp [rxVerd, hrej, h1] at h0
       · rfl
     left
     rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
@@ -221,7 +215,6 @@ theorem open_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (env : OpenEnv lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -251,7 +244,7 @@ theorem open_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env go
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, hcl, htail⟩ :=
     TcpLayerTopCloseArriveClosingGoStep.aogw_go_tail_keep iR iM eR eM c sg bytes sack sackLen ce
-      _ c' c2 run noRst stamp checks noSyn hasAck go
+      _ c' c2 run noRst checks noSyn hasAck go
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [ackRecv]; exact env.next_lim
   have k25 := TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 hc3 hc4a hc4b
     hc5a hc5b

@@ -64,7 +64,7 @@ are the old row's, and its state is neither CLOSED nor LISTEN.
   host conjuncts.
 
 Named inputs of `peerFin_go_host`: the checks before the ACK stage passed
-(`missingStamp c sg = false`, `ChecksPass`), and the processed row's RCV.NXT
+(`ChecksPass`), and the processed row's RCV.NXT
 is below `seq.LIMIT` (a `slot_wf` clause of `ProcRowOk`).
 -/
 
@@ -128,7 +128,6 @@ theorem peerFin_go_host {B E : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -212,7 +211,7 @@ theorem peerFin_go_host {B E : Type}
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl notSyn)
   obtain ⟨step', post', ackRun', -, tail⟩ :=
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      .None c' c run noRst hunsent stamp checks ⟨noSyn, rfl⟩ hasAck
+      .None c' c run noRst hunsent checks ⟨noSyn, rfl⟩ hasAck
   rw [go] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackRun')
   obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -,
@@ -278,7 +277,6 @@ theorem peerFin_go_row_fields {B E : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -291,7 +289,7 @@ theorem peerFin_go_row_fields {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
-  obtain ⟨host, ncl, nls, -⟩ := peerFin_go_host lwB lwE env hopen noRst stamp checks noSyn hasAck
+  obtain ⟨host, ncl, nls, -⟩ := peerFin_go_host lwB lwE env hopen noRst checks noSyn hasAck
     go run bounded
   exact ⟨host.generation, host.ends, ncl, nls, host.clock, host.deferred, host.advice⟩
 

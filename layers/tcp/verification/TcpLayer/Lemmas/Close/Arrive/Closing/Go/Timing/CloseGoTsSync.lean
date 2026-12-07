@@ -303,7 +303,7 @@ end Unestablished
 
 section Ts
 
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 open TcpLayerTopDataGeneralGo (tailEcn tailOwes)
 
 variable {B E : Type}
@@ -353,11 +353,11 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨hmiss, -, hm', hpass⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨-, hpass⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
-      ce reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
+      ce reply c' c2 hrun hr' hpass hsyn' hack' hgo
   have hAcc : isAcc = rxInWin c arv.segment := by
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW] at hW'
@@ -519,7 +519,7 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have hin : rxInWin c arv.segment = true := by rw [← hAcc]; exact hA
       exact TcpLayerTopDataGeneralGo.tsSync_snoc_open_take inc.agreed inc.proto env.peer_syn
         env.paws hon' (x := openRx c c.now.val bts arv .process ceHon q samp)
-        (by rw [env.ts_now]; exact hon') htc hsync hseg hsyn hack hrst rfl rfl rfl rfl hin hmiss rfl
+        (by rw [env.ts_now]; exact hon') htc hsync hseg hsyn hack hrst rfl rfl rfl rfl hin rfl
         env.next_lo env.next_lim env.wnd_le
         (by
           show arv.segment.segLen ≤ 65537
@@ -533,7 +533,7 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have e4 : c4 = c3 := hc4b (fun h => absurd h hA)
       obtain ⟨tc', htc', hs'⟩ := TcpLayerTopDataGeneralGo.tsSync_snoc_open_untaken inc.agreed
         inc.proto env.peer_syn env.paws hon' (x := openRx c c.now.val bts arv .process ceHon q samp)
-        (by rw [env.ts_now]; exact hon') htc hsync hrst rfl rfl hout hmiss rfl
+        (by rw [env.ts_now]; exact hon') htc hsync hrst rfl rfl hout rfl
         h3rec h3las h3at h3now
       rw [e4]
       exact ⟨tc', htc', hs', h3las, h3now⟩

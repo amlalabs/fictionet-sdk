@@ -43,7 +43,6 @@ theorem aogw_ack {B E : Type}
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
@@ -54,7 +53,7 @@ theorem aogw_ack {B E : Type}
         (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
   obtain ⟨step, row, run, stopped, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply c' c1
-      h hr hunsent hm hpass hpost hya
+      h hr hunsent hpass hpost hya
   exact ⟨step, row, run, stopped, fun go => ⟨(continued go).1, (continued go).2.1⟩⟩
 
 #print axioms aogw_ack
@@ -66,7 +65,7 @@ namespace TcpLayerTopDataGeneralGo
 section GoTail
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass zeroWindowAllow)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass zeroWindowAllow)
 
 /-- `aogw_go_tail_shape_full` without its CLOSED clause. -/
 theorem aogw_go_tail_shape {B E : Type}
@@ -78,7 +77,6 @@ theorem aogw_go_tail_shape {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -106,7 +104,7 @@ theorem aogw_go_tail_shape {B E : Type}
         ((c6.owes = true ∨
             c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, -⟩ :=
-    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hpass hsyn hya hgo
   exact ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩
 
 #print axioms aogw_go_tail_shape
@@ -124,7 +122,6 @@ theorem aogw_go_tail_any {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -152,11 +149,11 @@ theorem aogw_go_tail_any {B E : Type}
         (c6.state = .Closed → c' = c6)) := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail,
     hclosed⟩ :=
-    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hpass hsyn hya hgo
   refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, ?_, ?_⟩
   · intro hA
     obtain ⟨L', W', isAcc', c3', c4', c5', c6', hL', hW', hacc', hc3', hc4a', hc4b', hc5a', hc5b',
-      hc6', htail'⟩ := aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass
+      hc6', htail'⟩ := aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hpass
         hsyn hya hgo
     rw [hL] at hL'; obtain rfl := ok_inj hL'
     rw [hW] at hW'; obtain rfl := ok_inj hW'

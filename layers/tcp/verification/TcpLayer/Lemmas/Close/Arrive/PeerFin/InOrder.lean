@@ -112,7 +112,6 @@ theorem peerFin_in_order_step
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -348,14 +347,14 @@ theorem peerFin_in_order_step
       have := hrw.2.1
       omega
     obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
-      (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun hlim'
+      (bufLaw laws) (runsLaw laws) env hopen hr' hpass hsyn' hack' hgo hrun hlim'
     obtain ⟨hnone, hsome, -⟩ := hreports hcap hfresh hst
     cases hu : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg with
     | none => rw [hnone hu]
     | some n => exact (hsome n hu).close_kept
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env
-      hopen hr' hm hpass hsyn' hack' hgo hrun hlim'
+      hopen hr' hpass hsyn' hack' hgo hrun hlim'
   refine ⟨c3, c4, c5, c0, y, c6, a1, fun h => a2 hin h, fun h => a3 (fun _ => h),
     fun h1 h2 => a4 hin h1 h2, fun h => a5 (fun _ => h), h5st, h5recv, h5buf, h5early, h5fin,
     hcms5, hsend5, hnow5, hrep5, hkeep25, hrun0, hpost0, hynext, hylt, hyedge, hyfresh, hyst2,
@@ -390,7 +389,6 @@ theorem peerFin_in_order_urgent
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -443,7 +441,7 @@ theorem peerFin_in_order_urgent
     -, -, -, -, -, -, -, -, -, -, -, -, -,
     hnext', -⟩ :=
     peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-      hverd hbytes hm hpass hgo hrun htaken
+      hverd hbytes hpass hgo hrun htaken
   have hbound : c'.recv.next.val < seq.LIMIT.val := by
     rw [hnext']; omega
   have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
@@ -452,7 +450,7 @@ theorem peerFin_in_order_urgent
     have := hrw.2.1
     omega
   obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
-    (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun hbound
+    (bufLaw laws) (runsLaw laws) env hopen hr' hpass hsyn' hack' hgo hrun hbound
   obtain ⟨hnone, hsome, hrem⟩ := hreports hcap hfresh hst
   have hsync0 : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]

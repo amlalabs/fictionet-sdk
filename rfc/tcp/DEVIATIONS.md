@@ -210,3 +210,25 @@ Kinds:
   blocks to every non-SYN segment in every state; the block tells the peer
   which part of its text arrived, so it resends the hole and not the run.
 - **Goes away:** no.
+
+## Non-RST segments missing TSopt are accepted without updating TS.Recent
+
+- **Does:** once Timestamps are negotiated, a non-RST segment arriving without
+  a TSopt is processed through the normal sequence and window acceptability
+  checks without updating `TS.Recent` or its recording clock. PAWS continues
+  to check every segment carrying a Timestamps option, and this side continues
+  to send TSopt on every non-RST segment.
+- **RFC 7323 3.2:** "If a non-<RST> segment is received without a TSopt, a TCP
+  SHOULD silently drop the segment. A TCP MUST NOT abort a TCP connection
+  because any segment lacks an expected TSopt." Section 3.2 notes the
+  integrity tradeoff: accepting a non-RST segment without TSopt foregoes PAWS
+  protection for that segment, so a delayed old duplicate stripped of its
+  TSopt could pass the sequence check on high-speed paths where sequence
+  numbers wrap quickly.
+- **Kind:** Departs (SHOULD; `ValidTrace` and `EndpointTrace` permit accepting
+  a missing-TSopt segment through `rxEffect`/`paws` without updating
+  `TS.Recent`, while canonical `RecommendedTrace` retains `MissingTsDropOk`).
+- **Why:** middleboxes and proxies that strip TSopt from non-SYN segments
+  cause stalls and FIN-WAIT-1 hangs when every stripped segment is silently
+  dropped; Linux accepts segments missing TSopt without updating `TS.Recent`.
+- **Goes away:** no.

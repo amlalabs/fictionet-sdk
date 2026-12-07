@@ -113,8 +113,8 @@ theorem kept_join_ts_sync_fw
   have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
   have hopen : IsOpenDataState c.state := by
     rcases hfw with h | h <;> simp [IsOpenDataState, h]
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hverd
   obtain ⟨htk, hmove, -, -, hnext', -, hedge', -, -, hnow', -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
   have hnext_ge : c.recv.next.val ≤ c'.recv.next.val := by
@@ -126,7 +126,7 @@ theorem kept_join_ts_sync_fw
     · refine ⟨?_, by rw [e']; intro h0; cases h0⟩
       rcases e2 with ⟨e2, -⟩ | e2 <;> rw [e2] <;> rfl
   refine TcpLayerTopCloseArrivePeerFinResidual.peerFin_ts_sync hRows hslot hopen hmatch0 env hseg
-    hrst hsyn hack hverd hm hpass hgo hrun htk hnow' hedge' hnext_ge hs2.2 ?_ ceHon q samp hes
+    hrst hsyn hack hverd hpass hgo hrun htk hnow' hedge' hnext_ge hs2.2 ?_ ceHon q samp hes
   intro _ c4 c5 c6 h5st _ hc6 h54a h54b h54c hc'eq
   obtain ⟨hat, hrec6, hlas⟩ := TcpLayerTopDataGeneralGo.arrive_text_ts_at_synced _ _ _ _ hc6
     (by rw [h5st]; exact hs2.1)

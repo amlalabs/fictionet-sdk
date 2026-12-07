@@ -98,13 +98,8 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   have hiss : c.incarnation.send.iss.val < 2 ^ 62 := by
     have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     omega
-  cases hm : missingStamp c sg
-  case true =>
-    obtain ⟨-, rfl⟩ := aogw_missing iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent hm
-    have h := harr.symm.trans hawait
-    cases h
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hnot⟩ :=
-    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent hm
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent
   cases hp : pawsRejects c sg
   case true =>
     obtain ⟨-, rfl⟩ := hpaws hp
@@ -154,7 +149,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         · exact Or.inr rfl
       · exact Or.inl rfl
     obtain ⟨-, hos⟩ := aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst
-      hunsent hm hpass hsyn
+      hunsent hpass hsyn
     obtain ⟨c2, hc2, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run
       (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst (by rw [hft]; intro h; cases h.1) hop hiss
     obtain ⟨c2', hc2', sent, ch, he2, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec

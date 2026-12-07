@@ -62,7 +62,6 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck))
@@ -97,7 +96,7 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8 := by
   obtain ⟨una, noReply, input, output, state, recv, buffer, early, cold, inputHost, mask, textRun, stateAfter,
     finalRecv, finalRing, finalEarly, finalCold, finalHost, finalAck, finalOwes, _, _, _, _, _, _, finalSound⟩ :=
-    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+    advancing_ack_text_stage lwB lwE env established run noRst checks noSyn hasAck
       go liftAck advancing sent
   have marker : input.recv_cold.early_fin = c.recv_cold.early_fin := congrArg (fun fields => fields.1.1) cold
   have finalMarker : final.recv_cold.early_fin = output.recv_cold.early_fin := congrArg (fun fields => fields.1.1) finalCold
@@ -167,7 +166,6 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
     (run : arrive_row_with iR iM eR eM original key decoded sg bytes net
       sourcePort destPort ce now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -213,7 +211,7 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
   obtain ⟨una, quiet, stillOpen, active, marker, below, held, octets, cold, pointer, reports, host,
     finalAck, finalOwes, finalMask, counted⟩ :=
     advancing_ack_keeps_fin_after_inorder_text
-    lwB lwE env established general noRst stamp checks noSyn hasAck go liftAck advancing sent
+    lwB lwE env established general noRst checks noSyn hasAck go liftAck advancing sent
     ring runs kept edge backed fresh lifted textLifted inOrder newText noFin noUrg fit remains
   exact ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward, ceBack,
     active, marker, below, held, octets, cold, pointer, reports, host, finalAck, finalOwes, finalMask, counted⟩
@@ -240,7 +238,6 @@ theorem arrive_row_advancing_ack_joins_retained_fin {B E : Type}
     (run : arrive_row_with iR iM eR eM original key decoded sg bytes net
       sourcePort destPort ce now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -290,7 +287,7 @@ theorem arrive_row_advancing_ack_joins_retained_fin {B E : Type}
       lwB lwE env established backed liftAck advancing sent run
   obtain ⟨una, quiet, closed, consumed, next, cleared, edgeFrame, irs, ackOwed, owes, timer, clock, rtt,
     _, _, beforeFin, _, _, _, _, _, _, _, octets, sameRing⟩ := advancing_ack_joins_retained_fin
-      lwB lwE env established general noRst stamp checks noSyn hasAck go liftAck advancing sent
+      lwB lwE env established general noRst checks noSyn hasAck go liftAck advancing sent
       ring runs kept edge fresh lifted textLifted inOrder newText noFin fit reaches
   exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet, closed,
     consumed, next, cleared, edgeFrame, irs, ackOwed, owes, timer, clock, rtt, beforeFin, octets, sameRing⟩
@@ -316,7 +313,6 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
     (arrival : arrive_row_with iR iM eR eM original key decoded sg bytes net
       sourcePort destPort ce now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -366,7 +362,7 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
   · obtain ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
       closed, consumed, next, cleared, _, _, ackOwed, owes, timer, clock, rtt, beforeFin, octets, ring⟩ :=
       arrive_row_advancing_ack_joins_retained_fin lwB lwE key env established ready endpoints
-        arrival noRst stamp checks noSyn hasAck liftAck advancing sent ring runs kept edge fresh
+        arrival noRst checks noSyn hasAck liftAck advancing sent ring runs kept edge fresh
         lifted textLifted inOrder newText noFin fit ⟨run, member, endAt, reaches⟩
     exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
       Or.inr ⟨closed, consumed, next, cleared, ackOwed, owes, timer, clock, rtt, beforeFin, octets, ring⟩⟩
@@ -375,7 +371,7 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
     obtain ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward,
       ceBack, fresh, marker, below, held, octets, cold, pointer, reports, host, _, _, _, _⟩ :=
       arrive_row_advancing_ack_keeps_pending_fin lwB lwE key
-          env established ready endpoints arrival noRst stamp checks noSyn hasAck liftAck advancing sent
+          env established ready endpoints arrival noRst checks noSyn hasAck liftAck advancing sent
           ring runs kept edge ⟨run, member, endAt⟩ fresh lifted textLifted inOrder newText noFin noUrg fit (Or.inr gap)
     exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
       Or.inl ⟨stillOpen, fresh, marker, below, held, octets, cold, pointer, reports, host⟩⟩

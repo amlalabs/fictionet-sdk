@@ -253,14 +253,14 @@ theorem kept_join_ack_tail
       _hce_back _hnet _hloc _hdst _hsrc _hrr hrst hsyn hack hfin _hact hgo hrun _hlift _htv hslice hclk
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hslice.2.2.1
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hslice.2.2.1
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have ackStage := open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
     (hRows.cold_mask_sound _ _ hslot) hliftL hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
-  refine ⟨htk, peerFin_tail_ecn env hseg hrst hsyn hack hslice.2.2.1 hm hpass hgo hrun
+  refine ⟨htk, peerFin_tail_ecn env hseg hrst hsyn hack hslice.2.2.1 hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw), hrt_k, ?_⟩
   rw [hest] at hst2; exact hst2
 

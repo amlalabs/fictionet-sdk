@@ -135,7 +135,6 @@ theorem peerFin_in_order_log
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -176,7 +175,7 @@ theorem peerFin_in_order_log
     hyB, hyU, hyfin, htk, hkeep6, hearly6, hrep6, hbuf6, hc'shape, hkeep2', hst', hack', howes',
     hnext', hedge', hearly', hrep', -⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step hRows hslot hmatch0 env hst hfresh
-      hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken
+      hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken
   have hysend : y.send = c2.send := (TcpLayerTopCloseArriveFinTake.textFrame_state hyT).2.trans hsend5
   have hynow : y.now = c.now := by
     have : y.now = c5.now := by rw [hyT]
@@ -285,7 +284,6 @@ theorem peerFin_est_in_order_state_sync
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -314,7 +312,7 @@ theorem peerFin_est_in_order_state_sync
   have hest2 : c2.state = .Established := by rw [hest] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, -, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes', hfin_io,
     hyn, -, hrcv_at, hneed⟩ :=
-    peerFin_in_order_log hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
+    peerFin_in_order_log hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
   have hof : ourFinSeq inc.proto = none := (hmatch0.fin_sent_iff hft).2 (Or.inl hfin_none)
   have hact_row : ActiveRowInc mem laws s cs l at_ c inc :=
@@ -357,7 +355,6 @@ theorem peerFin_finWait2_in_order_state_sync
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -388,7 +385,7 @@ theorem peerFin_finWait2_in_order_state_sync
   have hfw2_2 : c2.state = .FinWait2 := by rw [hfw2] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, hnow5, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes',
       hfin_io, hyn, -, hrcv_at, hneed⟩ :=
-    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
+    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
   have hst' : c'.state = c6.state := by rw [hc'shape]
   have hofa0 : ourFinAcked inc.agreed inc.proto = true := by
     have hss := (hmatch0.state_sync hft).2.2.2
@@ -529,7 +526,6 @@ theorem peerFin_finWait1_in_order_state_sync
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -560,7 +556,7 @@ theorem peerFin_finWait1_in_order_state_sync
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨c5, c6, hc5_st, hsend5, hc5_now, hrfin5, -, -, hylim, hrun_fin, hc'6, htk, -, -,
       hfin_io, hnext5_eq, -⟩ :=
-    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp hready
+    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken samp hready
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hst2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift hgo).state_after

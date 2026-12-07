@@ -52,7 +52,7 @@ open TcpLayerArrive (ok_inj)
 section C2Keep
 open TcpLayerTopDataGeneralGo
 open TcpLayerArrive (bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass zeroWindowAllow)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass zeroWindowAllow)
 open TcpProtoSpec.SackRecovery
 open TcpLayerTopDataProcText
 open TcpLayerTopDataGeneralRxRecv TcpLayerTopDataGeneralOpenBranch
@@ -115,19 +115,14 @@ theorem go_kept_join_send_cong {B E : Type}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c arv.segment = false := by
     cases h0 : rxPawsRej c arv.segment
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
+    · simp [rxVerd, h0] at hverd
   have hin : rxInWin c arv.segment = true := by
     cases h0 : rxInWin c arv.segment
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
+    · simp [rxVerd, hrej, h0] at hverd
     · rfl
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
   have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
       conn.Conn.receive_window iR iM eR eM c = ok W →
@@ -141,7 +136,7 @@ theorem go_kept_join_send_cong {B E : Type}
   have hpass : ChecksPass iR iM eR eM c sg :=
     ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env (Or.inl hest) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3

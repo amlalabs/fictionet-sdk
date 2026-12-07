@@ -186,7 +186,7 @@ open TcpLayerTopDataGeneralRx
 /-- With Timestamps off the verdict is the window's. -/
 theorem rxVerd_off (c : conn.Conn B E) (s : Segment) :
     rxVerd (offRow c) s = if rxInWin c s then .accept else .outsideWindow := by
-  cases h : rxInWin c s <;> simp [rxVerd, rxMissing, rxPawsRej, h]
+  cases h : rxInWin c s <;> simp [rxVerd, rxPawsRej, h]
 
 theorem rxVerd_off_ne_reject (c : conn.Conn B E) (s : Segment) :
     rxVerd (offRow c) s ≠ .rejectSendAck := by
@@ -226,7 +226,7 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (fun h => by simp at h) (fun h => by simp at h) hlr_le ht hrs hnext
     (TcpLayerTopDataProcRecvOk.inWindowOk_of_remainingWindow_le _ _ hwins)
     (by rw [rcvShiftNow_unsent a p hsyns]; simpa using hwnd) ?_ hdisc
-    (fun h => by simp [rxMissing] at h) hact
+    hact
     (TcpLayerTopDataGeneralRxRecv.receiveQueueOk_unprocessed a p _ rs hrs hne rfl)
     (TcpLayerTopDataGeneralRxRecv.rttmOk_none net _ a p _ rfl) hce1
     (fun _ _ h => absurd h hne)

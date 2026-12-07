@@ -110,7 +110,6 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -130,17 +129,15 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail _ _ _ _ c sg bytes sack sackLen ce _ c' c2
-      hrun hr' hm hpass hsyn' hack' hgo
+      hrun hr' hpass hsyn' hack' hgo
   have hA : isAcc = true := by
     have hB2 : c.recv.next.val < 2 ^ 62 := by
       have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
       exact this
-    have hmiss : rxMissing c arv.segment = false := by
-      cases h0 : rxMissing c arv.segment; rfl; simp [rxVerd, h0] at hverd
     have hrej : rxPawsRej c arv.segment = false := by
-      cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, hmiss, h0] at hverd
+      cases h0 : rxPawsRej c arv.segment; rfl; simp [rxVerd, h0] at hverd
     have hin : rxInWin c arv.segment = true := by
-      cases h0 : rxInWin c arv.segment; simp [rxVerd, hmiss, hrej, h0] at hverd; rfl
+      cases h0 : rxInWin c arv.segment; simp [rxVerd, hrej, h0] at hverd; rfl
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq _ _ _ _ c
     rw [hW] at hW'; obtain rfl := TcpLayerArrive.ok_inj hW'
     rw [TcpLayerTopDataGeneralRxBridge.acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL

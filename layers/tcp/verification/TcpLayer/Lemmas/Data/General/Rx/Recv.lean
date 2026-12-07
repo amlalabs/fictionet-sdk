@@ -139,7 +139,6 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hverd : rxMissing c arv.segment = true → missingTs a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = true)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrq : ReceiveQueueOk a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
@@ -166,13 +165,8 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
     · exact optionChoice_head _
   · show rxVerd c arv.segment = (rxEffect a (tsState a p) p x).1 ∨
       (rxVerd c arv.segment = .dropMissingTs ∧ missingTs a p x = true)
-    cases hm : rxMissing c arv.segment with
-    | true =>
-      right
-      exact ⟨by simp [rxVerd, hm], hverd hm⟩
-    | false =>
-      left
-      exact (rxEffect_open_verdict a p c x hps hpaws hts_now hts_some hts_sync rfl rfl rfl hm).symm
+    left
+    exact (rxEffect_open_verdict a p c x hps hpaws hts_now hts_some hts_sync rfl rfl rfl).symm
 
 /-- `RecvOk` of the decision on an open row. -/
 theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
@@ -193,7 +187,6 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRx c t bts arv act ceHon q samp) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hverd : rxMissing c arv.segment = true → missingTs a p (openRx c t bts arv act ceHon q samp) = true)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv act ceHon q samp))
     (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
@@ -203,6 +196,6 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp) :=
   recvOk_open_with_throttle net rb key a p c t bts arv act ceHon q samp false rs
     hrecv hph hps hpaws hts_now hts_some hts_sync hlr_le ht hrs hnext hinw hwnd hhs
-    hdisc hverd hact hrq hrttm hce1 hce2
+    hdisc hact hrq hrttm hce1 hce2
 
 end TcpLayerTopDataGeneralRxRecv

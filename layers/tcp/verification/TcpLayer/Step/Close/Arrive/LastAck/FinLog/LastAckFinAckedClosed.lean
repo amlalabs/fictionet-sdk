@@ -259,7 +259,7 @@ theorem lastAck_finAckedLog
   have hrmi0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row0 inc :=
     TcpLayerTopTimersTickRfc.rmi_now_bump hrmi hle
   -- unpack `FinAckedRun` and classify action on `row0`
-  obtain ⟨hrst, hmissing, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
+  obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hrun_fin
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net0
     decoded0.fields.source_port decoded0.fields.destination_port
@@ -270,7 +270,7 @@ theorem lastAck_finAckedLog
   obtain ⟨_, -, -, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
     laws config row0 s.key decoded0 sg0 bytes0 net0 decoded0.fields.source_port
     decoded0.fields.destination_port (dgCeBit dg0) ends hwf_now env0 state hreset hwake0 hends
-    hrst hmissing hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply final hrun
+    hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply final hrun
   let bts : Bytes := tcpOcts bytes0.val
   let arv : Arrival := dgArrival dg0 net0 segSpec
   have hfl_s : segSpec.header.flags = TcpProtoSpec.Flags.ofNat sg0.flags.val := hseg_rel.flags
@@ -426,7 +426,7 @@ theorem lastAck_fin_acked_closed
       obtain rfl := Option.some.inj hinc_last
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
   have hrun_fin := acked dg src dst net bytes decoded sg harrival
-  obtain ⟨hrst, hmissing, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
+  obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     acked dg src dst net bytes decoded sg harrival
   obtain ⟨x, rsE, hxt, hxb, hxarr, hact_proc, hrsE, htrk, hno1⟩ :=
     lastAck_finAckedLog now b i row hasFin rel selected state quiet cs inc hR hact
@@ -519,7 +519,7 @@ theorem lastAck_fin_acked_closed
       hcs_eq state hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port
       hrem_port hnet_pair hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1
       htw1 hws1 hrsE htrk hno1 sy (dgCeBit dg) hdec hseg hign_seg hfind hsame hwake htw env hlift
-      hin hfin hrst hmissing hchecks hsyn hack_flag reply hrun
+      hin hfin hrst hchecks hsyn hack_flag reply hrun
   have harr : (tcpTakes mem).arrive s now b =
       ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
     rw [hb_eq]

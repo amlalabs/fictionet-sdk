@@ -476,7 +476,7 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have checks : TcpEffect.OpenChecks iR iM eR eM c sg
         ⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
           (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩ :=
-      ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns, (fun ⟨on, _⟩ => by rw [hstam] at on; cases on),
+      ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns,
         hL, hpaws, hW, hacc, hp, TcpLayerArrive.has_syn _, TcpLayerArrive.has_ack _,
         (by rw [TcpLayerArrive.has_urg, hurg])⟩
     have rejected : (⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
@@ -609,7 +609,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     obtain ⟨d, sg, r, c', h1, h2, -⟩ := witness_arrive
     have h := (claim asRef asMut asRefRuns asMutRuns row v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide) (fun hm => by simp [row] at hm)
+      (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
     have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
     have hcr : arrive.Conn.crossing_syn_ack_arrived asRef asMut asRefRuns asMutRuns
@@ -619,7 +619,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 13079763164061173505)
+  (pin := 13563933174366173924)
 
 /-! ## The segment out -/
 
@@ -2287,7 +2287,6 @@ theorem witness_arrive_open_with :
       arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).rst = false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).syn = false ∧
-      ¬ (ecnAgreedRow.incarnation.agreed.stamps = .On ∧ noAckSegR.stamps = none) ∧
       arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false ∧
       (∃ len win, arrive.segment_length noAckSegR = ok len ∧
         conn.Conn.receive_window asRef asMut asRefRuns asMutRuns ecnAgreedRow = ok win ∧
@@ -2329,8 +2328,6 @@ theorem witness_arrive_open_with :
     rw [TcpEffect.arrive_open_with_open_eq asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded
       noAckSegR (sl []) ecnAgreedRow.incarnation.ends true 0#u64 htwf hca]
     have hpick : TcpEffect.withOptions ecnAgreedRow dummyDecoded noAckSegR true = true := rfl
-    have hecn : ecnAgreedRow.incarnation.agreed.ecn = .On := rfl
-    have hst : ecnAgreedRow.incarnation.agreed.stamps = .Off := rfl
     simp only [hpick, Bool.false_eq_true, ↓reduceIte]
     have hgw : ∃ c'', arrive.Conn.arrive_open_general_with asRef asMut asRefRuns asMutRuns ecnAgreedRow
         noAckSegR (sl []) dummyDecoded.options.sack dummyDecoded.options.sack_len true = ok (.None, c'') ∧
@@ -2342,7 +2339,7 @@ theorem witness_arrive_open_with :
       have hurg : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).urg = false := by decide
       have checks : TcpEffect.OpenChecks asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR
           ⟨false, 0#u64, false, 100#u64, true, li, false, false, false⟩ :=
-        ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns, (fun ⟨on, _⟩ => by rw [hst] at on; cases on),
+        ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns,
           hL, hpaws, hW, hacc, hli, (by rw [TcpLayerArrive.has_syn, hsyn]),
           (by rw [TcpLayerArrive.has_ack, hack]), (by rw [TcpLayerArrive.has_urg, hurg])⟩
       exact ⟨_, (TcpEffect.arrive_open_general_with_effect asRef asMut asRefRuns asMutRuns _ _ _ _ _ _
@@ -2352,25 +2349,25 @@ theorem witness_arrive_open_with :
     rw [hgw_eq]
     simp
   obtain ⟨c'', h'', hc_ecn⟩ := hhow
-  exact ⟨.None, c'', hre, hrst, hsyn, by simp [ecnAgreedRow, row], hpaws,
+  exact ⟨.None, c'', hre, hrst, hsyn, hpaws,
     ⟨0#u64, 100#u64, hL, hW, hacc⟩, fun h => absurd h (by decide), h'', hc_ecn⟩
 
 #rfc_acceptance TcpLayerSackEcn.arrive_open_with_ce_ece_rfc
   (witness := by
-    obtain ⟨rep, c', hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, -⟩ := witness_arrive_open_with
+    obtain ⟨rep, c', hre, hrst, hsyn, hpaws, hacc, hack, hhow, -⟩ := witness_arrive_open_with
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, ecnAgreedRow, c', dummyDecoded, noAckSegR, sl [],
-      ecnAgreedRow.incarnation.ends, 0#u64, rep, hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, rfl, trivial⟩)
+      ecnAgreedRow.incarnation.ends, 0#u64, rep, hre, hrst, hsyn, hpaws, hacc, hack, hhow, rfl, trivial⟩)
   (mutant arrive.Conn.arrive_open_with := fun _ _ _ _ c _ _ _ _ _ _ =>
     ok (.None, { c with incarnation := { c.incarnation with ecn := { c.incarnation.ecn with ece_owed := !c.incarnation.ecn.ece_owed } } }))
   (refutes := fun claim => by
-    obtain ⟨_, _, hre, hrst, hsyn, hmts, hpaws, hacc, hack, -, -⟩ := witness_arrive_open_with
+    obtain ⟨_, _, hre, hrst, hsyn, hpaws, hacc, hack, -, -⟩ := witness_arrive_open_with
     have h := (claim asRef asMut asRefRuns asMutRuns ecnAgreedRow
       { ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with ecn := { ecnAgreedRow.incarnation.ecn with ece_owed := !ecnAgreedRow.incarnation.ecn.ece_owed } } }
-      dummyDecoded noAckSegR (sl []) ecnAgreedRow.incarnation.ends 0#u64 .None hre hrst hsyn hmts hpaws hacc hack rfl rfl).2
+      dummyDecoded noAckSegR (sl []) ecnAgreedRow.incarnation.ends 0#u64 .None hre hrst hsyn hpaws hacc hack rfl rfl).2
       (by decide)
     have hece := congrArg (fun c => c.incarnation.ecn.ece_owed) h
     simp [ecnAgreedRow, row, defEcn] at hece)
-  (pin := 10346866939242615701)
+  (pin := 9451572955415783114)
 
 #rfc_acceptance TcpLayerSackEcn.handle_ece_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, eceGuardedRow, eceGuardedRow, handle_ece_guarded_wit, trivial⟩)

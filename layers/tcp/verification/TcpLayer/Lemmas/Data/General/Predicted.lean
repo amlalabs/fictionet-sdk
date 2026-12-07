@@ -225,13 +225,9 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       exact general_go_closed_off iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
         hacc hpos hack2 hyid hyka hyag htext' hxcl
-    · have hsome : seg.stamps.isSome = true := by
-        rcases hts with h1 | h1
-        · exact h1
-        · rw [hag] at h1; cases h1
-      have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
+    · have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_closed_on iR iM eR eM c y x seg bytes _ L w c.recv.next
-        (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
+        (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen
         hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hxcl
   · obtain ⟨u, hu, hxe⟩ := hL2 hlim2
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok c2 := by
@@ -243,13 +239,9 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       exact general_go_open_off iR iM eR eM c y c2 seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
         hacc hpos hack2 hyid hyka hyag htext' hc2st hc2fin hu
-    · have hsome : seg.stamps.isSome = true := by
-        rcases hts with h1 | h1
-        · exact h1
-        · rw [hag] at h1; cases h1
-      have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
+    · have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_open_on iR iM eR eM c y c2 seg bytes _ L w c.recv.next u
-        (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
+        (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen
         hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hc2st hc2fin hu
 
 /-- The header-predicted pure-ACK branch: `arrive_open` answers what
@@ -423,13 +415,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       exact general_go_closed_off iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
         hacc hpos hack2 hyid hyka hyag htext' hxcl
-    · have hsome : seg.stamps.isSome = true := by
-        rcases hts with h1 | h1
-        · exact h1
-        · rw [hag] at h1; cases h1
-      have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
+    · have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_closed_on iR iM eR eM c y x seg bytes _ L w c.recv.next
-        (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
+        (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen
         hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hxcl
   · obtain ⟨u, hu, hxe⟩ := hL2 hlim2
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes =
@@ -442,13 +430,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       exact general_go_open_off iR iM eR eM c y y seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
         hacc hpos hack2 hyid hyka hyag htext' hyst hyfin hu
-    · have hsome : seg.stamps.isSome = true := by
-        rcases hts with h1 | h1
-        · exact h1
-        · rw [hag] at h1; cases h1
-      have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
+    · have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_open_on iR iM eR eM c y (tsAfter y seg.stamps) seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg
-        hag hsome hlen hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hx4st hx4fin hu
+        hag hlen hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hx4st hx4fin hu
 
 end TcpLayerTopDataGeneralPredicted

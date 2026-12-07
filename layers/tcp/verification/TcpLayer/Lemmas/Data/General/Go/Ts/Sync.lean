@@ -132,7 +132,7 @@ theorem tsSync_snoc_open_take (a : Agreed) (p : List Event) {c c3 c4 : conn.Conn
     (hrst : x.seg.header.flags.rst = false)
     (hact : x.d.action = .process) (htsv : x.d.tsVal = rxTsVal c x.seg)
     (hinv : x.d.invalidate = rxInv c x.seg) (hinw : x.d.inWindow = rxInWin c x.seg)
-    (hacc : rxInWin c x.seg = true) (hmiss : rxMissing c x.seg = false)
+    (hacc : rxInWin c x.seg = true)
     (ht : x.t = c.now.val)
     (hB : 4294967296 ≤ c.recv.next.val) (hB2 : c.recv.next.val < seq.LIMIT.val)
     (hW : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -146,77 +146,95 @@ theorem tsSync_snoc_open_take (a : Agreed) (p : List Event) {c c3 c4 : conn.Conn
     ∃ tc', tsState a (p ++ [.received x]) = some tc' ∧ TsSync c4 tc' ∧
       c4.last_ack_sent = c.last_ack_sent ∧ c4.now = c.now := by
   obtain ⟨hr, hl, hlr, hv⟩ := hsync
-  have hne : x.seg.tsValues ≠ [] := by
-    intro h0; simp [rxMissing, hon, hrst, h0] at hmiss
-  obtain ⟨⟨val, echo⟩, hst⟩ : ∃ q, sg.stamps = some q := by
-    cases h0 : sg.stamps with
-    | none => exact absurd ((hseg.tsValues_nil_iff).mpr h0) hne
-    | some q => exact ⟨q, rfl⟩
-  have htv' : x.d.tsVal = some (UInt32.ofNat val.val) := by
-    rw [htsv]; simp [rxTsVal, hon, hseg.tsVal_head, hst]
-  have hinv' : x.d.invalidate = decide (tsIdleLimitMs < x.t - tc.lastRecordMs) := by
-    rw [hinv, ht, hlr]; simp [rxInv, rxIdle, hon, hrst, hne]
-  have hvalid_imp : tc.st.tsRecentValid = false → tsIdleLimitMs < x.t - tc.lastRecordMs := by
-    intro h0; rw [ht, hlr]; exact hv h0
-  obtain ⟨-, tc', htc', hlas', hseg', hrec_t, hrec_f⟩ :=
-    TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
-      hrst hvalid_imp hinv'
-  -- The Rust run.
-  obtain ⟨c4', hc4', hform⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-      c3 sg (by rw [h3nxt]; exact hB2)
-  rw [hrun] at hc4'
-  obtain rfl := TcpLayerArrive.ok_inj hc4'
-  rw [hst] at hform
-  obtain ⟨pos, hpos, hform⟩ := hform
-  rw [h3nxt] at hpos
-  have hbridge : decide (pos.val ≤ c.last_ack_sent.val) =
-      le32 x.seg.header.seq (UInt32.ofNat c.last_ack_sent.val) :=
-    lift_le_lastAckSent_iff_le32 hB hB2 hW hL hlas1
-      (by omega) hacc hseg.seq_toNat hpos
-  -- The two updates agree.
-  have hupd : (decide (pos.val ≤ c3.last_ack_sent.val) &&
-      (le32 (UInt32.ofNat c3.ts_recent.val) (UInt32.ofNat val.val) ||
-        decide (tsIdleLimitMs < c3.now.val - c3.recv_cold.ts_recent_at.val))) =
-      (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
-        match x.d.tsVal with
-        | none => false
-        | some v =>
-          (decide (tsIdleLimitMs < x.t - tc.lastRecordMs) || le32 tc.st.tsRecent v) &&
-          x.d.inWindow && le32 x.seg.header.seq tc.st.lastAckSent) := by
-    rw [htv', hact, hsyn, hack, hinw, hacc, h3las, h3rec, h3now, h3at, hbridge, hl, hr, ht, hlr]
-    simp only [beq_self_eq_true, Bool.not_false, Bool.and_true, Bool.true_and]
-    generalize le32 x.seg.header.seq (UInt32.ofNat c.last_ack_sent.val) = b1
-    generalize le32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat val.val) = b2
-    generalize decide (tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val) = b3
-    cases b1 <;> cases b2 <;> cases b3 <;> rfl
-  refine ⟨tc', htc', ?_⟩
-  dsimp only at hform hrec_t hrec_f
-  cases hu : (decide (pos.val ≤ c3.last_ack_sent.val) &&
-      (le32 (UInt32.ofNat c3.ts_recent.val) (UInt32.ofNat val.val) ||
-        decide (tsIdleLimitMs < c3.now.val - c3.recv_cold.ts_recent_at.val))) with
-  | true =>
-    rw [hu] at hform
-    simp only [↓reduceIte] at hform
-    rw [hu] at hupd
-    obtain ⟨v, hv1, hv2, hv3, hv4⟩ := hrec_t hupd.symm
-    rw [htv'] at hv1
-    obtain rfl := Option.some.inj hv1
-    rw [hform]
-    refine ⟨⟨hv2, by rw [hlas', hl, h3las], by rw [hv4, ht, h3now], ?_⟩, h3las, h3now⟩
-    intro h0; rw [hv3] at h0; cases h0
-  | false =>
-    rw [hu] at hform
-    simp only [Bool.false_eq_true, ↓reduceIte] at hform
-    rw [hu] at hupd
-    obtain ⟨hf1, hf2, hf3⟩ := hrec_f hupd.symm
-    rw [hform]
-    refine ⟨⟨by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩,
-      h3las, h3now⟩
-    intro h0
-    have := hf3 h0
-    rw [hf2, hlr, ht] at this
-    rw [h3now, h3at]; exact this
+  cases hst : sg.stamps with
+  | none =>
+    have hnil : x.seg.tsValues = [] := hseg.tsValues_nil_iff.mpr hst
+    have htv' : x.d.tsVal = none := by rw [htsv]; simp [rxTsVal, hon, hnil]
+    have hinv' : x.d.invalidate = false := by rw [hinv]; simp [rxInv, hnil]
+    obtain ⟨c4', hc4', hform⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        c3 sg (by rw [h3nxt]; exact hB2)
+    rw [hrun] at hc4'
+    obtain rfl := TcpLayerArrive.ok_inj hc4'
+    rw [hst] at hform
+    subst hform
+    have hnone : (peerSyn p).isNone = false := by cases h : peerSyn p <;> simp_all
+    refine ⟨{ st := tc.st, lastSegmentMs := x.t, lastRecordMs := tc.lastRecordMs }, ?_,
+      ⟨by rw [h3rec]; exact hr, by rw [h3las]; exact hl, by rw [h3at]; exact hlr,
+        fun h0 => by rw [h3now, h3at]; exact hv h0⟩, h3las, h3now⟩
+    rw [tsState_snoc_received, htc]
+    unfold rxEffect
+    rw [hnone, hts_now]
+    simp only [hinv', Bool.false_eq_true, ↓reduceIte, htv', pawsRecords, Bool.and_false]
+  | some q =>
+    obtain ⟨val, echo⟩ := q
+    have hne : x.seg.tsValues ≠ [] := fun h0 => by
+      have := (hseg.tsValues_nil_iff).mp h0; rw [hst] at this; cases this
+    have htv' : x.d.tsVal = some (UInt32.ofNat val.val) := by
+      rw [htsv]; simp [rxTsVal, hon, hseg.tsVal_head, hst]
+    have hinv' : x.d.invalidate = decide (tsIdleLimitMs < x.t - tc.lastRecordMs) := by
+      rw [hinv, ht, hlr]; simp [rxInv, rxIdle, hon, hrst, hne]
+    have hvalid_imp : tc.st.tsRecentValid = false → tsIdleLimitMs < x.t - tc.lastRecordMs := by
+      intro h0; rw [ht, hlr]; exact hv h0
+    obtain ⟨-, tc', htc', hlas', hseg', hrec_t, hrec_f⟩ :=
+      TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
+        hrst hvalid_imp hinv'
+    -- The Rust run.
+    obtain ⟨c4', hc4', hform⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        c3 sg (by rw [h3nxt]; exact hB2)
+    rw [hrun] at hc4'
+    obtain rfl := TcpLayerArrive.ok_inj hc4'
+    rw [hst] at hform
+    obtain ⟨pos, hpos, hform⟩ := hform
+    rw [h3nxt] at hpos
+    have hbridge : decide (pos.val ≤ c.last_ack_sent.val) =
+        le32 x.seg.header.seq (UInt32.ofNat c.last_ack_sent.val) :=
+      lift_le_lastAckSent_iff_le32 hB hB2 hW hL hlas1
+        (by omega) hacc hseg.seq_toNat hpos
+    -- The two updates agree.
+    have hupd : (decide (pos.val ≤ c3.last_ack_sent.val) &&
+        (le32 (UInt32.ofNat c3.ts_recent.val) (UInt32.ofNat val.val) ||
+          decide (tsIdleLimitMs < c3.now.val - c3.recv_cold.ts_recent_at.val))) =
+        (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
+          match x.d.tsVal with
+          | none => false
+          | some v =>
+            (decide (tsIdleLimitMs < x.t - tc.lastRecordMs) || le32 tc.st.tsRecent v) &&
+            x.d.inWindow && le32 x.seg.header.seq tc.st.lastAckSent) := by
+      rw [htv', hact, hsyn, hack, hinw, hacc, h3las, h3rec, h3now, h3at, hbridge, hl, hr, ht, hlr]
+      simp only [beq_self_eq_true, Bool.not_false, Bool.and_true, Bool.true_and]
+      generalize le32 x.seg.header.seq (UInt32.ofNat c.last_ack_sent.val) = b1
+      generalize le32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat val.val) = b2
+      generalize decide (tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val) = b3
+      cases b1 <;> cases b2 <;> cases b3 <;> rfl
+    refine ⟨tc', htc', ?_⟩
+    dsimp only at hform hrec_t hrec_f
+    cases hu : (decide (pos.val ≤ c3.last_ack_sent.val) &&
+        (le32 (UInt32.ofNat c3.ts_recent.val) (UInt32.ofNat val.val) ||
+          decide (tsIdleLimitMs < c3.now.val - c3.recv_cold.ts_recent_at.val))) with
+    | true =>
+      rw [hu] at hform
+      simp only [↓reduceIte] at hform
+      rw [hu] at hupd
+      obtain ⟨v, hv1, hv2, hv3, hv4⟩ := hrec_t hupd.symm
+      rw [htv'] at hv1
+      obtain rfl := Option.some.inj hv1
+      rw [hform]
+      refine ⟨⟨hv2, by rw [hlas', hl, h3las], by rw [hv4, ht, h3now], ?_⟩, h3las, h3now⟩
+      intro h0; rw [hv3] at h0; cases h0
+    | false =>
+      rw [hu] at hform
+      simp only [Bool.false_eq_true, ↓reduceIte] at hform
+      rw [hu] at hupd
+      obtain ⟨hf1, hf2, hf3⟩ := hrec_f hupd.symm
+      rw [hform]
+      refine ⟨⟨by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩,
+        h3las, h3now⟩
+      intro h0
+      have := hf3 h0
+      rw [hf2, hlr, ht] at this
+      rw [h3now, h3at]; exact this
 
 /-- RFC 7323 section 4.3 on a processed segment outside the window (the
 zero-window allowance of RFC 9293 section 3.10.7.4: the ACK is processed,
@@ -231,27 +249,40 @@ theorem tsSync_snoc_open_untaken (a : Agreed) (p : List Event) {c c3 : conn.Conn
     (htc : tsState a p = some tc) (hsync : TsSync c tc)
     (hrst : x.seg.header.flags.rst = false)
     (hinv : x.d.invalidate = rxInv c x.seg) (hinw : x.d.inWindow = rxInWin c x.seg)
-    (hout : rxInWin c x.seg = false) (hmiss : rxMissing c x.seg = false)
+    (hout : rxInWin c x.seg = false)
     (ht : x.t = c.now.val)
     (h3rec : c3.ts_recent = c.ts_recent) (h3las : c3.last_ack_sent = c.last_ack_sent)
     (h3at : c3.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at) (h3now : c3.now = c.now) :
     ∃ tc', tsState a (p ++ [.received x]) = some tc' ∧ TsSync c3 tc' := by
   obtain ⟨hr, hl, hlr, hv⟩ := hsync
-  have hne : x.seg.tsValues ≠ [] := by
-    intro h0; simp [rxMissing, hon, hrst, h0] at hmiss
-  have hinv' : x.d.invalidate = decide (tsIdleLimitMs < x.t - tc.lastRecordMs) := by
-    rw [hinv, ht, hlr]; simp [rxInv, rxIdle, hon, hrst, hne]
-  have hvalid_imp : tc.st.tsRecentValid = false → tsIdleLimitMs < x.t - tc.lastRecordMs := by
-    intro h0; rw [ht, hlr]; exact hv h0
-  obtain ⟨-, tc', htc', hlas', -, -, hrec_f⟩ :=
-    TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
-      hrst hvalid_imp hinv'
-  obtain ⟨hf1, hf2, hf3⟩ := hrec_f (by rw [hinw, hout]; cases x.d.tsVal <;> simp)
-  refine ⟨tc', htc', by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩
-  intro h0
-  have := hf3 h0
-  rw [hf2, hlr, ht] at this
-  rw [h3now, h3at]; exact this
+  cases hnil : x.seg.tsValues with
+  | nil =>
+    have hinv' : x.d.invalidate = false := by rw [hinv]; simp [rxInv, hnil]
+    have hnone : (peerSyn p).isNone = false := by cases h : peerSyn p <;> simp_all
+    refine ⟨{ st := tc.st, lastSegmentMs := x.t, lastRecordMs := tc.lastRecordMs }, ?_,
+      ⟨by rw [h3rec]; exact hr, by rw [h3las]; exact hl, by rw [h3at]; exact hlr,
+        fun h0 => by rw [h3now, h3at]; exact hv h0⟩⟩
+    rw [tsState_snoc_received, htc]
+    unfold rxEffect
+    rw [hnone, hts_now]
+    have hp : pawsRecords tc.st x.seg x.d.tsVal x.d.inWindow = false := by
+      rw [hinw, hout]; unfold pawsRecords; cases x.d.tsVal <;> simp
+    simp only [hinv', Bool.false_eq_true, ↓reduceIte, hp, Bool.and_false]
+  | cons q qs =>
+    have hne : x.seg.tsValues ≠ [] := by rw [hnil]; nofun
+    have hinv' : x.d.invalidate = decide (tsIdleLimitMs < x.t - tc.lastRecordMs) := by
+      rw [hinv, ht, hlr]; simp [rxInv, rxIdle, hon, hrst, hne]
+    have hvalid_imp : tc.st.tsRecentValid = false → tsIdleLimitMs < x.t - tc.lastRecordMs := by
+      intro h0; rw [ht, hlr]; exact hv h0
+    obtain ⟨-, tc', htc', hlas', -, -, hrec_f⟩ :=
+      TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
+        hrst hvalid_imp hinv'
+    obtain ⟨hf1, hf2, hf3⟩ := hrec_f (by rw [hinw, hout]; cases x.d.tsVal <;> simp)
+    refine ⟨tc', htc', by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩
+    intro h0
+    have := hf3 h0
+    rw [hf2, hlr, ht] at this
+    rw [h3now, h3at]; exact this
 
 end SliceTs
 
@@ -269,7 +300,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec
 
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 
 open TcpLayerTopDataGeneralGoLog (procInc)
 
@@ -423,30 +454,25 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
 #print axioms go_stage_mask
 
 /-- An accepted segment (`rxVerd = .accept`) on an open row passes the
-native timestamp check and the first check (`ChecksPass`). -/
+first check (`ChecksPass`). -/
 theorem accept_checks (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
-    (hrst : s.header.flags.rst = false) (hverd : rxVerd c s = .accept) :
-    missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg := by
+    (hverd : rxVerd c s = .accept) :
+    ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
-  have hmiss : rxMissing c s = false := by
-    cases h0 : rxMissing c s
-    · rfl
-    · simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
+    · simp [rxVerd, h0] at hverd
   have hin : rxInWin c s = true := by
     cases h0 : rxInWin c s
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
+    · simp [rxVerd, hrej, h0] at hverd
     · rfl
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  refine ⟨hm', hp', fun L W isAcc _ hL hW hacc _ => Or.inl ?_⟩
+  refine ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl ?_⟩
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
@@ -500,9 +526,9 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨hm', hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
-    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass hsyn'
       hack' hgo
   have hA : isAcc = rxInWin c arv.segment := hAcc L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
@@ -635,7 +661,6 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hsync := env.ts_sync hon' tc htc
   obtain ⟨-, -, -, -, h7, h8⟩ := (hm.ts_sync hft hon_c).2.2.2.2.2.2 tc htc
   have h3on : c3.agreed.stamps = .On := by rw [h3agr]; exact hon_c
-  have hmiss : rxMissing c arv.segment = false := (acceptOrZeroWindow_checks hverd).1
   obtain ⟨tc', htc', hsync', h4las, h4now⟩ :
       ∃ tc', tsState inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon q samp)]) = some tc' ∧
@@ -647,13 +672,13 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         tsSync_snoc_open_untaken inc.agreed inc.proto env.peer_syn env.paws hon'
           (x := openRx c c.now.val bts arv .process ceHon q samp)
           (by rw [env.ts_now]; exact hon') htc hsync hrst rfl rfl
-          (hA.symm.trans hI) hmiss rfl h3rec h3las h3at h3now
+          (hA.symm.trans hI) rfl h3rec h3las h3at h3now
       exact ⟨tc', htc', hsync', h3las, h3now⟩
     · exact
         tsSync_snoc_open_take inc.agreed inc.proto env.peer_syn env.paws hon'
           (x := openRx c c.now.val bts arv .process ceHon q samp)
           (by rw [env.ts_now]; exact hon') htc hsync hseg hsyn hack hrst rfl rfl rfl rfl
-          (hA.symm.trans hI) hmiss rfl
+          (hA.symm.trans hI) rfl
           env.next_lo env.next_lim env.wnd_le
           (by
             show arv.segment.segLen ≤ 65537

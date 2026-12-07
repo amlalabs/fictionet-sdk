@@ -236,7 +236,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         c.send.una.val < ack.val → ack.val < c.send.max.val →
         c2.state ≠ .Closed → c2.state ≠ .TimeWait →
         TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c2)
-      (hchecks : missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg)
+      (hchecks : ChecksPass iR iM eR eM c sg)
 
 /-! ## The decision of a dropped segment meets `RecvOk` -/
 
@@ -250,12 +250,11 @@ theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
     RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
-  have hsy : synced a p = true := by unfold synced; rw [env.phase]
   have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false :=
     fun x _ => crossingSynAck_false_of_synchronized a p x env.phase
   refine recvOk_open_with_throttle net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
-    (env.in_window _) env.wnd_bound ?_ hdisc ?_ hact
+    (env.in_window _) env.wnd_bound ?_ hdisc hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
     (fun _ _ h => absurd h hne)
   · have hb : (act == .process) = false := by simpa using hne
@@ -263,12 +262,6 @@ theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rw [hnc _ rfl]
     show ((act == .process || false) && _ && _) = false
     rw [hb]; rfl
-  · intro hm
-    unfold missingTs
-    show (synced a p && tsOkNow a p && !arv.segment.header.flags.rst &&
-      arv.segment.tsValues.isEmpty) = true
-    rw [hsy, env.ts_now]
-    simpa [rxMissing, Bool.and_assoc] using hm
 
 /-! ## The classifier -/
 

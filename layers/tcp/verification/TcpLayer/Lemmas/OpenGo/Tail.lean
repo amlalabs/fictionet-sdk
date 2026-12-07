@@ -291,8 +291,8 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       TcpLayerTopArriveTextIw.iwBit c' = TcpLayerTopArriveTextIw.iwBit c2 ∧
       ((c2.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
         (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) := by
-    obtain ⟨-, -, hm', hpass⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
+    obtain ⟨-, hpass⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hsyn hverd
     have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
     have noSynRecv : c2.incarnation.state ≠ .SynReceived := by
       change c2.state ≠ .SynReceived
@@ -301,9 +301,9 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := hfl ▸ hsyn
     have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := hfl ▸ hack
     refine ⟨TcpLayerTopArriveTextIw.go_tail_iw iR iM eR eM c c' c2 sg bytes sack sack_len ce _
-      hrun hrst' hm' hpass hsyn' hack' hgo noSynRecv st'.1, ?_⟩
+      hrun hrst' hpass hsyn' hack' hgo noSynRecv st'.1, ?_⟩
     have e := TcpLayerTopArriveTextGate.go_tail_bit iR iM eR eM c c' c2 sg bytes sack sack_len ce _
-      hrun hrst' hm' hpass hsyn' hack' hgo noSynRecv
+      hrun hrst' hpass hsyn' hack' hgo noSynRecv
     intro hb
     change TcpLayerTopAckStageGate.limBit c' ≠ 0
     rw [e]; exact hb

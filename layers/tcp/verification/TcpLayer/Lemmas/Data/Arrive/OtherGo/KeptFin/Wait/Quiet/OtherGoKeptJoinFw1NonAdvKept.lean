@@ -281,8 +281,8 @@ theorem fw1_kept_quiet_procRowOk
       c.send.una.val ≤ at'.val → at'.val + 1 = c.send.max.val := fun at' hs _ => (hflight at' hs).2
   have hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := fun h => by
     rw [hrr] at h; cases h
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hverd
   obtain ⟨htk, hmove, hack_owed', hrfin', hnext', hearly0, hedge', hirs', hrepU, hnow',
     hun_lo, hun_hi, -, -, -, -, -, -, -, hrows'⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin htext
@@ -341,7 +341,7 @@ theorem fw1_kept_quiet_procRowOk
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
     (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
-  have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
+  have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2
   rw [hlift] at hliftL
   have hack_eq0 : ackL = ack := (TcpLayerArrive.ok_inj hliftL).symm

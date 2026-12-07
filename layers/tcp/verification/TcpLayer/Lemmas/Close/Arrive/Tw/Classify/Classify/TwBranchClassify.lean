@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.AckTs
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Classify.TwMkStay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
-import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Miss
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Paws
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rej
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
@@ -729,7 +728,7 @@ private theorem tw_branch_ack
     (hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →
       finSeqOf segSpec ≠ UInt32.ofNat row.recv.next.val - 1)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (timestampPresent : twMiss c1 seg = false) (pawsAccepts : twPawsBool c1 seg = false)
+    (pawsAccepts : twPawsBool c1 seg = false)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (hce_of : dgCeBit dg = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
     (hce_to : ce = true → dgCeBit dg = true)
@@ -850,7 +849,7 @@ private theorem tw_branch_ack
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, and_self]
       cases sent <;>
-        simp [actCh, twChallengeSuppressed, hrst_s, hsyn_s, timestampPresent, pawsAccepts, ← available]
+        simp [actCh, twChallengeSuppressed, hrst_s, hsyn_s, pawsAccepts, ← available]
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival, actCh]
       rw [hsyn_s]; cases sent <;> simp
@@ -929,10 +928,10 @@ private theorem tw_branch_ack
             fun hav rb k => by
               have hs : sent = true := available.trans hav
               have hv1 : twVerd row c1 seg segSpec ≠ .rejectSendAck := by
-                dsimp only [twVerd, twVerdW]; rw [timestampPresent, pawsAccepts]
+                dsimp only [twVerd, twVerdW]; rw [pawsAccepts]
                 cases twInWin row segSpec <;> simp
               have hv2 : twVerd row c1 seg segSpec ≠ .dropMissingTs := by
-                dsimp only [twVerd, twVerdW]; rw [timestampPresent, pawsAccepts]
+                dsimp only [twVerd, twVerdW]; rw [pawsAccepts]
                 cases twInWin row segSpec <;> simp
               unfold challengeAnswered
               simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, actCh, hs, hv1, hv2, hrst_s, hsyn_s,
@@ -1144,7 +1143,6 @@ theorem tw_branch_classify
   rw [hred] at haow
   have hns : row2.state ≠ conn.State.SynReceived := by rw [hc1_st]; intro h; cases h
   have hack_total : ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      ¬ (row2.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) →
       ((seg.flags &&& arrive.SYN) != 0#u8) = false →
       ((seg.flags &&& arrive.ACK) != 0#u8) = true →
       ∃ step c2, arrive.Conn.arrive_ack_with
@@ -1164,7 +1162,7 @@ theorem tw_branch_classify
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               c5 seg bytes = ok c6) := by
-    intro _ _ _ _
+    intro _ _ _
     obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
       TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1200,7 +1198,7 @@ theorem tw_branch_classify
             rw [h5recv, hrecv]
             exact hc1_rxl)
         exact ⟨c6, hc6⟩
-  obtain ⟨lifted, hlifted, c'', hgen, hb_rst, hb_miss, hb_rej, hb_pass⟩ :=
+  obtain ⟨lifted, hlifted, c'', hgen, hb_rst, hb_rej, hb_pass⟩ :=
     TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1261,30 +1259,8 @@ theorem tw_branch_classify
         (rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto
           (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act)).1 ∨
       ((twMkRx row row2 now1 inc dg net bytes seg segSpec rs act).d.verdict = .dropMissingTs ∧
-        missingTs inc.agreed inc.proto (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act) = true) := by
-    intro act
-    cases hm : twMiss row2 seg
-    · left
-      show twVerd row row2 seg segSpec = _
-      have hv : twVerd row row2 seg segSpec = twVerdW row row2 seg segSpec := by
-        unfold twVerd; rw [hm]; rfl
-      rw [hv]; exact (hpaws_rxEff act).1.symm
-    · right
-      refine ⟨show twVerd row row2 seg segSpec = .dropMissingTs by unfold twVerd; rw [hm]; rfl, ?_⟩
-      dsimp only [twMiss] at hm
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hm
-      obtain ⟨⟨hrst0, hst0⟩, hnone⟩ := hm
-      have hst_on : row.agreed.stamps = conn.Stamps.On := by
-        rw [← hc1_pres.agreed]; revert hst0; cases row2.agreed.stamps <;> simp
-      have hsn : seg.stamps = none := Option.isNone_iff_eq_none.mp hnone
-      unfold missingTs
-      have htv : segSpec.tsValues = [] := by
-        have h := tsValues_head_eq hrep hstmp_s
-        rw [hsn] at h
-        cases hl : segSpec.tsValues with
-        | nil => rfl
-        | cons _ _ => rw [hl] at h; simp at h
-      simp [twMkRx, Rx.seg, dgArrival, hsy_t, hts_ok_stamps, hst_on, hfl_rst, hrst0, htv]
+        missingTs inc.agreed inc.proto (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act) = true) :=
+    fun act => Or.inl (hpaws_rxEff act).1.symm
   -- Shared `RecvOk` builder given `ActionOk`, `isSyn = false ∨ act ≠ .process`, and `act = .process → rst = false`
   have hmk_recvOk : ∀ act,
       (segSpec.isSyn = false ∨ act ≠ .process) →
@@ -1363,7 +1339,7 @@ theorem tw_branch_classify
         have hact_eq : act = .process := hact_p
         have hinw : twInWin row segSpec = true := by
           revert hacc; dsimp only [twMkRx, twVerd, twVerdW]
-          cases twMiss row2 seg <;> cases twPawsBool row2 seg <;> cases twInWin row segSpec <;> simp
+          cases twPawsBool row2 seg <;> cases twInWin row segSpec <;> simp
         dsimp only [twMkRx, Rx.ce, dgArrival] at hce
         dsimp only [twMkRx, twCeHon]; subst hact_eq; simp [hce, hrst_f, hecn_on, hinw]
   -- Shared RFC & state helpers
@@ -1514,17 +1490,6 @@ theorem tw_branch_classify
   swap
   · exact tw_branch_rst env hrst_b (hb_rst hrst_b)
   have hrst_s : segSpec.header.flags.rst = false := by rw [hfl_rst, hrst_b]
-  by_cases hmiss : row2.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none
-  · have hmiss_t : twMiss row2 seg = true := by
-      dsimp only [twMiss]; rw [hrst_b, hmiss.1, hmiss.2]; rfl
-    exact tw_branch_miss env hrst_b hmiss_t (hb_miss hrst_b hmiss.1 hmiss.2)
-  have hmiss_f : twMiss row2 seg = false := by
-    dsimp only [twMiss]; rw [hrst_b]
-    cases hs2 : row2.agreed.stamps
-    · rfl
-    · cases hss : seg.stamps
-      · exact absurd ⟨hs2, hss⟩ hmiss
-      · rfl
   by_cases hrej : twPawsBool row2 seg = true ∨
       (twInWin row segSpec = false ∧
         (decide (row2.recv.edge.val - row2.recv.next.val = 0) &&
@@ -1532,11 +1497,11 @@ theorem tw_branch_classify
           ((decide (lifted.val = row2.recv.next.val) &&
             (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
            (decide (lifted.val = row2.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))) = false)
-  · obtain ⟨h1_paws, h1_oob⟩ := hb_rej hrst_b hmiss
+  · obtain ⟨h1_paws, h1_oob⟩ := hb_rej hrst_b
       (by rcases hrej with h | ⟨h1, h2⟩
           · exact Or.inl h
           · exact Or.inr ⟨by rw [hacc_eq]; exact h1, h2⟩)
-    refine tw_branch_rej env hrst_b hmiss_f
+    refine tw_branch_rej env hrst_b
       (hrej.imp id (fun h => h.1)) ?_ h1_paws h1_oob
     intro hpf ⟨hw0, hsy0, hsq0, hurg⟩
     rcases hrej with h | ⟨-, hzw⟩
@@ -1567,7 +1532,7 @@ theorem tw_branch_classify
         · exact absurd (Or.inr ⟨h1, h2⟩) hrej
         · rfl
       · exact Or.inl rfl
-    obtain ⟨h2_syn, h2_noack, h2_ack⟩ := hb_pass hrst_b hmiss hpaws_f
+    obtain ⟨h2_syn, h2_noack, h2_ack⟩ := hb_pass hrst_b hpaws_f
       (hpass.imp (fun h => by rw [hacc_eq]; exact h) id)
     -- The segment passed: by acceptability, or by the zero-window allowance
     have hzw_spec : twInWin row segSpec = false →
@@ -1599,7 +1564,7 @@ theorem tw_branch_classify
       intro act hsync
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, hph_sync, hrst_s, Bool.and_false, Bool.false_and,
-        Bool.false_eq_true, reduceCtorEq, false_and, ↓reduceIte, twVerd, hmiss_f, twVerdW, hpaws_f]
+        Bool.false_eq_true, reduceCtorEq, false_and, ↓reduceIte, twVerd, twVerdW, hpaws_f]
       refine Or.inr ?_
       cases hinw : twInWin row segSpec
       · obtain ⟨hw0, hsy0, hsq, hurg_of⟩ := hzw_spec hinw
@@ -1621,7 +1586,7 @@ theorem tw_branch_classify
           (by rw [← htxt_s]; exact htext_le) hW_le heq
         change twInWin row segSpec = false at hf
         rw [hinw] at hf; cases hf
-    refine tw_branch_ack env hgate hfin_prev hrst_b hmiss_f hpaws_f sk' skl' ce'
+    refine tw_branch_ack env hgate hfin_prev hrst_b hpaws_f sk' skl' ce'
       hce_of hce_to h2_syn h2_noack ?_
     intro hsyn_f hack_f
     obtain ⟨step, c2a, haa, hcases⟩ := h2_ack hsyn_f hack_f

@@ -193,18 +193,14 @@ theorem synRecv_go_owed_sync
     rcases hverd with h0 | ⟨h0, -, -⟩
     · left; simp [hact, hph, hacc, h0]
     · right
-      have hmiss : rxMissing c seg = false := by
-        cases h1 : rxMissing c seg
-        · rfl
-        · simp [rxVerd, h1] at h0
       have hrej : rxPawsRej c seg = false := by
         cases h1 : rxPawsRej c seg
         · rfl
-        · simp [rxVerd, hmiss, h1] at h0
+        · simp [rxVerd, h1] at h0
       have hout : rxInWin c seg = false := by
         cases h1 : rxInWin c seg
         · rfl
-        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · simp [rxVerd, hrej, h1] at h0
       exact ⟨by simp [hact, hph, hacc, h0], hz hout⟩
   have hset : settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) =
       (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) := by

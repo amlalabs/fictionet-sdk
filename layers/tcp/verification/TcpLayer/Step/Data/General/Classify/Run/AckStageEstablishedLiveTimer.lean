@@ -64,7 +64,6 @@ theorem ack_stage_text_retransmit_with_frame
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
-    (notMissing : missingStamp c sg = false)
     (passed : ChecksPass iR iM eR eM c sg)
     (notSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -89,7 +88,7 @@ theorem ack_stage_text_retransmit_with_frame
     iR iM eR eM c afterAck sg sack sack_len advanced
   obtain ⟨step, row, actual, _, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply final c
-      run notReset hunsent notMissing passed ⟨notSyn, rfl⟩ hasAck
+      run notReset hunsent passed ⟨notSyn, rfl⟩ hasAck
   rw [advanced] at actual
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
   obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _, _, _, _, _, _, _, _, finalHold⟩ :=
@@ -117,7 +116,6 @@ theorem ack_stage_text_retransmit
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
-    (notMissing : missingStamp c sg = false)
     (passed : ChecksPass iR iM eR eM c sg)
     (notSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -132,7 +130,7 @@ theorem ack_stage_text_retransmit
       final.timers.retransmit = textOutput.timers.retransmit ∧
       final.now = textOutput.now ∧ final.rtt = textOutput.rtt := by
   obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, _⟩ :=
-    ack_stage_text_retransmit_with_frame retained run notReset notMissing passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
+    ack_stage_text_retransmit_with_frame retained run notReset passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
   exact ⟨textInput, textOutput, textRun, armed, timer, clock, rtt⟩
 
 theorem ack_stage_post_fin_retransmit
@@ -148,7 +146,6 @@ theorem ack_stage_post_fin_retransmit
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
-    (notMissing : missingStamp c sg = false)
     (passed : ChecksPass iR iM eR eM c sg)
     (notSyn : (Flags.ofNat sg.flags.val).syn = false)
     (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -162,7 +159,7 @@ theorem ack_stage_post_fin_retransmit
     AckRtoArmed c final := by
   obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState,
     _, _, _, _, _, _, hold⟩ :=
-    ack_stage_text_retransmit_with_frame retained run notReset notMissing passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
+    ack_stage_text_retransmit_with_frame retained run notReset passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
   have idle := TcpLayerTopDataProcText.arrive_text_nofin_after_fin_spec
     iR iM eR eM textInput sg bytes
     (by
@@ -237,7 +234,7 @@ theorem ack_stage_established_timer
     (established : c.state = .Established) (_fresh : c.recv.fin = false)
     (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
-    (notMissing : missingStamp c sg = false) (passed : ChecksPass bR bM rR rM c sg)
+    (passed : ChecksPass bR bM rR rM c sg)
     (notSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (advanced : arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (.Go, afterAck))
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -292,7 +289,7 @@ theorem ack_stage_established_timer
     obtain rfl := TcpLayerArrive.ok_inj chosenLift
     exact armedAfter
   obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState,
-    finalState, inputRing, inputEarly, _, inputSound, inputReopen, finalHold⟩ := ack_stage_text_retransmit_with_frame retained run notReset notMissing
+    finalState, inputRing, inputEarly, _, inputSound, inputReopen, finalHold⟩ := ack_stage_text_retransmit_with_frame retained run notReset
       passed notSyn hasAck advanced lifted increased notFull
       (by rw [afterState]; intro impossible; cases impossible) (by rw [afterState]; intro impossible; cases impossible) bound
   obtain ⟨afterRing, afterEarly⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage
@@ -328,7 +325,7 @@ theorem ack_stage_established_live_timer
     (established : c.state = .Established) (fresh : c.recv.fin = false)
     (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
-    (notMissing : missingStamp c sg = false) (passed : ChecksPass bR bM rR rM c sg)
+    (passed : ChecksPass bR bM rR rM c sg)
     (notSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
     (advanced : arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (.Go, afterAck))
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -337,7 +334,7 @@ theorem ack_stage_established_live_timer
     (noReopen : afterAck.reopen.from_tw = false)
     (live : final.state ≠ .Closed) (notTimeWait : final.state ≠ .TimeWait) :
     AckRtoArmed c final := by
-  rcases ack_stage_established_timer rows slot env established fresh run notReset notMissing passed
+  rcases ack_stage_established_timer rows slot env established fresh run notReset passed
       notSyn hasAck advanced lifted increased notFull fits noReopen with armed | ⟨waiting, _⟩ | ⟨closed, _⟩
   · exact armed
   · exact False.elim (notTimeWait waiting)

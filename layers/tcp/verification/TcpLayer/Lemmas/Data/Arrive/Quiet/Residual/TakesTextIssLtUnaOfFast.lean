@@ -749,14 +749,14 @@ theorem run_ce_false {B E : Type}
       ok (reply, c')) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len false =
       ok (reply, c') := by
-  obtain ⟨hm', hpass, hAcc⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨hpass, hAcc⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env hseg hsyn hverd
   have hfl : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   obtain ⟨L, W, isAcc, -, -, -, -, hL, hW, hacc, -⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce
-      reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
+      reply c' c2 hrun hr' hpass hsyn' hack' hgo
   have hA : isAcc = false := (hAcc L W isAcc hL hW hacc).trans hout
   subst hA
   rw [← TcpEffect.arrive_open_general_with_ce_unaccepted iR iM eR eM hL hW hacc]

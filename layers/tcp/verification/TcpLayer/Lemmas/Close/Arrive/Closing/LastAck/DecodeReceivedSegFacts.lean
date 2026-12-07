@@ -288,7 +288,6 @@ theorem lastAck_close_take_general_ticked
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hmissing : TcpLayerTopDataGeneralOpenBranch.missingStamp { row with now := now1 } sg = false)
     (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -338,7 +337,7 @@ theorem lastAck_close_take_general_ticked
   obtain ⟨ackRow, hack, -, hframe, harr, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
     laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle) hla hreset hwake0 hends
-    hrst hmissing hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
+    hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
   have hclose : LastAckCloseRel laws config i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
@@ -399,7 +398,6 @@ def FinAckedRun (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now1 : U64) : Prop :=
   (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false ∧
-  TcpLayerTopDataGeneralOpenBranch.missingStamp { row with now := now1 } sg = false ∧
   TcpLayerTopDataGeneralOpenBranch.ChecksPass
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

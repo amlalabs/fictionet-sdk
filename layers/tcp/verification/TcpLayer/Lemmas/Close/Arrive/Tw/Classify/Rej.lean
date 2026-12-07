@@ -55,7 +55,6 @@ theorem tw_branch_rej
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
     (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (hmiss_f : twMiss c1 seg = false)
     (hrej : twPawsBool c1 seg = true ∨ twInWin row segSpec = false)
     (hno_zw : twPawsBool c1 seg = false → ¬ (twRcvWnd row = 0 ∧ segSpec.header.flags.syn = false ∧
       segSpec.header.seq = twRcvNxt row ∧ segSpec.header.flags.urg = true))
@@ -91,7 +90,7 @@ theorem tw_branch_rej
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,
-        Bool.false_eq_true, reduceCtorEq, false_and, false_or, ↓reduceIte, twVerd, hmiss_f, twVerdW, hpaws, hinw_f]
+        Bool.false_eq_true, reduceCtorEq, false_and, false_or, ↓reduceIte, twVerd, twVerdW, hpaws, hinw_f]
       refine Or.inr ?_
       have hno_urg : ¬ (twRcvWnd row = 0 ∧ segSpec.header.flags.syn = false ∧
           segSpec.header.seq = twRcvNxt row ∧ segSpec.header.flags.urg = true) := hno_zw hpaws
@@ -109,7 +108,7 @@ theorem tw_branch_rej
         restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) = true := by
       unfold restartsTimeWait
       dsimp only [twMkRx, twRcvNxt, Rx.seg, dgArrival, twVerd, twVerdW]
-      rw [hmiss_f, hpaws, hinw_f, hrst_s, env.hpf_eq, env.hfl_fin, env.hfl_syn, hnr1_st, hnr1_rfin, hnr1_rnext]
+      rw [hpaws, hinw_f, hrst_s, env.hpf_eq, env.hfl_fin, env.hfl_syn, hnr1_st, hnr1_rfin, hnr1_rnext]
       have hv_ne : (PawsVerdict.outsideWindow != PawsVerdict.rejectSendAck) = true := rfl
       have ha_eq : (RxAction.replyAck == RxAction.replyAck) = true := rfl
       have ha_np : (RxAction.replyAck == RxAction.process) = false := rfl
@@ -194,10 +193,10 @@ theorem tw_branch_rej
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, twVerd, hmiss_f, twVerdW, hpaws]
+        Bool.false_eq_true, ↓reduceIte, twVerd, twVerdW, hpaws]
       exact Or.inr (by simp)
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) = false := by
-      unfold restartsTimeWait; dsimp only [twMkRx, twVerd, twVerdW]; rw [hmiss_f, hpaws]; simp
+      unfold restartsTimeWait; dsimp only [twMkRx, twVerd, twVerdW]; rw [hpaws]; simp
     refine env.hfinish_stay .replyAck (Or.inr (Or.inl rfl)) (Or.inr (by decide)) (fun h => by cases h) hact_ok ?_ (fun h => absurd h (by decide))
     subst hc2_eq
     exact env.hmk_stay .replyAck (hnr_core.with_owes_ack true true)

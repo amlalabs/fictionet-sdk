@@ -204,26 +204,22 @@ theorem kept_join_timers_fw
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail _ _ _ _ c sg bytes sack sack_len ce _ c' c2
-      hrun hr' hm hpass hsyn' hack' hgo
+      hrun hr' hpass hsyn' hack' hgo
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
   have hin : rxInWin c arv.segment = true := by
-    have hmiss : rxMissing c arv.segment = false := by
-      cases h0 : rxMissing c arv.segment
-      · rfl
-      · simp [rxVerd, h0] at hverd
     have hrej : rxPawsRej c arv.segment = false := by
       cases h0 : rxPawsRej c arv.segment
       · rfl
-      · simp [rxVerd, hmiss, h0] at hverd
+      · simp [rxVerd, h0] at hverd
     cases h0 : rxInWin c arv.segment
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
+    · simp [rxVerd, hrej, h0] at hverd
     · rfl
   have hA : isAcc = true := by
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq _ _ _ _ c

@@ -197,10 +197,9 @@ structure PeerFinGoInputsResidual : Prop where
       rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
-      (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-        TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -291,10 +290,9 @@ structure PeerFinGoInputsResidual : Prop where
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
       c'.recv.fin = true →
-      (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-        TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -408,10 +406,9 @@ structure PeerFinGoInputsResidual : Prop where
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
       c'.recv.fin = true →
-      (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-        TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -520,10 +517,9 @@ structure PeerFinGoInputsResidual : Prop where
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
       c'.recv.fin = true →
-      (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-        TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -714,7 +710,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
       (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
       hdispatch hreact hrs hstep
     obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
-      env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun hnc'
+      env hst hr' hchecks hsyn' hack' hgo hrun hnc'
     have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
       (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
       (by rw [s_agr]) (s_una ack hlift) hrtt
@@ -733,7 +729,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
     obtain ⟨_, _, _, _, _, _, hgen, hends, hncl', hnl', hnow', hdef', hadv', hrq, hcompat, -,
         hrep_none, -⟩ :=
       peerFin_closeWait_dup_step hRows hslot hmatch0 env offers hcw_st hrfin hseg hrst hsyn hack
-        hfin hchecks.1 hchecks.2 hgo hrun (sampOf c sg.stamps ack tv)
+        hfin hchecks hgo hrun (sampOf c sg.stamps ack tv)
     have hft := open_data_has_four_tuple hst
     have hnss := (open_data_state_ne hst).2.2.2.2
     obtain ⟨_, _, _, _, _, hpf, -⟩ := hmatch0.rcv_sync hft hnss
@@ -778,7 +774,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
             hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift hadv_ack hhi
             htv (hreadyE hest_st) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
-          peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
+          peerFin_go_host_fields_of_procRowOk env hst hr' hchecks hsyn' hack' hgo hrun
             hok hfour'
         exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
           (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs rfl
@@ -799,7 +795,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
               hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift
               hreadyE0 hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
           obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
-            peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
+            peerFin_go_host_fields_of_procRowOk env hst hr' hchecks hsyn' hack' hgo hrun
               hok hfour'
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong
             emitCwndRed rs hrtt_none.symm hrq
@@ -819,7 +815,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
               hlift hlo hhi htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt
               hother hat
           obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
-            peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
+            peerFin_go_host_fields_of_procRowOk env hst hr' hchecks hsyn' hack' hgo hrun
               hok hfour'
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
             (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs rfl

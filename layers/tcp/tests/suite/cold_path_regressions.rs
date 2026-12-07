@@ -5386,18 +5386,21 @@ fn make_large_host_2h() -> Host {
     .expect("arenas fit layout")
 }
 
-/// RFC 7323 §3.2: Once Timestamps are negotiated, a non-RST segment
-/// without TSopt must be silently dropped (no SND.UNA advance, no ACK owed).
+/// Accepting a non-RST segment without TSopt after Timestamps were negotiated
+/// processes the segment normally without updating TS.Recent or its recording
+/// time, while PAWS continues to check segments carrying timestamps.
 #[test]
-fn reg_missing_tsopt_silently_dropped() {
+fn reg_missing_tsopt_accepted_without_updating_ts_recent() {
     let mut a = make_large_host_2h();
     let (peer, peer_snd) = open_conn_with(&mut a, true, false, false);
     let _ = a.rows[0].send(&[1u8; 1000]).unwrap();
     let segs = drain_2h(&mut a, 300);
     let d = segs[0];
     let una_before = a.rows[0].incarnation.send.una;
+    let ts_recent_before = a.rows[0].incarnation.ts_recent;
+    let ts_recent_at_before = a.rows[0].incarnation.recv_cold.ts_recent_at;
 
-    // ACK without TSopt -> silently dropped!
+    // ACK without TSopt -> accepted, SND.UNA advances, TS.Recent unchanged.
     let ack_no_ts = build_seg_2h(
         &peer,
         80,
@@ -5411,12 +5414,93 @@ fn reg_missing_tsopt_silently_dropped() {
     );
     let _ = a.take(&peer, &ack_no_ts, Syns::Taken, 340);
     assert_eq!(
-        a.rows[0].incarnation.send.una, una_before,
-        "ACK without TSopt must be dropped"
+        a.rows[0].incarnation.send.una,
+        una_before + d.3 as u64,
+        "ACK without TSopt must be accepted and advance SND.UNA"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.ts_recent, ts_recent_before,
+        "segment without TSopt must not update TS.Recent"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.recv_cold.ts_recent_at, ts_recent_at_before,
+        "segment without TSopt must not update TS.Recent recording time"
+    );
+
+    // PAWS still rejects a subsequent segment with a stale TSval.
+    let mut stale_opts = Summary::absent();
+    stale_opts.timestamps = Some(Timestamps {
+        value: ts_recent_before.wrapping_sub(1),
+        echo: 0,
+    });
+    let stale_data = build_seg_2h(
+        &peer,
+        80,
+        19017,
+        peer_snd,
+        d.0.wrapping_add(d.3 as u32),
+        ACK,
+        65535,
+        stale_opts,
+        b"stale",
+    );
+    let rcv_before = a.rows[0].incarnation.recv.next;
+    let _ = a.take(&peer, &stale_data, Syns::Taken, 350);
+    assert_eq!(
+        a.rows[0].incarnation.recv.next, rcv_before,
+        "PAWS must still reject a stale TSval"
     );
     assert!(
-        drain_2h(&mut a, 340).is_empty(),
-        "dropMissingTs must be silent (no ACK owed)"
+        !drain_2h(&mut a, 350).is_empty(),
+        "PAWS rejection must still owe an ACK"
+    );
+}
+
+/// In FIN-WAIT-1 with Timestamps negotiated, a peer segment missing TSopt is
+/// accepted and advances SND.UNA (including acknowledging our FIN to enter
+/// FIN-WAIT-2) without updating TS.Recent.
+#[test]
+fn reg_fin_wait_1_accepts_ack_without_tsopt() {
+    let mut a = make_large_host_2h();
+    let (peer, peer_snd) = open_conn_with(&mut a, true, false, false);
+    let _ = a.rows[0].send(&[2u8; 500]).unwrap();
+    a.rows[0].close().expect("close enters FIN-WAIT-1");
+    let segs = drain_2h(&mut a, 300);
+    assert!(!segs.is_empty(), "data and FIN should be sent");
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+    let ts_recent_before = a.rows[0].incarnation.ts_recent;
+    let ts_recent_at_before = a.rows[0].incarnation.recv_cold.ts_recent_at;
+
+    // Peer sends a data + ACK segment carrying no TSopt acknowledging all data + FIN.
+    let ack_num = a.rows[0].incarnation.send.max as u32;
+    let peer_seg = build_seg_2h(
+        &peer,
+        80,
+        19017,
+        peer_snd,
+        ack_num,
+        ACK,
+        65535,
+        Summary::absent(),
+        b"peer-payload",
+    );
+    let _ = a.take(&peer, &peer_seg, Syns::Taken, 340);
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        State::FinWait2,
+        "FIN-WAIT-1 must take the ACK without TSopt and transition to FIN-WAIT-2"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.send.una, a.rows[0].incarnation.send.max,
+        "SND.UNA must advance past our FIN"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.ts_recent, ts_recent_before,
+        "TS.Recent must not change on a segment missing TSopt"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.recv_cold.ts_recent_at, ts_recent_at_before,
+        "TS.Recent timestamp must not change on a segment missing TSopt"
     );
 }
 

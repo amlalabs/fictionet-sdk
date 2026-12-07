@@ -7,19 +7,17 @@ import Library
 segment for a synchronized row (or SYN-RECEIVED), in the Rust's order:
 
 1. An `<RST>` goes to `arrive_reset` (`reset`).
-2. With Timestamps on, a segment without TSopt is dropped (RFC 7323 §3.2),
-   unless this end's SYN,ACK has not gone yet (`stampMissing`).
-3. Every other segment is read (`OpenChecks`): its length, the PAWS
+2. Every other segment is read (`OpenChecks`): its length, the PAWS
    verdict, the receive window, the acceptance test, its sequence number
    lifted to 64 bits and its SYN, ACK and URG flags.
-4. A segment PAWS rejects, or one that is not acceptable and has no
+3. A segment PAWS rejects, or one that is not acceptable and has no
    zero-window allowance, owes an ACK and is dropped; one that PAWS kept
    may still be a crossing SYN,ACK and goes to `time_wait_again`
    (`unacceptable`, with `ackOwed` and `Unacceptable`).
-5. A SYN goes to `arrive_open_syn` (`syn`); a segment without `<ACK>` is
+4. A SYN goes to `arrive_open_syn` (`syn`); a segment without `<ACK>` is
    dropped (`noAck`); an ACK before this end's SYN,ACK has gone goes to
    `ack_before_syn_ack` (`beforeSynAck`).
-6. Any other ACK goes to `arrive_ack_with`. A `Step` other than `Go` ends
+5. Any other ACK goes to `arrive_ack_with`. A `Step` other than `Go` ends
    the run, with `owes` raised by `ack_owed` (`stopped`); `Go` runs the
    rest (`go`, with `GoTail`): `heard`, the TSopt note, the ECN marks, the
    text, then what the row owes.
@@ -42,7 +40,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- What the checks past `<RST>` and the TSopt test read: whether this end's
+/-- What the checks past `<RST>` read: whether this end's
 SYN,ACK has not gone yet, the segment's length, the PAWS verdict, the
 receive window, the acceptance test, the sequence number lifted to 64 bits,
 and the SYN, ACK and URG flags. -/
@@ -74,12 +72,11 @@ not acceptable and has no zero-window allowance. -/
 def OpenReads.rejected (r : OpenReads) (next : U64) : Bool :=
   r.pawsHit || (!r.acceptable && !r.zeroWindow next)
 
-/-- The calls the checks past `<RST>` and the TSopt test made on `row`, and
+/-- The calls the checks past `<RST>` made on `row`, and
 what they answered (`r`). -/
 structure OpenChecks (row : conn.Conn B E) (seg : arrive.Seg) (r : OpenReads) : Prop where
   readRst : arrive.has seg.flags arrive.RST = ok false
   synAckUnsent : user.Conn.syn_ack_unsent iR iM eR eM row = ok r.unsent
-  stampsKept : ¬ (row.incarnation.agreed.stamps = .On ∧ seg.stamps = none ∧ r.unsent = false)
   segmentLength : arrive.segment_length seg = ok r.length
   pawsRejects : arrive.Conn.paws_rejects iR iM eR eM row seg = ok r.paws
   receiveWindow : conn.Conn.receive_window iR iM eR eM row = ok r.window
@@ -245,11 +242,6 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   | reset {row' : conn.Conn B E} (readRst : arrive.has seg.flags arrive.RST = ok true)
       (reset : arrive.Conn.arrive_reset iR iM eR eM row seg.seq = ok row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- Timestamps on, no TSopt, this end's SYN,ACK sent: dropped. -/
-  | stampMissing (readRst : arrive.has seg.flags arrive.RST = ok false)
-      (synAckUnsent : user.Conn.syn_ack_unsent iR iM eR eM row = ok false)
-      (on : row.incarnation.agreed.stamps = .On) (missing : seg.stamps = none) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row
   /-- PAWS rejects the segment, or it is not acceptable and has no
   zero-window allowance: an ACK owed (`answer`), then `Unacceptable`. -/
   | unacceptable {r : OpenReads} {row1 row' : conn.Conn B E}
@@ -418,19 +410,6 @@ private theorem paws_hit_eq (r : OpenReads) :
     (r.paws && decide (¬ r.unsent = true)) = r.pawsHit := by
   simp only [OpenReads.pawsHit, decide_not, Bool.decide_eq_true]
 
-/-- The TSopt test as the translation writes it. -/
-private theorem missing_iff (row : conn.Conn B E) (seg : arrive.Seg) (unsent : Bool) :
-    ((stampsOn row && core.option.Option.is_none seg.stamps) && decide (¬ unsent = true)) = true ↔
-      (row.incarnation.agreed.stamps = .On ∧ seg.stamps = none ∧ unsent = false) := by
-  unfold stampsOn
-  cases row.incarnation.agreed.stamps <;> cases seg.stamps <;> cases unsent <;> simp
-
-private theorem checks_kept {row : conn.Conn B E} {seg : arrive.Seg} {r : OpenReads}
-    (checks : OpenChecks iR iM eR eM row seg r) :
-    ¬ (((stampsOn row && core.option.Option.is_none seg.stamps) &&
-      decide (¬ r.unsent = true)) = true) :=
-  fun held => checks.stampsKept ((missing_iff row seg r.unsent).mp held)
-
 /-- The owed-segment test at the end of the `Go` tail as the translation
 writes it. -/
 private theorem more_owed_eq (row : conn.Conn B E) (u : U64) :
@@ -459,15 +438,6 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   have readRst : arrive.has seg.flags arrive.RST = ok false := by
     rw [readRst]; simpa using notRst
   obtain ⟨unsent, synAckUnsent, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨s, b1⟩, readStamps, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := stamps_read row s b1 readStamps
-  simp only [uncurry_apply_pair, stamps_eta] at h
-  rcases ite_ok h with ⟨missing, h⟩ | ⟨kept, h⟩
-  · obtain ⟨on, noStamp, sent⟩ := (missing_iff row seg unsent).mp missing
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    rw [sent] at synAckUnsent
-    exact .stampMissing readRst synAckUnsent on noStamp
-  have stampsKept := fun held => kept ((missing_iff row seg unsent).mpr held)
   obtain ⟨length, segmentLength, h⟩ := Library.bind_ok_inv h
   obtain ⟨paws, pawsRejects, h⟩ := Library.bind_ok_inv h
   obtain ⟨window, receiveWindow, h⟩ := Library.bind_ok_inv h
@@ -482,7 +452,7 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   subst satEq
   let r : OpenReads := ⟨unsent, length, paws, window, acc, lifted, syn, ack, urg⟩
   have checks : OpenChecks iR iM eR eM row seg r :=
-    ⟨readRst, synAckUnsent, stampsKept, segmentLength, pawsRejects, receiveWindow, acceptable,
+    ⟨readRst, synAckUnsent, segmentLength, pawsRejects, receiveWindow, acceptable,
       liftSeq, readSyn, readAck, readUrg⟩
   have test := rejected_eq row r
   rcases ite_ok h with ⟨turned, h⟩ | ⟨passed, h⟩
@@ -658,21 +628,14 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
 
 /-- The translation past the reads of `OpenChecks`, up to the unacceptable
 test, rewritten with what the checks answered. -/
-local macro "open_checked " iR:ident iM:ident eR:ident eM:ident row:ident r:ident checks:ident :
+local macro "open_checked " row:ident r:ident checks:ident :
     tactic => `(tactic| (
   unfold arrive.Conn.arrive_open_general_with
   rw [($checks).readRst, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [($checks).synAckUnsent, bind_ok]
-  refine (congrArg (fun x => Std.bind x _)
-    (?_ : _ = ok (($row).incarnation.agreed.stamps, stampsOn $row))).trans ?_
-  · unfold stampsOn; cases ($row).incarnation.agreed.stamps <;> rfl
-  rw [bind_ok]
-  simp only [uncurry_apply_pair, stamps_eta]
-  rw [ite_eq_right (checks_kept $iR $iM $eR $eM $checks)]
-  rw [($checks).segmentLength, bind_ok, ($checks).pawsRejects, bind_ok, ($checks).receiveWindow,
-    bind_ok, ($checks).acceptable, bind_ok, ($checks).liftSeq, bind_ok, ($checks).readSyn, bind_ok,
-    ($checks).readAck, bind_ok, ($checks).readUrg, bind_ok]
+  rw [($checks).synAckUnsent, bind_ok, ($checks).segmentLength, bind_ok, ($checks).pawsRejects,
+    bind_ok, ($checks).receiveWindow, bind_ok, ($checks).acceptable, bind_ok, ($checks).liftSeq,
+    bind_ok, ($checks).readSyn, bind_ok, ($checks).readAck, bind_ok, ($checks).readUrg, bind_ok]
   simp only [lift, bind_ok]
   rw [rejected_eq $row $r]))
 
@@ -688,22 +651,9 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     unfold arrive.Conn.arrive_open_general_with
     rw [readRst, bind_ok]
     simp only [↓reduceIte, reset, bind_ok]
-  | .stampMissing (readRst := readRst) (synAckUnsent := synAckUnsent) (on := on)
-      (missing := missing) .. =>
-    unfold arrive.Conn.arrive_open_general_with
-    rw [readRst, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [synAckUnsent, bind_ok]
-    refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (row.incarnation.agreed.stamps, true))).trans ?_
-    · rw [on]
-    rw [bind_ok]
-    simp only [uncurry_apply_pair, stamps_eta, missing, core.option.Option.is_none,
-      Option.isNone_none, Bool.and_self, Bool.false_eq_true, not_false_eq_true, decide_true,
-      ↓reduceIte]
   | .unacceptable (r := r) (row1 := row1) (row' := row') (checks := checks) (rejected := rejected)
       (answer := answer) (after := after) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_left rejected]
     subst answer
     match after with
@@ -722,21 +672,21 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
       · exact timeWait
       rw [bind_ok]
   | .syn (r := r) (checks := checks) (accepted := accepted) (syn := syn) (openSyn := openSyn) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_left syn, openSyn, bind_ok]
   | .noAck (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (noAck := noAck) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn),
       ite_eq_right (Bool.eq_false_iff.mp noAck)]
   | .beforeSynAck (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
       (unsent := unsent) (answer := answer) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
       ite_eq_left unsent]
     exact answer
   | .stopped (r := r) (step := step) (row1 := row1) (checks := checks) (accepted := accepted)
       (noSyn := noSyn) (ack := ack) (sent := sent) (ackWith := ackWith) (notGo := notGo) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
       ite_eq_right (Bool.eq_false_iff.mp sent), ackWith, bind_ok]
     simp only [uncurry_apply_pair]
@@ -757,7 +707,7 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     | Reset _ => rfl
   | .go (r := r) (checks := checks) (accepted := accepted) (noSyn := noSyn) (ack := ack)
       (sent := sent) (ackWith := ackWith) (tail := tail) .. =>
-    open_checked iR iM eR eM row r checks
+    open_checked row r checks
     rw [ite_eq_right (Bool.eq_false_iff.mp accepted), ite_eq_right (Bool.eq_false_iff.mp noSyn), ite_eq_left ack,
       ite_eq_right (Bool.eq_false_iff.mp sent), ackWith, bind_ok]
     simp only [uncurry_apply_pair]
@@ -906,13 +856,7 @@ theorem arrive_open_general_with_ce_unaccepted {row : conn.Conn B E} {seg : arri
     (unaccepted : arrive.acceptable row.incarnation.recv.next window seg.seq length = ok false) :
     arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes sack sackLen ce =
       arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes sack sackLen false := by
-  have eta (s : conn.Stamps) (same : row.incarnation.agreed.stamps = s) :
-      ({ row with incarnation := { row.incarnation with
-          agreed := { row.incarnation.agreed with stamps := s } } } : conn.Conn B E) = row := by
-    rw [← same]
   unfold arrive.Conn.arrive_open_general_with
-  cases hs : row.incarnation.agreed.stamps <;>
-    simp only [eta _ hs, segmentLength, receiveWindow, unaccepted, bind_ok, uncurry_apply_pair,
-      Bool.and_false, Bool.false_and]
+  simp only [segmentLength, receiveWindow, unaccepted, bind_ok, Bool.and_false, Bool.false_and]
 
 end TcpEffect

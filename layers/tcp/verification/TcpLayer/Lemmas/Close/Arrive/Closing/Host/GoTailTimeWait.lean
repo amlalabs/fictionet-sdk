@@ -216,7 +216,6 @@ theorem go_tail_timeWait (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sl
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -229,7 +228,7 @@ theorem go_tail_timeWait (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sl
     reply = .None ∧ TwEntered c' c.now := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2
-      h hr hm hpass hsyn hya hgo
+      h hr hpass hsyn hya hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   have k3 : TwKept c2 c3 := heard_tw_kept iR iM eR eM c2 c3 c2.now hc3
   have k4 : TwKept c3 c4 := by
@@ -302,7 +301,6 @@ theorem go_tail_closing (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -315,7 +313,7 @@ theorem go_tail_closing (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     reply = .None ∧ c'.state = .Closing := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     TcpLayerTopDataGeneralGo.aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2
-      h hr hm hpass hsyn hya hgo
+      h hr hpass hsyn hya hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   have k3 : TwKept c2 c3 := heard_tw_kept iR iM eR eM c2 c3 c2.now hc3
   have k4 : TwKept c3 c4 := by

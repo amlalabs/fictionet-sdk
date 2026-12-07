@@ -1233,11 +1233,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // ours exists yet, so Timestamps are not in force and the ACK is
         // judged against SND.UNA = SND.NXT = 0.
         let unsent = self.syn_ack_unsent();
-        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() & !unsent {
-            // RFC 7323 §3.2: silently drop non-RST segments missing TSopt once
-            // Timestamps were negotiated (`PawsVerdict.dropMissingTs`).
-            return Reply::None;
-        }
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg) & !unsent;
         let window = self.receive_window();

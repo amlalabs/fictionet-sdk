@@ -92,7 +92,6 @@ private theorem predicted_checks {B E : Type}
     (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (kept : ¬ (c.incarnation.agreed.stamps = .On ∧ seg.stamps = none))
     (hlen : arrive.segment_length seg = ok L)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
     (hw : conn.Conn.receive_window iR iM eR eM c = ok w)
@@ -104,7 +103,7 @@ private theorem predicted_checks {B E : Type}
   obtain ⟨hsyn, hrst, -, hurg, -, -, hackb⟩ := pred_has seg.flags hflg
   refine ⟨⟨false, L, false, w, true, p, false, true, false⟩,
     ⟨hrst, TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns),
-      fun ⟨on, missing, _⟩ => kept ⟨on, missing⟩, hlen,
+      hlen,
       (TcpLayerArrive.paws_rejects_eq iR iM eR eM c seg).trans
         ((TcpLayerArrive.paws_rejects_fields_eq iR iM eR eM c seg.flags seg.stamps).symm.trans hpaws),
       hw, hacc, hpos, hsyn, hackb, hurg⟩, ?_, rfl, rfl, rfl, rfl⟩
@@ -158,7 +157,7 @@ theorem general_go_closed_on {B E : Type}
     (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hon : c.agreed.stamps = .On) (hsome : seg.stamps.isSome = true)
+    (hon : c.agreed.stamps = .On)
     (hlen : arrive.segment_length seg = ok L)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
     (hw : conn.Conn.receive_window iR iM eR eM c = ok w)
@@ -172,8 +171,7 @@ theorem general_go_closed_on {B E : Type}
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false = ok (.None, x6) := by
   obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
-    predicted_checks iR iM eR eM c seg L w p hns hflg
-      (fun held => by rw [held.2] at hsome; exact Bool.false_ne_true hsome) hlen hpaws hw hacc hpos
+    predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
   have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
     rw [accepts]
@@ -205,10 +203,7 @@ theorem general_go_closed_off {B E : Type}
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false = ok (.None, x6) := by
   obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
-    predicted_checks iR iM eR eM c seg L w p hns hflg
-      (fun held => by
-        have both : conn.Stamps.Off = conn.Stamps.On := hoff.symm.trans held.1
-        cases both) hlen hpaws hw hacc hpos
+    predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
   have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
     rw [accepts]
@@ -228,7 +223,7 @@ theorem general_go_open_on {B E : Type}
     (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hon : c.agreed.stamps = .On) (hsome : seg.stamps.isSome = true)
+    (hon : c.agreed.stamps = .On)
     (hlen : arrive.segment_length seg = ok L)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
     (hw : conn.Conn.receive_window iR iM eR eM c = ok w)
@@ -244,8 +239,7 @@ theorem general_go_open_on {B E : Type}
       ok (.None, Owing x6 u) := by
   obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
-    predicted_checks iR iM eR eM c seg L w p hns hflg
-      (fun held => by rw [held.2] at hsome; exact Bool.false_ne_true hsome) hlen hpaws hw hacc hpos
+    predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
   have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
     rw [accepts]
@@ -281,10 +275,7 @@ theorem general_go_open_off {B E : Type}
       ok (.None, Owing x6 u) := by
   obtain ⟨-, -, -, -, -, hcwr, -⟩ := pred_has seg.flags hflg
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
-    predicted_checks iR iM eR eM c seg L w p hns hflg
-      (fun held => by
-        have both : conn.Stamps.Off = conn.Stamps.On := hoff.symm.trans held.1
-        cases both) hlen hpaws hw hacc hpos
+    predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
   have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
     rw [accepts]

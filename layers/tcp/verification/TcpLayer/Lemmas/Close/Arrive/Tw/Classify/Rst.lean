@@ -129,8 +129,8 @@ theorem tw_branch_rst
     have := env.hrx_lim
     exact rst_window_iff env.hB (by omega) env.hW_le hpos_row (by rw [← hnr_rnext]; exact hne)
   have hverd_ne : ∀ v, twVerd row c1 seg segSpec = v → v ≠ .rejectSendAck ∧ v ≠ .dropMissingTs := by
-    intro v hv; rw [← hv]; dsimp only [twVerd, twMiss, twVerdW]
-    cases twInWin row segSpec <;> simp [hrst_f, hpaws_f]
+    intro v hv; rw [← hv]; dsimp only [twVerd, twVerdW]
+    cases twInWin row segSpec <;> simp [hpaws_f]
   by_cases hseq_eq : pos = c1.recv.next
   · -- CASE 2a-i: exact-seq `<RST>` → `.reset` + `TwResetRel`
     obtain ⟨cm_r, hc2r_eq, hdef0, hsound_r⟩ := hpos_eq hseq_eq

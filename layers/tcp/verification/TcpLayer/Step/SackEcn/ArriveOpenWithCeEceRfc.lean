@@ -66,7 +66,6 @@ theorem arrive_open_with_ce_ece_rfc
     (_hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
     (hno_syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
-    (hno_missing_ts : ¬ (c.incarnation.agreed.stamps = .On ∧ seg.stamps = none))
     (hpaws_ok : arrive.Conn.paws_rejects iR iM eR eM c seg = ok false)
     (hacc : ∃ len win, arrive.segment_length seg = ok len ∧
       conn.Conn.receive_window iR iM eR eM c = ok win ∧
@@ -149,7 +148,6 @@ theorem arrive_open_with_ce_ece_rfc
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes decoded.options.sack
     decoded.options.sack_len true r1 s1).mp hgw with
   | .reset (readRst := readRst) .. => rw [rstBit] at readRst; cases ok_inj readRst
-  | .stampMissing (on := on) (missing := noStamp) .. => exact absurd ⟨on, noStamp⟩ hno_missing_ts
   | .unacceptable (checks := checks) (rejected := rejected) .. =>
     rw [(accepted checks).1] at rejected; cases rejected
   | .syn (checks := checks) (syn := syn) .. =>

@@ -99,23 +99,14 @@ theorem lastAck_closed_run_checks {B E : Type}
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hclosed : c'.state = .Closed)
     (hlim : c.recv.next.val < seq.LIMIT.val) (htext : sg.text.val ≤ 65535) :
-    TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
+    TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
   have inactive : c.state ≠ .SynReceived := by
     rw [hst]
     exact conn.State.noConfusion
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   have hne : c'.state ≠ c.state := by rw [hclosed, hst]; intro h0; cases h0
-  have hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false := by
-    cases hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg
-    · rfl
-    · have e := (TcpLayerTopDataGeneralOpenBranch.aogw_missing iR iM eR eM c sg bytes sack sack_len
-        ce reply c' h hr hunsent hm).2
-      have e2 := congrArg (fun x : conn.Conn B E => x.state) e
-      exact (hne e2).elim
-  refine ⟨hm, ?_⟩
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hfail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent hm
+    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent
   have hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := by
     cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg
     · rfl

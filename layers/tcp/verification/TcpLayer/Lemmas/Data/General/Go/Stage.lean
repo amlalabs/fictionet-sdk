@@ -680,15 +680,14 @@ answer is `rxInWin`. -/
 theorem go_checks_any {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {ce : Bool}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hsyn : seg.header.flags.syn = false)
     (hverd : AcceptOrZeroWindow c seg ce) :
-    missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg ∧
+    ChecksPass iR iM eR eM c sg ∧
       (∀ L W isAcc, arrive.segment_length sg = ok L →
         conn.Conn.receive_window iR iM eR eM c = ok W →
         arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = rxInWin c seg) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
-  obtain ⟨hmiss, hrej⟩ := acceptOrZeroWindow_checks hverd
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+  have hrej : rxPawsRej c seg = false := acceptOrZeroWindow_checks hverd
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
   have hAcc : ∀ L W isAcc, arrive.segment_length sg = ok L →
       conn.Conn.receive_window iR iM eR eM c = ok W →
@@ -698,7 +697,7 @@ theorem go_checks_any {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : Re
     rw [hW] at hW'
     obtain rfl := TcpLayerArrive.ok_inj hW'
     exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
-  refine ⟨hm', ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩, hAcc⟩
+  refine ⟨⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩, hAcc⟩
   rcases hverd with h0 | ⟨-, -, hw0, hseq⟩
   · left
     rw [hAcc L W isAcc hL hW hacc]

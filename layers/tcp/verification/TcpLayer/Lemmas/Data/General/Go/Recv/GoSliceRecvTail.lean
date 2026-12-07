@@ -157,19 +157,14 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  -- The verdict `.outsideWindow`: no missing TSopt, no PAWS rejection, outside the window.
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h0] at hverd
+  -- The verdict `.outsideWindow`: no PAWS rejection, outside the window.
   have hrej : rxPawsRej c arv.segment = false := by
     cases h0 : rxPawsRej c arv.segment
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
+    · simp [rxVerd, h0] at hverd
   have hout : rxInWin c arv.segment = false := rxInWin_of_outside hverd
   have hv1 : rxVerd c arv.segment ≠ .rejectSendAck := by rw [hverd]; intro hh; cases hh
   have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := by rw [hverd]; intro hh; cases hh
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
   have hacc_false : ∀ L W isAcc, arrive.segment_length sg = ok L →
       conn.Conn.receive_window iR iM eR eM c = ok W →
@@ -188,7 +183,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hzw.1, hsyn, hzw.2⟩
   -- The run after the ACK check: no `note_timestamp`, no CE mark.
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, -, hc4b, -, hc5b, hc6, htail⟩ :=
-    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass
+    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hpass
       hsyn' hack' hgo
   have hA : isAcc = false := hacc_false L W isAcc hL hW hacc
   have hc43 : c4 = c3 := hc4b (fun h => by rw [hA] at h; cases h)

@@ -75,7 +75,6 @@ theorem lastAck_arrive_row_closed
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (hends : ends_of net sp dp = ok ends)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hmissing : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false)
     (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
@@ -117,7 +116,7 @@ theorem lastAck_arrive_row_closed
   obtain ⟨step, ackRow, hack, hstop, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row sg bytes sack sack_len ce' reply final row run hrst hunsent hmissing hchecks
+    row sg bytes sack sack_len ce' reply final row run hrst hunsent hchecks
     ⟨hsyn, rfl⟩ hack_flag
   obtain ⟨hdrop, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin hfin
@@ -344,7 +343,6 @@ theorem lastAck_close_take_general_from_source
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hmissing : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false)
     (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
@@ -376,7 +374,7 @@ theorem lastAck_close_take_general_from_source
   obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws config
     row s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
-    hrst hmissing hchecks hsyn hack_flag hlift hin hfin reply c' run
+    hrst hchecks hsyn hack_flag hlift hin hfin reply c' run
   exact lastAck_close_take_general mem laws config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair

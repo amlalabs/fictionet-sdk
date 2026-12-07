@@ -69,7 +69,7 @@ theorem recvOk_go {B E : Type}
     (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
+    (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (ce : Bool) (hce : ce = true → arv.ce = true)
@@ -99,9 +99,7 @@ theorem recvOk_go {B E : Type}
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩
   refine recvOk_open net rb key a p c t bts arv .process (ce && ecnOn c) q samp rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
-    (env.in_window _) env.wnd_bound hhs hdisc ?_ hact hrq hrttm ?_ ?_
-  · intro hm
-    exact absurd (by simp [rxVerd, hm]) hv2
+    (env.in_window _) env.wnd_bound hhs hdisc hact hrq hrttm ?_ ?_
   · intro h
     simp only [Bool.and_eq_true] at h
     exact ⟨hce h.1, hrst⟩

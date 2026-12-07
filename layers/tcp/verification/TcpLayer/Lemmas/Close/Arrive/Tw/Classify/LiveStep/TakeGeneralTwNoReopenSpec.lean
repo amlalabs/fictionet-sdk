@@ -612,7 +612,7 @@ theorem take_general_tw_no_reopen_spec
       obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
+        row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ => hack_all _ _)
       exact ⟨c', hgen, fun bad => by rw [ineligible] at bad; cases bad⟩
     · have scope := (hst02.pres.reopen_scope_eq htw seg).trans eligible
       have old : canReopenTw row seg = false := by simp [canReopenTw, stale]

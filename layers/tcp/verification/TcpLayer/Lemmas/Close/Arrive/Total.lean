@@ -156,7 +156,7 @@ theorem arrive_open_general_with_sync_total_spec
   obtain ⟨_, _, next, receive, _⟩ :=
     arrive_open_general_with_sync_spec _ _ _ _ c seg bytes sack sackLen ce
       state.not_syn recvFloor recvLimit window text (by
-        intro _ _ _ _
+        intro _ _ _
         obtain ⟨step, ackRow, ack, noReset, onGo⟩ := sync_ack_text_input c seg sack sackLen state wf sound
         refine ⟨step, ackRow, ack, noReset _, noReset, ?_⟩
         intro go

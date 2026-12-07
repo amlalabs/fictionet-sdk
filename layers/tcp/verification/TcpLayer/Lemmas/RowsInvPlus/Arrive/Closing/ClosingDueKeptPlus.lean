@@ -763,7 +763,7 @@ theorem closing_due_kept_plus
             rw [← hfl]; exact hflags.2.1
           have hack_f : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by
             rw [← hfl]; exact hflags.2.2
-          obtain ⟨hmiss, hpass⟩ := TcpLayerTopCloseArriveClosingArms.lastAck_closed_run_checks
+          have hpass := TcpLayerTopCloseArriveClosingArms.lastAck_closed_run_checks
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             cT0 sg bytes _ _ _ .None final hla hrun hrst_f hfinal_st env.next_lim htext
@@ -801,7 +801,7 @@ theorem closing_due_kept_plus
               (dgCeBit dg) (arrivalClock after1 now1) := by
             have hrow_eq : ({ cT0 with now := arrivalClock after1 now1 } : conn.Conn Bf Rn) = cT0 := by
               rw [harr_clk1, ← hnow1]
-            refine ⟨hrst_f, hmiss, by simpa only [hrow_eq] using hpass, hsyn_f, hack_f, ack, .None,
+            refine ⟨hrst_f, by simpa only [hrow_eq] using hpass, hsyn_f, hack_f, ack, .None,
               final, hlift, ⟨hlo, hhi⟩, hfin_at, ?_⟩
             simpa only [hrow_eq, runSack, runSackLen] using hrun
           obtain ⟨x, rsE, hxt, hxb, hxarr, hact_proc, hrsEL, htrkL, hno1⟩ :=
@@ -863,7 +863,7 @@ theorem closing_due_kept_plus
             obtain ⟨step0, ackRow0, hack0, hstop0, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hmiss hpass ⟨hsyn_f, rfl⟩ hack_f
+              cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hpass ⟨hsyn_f, rfl⟩ hack_f
             obtain ⟨hdrop0, -, -, hcl0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
               laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩ hfin_at
             obtain ⟨-, hframe0⟩ := hstop0 (by rw [hdrop0]; exact arrive.Step.noConfusion)

@@ -574,7 +574,7 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
         revert hv
         unfold rxVerd
         rw [h]
-        split <;> (try split) <;> simp
+        split <;> simp
     refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_outside rb key a p _ env.phase env.time_wait
       (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
       (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrst hin ?_ rfl
@@ -600,19 +600,15 @@ theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usiz
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hhs : isHandshakeSyn p (crossingDecision c t bts arv rs.queued) = true)
     (hrst : arv.segment.header.flags.rst = false)
-    (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
+    (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (crossingDecision c t bts arv rs.queued)) :
     RecvOk net (tcpLocalConfigOf rb key) a p (crossingDecision c t bts arv rs.queued) := by
   have hsy : synced a p = true := TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase
   have hps := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase
-  have hmiss : rxMissing c arv.segment = false := by
-    cases hm : rxMissing c arv.segment
-    · rfl
-    · exact (hv2 (by simp [rxVerd, hm])).elim
   have h0 : (rxEffect a (tsState a p) p (openRx c t bts arv .replyAck false rs.queued none)).1 =
       rxVerd c arv.segment :=
     rxEffect_open_verdict a p c (openRx c t bts arv .replyAck false rs.queued none) hps env.paws
-      env.ts_now env.ts_some env.ts_sync rfl rfl rfl hmiss
+      env.ts_now env.ts_some env.ts_sync rfl rfl rfl
   have hverd : (rxEffect a (tsState a p) p (crossingDecision c t bts arv rs.queued)).1 =
       rxVerd c arv.segment := by
     cases hon : rxTsOn c

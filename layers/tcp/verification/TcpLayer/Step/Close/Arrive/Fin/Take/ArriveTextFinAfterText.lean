@@ -75,7 +75,6 @@ theorem take_general_advancing_ack_backed_fin
       mem.coreconvertAsMutSelf_RunsSliceRunInst original s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -124,7 +123,7 @@ theorem take_general_advancing_ack_backed_fin
             final.recv_buffer = beforeFin.recv_buffer)) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, quiet, outcome⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.arrive_row_advancing_ack_backed_fin_cases
-      (bufLaw laws) (runsLaw laws) s2.key env established ready endpoints arrival noRst stamp checks
+      (bufLaw laws) (runsLaw laws) s2.key env established ready endpoints arrival noRst checks
       noSyn hasAck liftAck advancing sent ring runs kept edge backed fresh lifted textLifted
       inOrder newText noFin noUrg fit
   have live : final.state = .Established ∨ final.state = .CloseWait :=

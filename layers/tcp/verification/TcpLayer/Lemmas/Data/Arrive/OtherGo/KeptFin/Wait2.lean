@@ -304,8 +304,8 @@ theorem fw2_kept_join_procRowOk
     rw [hfin0] at hs; cases hs; omega
   have hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := fun h => by
     rw [hrr] at h; cases h
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hverd
   obtain ⟨htk, hmove, hack_owed', hrfin', hnext', hearly0, hedge', hirs', hrepU, hnow',
     hun_lo, hun_hi, -, -, -, -, -, -, -, hrows'⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin htext
@@ -365,7 +365,7 @@ theorem fw2_kept_join_procRowOk
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
     (hRows.cold_mask_sound _ _ hslot) hlift hgo).recv_kept
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
-  have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
+  have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2
   have est2 : c2.state = c.state := hc2fw2.trans hfw2.symm
   have hquietc : arv.segment.header.ack = UInt32.ofNat c.send.una.val →

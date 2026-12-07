@@ -137,13 +137,9 @@ theorem nonProcExtra_of_sr_run {M : Type}
       have hv1 : x.d.verdict ≠ .rejectSendAck := by
         show rxVerd c arv.segment ≠ .rejectSendAck
         have hr : arv.segment.header.flags.rst = true := hrs
-        simp [rxVerd, rxMissing, rxPawsRej, hr]
+        simp [rxVerd, rxPawsRej, hr]
         split <;> nofun
-      have hv2 : x.d.verdict ≠ .dropMissingTs := by
-        show rxVerd c arv.segment ≠ .dropMissingTs
-        have hr : arv.segment.header.flags.rst = true := hrs
-        simp [rxVerd, rxMissing, rxPawsRej, hr]
-        split <;> nofun
+      have hv2 : x.d.verdict ≠ .dropMissingTs := rxVerd_ne_dropMissingTs c arv.segment
       have haok := syncedAction_of_admitted (hrecv rfl) hdisc env.phase env.time_wait hv1 hv2 (.inl hrs)
       have hn : x.d.rcvNxt = rxRcvNxt c := rfl
       have ht0 : x.d.throttled = false := hthrF
@@ -204,12 +200,9 @@ theorem nonProcExtra_of_sr_run {M : Type}
       · obtain ⟨c1, howe, rfl⟩ := a2 hq' (by rw [hsub]; exact hw)
         have hv1 : x.d.verdict ≠ .rejectSendAck := by
           show rxVerd c arv.segment ≠ .rejectSendAck
-          simp [rxVerd, rxMissing, rxPawsRej, hrs]
+          simp [rxVerd, rxPawsRej, hrs]
           split <;> nofun
-        have hv2 : x.d.verdict ≠ .dropMissingTs := by
-          show rxVerd c arv.segment ≠ .dropMissingTs
-          simp [rxVerd, rxMissing, rxPawsRej, hrs]
-          split <;> nofun
+        have hv2 : x.d.verdict ≠ .dropMissingTs := rxVerd_ne_dropMissingTs c arv.segment
         exact nonProcExtra_of_challenge_owe howe ht hwin0 hcnt0 (fun hav rb0 k0 =>
           challengeAnswered_sr_rst rb0 k0 env.phase
             (hact_of_avail hav hrs hq hw) hv1 hv2 hrs)
@@ -217,16 +210,9 @@ theorem nonProcExtra_of_sr_run {M : Type}
         exact ⟨rfl, Or.inl rfl⟩
   · have hr' : (Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
-    by_cases hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = true
-    · obtain ⟨_, rfl⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_missing iR iM eR eM c sg bytes
-        sack sack_len ce .None c' hgen hr' hunsent hm
-      exact ⟨rfl, Or.inl rfl⟩
-    · have hm' : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false := Bool.eq_false_iff.mpr hm
-      have hmiss : rxMissing c arv.segment = false := by
-        rw [← TcpLayerTopDataGeneralRxBridge.missingStamp_eq c hseg hrs]; exact hm'
-      obtain ⟨L, W, isAcc, ls, hL, hW', hacc, hls, hpaws_case, hout_case⟩ :=
+    · obtain ⟨L, W, isAcc, ls, hL, hW', hacc, hls, hpaws_case, hout_case⟩ :=
         TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce .None c'
-          hgen hr' hunsent hm'
+          hgen hr' hunsent
       obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
       obtain rfl := ok_inj (hW'.symm.trans hW'')
       have hacc_eq : isAcc = rxInWin c arv.segment :=
@@ -240,10 +226,8 @@ theorem nonProcExtra_of_sr_run {M : Type}
         have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
         have hv1 : x.d.verdict ≠ .rejectSendAck := by
           show rxVerd c arv.segment ≠ .rejectSendAck
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> nofun
-        have hv2 : x.d.verdict ≠ .dropMissingTs := by
-          show rxVerd c arv.segment ≠ .dropMissingTs
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> nofun
+          unfold rxVerd; rw [hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> nofun
+        have hv2 : x.d.verdict ≠ .dropMissingTs := rxVerd_ne_dropMissingTs c arv.segment
         by_cases hgo : isAcc = true ∨ TcpLayerTopDataGeneralOpenBranch.zeroWindowAllow c sg W ls = true
         · have hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
             refine ⟨hp', fun L' W'' isAcc' ls' hL' hW''' hacc' hls' => ?_⟩
@@ -259,7 +243,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
               · rw [← hacc_eq]; exact hg
               · obtain ⟨-, hsy0, -⟩ := hzw_iff.mp hg; rw [hss] at hsy0; cases hsy0
             obtain ⟨_, hsy1⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_syn_handled iR iM eR eM c sg
-              bytes sack sack_len ce .None c' hgen hr' hunsent hm' hpass hsyn
+              bytes sack sack_len ce .None c' hgen hr' hunsent hpass hsyn
             obtain ⟨htwcase, hpascase, _⟩ :=
               TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
             have hst' : c'.state = .SynReceived := hstate'.trans hst
@@ -335,7 +319,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
             by_cases hack : (Flags.ofNat sg.flags.val).ack = true
             · obtain ⟨step, c2, hstep, hng, hgo_txt⟩ :=
                 TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce
-                  .None c' c hgen hr' hunsent hm' hpass hpost hack
+                  .None c' c hgen hr' hunsent hpass hpost hack
               have hsh : c.agreed.send_shift.val ≤ 14 := env.send_shift
               obtain ⟨ack, _, hout, hrst_a, hproc⟩ :=
                 TcpLayerTopHandshakeSynRecvClassifyAck.arrive_ack_with_syn_recv_spec
@@ -394,7 +378,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 exact ⟨rfl, Or.inl rfl⟩
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               obtain ⟨_, rfl⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_no_ack iR iM eR eM c sg bytes
-                sack sack_len ce .None c' c hgen hr' hunsent hm' hpass hpost hack'
+                sack sack_len ce .None c' c hgen hr' hunsent hpass hpost hack'
               exact ⟨rfl, Or.inl rfl⟩
         · have hgo' : isAcc = false ∧ TcpLayerTopDataGeneralOpenBranch.zeroWindowAllow c sg W ls = false :=
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),

@@ -145,7 +145,6 @@ theorem peerFin_closeWait_dup_row_clauses
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
     (_hverd : rxVerd c arv.segment = .accept)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -223,7 +222,7 @@ theorem peerFin_closeWait_dup_row_clauses
   have hncl : c.state ≠ .Closed := (open_data_state_ne hopen).1
   obtain ⟨hcw', -, hrep', hbuf', -, htk, -, hends', -, -, -, -, -, -, -, -, -, hacc_owes⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
-      hack hfin hm hpass hgo hrun none
+      hack hfin hpass hgo hrun none
   obtain ⟨hack', howes'⟩ := hacc_owes
   have hready : RowReadyOrDeferred c' := Or.inl howes'
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by

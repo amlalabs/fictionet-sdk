@@ -258,8 +258,8 @@ theorem peerFin_est_kept_adv_procRowOk
     obtain ⟨ackL, hliftL, -, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
     rw [hlift] at hliftL
     rw [TcpLayerArrive.ok_inj hliftL]; exact hhi
-  obtain ⟨hm, hpass⟩ :=
-    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  have hpass :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hverd
   obtain ⟨htk, hcw_st, hack_owed', hrfin', hnext', hearly0, hedge', hirs', hrepU, hnow',
     hun_lo, hun_hi, -, -, -, -, -, -, -, hrows'⟩ :=
     kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
@@ -565,7 +565,7 @@ theorem peerFin_est_kept_adv_procRowOk
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
   have hc2tw : c2.state ≠ .TimeWait := by rw [hc2est]; intro h0; cases h0
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
-  have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
+  have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2
   have hes_eq : ¬ advEntered c c2 ack → es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++
       [Entry.congestion x.t cv] ++

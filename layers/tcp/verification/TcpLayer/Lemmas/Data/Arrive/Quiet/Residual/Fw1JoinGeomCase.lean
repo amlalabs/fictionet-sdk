@@ -158,11 +158,11 @@ from these modules:
      `established_same_third`, from `RowRecovery.flight_cover`
      whenever `c'.send_cold.ep_seg_budget.val ≤ 1`.
    - `rxVerd_accept_or_outsideWindow`, `outsideWindow_zeroWindow_of_actionOk`,
-     `open_go_missingStamp_and_checksPass`, `receiveQueueOk_of_untaken_or_nil`,
+     `open_go_checksPass`, `receiveQueueOk_of_untaken_or_nil`,
      `open_data_peerFinSeq_isSome_eq_recv_fin`, `open_data_ourFinAcked_eq`,
      `open_data_crossingAckCompatible`, and `other_go_procOut_of_procRowOk`:
      universal `other_go` discharges for `.outsideWindow` (zero-window allowance +
-     `missingStamp = false` + `ChecksPass`), `ReceiveQueueOk`, `peerFinSeq.isSome = c.recv.fin`,
+     `ChecksPass`), `ReceiveQueueOk`, `peerFinSeq.isSome = c.recv.fin`,
      `ourFinAcked`, host fields from `ProcRowOk`, `CrossingAckCompatible`, RTT witness, and
      `old_ack_deadlines`.
 

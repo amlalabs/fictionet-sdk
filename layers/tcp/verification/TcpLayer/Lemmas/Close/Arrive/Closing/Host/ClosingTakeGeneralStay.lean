@@ -106,22 +106,15 @@ theorem closing_arrive_row_timeWait
   intro useWith sack sack_len ce' reply final run
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hB2 : row.recv.next.val < 2 ^ 62 := by have := env.next_lim; omega
-  -- The verdict `.accept`: no missing TSopt, no PAWS rejection, in the window.
-  have hrst_s : seg.header.flags.rst = false := by rw [hsr.flags]; exact hrst
-  have hmiss : TcpLayerTopDataGeneralRx.rxMissing row seg = false := by
-    cases h0 : TcpLayerTopDataGeneralRx.rxMissing row seg
-    · rfl
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, h0] at hverd
+  -- The verdict `.accept`: no PAWS rejection, in the window.
   have hrej : TcpLayerTopDataGeneralRx.rxPawsRej row seg = false := by
     cases h0 : TcpLayerTopDataGeneralRx.rxPawsRej row seg
     · rfl
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, hmiss, h0] at hverd
+    · simp [TcpLayerTopDataGeneralRx.rxVerd, h0] at hverd
   have hinw : TcpLayerTopDataGeneralRx.rxInWin row seg = true := by
     cases h0 : TcpLayerTopDataGeneralRx.rxInWin row seg
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, hmiss, hrej, h0] at hverd
+    · simp [TcpLayerTopDataGeneralRx.rxVerd, hrej, h0] at hverd
     · rfl
-  have hm' : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false := by
-    rw [TcpLayerTopDataGeneralRxBridge.missingStamp_eq row hsr hrst_s]; exact hmiss
   have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects row sg = false := by
     rw [TcpLayerTopDataGeneralRxBridge.pawsRejects_eq row hsr]; exact hrej
   have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
@@ -172,7 +165,7 @@ theorem closing_arrive_row_timeWait
   obtain ⟨hnone, htwF⟩ := go_tail_timeWait mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row ackRow final sg bytes sack sack_len ce' reply
-    run hrst hm' hpass hsyn hack_flag hrun hacc_true htw2 h15 hrfin env.next_lim
+    run hrst hpass hsyn hack_flag hrun hacc_true htw2 h15 hrfin env.next_lim
   -- The route: `arrive_row_with` runs `arrive_open_general_with` on this branch.
   have htick : TcpLayerTopDataGeneralRowWith.rowTick
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -344,22 +337,15 @@ theorem closing_arrive_row_stay
   intro useWith sack sack_len ce' reply final run
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hB2 : row.recv.next.val < 2 ^ 62 := by have := env.next_lim; omega
-  -- The verdict `.accept`: no missing TSopt, no PAWS rejection, in the window.
-  have hrst_s : seg.header.flags.rst = false := by rw [hsr.flags]; exact hrst
-  have hmiss : TcpLayerTopDataGeneralRx.rxMissing row seg = false := by
-    cases h0 : TcpLayerTopDataGeneralRx.rxMissing row seg
-    · rfl
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, h0] at hverd
+  -- The verdict `.accept`: no PAWS rejection, in the window.
   have hrej : TcpLayerTopDataGeneralRx.rxPawsRej row seg = false := by
     cases h0 : TcpLayerTopDataGeneralRx.rxPawsRej row seg
     · rfl
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, hmiss, h0] at hverd
+    · simp [TcpLayerTopDataGeneralRx.rxVerd, h0] at hverd
   have hinw : TcpLayerTopDataGeneralRx.rxInWin row seg = true := by
     cases h0 : TcpLayerTopDataGeneralRx.rxInWin row seg
-    · simp [TcpLayerTopDataGeneralRx.rxVerd, hmiss, hrej, h0] at hverd
+    · simp [TcpLayerTopDataGeneralRx.rxVerd, hrej, h0] at hverd
     · rfl
-  have hm' : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false := by
-    rw [TcpLayerTopDataGeneralRxBridge.missingStamp_eq row hsr hrst_s]; exact hmiss
   have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects row sg = false := by
     rw [TcpLayerTopDataGeneralRxBridge.pawsRejects_eq row hsr]; exact hrej
   have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
@@ -411,7 +397,7 @@ theorem closing_arrive_row_stay
   obtain ⟨hnone, hclF⟩ := go_tail_closing mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row ackRow final sg bytes sack sack_len ce' reply
-    run hrst hm' hpass hsyn hack_flag hrun hacc_true hcl2 h15 hrfin env.next_lim
+    run hrst hpass hsyn hack_flag hrun hacc_true hcl2 h15 hrfin env.next_lim
   -- The route: `arrive_row_with` runs `arrive_open_general_with` on this branch.
   have htick : TcpLayerTopDataGeneralRowWith.rowTick
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

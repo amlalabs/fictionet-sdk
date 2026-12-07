@@ -212,7 +212,7 @@ inductive OutcomePlus (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
         TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
         (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
-      (hchecks : missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg)
+      (hchecks : ChecksPass iR iM eR eM c sg)
 
 theorem challenge_answered_of_available
     (a : Agreed) (p : List Event) (c after_ch : conn.Conn B E) (rs : ReceiveState)

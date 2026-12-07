@@ -346,7 +346,6 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hverd : rxMissing c arv.segment = true → missingTs a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = true)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrq : ReceiveQueueOk a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
@@ -371,12 +370,7 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     · exact optionChoice_head _
   · show rxVerd c arv.segment = (rxEffect a (tsState a p) p x).1 ∨
       (rxVerd c arv.segment = .dropMissingTs ∧ missingTs a p x = true)
-    cases hm : rxMissing c arv.segment with
-    | true =>
-      right
-      exact ⟨by simp [rxVerd, hm], hverd hm⟩
-    | false =>
-      left
-      exact (rxEffect_open_verdict a p c x hps hpaws hts_now hts_some hts_sync rfl rfl rfl hm).symm
+    left
+    exact (rxEffect_open_verdict a p c x hps hpaws hts_now hts_some hts_sync rfl rfl rfl).symm
 
 end TcpLayerTopHandshakeSynRecvClassifyRfc

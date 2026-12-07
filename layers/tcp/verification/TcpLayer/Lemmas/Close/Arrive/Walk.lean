@@ -72,10 +72,6 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     rw [TcpLayerHas.has_eq, Bool.eq_false_iff.mpr rst]
   obtain ⟨unsent, unsentRun⟩ : ∃ u, user.Conn.syn_ack_unsent iR iM eR eM c = ok u :=
     ⟨_, TcpLayerArrive.syn_ack_unsent_spec iR iM eR eM c⟩
-  by_cases missing : c.incarnation.agreed.stamps = .On ∧ seg.stamps = none ∧ unsent = false
-  · obtain ⟨on, noStamp, sent⟩ := missing
-    rw [sent] at unsentRun
-    exact ⟨_, _, .stampMissing readRst unsentRun on noStamp⟩
   obtain ⟨len, lenRun, lenVal⟩ := segment_length_spec_sync seg text
   have lenBound : len.val ≤ 65537 := by
     rw [lenVal]
@@ -87,7 +83,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
   obtain ⟨pos, posRun, _⟩ := ok_of_spec
     (lift_seq_spec c.incarnation.recv.next seg.seq (by rwa [← limit]))
   obtain ⟨r, checks⟩ : ∃ r, TcpEffect.OpenChecks iR iM eR eM c seg r :=
-    ⟨⟨unsent, len, _, wnd, acc, pos, _, _, _⟩, readRst, unsentRun, missing, lenRun,
+    ⟨⟨unsent, len, _, wnd, acc, pos, _, _, _⟩, readRst, unsentRun, lenRun,
       paws_rejects_spec iR iM eR eM c seg, wndRun, accRun, posRun, TcpLayerHas.has_eq _ _,
       TcpLayerHas.has_eq _ _, TcpLayerHas.has_eq _ _⟩
   by_cases rejected : r.rejected c.incarnation.recv.next = true

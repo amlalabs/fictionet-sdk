@@ -47,7 +47,7 @@ open TcpLayerArrive (ok_inj)
 section C2Keep
 open TcpLayerTopDataGeneralGo
 open TcpLayerArrive (bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass zeroWindowAllow)
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass zeroWindowAllow)
 open TcpProtoSpec.SackRecovery
 open TcpLayerTopDataProcText
 open TcpLayerTopDataGeneralRxRecv TcpLayerTopDataGeneralOpenBranch

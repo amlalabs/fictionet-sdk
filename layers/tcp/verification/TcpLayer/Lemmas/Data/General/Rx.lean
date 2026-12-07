@@ -82,11 +82,6 @@ a non-<RST> segment, and TS.Recent older than the idle limit. -/
 def rxInv (c : conn.Conn B E) (s : Segment) : Bool :=
   rxTsOn c && !s.header.flags.rst && !s.tsValues.isEmpty && rxIdle c
 
-/-- A non-<RST> segment without TSopt once Timestamps are on (RFC 7323
-section 3.2). -/
-def rxMissing (c : conn.Conn B E) (s : Segment) : Bool :=
-  rxTsOn c && !s.header.flags.rst && s.tsValues.isEmpty
-
 /-- PAWS R1 rejects: a non-<RST> segment whose TSval is before a valid
 TS.Recent. -/
 def rxPawsRej (c : conn.Conn B E) (s : Segment) : Bool :=
@@ -97,41 +92,37 @@ def rxPawsRej (c : conn.Conn B E) (s : Segment) : Bool :=
 
 /-- The PAWS and window verdict. -/
 def rxVerd (c : conn.Conn B E) (s : Segment) : PawsVerdict :=
-  if rxMissing c s then .dropMissingTs
-  else if rxPawsRej c s then .rejectSendAck
+  if rxPawsRej c s then .rejectSendAck
   else if rxInWin c s then .accept
   else .outsideWindow
+
+/-- `rxVerd` never yields `.dropMissingTs`. -/
+theorem rxVerd_ne_dropMissingTs (c : conn.Conn B E) (s : Segment) :
+    rxVerd c s ≠ .dropMissingTs := by
+  unfold rxVerd; split <;> [decide; split <;> decide]
 
 /-- An accepted segment lies in the receive window (`rxVerd`, RFC 9293 section 3.10.7.4). -/
 theorem rxInWin_of_accept {c : conn.Conn B E} {seg : Segment}
     (hverd : rxVerd c seg = .accept) : rxInWin c seg = true := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c seg = false := by
     cases h0 : rxPawsRej c seg
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
+    · simp [rxVerd, h0] at hverd
   cases h0 : rxInWin c seg
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
+  · simp [rxVerd, hrej, h0] at hverd
   · rfl
 
 /-- A segment let through by the zero-window allowance (`rxVerd = .outsideWindow`) lies outside
 the receive window. -/
 theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
     (hverd : rxVerd c seg = .outsideWindow) : rxInWin c seg = false := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
   have hrej : rxPawsRej c seg = false := by
     cases h0 : rxPawsRej c seg
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
+    · simp [rxVerd, h0] at hverd
   cases h0 : rxInWin c seg
   · rfl
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
+  · simp [rxVerd, hrej, h0] at hverd
 
 /-- The verdicts that reach the ACK and text stages of an open row: acceptable, or outside the
 window with RFC 9293 section 3.10.7.4's zero-window allowance ("If the RCV.WND is zero, no
@@ -152,23 +143,17 @@ theorem acceptOrZeroWindow_verd {c : conn.Conn B E} {seg : Segment} {ce : Bool}
   · exact Or.inl h
   · exact Or.inr h
 
-/-- An accepted segment, or one of the zero-window allowance, passes the missing-TSopt and PAWS
-tests. -/
+/-- An accepted segment, or one of the zero-window allowance, passes PAWS. -/
 theorem acceptOrZeroWindow_checks {c : conn.Conn B E} {seg : Segment} {ce : Bool}
     (hverd : AcceptOrZeroWindow c seg ce) :
-    rxMissing c seg = false ∧ rxPawsRej c seg = false := by
+    rxPawsRej c seg = false := by
   have hv : rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
     rcases hverd with h | ⟨h, -⟩
     · exact Or.inl h
     · exact Or.inr h
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
-  refine ⟨hmiss, ?_⟩
   cases h0 : rxPawsRej c seg
   · rfl
-  · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
+  · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
 
 /-- The TSecr kept for the stricter <RST> test: the first one an <RST> carries. -/
 def rxRstEcho (s : Segment) : Option UInt32 :=
@@ -230,22 +215,18 @@ private theorem rxEffect_on (a : Agreed) (p : List Event) (x : Rx) (tc : TsConn)
   rw [hnone, hts_now, hpaws]
   rfl
 
-/-- The verdict `rxEffect` gives a segment on an open row that is not missing
-its TSopt is `rxVerd`'s. -/
+/-- The verdict `rxEffect` gives a segment on an open row is `rxVerd`'s. -/
 theorem rxEffect_open_verdict (a : Agreed) (p : List Event) (c : conn.Conn B E) (x : Rx)
     (hps : (peerSyn p).isSome = true) (hpaws : a.pawsEnabled = true)
     (hts_now : tsOkNow a p = rxTsOn c)
     (hts_some : rxTsOn c = true → (tsState a p).isSome = true)
     (hts_sync : rxTsOn c = true → ∀ tc, tsState a p = some tc → TsSync c tc)
     (hin : x.d.inWindow = rxInWin c x.seg) (htv : x.d.tsVal = rxTsVal c x.seg)
-    (hinv : x.d.invalidate = rxInv c x.seg)
-    (hnm : rxMissing c x.seg = false) :
+    (hinv : x.d.invalidate = rxInv c x.seg) :
     (rxEffect a (tsState a p) p x).1 = rxVerd c x.seg := by
   have hnone : (peerSyn p).isNone = false := by
     cases h : peerSyn p <;> simp_all
   unfold rxVerd
-  rw [hnm]
-  simp only [Bool.false_eq_true, ↓reduceIte]
   cases hon : rxTsOn c with
   | false =>
     have hrej : rxPawsRej c x.seg = false := by simp [rxPawsRej, hon]
@@ -270,35 +251,38 @@ theorem rxEffect_open_verdict (a : Agreed) (p : List Event) (c : conn.Conn B E) 
       rw [hrej]
       simp only [paws, hrst, ↓reduceIte, Bool.false_eq_true, hin]
     | false =>
-      have hne : x.seg.tsValues ≠ [] := by
-        intro h0; simp [rxMissing, hon, hrst, h0] at hnm
-      obtain ⟨v, rest, hcons⟩ : ∃ v rest, x.seg.tsValues.map (·.1) = v :: rest := by
-        cases hl : x.seg.tsValues with
-        | nil => exact absurd hl hne
-        | cons q qs => exact ⟨q.1, qs.map (·.1), by simp⟩
-      have htv' : x.d.tsVal = some v := by rw [htv]; simp [rxTsVal, hon, hcons]
-      have hinv' : x.d.invalidate = rxIdle c := by
-        rw [hinv]; simp [rxInv, hon, hrst, hne]
-      have hrej : rxPawsRej c x.seg = (lt32 v (UInt32.ofNat c.ts_recent.val) && !rxIdle c) := by
-        simp [rxPawsRej, hon, hrst, hcons]
-      rw [hrej, htv', hinv']
-      cases hidle : rxIdle c with
-      | true =>
-        simp only [↓reduceIte, paws, hrst, Bool.false_eq_true, Bool.false_and, Bool.not_true,
-          Bool.and_false, hin]
-        cases rxInWin c x.seg <;> simp
-        split <;> rfl
-      | false =>
-        have hval : tc.st.tsRecentValid = true := by
-          cases hv : tc.st.tsRecentValid
-          · have h1 := hvalid hv
-            simp only [rxIdle, decide_eq_false_iff_not] at hidle
-            exact absurd h1 hidle
-          · rfl
-        simp only [Bool.false_eq_true, ↓reduceIte, paws, hrst, hval, Bool.true_and, hrec,
-          Bool.not_false, Bool.and_true, hin]
-        cases lt32 v (UInt32.ofNat c.ts_recent.val) <;> cases rxInWin c x.seg <;> simp
-        split <;> rfl
+      cases hl : x.seg.tsValues with
+      | nil =>
+        have htv' : x.d.tsVal = none := by rw [htv]; simp [rxTsVal, hon, hl]
+        have hrej : rxPawsRej c x.seg = false := by simp [rxPawsRej, hon, hrst, hl]
+        rw [hrej, htv']
+        simp only [Bool.false_eq_true, ↓reduceIte, paws, hrst, hin]
+      | cons q qs =>
+        have hne : x.seg.tsValues ≠ [] := by rw [hl]; nofun
+        have hcons : x.seg.tsValues.map (·.1) = q.1 :: qs.map (·.1) := by rw [hl]; rfl
+        have htv' : x.d.tsVal = some q.1 := by rw [htv]; simp [rxTsVal, hon, hcons]
+        have hinv' : x.d.invalidate = rxIdle c := by
+          rw [hinv]; simp [rxInv, hon, hrst, hne]
+        have hrej : rxPawsRej c x.seg = (lt32 q.1 (UInt32.ofNat c.ts_recent.val) && !rxIdle c) := by
+          simp [rxPawsRej, hon, hrst, hcons]
+        rw [hrej, htv', hinv']
+        cases hidle : rxIdle c with
+        | true =>
+          simp only [↓reduceIte, paws, hrst, Bool.false_eq_true, Bool.false_and, Bool.not_true,
+            Bool.and_false, hin]
+          cases rxInWin c x.seg <;> simp
+          split <;> rfl
+        | false =>
+          have hval : tc.st.tsRecentValid = true := by
+            cases hv : tc.st.tsRecentValid
+            · have h1 := hvalid hv
+              simp only [rxIdle, decide_eq_false_iff_not] at hidle
+              exact absurd h1 hidle
+            · rfl
+          simp only [Bool.false_eq_true, ↓reduceIte, paws, hrst, hval, Bool.true_and, hrec,
+            Bool.not_false, Bool.and_true, hin]
+          cases lt32 q.1 (UInt32.ofNat c.ts_recent.val) <;> cases rxInWin c x.seg <;> simp
+          split <;> rfl
 
 /-- A segment that is not processed leaves the row's timestamp facts true of
 the new timestamp state (the row's clock `c'.now` past the arrival time and

@@ -279,7 +279,7 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   have hsy : synced a p = true := synced_of_sr a p env.phase
   refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv hsy
     (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv
-    env.rcv_next (env.in_window _) env.wnd_bound ?_ hdisc ?_ hact
+    env.rcv_next (env.in_window _) env.wnd_bound ?_ hdisc hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
     (fun _ _ h => absurd h hne)
   · have hb : (act == .process) = false := by simpa using hne
@@ -287,12 +287,6 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     rw [hnc]
     show ((act == .process || false) && _ && _) = false
     rw [hb]; rfl
-  · intro hm
-    unfold missingTs
-    show (synced a p && tsOkNow a p && !arv.segment.header.flags.rst &&
-      arv.segment.tsValues.isEmpty) = true
-    rw [hsy, env.ts_now]
-    simpa [rxMissing, Bool.and_assoc] using hm
 
 /-! ## The SYN's position -/
 

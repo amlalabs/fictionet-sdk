@@ -292,7 +292,7 @@ theorem lastAck_fin_acked_due
   have hla0 : row0.state = .LastAck := hstate0.trans hlaR
   -- the run and the endpoint log
   have hacked := acked0
-  obtain ⟨hrst, hmissing, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
+  obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hacked dg src dst net bytes decoded sg harrival
   obtain ⟨segSpec, hrec_net, hfl_s, hack_s, hsrcp_s, hdstp_s⟩ :=
     TcpLayerTopCloseArriveClosingLastAck.decode_received_seg_facts hdec hseg
@@ -398,7 +398,7 @@ theorem lastAck_fin_acked_due
   obtain ⟨step, ackRow, hack, hstop, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 sg bytes _ _ _ reply final row0 hrun hrst hunsent0 hmissing hchecks
+    row0 sg bytes _ _ _ reply final row0 hrun hrst hunsent0 hchecks
     ⟨hsyn, rfl⟩ hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf0 env hla0 hreset0 (now1 := now1) (by rw [hrow0now]) hack hlift hin hfin

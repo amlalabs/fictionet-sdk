@@ -155,7 +155,6 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
@@ -226,21 +225,21 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   constructor
   · rcases hverd with hverd | hverd
-    · refine peerFin_ts_sync hRows hslot hopen hmatch0 env hseg hrst hsyn hack hverd hm hpass hgo
+    · refine peerFin_ts_sync hRows hslot hopen hmatch0 env hseg hrst hsyn hack hverd hpass hgo
         hrun htk hnow' hedge' hnext_ge hnss' ?_ ceHon q samp hes
       intro _ c4b c5b c6b hs5 hr5 hc6b h54a h54b h54c hc'eqb
       have hk := hkeep_text c5b c6b hs5 hr5 hc6b
       rw [hc'eqb]
       exact ⟨hk.1.trans h54a, hk.2.1.trans h54b, hk.2.2.1.trans h54c⟩
     · -- The zero-window allowance: processed, not taken (RFC 7323 section 4.3 records nothing).
-      refine peerFin_ts_sync_outside hopen hmatch0 env hseg hrst hsyn hack hverd hm hpass hgo
+      refine peerFin_ts_sync_outside hopen hmatch0 env hseg hrst hsyn hack hverd hpass hgo
         hrun htk hnow' hedge' hnext_ge ?_ ceHon q samp hes
       intro c5b c6b hs5 hr5 hc6b
       have hk := hkeep_text c5b c6b hs5 hr5 hc6b
       exact ⟨hk.1, hk.2.1, hk.2.2.1, by rw [hk.2.2.2.2, hs5, hcw2]; intro h; cases h⟩
   · intro hoff0
     obtain ⟨_, _, isAcc, c3a, c4a, c5a, c6a, -, -, -, hc3a, hc4aa, hc4ba, hc5aa, hc5ba, hc6a, htaila⟩ :=
-      aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
+      aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
     obtain ⟨hc5shape, -⟩ := pre_text_shape_any (by rw [hrecv2]; exact env.next_lim)
       hc3a hc4aa hc4ba hc5aa hc5ba
     have hk6 := hkeep_text c5a c6a (by rw [hc5shape]) (by rw [hc5shape]; exact hrecv2) hc6a

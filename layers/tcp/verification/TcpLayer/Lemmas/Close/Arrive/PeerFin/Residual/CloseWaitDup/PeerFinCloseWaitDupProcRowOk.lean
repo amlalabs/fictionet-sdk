@@ -182,10 +182,9 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
-    (hchecks : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
     (hactOk : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -283,7 +282,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   obtain ⟨hcw_st, hrecv', hrep', hbuf_cw, hearly_eq, htk, hgen, _, _, _, hnow', _, _, hrq, _, _, _,
     howes_acc⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
-      hack hfin hchecks.1 hchecks.2 hgo hrun samp
+      hack hfin hchecks hgo hrun samp
   have hack_owed' : c'.ack_owed = true := howes_acc.1
   have howes' : c'.owes = true := howes_acc.2
   obtain ⟨hcms', hrt_c2, hrt_ack, _, htw_far, htwf_false, hrto_fl, hpers_fl, hpers_w, hut_v, hidle_pos,
@@ -291,7 +290,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos', hhop', hkam', hutm', hon_pr,
       hos_eq, hpa_eq⟩ :=
     peerFin_closeWait_dup_timers hRows hNB hslot hcs_nm hmatch0 env hcw hrfin hseg hrst hsyn hack
-      hfin hchecks.1 hchecks.2 hgo hrun hclk
+      hfin hchecks hgo hrun hclk
   obtain ⟨-, -, -, -, -, g_iss, g_max, g_uge, g_un, g_nm, -, -, -, -, -, -, -, g_agr, g_ends,
       g_has, g_lastw, g_set⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
@@ -777,7 +776,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         linarith [hr0', hrto_old]
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_closeWait_dup_ts_and_probes (l' := l ++ r_evs)
     (nm' := slotRecordId at_ c) (m := m) (es := es) hRows hslot hmatch0 env hcw hrfin hseg hrst hsyn
-    hack hfin hverd hchecks.1 hchecks.2 hgo hrun htk hnow' (by rw [hrecv']) (by rw [hrecv'])
+    hack hfin hverd hchecks hgo hrun htk hnow' (by rw [hrecv']) (by rw [hrecv'])
     (by rw [hcw_st]; intro h; cases h) (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp hes
   have hpr0 : c'.probes_unanswered = 0#u8 := by
     cases hid : c.idle with
@@ -830,7 +829,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       hes hack_owed' (by rw [hrecv']) (by rw [hrecv'])
   have hrecv_f := peerFin_closeWait_dup_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (bts := bts) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0 env offers hcw hrfin hseg hrst hsyn hack hfin
-    hchecks.1 hchecks.2 hgo hrun samp hes
+    hchecks hgo hrun samp hes
   have hsamp_ok := (TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs hRows hslot hmatch0 env
     hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv).1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []
   have hpf_some : (peerFinSeq inc.agreed inc.proto).isSome = true := by
@@ -875,7 +874,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           x.d.ceHonored = (ce0 && ecnOn c) := by
         rcases hverd with hv | hv
         · refine ⟨(if sackUsed c decoded sg arv.ce then arv.ce else false),
-            peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+            peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks hgo hrun
               (by rw [hrecv2]; exact env.next_lim) hfromtw2, ?_⟩
           show (arv.ce && rxInWin c arv.segment && ecnOn c) = _
           rw [rxInWin_of_accept hv, Bool.and_true]
@@ -885,7 +884,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
               TcpLayerTopDataArriveQuietInputs.sackUsed_ce_back c decoded sg arv.ce hc hecn)).symm
         · refine ⟨false,
             peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack hfin hv
-              hchecks.1 hchecks.2 hgo hrun, ?_⟩
+              hchecks hgo hrun, ?_⟩
           show (arv.ce && rxInWin c arv.segment && ecnOn c) = (false && ecnOn c)
           simp only [rxInWin_of_outside hv, Bool.and_false, Bool.false_and]
       by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
@@ -947,7 +946,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           x.d.ceHonored = (ce0 && ecnOn c) := by
         rcases hverd with hv | hv
         · refine ⟨(if sackUsed c decoded sg arv.ce then arv.ce else false),
-            peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+            peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks hgo hrun
               (by rw [hrecv2]; exact env.next_lim) hfromtw2, ?_⟩
           show (arv.ce && rxInWin c arv.segment && ecnOn c) = _
           rw [rxInWin_of_accept hv, Bool.and_true]
@@ -957,7 +956,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
               TcpLayerTopDataArriveQuietInputs.sackUsed_ce_back c decoded sg arv.ce hc hecn)).symm
         · refine ⟨false,
             peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack hfin hv
-              hchecks.1 hchecks.2 hgo hrun, ?_⟩
+              hchecks hgo hrun, ?_⟩
           show (arv.ce && rxInWin c arv.segment && ecnOn c) = (false && ecnOn c)
           simp only [rxInWin_of_outside hv, Bool.and_false, Bool.false_and]
       have hestAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
@@ -997,11 +996,11 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       have hru : c'.ecn.reduced_until = c2.ecn.reduced_until := by
         rcases hverd with hv | hv
         · exact TcpLayerTopStreamClosedPeerFin.ru_of_tail
-            (peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+            (peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks hgo hrun
               (by rw [hrecv2]; exact env.next_lim) hfromtw2)
         · exact TcpLayerTopStreamClosedPeerFin.ru_of_tail
             (peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack hfin hv
-              hchecks.1 hchecks.2 hgo hrun)
+              hchecks hgo hrun)
       exact TcpLayerTopStreamClosedPeerFin.sc_pin
         (x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
           (sampOf c sg.stamps ack tv)) env hmatch0 hrec.2.1 hft hntw hnsr hncl hnss hestL hiu hseg
@@ -1069,12 +1068,12 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         · obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
           have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
               (hRows.cold_mask_sound _ _ hslot) hlift0 hgo).recv_kept
-          have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+          have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks hgo hrun
             (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
           rw [htail]
           exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1
         · have htail := peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack
-            hfin hv hchecks.1 hchecks.2 hgo hrun
+            hfin hv hchecks hgo hrun
           rw [htail]
           exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_c2))
@@ -1085,12 +1084,12 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         · obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
           have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
               (hRows.cold_mask_sound _ _ hslot) hlift0 hgo).recv_kept
-          have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+          have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks hgo hrun
             (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
           rw [htail]
           exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1
         · have htail := peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack
-            hfin hv hchecks.1 hchecks.2 hgo hrun
+            hfin hv hchecks hgo hrun
           rw [htail]
           exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_c2))

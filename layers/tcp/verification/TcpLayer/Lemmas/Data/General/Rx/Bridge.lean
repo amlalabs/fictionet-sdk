@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Scoreboard
 the two (flags, SEG.SEQ, SEG.ACK, SEG.WND, text length, the first TSopt). Under it:
 
 * `pawsRejects_eq`: the Rust PAWS verdict is `rxPawsRej`;
-* `missingStamp_eq`: the Rust missing-TSopt test is `rxMissing` (non-<RST>);
 * `acceptable_eq`: the Rust acceptability test is `rxInWin`;
 * `zeroWindowAllow_iff`: the Rust zero-window allowance is RFC 9293 section
   3.10.7.4's, at RCV.NXT (ACK or URG) or RCV.NXT + 1 (ACK);
@@ -87,22 +86,6 @@ theorem pawsRejects_eq (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : 
         simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
         omega
   · simp
-
-theorem missingStamp_eq (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : SegRel sg s)
-    (hr : s.header.flags.rst = false) :
-    missingStamp c sg = rxMissing c s := by
-  unfold missingStamp rxMissing rxTsOn
-  rw [hr]
-  have e := h.tsValues_nil_iff
-  cases hs : sg.stamps with
-  | none =>
-    have : s.tsValues = [] := e.mpr hs
-    cases hst : c.agreed.stamps <;> simp [this, core.option.Option.is_none]
-  | some p =>
-    have : s.tsValues ≠ [] := fun h0 => by have := e.mp h0; rw [hs] at this; cases this
-    cases hl : s.tsValues with
-    | nil => exact absurd hl this
-    | cons q qs => cases hst : c.agreed.stamps <;> simp [core.option.Option.is_none]
 
 theorem segLen_eq {sg : arrive.Seg} {s : Segment} (h : SegRel sg s) (L : U64)
     (hL : arrive.segment_length sg = ok L) :
