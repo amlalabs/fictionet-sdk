@@ -31,7 +31,7 @@ theorem v4_fragment_spec
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
-    (hot : v4.taken p = ok (some h))
+    (hot : v4.taken_ingress p = ok (some h))
     (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val))
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
     (hnwh : ¬ Whole4 (wire p.val))
@@ -45,12 +45,14 @@ theorem v4_fragment_spec
     (hsrc : h.source.val = v4Src (wire p.val))
     (hdst : h.destination.val = v4Dst (wire p.val)) :
     ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s q now t link p a s' := by
+  have allowed := taken_source_route_allowed hot
   have hstep_drop_frag : ∀ q' : Whole.State,
       FragDrop4 (hostOf c e4 e6 g4 g6) q' (wire p.val) →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.recv4 (wire p.val) (castOf link) .none) q' :=
     fun q' hd =>
-      ⟨⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh (acceptedAcquiring4_whole hc.1)⟩,
-        fun hc => hnwh hc.2.2.1, fun _ => hd, rfl⟩
+      ⟨Or.inl ⟨allowed,
+        ⟨fun hc => hnwh hc.left.right.left, fun hc => hnwh (acceptedAcquiring4_whole hc.left)⟩,
+        fun hc => hnwh hc.right.right.left, fun _ => hd⟩, rfl⟩
   have hlen_p : (wire p.val).length = p.length := wire_length p.val
   have hhl_tl : h.header_len.val ≤ h.total_len.val := by rw [hhl, htl]; exact hwf.fields.header_le_total
   have htl_le : h.total_len.val ≤ p.length := by rw [htl, ← hlen_p]; exact hwf.fields.total_le_len
@@ -345,7 +347,7 @@ theorem v4_fragment_spec
       fun hunf_new => StepFrag4Facts.step (r' := r_new) {
         held_none := hinv.heldNone
         well_formed := hwf
-        clean := hclean
+        clean := ⟨hclean, allowed⟩
         addressed := haddr
         not_whole := hnwh
         aligned := haligned
@@ -356,7 +358,7 @@ theorem v4_fragment_spec
       fun hfin => StepFrag4Facts.step (r' := r_new) {
         held_none := hinv.heldNone
         well_formed := hwf
-        clean := hclean
+        clean := ⟨hclean, allowed⟩
         addressed := haddr
         not_whole := hnwh
         aligned := haligned

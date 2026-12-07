@@ -403,6 +403,36 @@ fn echo_request(data: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn ipv4_source_routes_are_discarded_before_delivery_or_reply() {
+    for kind in [131, 137] {
+        let with_route = |mut packet: Vec<u8>| {
+            // The pointer is past the only hop, so the source route is complete.
+            packet.splice(20..20, [kind, 7, 8, 10, 0, 0, 9, 0]);
+            packet[0] = 0x47;
+            let length = packet.len() as u16;
+            packet[2..4].copy_from_slice(&length.to_be_bytes());
+            packet[10..12].fill(0);
+            let sum = internet(&packet[..28]);
+            packet[10..12].copy_from_slice(&sum.to_be_bytes());
+            packet
+        };
+
+        let mut host = ip();
+        let datagram = with_route(v4(17, YOU, ME, &[0, 1, 0, 2, 0, 8, 0, 0]));
+        assert!(matches!(arrive4(&mut host, &datagram), Arrival::Done));
+
+        let echo = with_route(v4(1, YOU, ME, &echo_request(b"hi")));
+        assert!(matches!(arrive4(&mut host, &echo), Arrival::Done));
+        assert!(host.prepare(0).is_none());
+
+        let mut acquiring = unaddressed();
+        acquiring.set_acquiring4(true);
+        let offer = with_route(offer_to(0x0a00_0005));
+        assert!(matches!(arrive4(&mut acquiring, &offer), Arrival::Done));
+    }
+}
+
+#[test]
 fn an_echo_from_this_network_is_not_answered() {
     // RFC 1122 3.2.1.3: {0, n} is a source only, never a reply's
     // destination.

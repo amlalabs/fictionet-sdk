@@ -100,18 +100,22 @@ theorem v4_arrive_spec
     ∃ a s', V4ArrivePost mem c e4 e6 g4 g6 s q now t link p a s' := by
   have htc : t = max (min now.val (U64.max - 1)) s.host.now.val := by omega
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
+  obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   cases ot with
   | none =>
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-      ⟨⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.1.1, hc.1.2.1⟩⟩,
-        fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩,
-        fun hf => absurd ⟨hf.1, hf.2.1⟩ htaken, rfl⟩
+    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q := by
+      by_cases allowed : SourceRouteAllowed4 ipChoices (wire p.val)
+      · exact ⟨Or.inl ⟨allowed,
+          ⟨fun hc => htaken ⟨hc.left.left, hc.left.right.right.right, allowed⟩,
+           fun hc => htaken ⟨hc.left.left, hc.left.right.left, allowed⟩⟩,
+          fun hc => htaken ⟨hc.right.left, hc.right.right.right.right, allowed⟩,
+          fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ htaken⟩, rfl⟩
+      · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial, rfl,
       s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
         Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
   | some h =>
-    obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken
+    obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
         hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) h.source h.destination link)

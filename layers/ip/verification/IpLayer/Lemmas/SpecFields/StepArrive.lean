@@ -24,26 +24,26 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
 /-- The facts of a `recv4` step (RFC 791 3.3, RFC 1122 3.4), by name. -/
 structure StepRecv4Facts (cfg : HostConfig) (ch : Choices) (q : State) (p : List UInt8)
     (link : StackBoundary.LinkCast) (out : Upward) (q' : State) : Prop where
-  recv : Recv4WithAcquiring cfg q.acquiring4 p link out ch.timestampOption
-  not_accepted_icmp : ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption)
-  frag_dropped : (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p)
+  receive : (SourceRouteAllowed4 ch p ∧
+    Recv4WithAcquiring cfg q.acquiring4 p link out ch.timestampOption ∧
+    ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption) ∧
+    (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p)) ∨
+    (¬ SourceRouteAllowed4 ch p ∧ out = .none)
   state_eq : q' = q
 
 /-- `Step` on `.recv4`, read by name. -/
 theorem step_recv4_facts {cfg : HostConfig} {ch : Choices} {q : State} {p : List UInt8}
     {link : StackBoundary.LinkCast} {out : Upward} {q' : State}
     (hview : Step cfg ch q (.recv4 p link out) q') :
-    StepRecv4Facts cfg ch q p link out q' := by
-  obtain ⟨x_recv, x_not_accepted_icmp, x_frag_dropped, x_state_eq⟩ := hview
-  exact ⟨x_recv, x_not_accepted_icmp, x_frag_dropped, x_state_eq⟩
+    StepRecv4Facts cfg ch q p link out q' :=
+  { receive := hview.left, state_eq := hview.right }
 
 /-- `Step` on `.recv4`, from its named facts. -/
 theorem StepRecv4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {p : List UInt8}
     {link : StackBoundary.LinkCast} {out : Upward} {q' : State}
     (hview : StepRecv4Facts cfg ch q p link out q') :
-    Step cfg ch q (.recv4 p link out) q' := by
-  obtain ⟨x_recv, x_not_accepted_icmp, x_frag_dropped, x_state_eq⟩ := hview
-  exact ⟨x_recv, x_not_accepted_icmp, x_frag_dropped, x_state_eq⟩
+    Step cfg ch q (.recv4 p link out) q' :=
+  ⟨hview.receive, hview.state_eq⟩
 
 /-- The facts of a `recv6` step (RFC 8200 4), by name. -/
 structure StepRecv6Facts (cfg : HostConfig) (ch : Choices) (q : State) (p : List UInt8)
@@ -101,7 +101,7 @@ structure StepIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     (owe : List StackBoundary.Frame) (q' : State) (paths : HostPaths)
     (owed' : List StackBoundary.Frame) : Prop where
   icmp_protocol : FictionetSpec.Ip.v4Protocol p = 1
-  accepted : Accepted4 cfg p link ch.timestampOption
+  accepted : Accepted4 cfg p link ch.timestampOption ∧ SourceRouteAllowed4 ch p
   recv_icmp : RecvIcmp4 cfg p link out ch.timestampOption
   answer : Answer4 cfg ch now q.paths p link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'

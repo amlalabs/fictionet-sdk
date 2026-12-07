@@ -1,5 +1,7 @@
 import IpLayer.Effect.V4.SourceAllowedByPrefix4
 import Ipv4Decode
+import IpLayer.Effect.V4.SourceRouted
+import IpLayer.Effect.V4.TakenIngress
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.WireSpec
@@ -354,17 +356,16 @@ structure TakenPost (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header) : Prop w
   source_eq : h.source.val = v4Src (wire p.val)
   destination_eq : h.destination.val = v4Dst (wire p.val)
 
-/-- `v4.taken p` accepts iff `WellFormed4 (wire p.val) ∧ Clean4 (wire p.val)`,
-returning every decoded IPv4 header field and `V4HeaderTrusted`. -/
+/-- The decoder reads a validated IPv4 header for an internally stored datagram. -/
 theorem taken_spec (p : Slice U8) :
     v4.taken p ⦃ r =>
       match r with
       | none => ¬ (WellFormed4 (wire p.val) ∧ Clean4 (wire p.val))
       | some h => TakenPost p h ⦄ := by
+  unfold v4.taken
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hmin : fictionet_proto_ip.ipv4.HEADER_MIN = 20#usize := by
     unfold fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  unfold v4.taken
   have hdec_step :
       fictionet_proto_ip.ipv4.decode p fictionet_proto_ip.ip.Direction.Deliver =
       (if Slice.len p < 20#usize then ok (.Err .Truncated)
@@ -642,6 +643,38 @@ theorem taken_spec (p : Slice U8) :
         obtain ⟨q, hq⟩ := herr
         rcases hq with h | h | h | h | h <;>
           (change Ipv4HasError (wire p.val) _ at h; dsimp only [Ipv4HasError, Ipv4OptionsError] at h; rw [hframe_empty] at h; simp at h)
+
+/-- The IPv4 host reads valid headers that carry no source route. -/
+theorem taken_ingress_spec (p : Slice U8) :
+    v4.taken_ingress p ⦃ r =>
+      match r with
+      | none => ¬ (WellFormed4 (wire p.val) ∧ Clean4 (wire p.val) ∧
+          (options4 (wire p.val)).any sourceRoute = false)
+      | some h => TakenPost p h ∧ (options4 (wire p.val)).any sourceRoute = false ⦄ := by
+  obtain ⟨parsed, run, spec⟩ := ok_of_spec (taken_spec p)
+  cases parsed with
+  | none =>
+    rw [(IpEffect.taken_ingress_effect p none).mpr (.invalid run), WP.spec_ok]
+    intro accept
+    exact spec ⟨accept.left, accept.right.left⟩
+  | some h =>
+    have routeRun := IpEffect.source_routed_eq h p spec.well_formed spec.header_len_eq
+    cases routed : (options4 (wire p.val)).any sourceRoute with
+    | false =>
+      rw [routed] at routeRun
+      rw [(IpEffect.taken_ingress_effect p (some h)).mpr (.accepted run routeRun), WP.spec_ok]
+      exact ⟨spec, rfl⟩
+    | true =>
+      rw [routed] at routeRun
+      rw [(IpEffect.taken_ingress_effect p none).mpr (.blocked run routeRun), WP.spec_ok]
+      simp
+
+/-- Successful ingress supplies the route decision required by the native profile. -/
+theorem taken_source_route_allowed {p : Slice U8} {h : fictionet_proto_ip.ipv4.Header}
+    (run : v4.taken_ingress p = ok (some h)) : SourceRouteAllowed4 ipChoices (wire p.val) := by
+  have accepted := taken_ingress_spec p
+  rw [run, WP.spec_ok] at accepted
+  exact accepted.right
 
 /-! ## `v4.Host.addressed4` against `Addressed4 (hostOf c e4 e6)` -/
 

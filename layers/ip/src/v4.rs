@@ -30,6 +30,15 @@ fn taken(p: &[u8]) -> Option<V4> {
     }
 }
 
+/// Reads an incoming header after applying the host's source-route policy.
+#[cfg_attr(not(feature = "small"), inline(always))]
+fn taken_ingress(p: &[u8]) -> Option<V4> {
+    let Some(h) = taken(p) else {
+        return None;
+    };
+    if source_routed(&h, p) { None } else { Some(h) }
+}
+
 /// Whether the datagram `h` describes is a fragment: More Fragments, or a
 /// nonzero Fragment Offset.
 #[cfg_attr(not(feature = "small"), inline(always))]
@@ -207,7 +216,7 @@ pub fn arrive<'a, M: Memory>(
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
-    let Some(h) = taken(p) else {
+    let Some(h) = taken_ingress(p) else {
         return Arrival::Done;
     };
     let cast = ip.host.addressed4(h.source, h.destination, link);
@@ -224,6 +233,36 @@ pub fn arrive<'a, M: Memory>(
     deliver(&mut ip.host, now, &h, arrived, p)
 }
 
+/// Whether the validated IPv4 header carries a loose or strict source route.
+#[cold]
+#[inline(never)]
+fn source_routed(h: &V4, p: &[u8]) -> bool {
+    if h.header_len <= HEADER {
+        return false;
+    }
+    let options = &p[HEADER..h.header_len];
+    let mut at = 0;
+    while at < options.len() {
+        let kind = options[at];
+        if kind == 0 {
+            return false;
+        }
+        if kind == 1 {
+            at += 1;
+            continue;
+        }
+        if at + 1 >= options.len() {
+            return false;
+        }
+        if (kind == 131) | (kind == 137) {
+            return true;
+        }
+        let len = options[at + 1] as usize;
+        at += if len < 2 { 2 } else { len };
+    }
+    false
+}
+
 /// A datagram `addressed4` found not destined for the host while a
 /// binding acquires its address: handed up for that binding when the host
 /// takes it for the acquisition ([`Host::acquired4`]), else discarded
@@ -236,7 +275,7 @@ fn acquired<'a, M: Memory>(
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
     // Read again here, off the path every datagram takes.
-    let Some(h) = taken(p) else {
+    let Some(h) = taken_ingress(p) else {
         return Arrival::Done;
     };
     if !host.acquired4(&h, link) {
@@ -543,7 +582,7 @@ fn icmp<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Read again here rather than handed over: the datagram path keeps its
     // header in registers.
-    let Some(h) = taken(d) else {
+    let Some(h) = taken_ingress(d) else {
         return Arrival::Done;
     };
     let message = &d[h.header_len..h.total_len];
@@ -888,7 +927,7 @@ fn fragment<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Read again here rather than handed over: taking `&h` would spill V4
     // to the stack on the non-fragmented datagram hot path.
-    let Some(h) = taken(p) else {
+    let Some(h) = taken_ingress(p) else {
         return Arrival::Done;
     };
     let more = h.more_fragments;

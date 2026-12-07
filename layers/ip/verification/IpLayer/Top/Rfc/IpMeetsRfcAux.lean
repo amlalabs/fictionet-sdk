@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.IpRefusedV6
@@ -200,7 +201,10 @@ theorem ip_meets_rfc_aux
                       simp only [Whole.whole, Machines.Rfc.ofSteps] at hup
                       cases out0 with
                       | none | transport _ _ => cases hup
-                      | error _ _ => exact hstep.1.elim
+                      | error _ _ =>
+                        rcases (step_recv4_facts hstep).receive with accepted | refused
+                        · exact accepted.right.left
+                        · cases refused.right
                     | icmp4 _ _ _ _ _ _ | frag4 _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _

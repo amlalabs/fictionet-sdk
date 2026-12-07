@@ -117,6 +117,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
 
 /-- The host choices fixed by `layers/ip`. -/
 def ipHostChoices : Whole.Choices where
+  rejectSourceRoute4 := true
   timestamps := false
   timestampOption := true
   recognizes6 := fun _ => false

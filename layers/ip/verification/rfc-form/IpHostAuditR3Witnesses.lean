@@ -388,7 +388,7 @@ theorem r3_c1_positive_frag4_first :
     unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
   have hm : (piece4 frag4a).more = true := by
     unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
-  refine ⟨rfl, hwf, hcl, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
+  refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
   simp [r4a, hm]
 
 /-- Positive witness 2: a valid first IPv6 fragment transitions cleanly via
@@ -540,7 +540,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
     have hm : (piece4 frag4a).more = true := by
       unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
     simp [r4a, hm]
   have hstep2 : Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
     have hwf : WellFormed4 frag4b := by
@@ -559,7 +559,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold piece4 frag4b frag4bHdr udp16Payload; decide +kernel
     have hf : (piece4 frag4b).finish = 16 := by
       unfold piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, r4ab, Or.inr ⟨r4a, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, ?_, ?_, ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab⟩, ?_⟩⟩
     · simp [q4aInit, hkeq]
     · decide +kernel
@@ -796,7 +796,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       unfold Aligned piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
     have hm : (piece4 icmp4Frag0).more = true := by
       unfold piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
     simp [rIcmp4a, hm]
   have hstep2 : Step testCfg testCh qIcmp4a (.frag4 5 icmp4Frag1 .unicast) qIcmp4abHeld := by
     have hwf : WellFormed4 icmp4Frag1 := by
@@ -818,7 +818,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       unfold piece4 icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
     have hf : (piece4 icmp4Frag1).finish = 16 := by
       unfold piece4 Fragment.finish icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, rIcmp4ab, Or.inr ⟨rIcmp4a, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4ab, Or.inr ⟨rIcmp4a, ?_, ?_, ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg icmp4Frag0 .unicast, finished_rIcmp4ab⟩, ?_⟩⟩
     · simp [qIcmp4a, hkeq]
     · decide +kernel
@@ -1379,7 +1379,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold Aligned piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
     have hm : (piece4 ecnFrag0).more = true := by
       unfold piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
     simp [rEcn0, hm]
   have hstep2 : Step testCfg testCh qEcn0 (.frag4 5 ecnFrag1 .unicast) qEcn01Held := by
     have hwf : WellFormed4 ecnFrag1 := by
@@ -1398,7 +1398,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold piece4 ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
     have hf : (piece4 ecnFrag1).finish = 16 := by
       unfold piece4 Fragment.finish ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, hcl, had, hnw, hal, rEcn01, Or.inr ⟨rEcn0, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn01, Or.inr ⟨rEcn0, ?_, ?_, ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg ecnFrag0 .unicast, finished_rEcn01⟩, ?_⟩⟩
     · simp [qEcn0, hkeq]
     · decide +kernel
@@ -2124,7 +2124,7 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         intro h; simp only [Icmp4HasError, dReq, h1] at h; exact h.2.2 rfl
       | shortQuote =>
         intro h; simp only [Icmp4HasError, dReq, h0] at h; omega
-    refine ⟨hreqProto, hreqAcc, hrecvIcmp, pmtu576Paths, [], ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
+    refine ⟨hreqProto, ⟨hreqAcc, trivial⟩, hrecvIcmp, pmtu576Paths, [], ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
       List.Forall₂.nil,
       by
         have hk : icmpType (payload4 echoReq600) ≠ 3 := by rw [hreqPayload]; decide +kernel
@@ -2839,23 +2839,26 @@ theorem r3_m2_positive_recv4_ts_false :
   have hdst : destination4 tsOverflowDatagram4 = hostIp4 := by
     unfold tsOverflowDatagram4 hostIp4; decide +kernel
   refine ⟨rfl, received4 testCfg tsOverflowDatagram4 .unicast (some hostIp4) [hostIp4],
-    Or.inl ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
-      by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
-    (fun h => by omega),
-    (fun h => absurd hacc.2.1 h.2.2.2),
+    Or.inl ⟨trivial,
+      Or.inl ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
+        by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
+      (fun h => by omega),
+      (fun h => absurd hacc.right.left h.right.right.right)⟩,
     rfl⟩
 
 /-- Negative witness: with the same `testCh` (`timestampOption = false`),
 silently dropping that datagram (`out = .none`) is REJECTED by `Step.recv4`. -/
 theorem r3_m2_negative_recv4_ts_false_drop_rejected :
     ¬ Step testCfg testCh initState (.recv4 tsOverflowDatagram4 .unicast .none) initState := by
-  rintro ⟨hrecv, _, _, _⟩
-  have hacc : Accepted4 testCfg tsOverflowDatagram4 .unicast testCh.timestampOption := by
-    unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
-      ChecksumVerifies testCfg testCh tsOverflowDatagram4 hostIp4 dirBcast4
-    decide +kernel
-  exact hrecv.1 ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
-    by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
+  intro step
+  rcases step.left with ⟨_, hrecv, _, _⟩ | ⟨forbidden, _⟩
+  · have hacc : Accepted4 testCfg tsOverflowDatagram4 .unicast testCh.timestampOption := by
+      unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
+        ChecksumVerifies testCfg testCh tsOverflowDatagram4 hostIp4 dirBcast4
+      decide +kernel
+    exact hrecv.left ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
+      by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
+  · exact forbidden trivial
 
 /-! ## `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
 
@@ -2944,7 +2947,7 @@ theorem hole_positive_frag4_held_and_releaseHeld :
     unfold piece4 frag4b frag4bHdr udp16Payload; decide +kernel
   have hf : (piece4 frag4b).finish = 16 := by
     unfold piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel
-  refine ⟨⟨rfl, hwf, hcl, had, hnw, hal, r4ab, Or.inr ⟨r4a, by simp [q4aInit, hkeq],
+  refine ⟨⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, by simp [q4aInit, hkeq],
     by decide +kernel, by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,

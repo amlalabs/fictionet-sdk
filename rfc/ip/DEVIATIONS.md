@@ -23,3 +23,14 @@
 - **Why** A packet arriving from an ordinary link should name a source on
   that link or beyond it.
 - **Goes away** No.
+
+## IPv4 source routes are discarded on ingress
+
+- **Does** The host discards an incoming IPv4 datagram carrying a Loose
+  Source and Record Route or Strict Source and Record Route option before
+  ordinary delivery, address acquisition, or fragment reassembly.
+- **RFC 1122 sections 3.2.1.8 and 3.2.2.6** Describe IPv4 option handling
+  and reversing a completed source route in an Echo Reply.
+- **Kind** Departs.
+- **Why** The host uses the Linux default that rejects IPv4 source routes.
+- **Goes away** No.

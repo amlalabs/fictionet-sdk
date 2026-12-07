@@ -293,10 +293,16 @@ structure Choices where
   /-- Whether the node accepts IPv6 jumbograms exceeding 2^32 - 1 octets
   (RFC 2675 2, optional). -/
   jumbograms6 : Bool := true
+  /-- Whether the host discards either IPv4 source-route option on ingress. -/
+  rejectSourceRoute4 : Bool := false
   /-- Granularity in milliseconds of the ICMPv6 error rate-limit tick
   (default 1000 ms = 1 second; 100 ms with `perSecond := 1` enforces the
   same 10 errors/s rate at 100 ms token-bucket resolution, RFC 4443 2.4 (f)). -/
   tickMs : Nat := 1000
+
+/-- The host profile's decision for IPv4 source-route options. -/
+def SourceRouteAllowed4 (ch : Choices) (p : List UInt8) : Prop :=
+  if ch.rejectSourceRoute4 then (options4 p).any sourceRoute = false else True
 
 /-- The IPv4 path a datagram's octets name: its source, destination and
 Type of Service (`sendKey`'s key for a SEND). -/
@@ -837,10 +843,11 @@ it: they are this host's own replies and errors, so the indication RFC 4861
 7.2.2 asks for has no one to go to. -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
-      Recv4WithAcquiring cfg q.acquiring4 p link out ch.timestampOption ∧
+      ((SourceRouteAllowed4 ch p ∧
+        Recv4WithAcquiring cfg q.acquiring4 p link out ch.timestampOption ∧
         ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption) ∧
-        (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p) ∧
-        q' = q
+        (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p)) ∨
+        (¬ SourceRouteAllowed4 ch p ∧ out = .none)) ∧ q' = q
   | .recv6 p group out, q' =>
       ((Recv6 cfg p group out ∧ ¬ ∃ position, Accepted6 cfg p 58 position) ∨
         (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p)) ∧ q' = q
@@ -852,7 +859,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
              ¬ ∃ hop, FirstHop cfg q.paths (key6 f.bytes) hop)))) ∧
         q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .icmp4 now p link out act owe, q' =>
-      FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption ∧
+      FictionetSpec.Ip.v4Protocol p = 1 ∧
+        (Accepted4 cfg p link ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧
         RecvIcmp4 cfg p link out ch.timestampOption ∧
         ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
@@ -950,7 +958,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           q' = { q with owed := rest }
   | .frag4 now p link, q' =>
       q.held = none ∧
-      WellFormed4 p ∧ Clean4 p ch.timestampOption ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
+      WellFormed4 p ∧ (Clean4 p ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
         let k := Host.key4 p
         let g := piece4 p
         Aligned g ∧

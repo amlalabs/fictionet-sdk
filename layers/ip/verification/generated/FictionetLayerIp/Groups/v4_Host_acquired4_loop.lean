@@ -18,9 +18,8 @@ public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_datagram
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.v4_source_routed_loop
 public import FictionetLayerIp.Groups.v4_is_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -134,7 +133,7 @@ def v4.acquired
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken)
   := do
-  let o ← v4.taken p
+  let o ← v4.taken_ingress p
   match o with
   | none => ok fictionet_core.layer.Arrival.Done
   | some h =>
@@ -175,7 +174,7 @@ def v4.arrive
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
   := do
-  let o ← v4.taken p
+  let o ← v4.taken_ingress p
   match o with
   | none => ok (fictionet_core.layer.Arrival.Done, ip)
   | some h =>

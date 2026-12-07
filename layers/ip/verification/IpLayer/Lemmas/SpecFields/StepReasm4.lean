@@ -26,7 +26,7 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     (p : List UInt8) (link : StackBoundary.LinkCast) (q' : State) (r' : Reassembly) : Prop where
   held_none : q.held = none
   well_formed : WellFormed4 p
-  clean : Clean4 p ch.timestampOption
+  clean : Clean4 p ch.timestampOption ∧ SourceRouteAllowed4 ch p
   addressed : Addressed4 cfg p link
   not_whole : ¬ Whole4 p
   aligned :

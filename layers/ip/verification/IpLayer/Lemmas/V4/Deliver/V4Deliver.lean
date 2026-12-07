@@ -30,7 +30,7 @@ theorem v4_deliver_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
-    (hot : v4.taken p = ok (some h))
+    (hot : v4.taken_ingress p = ok (some h))
     (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val))
     (hwh : Whole4 (wire p.val))
     (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
@@ -47,6 +47,7 @@ theorem v4_deliver_spec
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
     (hmc : cast = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h) :
     ∃ a h', V4DeliverPost mem c e4 e6 g4 g6 s q now t link p h cast a h' := by
+  have allowed := taken_source_route_allowed hot
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -253,7 +254,7 @@ theorem v4_deliver_spec
           outcome := Or.inl ?_ }⟩ }⟩
       refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q, {
           step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-            icmp_protocol := hp1v, accepted := hacc, recv_icmp := fun h => hnia h.1,
+            icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := fun h => hnia h.left,
             answer := ⟨fun h => absurd h hnia, fun _ => ⟨rfl, rfl, rfl⟩⟩, rerouted := rerouted_refl _ _ _,
             state_eq := by rw [hnolearn]; cases q; simp },
           below := rfl,
@@ -431,7 +432,7 @@ theorem v4_deliver_spec
                   outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { settled.state with owed := settled.state.owed ++ owe }, {
                   step := StepIcmp4Facts.step (paths := settled.state.paths) (owed' := settled.state.owed) {
-                    icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                    icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := rerouted_refl _ _ _,
                     state_eq := by rw [hnolearn] },
                   below := rfl,
@@ -467,7 +468,7 @@ theorem v4_deliver_spec
                 outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q with owed := q.owed ++ owe }, {
                 step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-                  icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                  icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := rerouted_refl _ _ _,
                   state_eq := by rw [hnolearn] },
                 below := rfl,
@@ -506,7 +507,7 @@ theorem v4_deliver_spec
               outcome := Or.inl ?_ }⟩ }⟩
           refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q, {
               step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-                icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                 answer := hans, rerouted := rerouted_refl _ _ _,
                 state_eq := by rw [hnolearn]; cases q; simp },
               below := rfl,
@@ -619,7 +620,7 @@ theorem v4_deliver_spec
                   outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none hR.act [], { settled.state with paths := hR.paths, owed := hR.owed }, {
                   step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
-                    icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                    icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := hrer,
                     state_eq := by simp [hnolearn] },
                   below := rfl,
@@ -655,7 +656,7 @@ theorem v4_deliver_spec
                 outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none hR.act [], { q with paths := hR.paths, owed := hR.owed }, {
                 step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
-                  icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                  icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := hrer,
                   state_eq := by simp [hnolearn] },
                 below := rfl,
@@ -803,7 +804,7 @@ theorem v4_deliver_spec
                   outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q2, {
                   step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-                    icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                    icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := rerouted_refl _ _ _,
                     state_eq := by simp [q2, received, cfg, packet] },
                   below := rfl,
@@ -857,7 +858,7 @@ theorem v4_deliver_spec
               refine ⟨.icmp4 t (wire p.val) (castOf link)
                   (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q2, {
                   step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-                    icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_err,
+                    icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_err,
                     answer := hans, rerouted := rerouted_refl _ _ _,
                     state_eq := by simp [q2, received, cfg, packet] },
                   below := rfl,
@@ -905,7 +906,7 @@ theorem v4_deliver_spec
                 outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q, {
                 step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-                  icmp_protocol := hp1v, accepted := hacc, recv_icmp := hri_none,
+                  icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := rerouted_refl _ _ _,
                   state_eq := by rw [pmtu4_no_observe_of_type _ _ _ _ hne3v]; cases q; simp },
                 below := rfl,
@@ -951,11 +952,11 @@ theorem v4_deliver_spec
         outcome := Or.inl ?_ }⟩ }⟩
     refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
         (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q, {
-        step := ⟨Or.inl (Recv4TransportFields.spec {
+        step := ⟨Or.inl ⟨allowed, Or.inl (Recv4TransportFields.spec {
           accepted := hacc, protocol_eq := rfl, protocol_ne_icmp := hp1v,
           upper := by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], dest_spec := spec_d,
           interfaces := ifaces, spec_dest := hsp_d, interface_addresses := hif_d, received := rfl }),
-        fun h => hp1v h.1, fun h => absurd hwh h.2.2.2, rfl⟩,
+        fun h => hp1v h.left, fun h => absurd hwh h.right.right.right⟩, rfl⟩,
         below := rfl,
         above := rfl,
         up := ⟨_, rfl, ⟨hpr, hrdg⟩, fun _ _ heq => by

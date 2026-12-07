@@ -115,24 +115,28 @@ theorem frag4b_inv {now : Nat} {q' : State}
 cannot be dropped by `recv4 .none`. -/
 theorem r4_1_negative_valid_first_fragment_not_dropped :
     ¬ Step testCfg testCh initState (.recv4 frag4a .unicast .none) initState := by
-  rintro ⟨_, _, hdrop, _⟩
-  rcases hdrop frag4a_input with hmis | hbig | ⟨_, hfull⟩
-  · exact hmis frag4a_aligned
-  · exact absurd hbig (by
-      unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
-  · simp [initState] at hfull
+  intro step
+  rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
+  · rcases hdrop frag4a_input with hmis | hbig | ⟨_, hfull⟩
+    · exact hmis frag4a_aligned
+    · exact absurd hbig (by
+        unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
+    · simp [initState] at hfull
+  · exact forbidden trivial
 
 /-- R4-1, negative: a fragment of a datagram that already has a slot cannot be
 dropped for "every slot in use": it needs no new slot. -/
 theorem r4_1_negative_joining_fragment_not_dropped :
     ¬ Step testCfg testCh { q4aInit with slots := 1 } (.recv4 frag4b .unicast .none)
       { q4aInit with slots := 1 } := by
-  rintro ⟨_, _, hdrop, _⟩
-  rcases hdrop frag4b_input with hmis | hbig | ⟨hnone, _⟩
-  · exact hmis frag4b_aligned
-  · exact absurd hbig (by
-      unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
-  · exact hnone r4a (by simp [q4aInit, key4_frag4b])
+  intro step
+  rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
+  · rcases hdrop frag4b_input with hmis | hbig | ⟨hnone, _⟩
+    · exact hmis frag4b_aligned
+    · exact absurd hbig (by
+        unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
+    · exact hnone r4a (by simp [q4aInit, key4_frag4b])
+  · exact forbidden trivial
 
 /-- R4-1, positive: the same fragment is taken by `frag4` and opens a slot. -/
 theorem r4_1_positive_fragment_taken :
@@ -144,7 +148,7 @@ would need a new slot is dropped. -/
 theorem r4_1_positive_drop_when_every_slot_in_use :
     Step testCfg testCh { qIcmp4a with slots := 1 } (.recv4 frag4a .unicast .none)
       { qIcmp4a with slots := 1 } := by
-  refine ⟨?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_⟩), rfl⟩
+  refine ⟨Or.inl ⟨trivial, ?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_⟩)⟩, rfl⟩
   · apply (recv4WithAcquiring_disabled testCfg frag4a .unicast .none testCh.timestampOption).mpr
     unfold Recv4
     rintro ⟨⟨_, hw, _⟩, _⟩
@@ -170,7 +174,8 @@ theorem r4_2_negative_completed_slot_not_held :
 /-- R4-2, positive: the same fragment completes the slot and holds it. -/
 theorem r4_2_positive_completed_slot_held :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
-  refine ⟨rfl, frag4b_input.1, frag4b_input.2.1, frag4b_input.2.2.1, frag4b_input.2.2.2,
+  refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
+    frag4b_input.right.right.left, frag4b_input.right.right.right,
     frag4b_aligned, r4ab, Or.inr ⟨r4a, ?_, ?_, ?_⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab⟩, ?_⟩⟩
   · simp [q4aInit, key4_frag4b]
@@ -237,7 +242,8 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
   have hnf : ¬ ∃ n z, Finished rFresh4b n z := by
     rintro ⟨n, z, _, _, hz⟩
     cases hz
-  refine ⟨rfl, frag4b_input.1, frag4b_input.2.1, frag4b_input.2.2.1, frag4b_input.2.2.2,
+  refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
+    frag4b_input.right.right.left, frag4b_input.right.right.right,
     frag4b_aligned, rFresh4b, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [qExp4, initState] at hr
@@ -663,7 +669,8 @@ theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0
     Step testCfg testCh q0 (.frag4 now frag4b .unicast)
       { q0 with reasm := [(Host.key4 frag4b, rB now)] } := by
   have hnf := rB_open now
-  refine ⟨hheld, frag4b_input.1, frag4b_input.2.1, frag4b_input.2.2.1, frag4b_input.2.2.2,
+  refine ⟨hheld, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
+    frag4b_input.right.right.left, frag4b_input.right.right.right,
     frag4b_aligned, rB now, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [hre] at hr

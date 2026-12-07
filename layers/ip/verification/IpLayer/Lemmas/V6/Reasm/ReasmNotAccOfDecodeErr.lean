@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.TooBig
 
@@ -234,7 +235,9 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | expireReasm6 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
-  | recv4 _ _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | recv4 _ _ _ =>
+    rw [(step_recv4_facts hstep).state_eq]
+    exact hinv6
   | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send6Unsent _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6

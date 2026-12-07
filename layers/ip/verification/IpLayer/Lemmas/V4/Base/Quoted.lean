@@ -51,22 +51,23 @@ theorem acquired_spec
     (acquiring : Bool)
     (mode : acquiring = (match host.acquiring4 with | .No => false | .OnLink => true))
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (taken : v4.taken p = ok (some h))
+    (taken : v4.taken_ingress p = ok (some h))
     (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
     ∃ a u, AcquiredPost mem host c e4 e6 g4 g6 acquiring link p a u := by
-  obtain ⟨r, run, valid⟩ := ok_of_spec (taken_spec p)
+  obtain ⟨r, run, valid⟩ := ok_of_spec (taken_ingress_spec p)
   rw [taken, Result.ok.injEq] at run
   subst r
-  have hw := valid.well_formed
-  have clean := valid.clean
-  obtain ⟨d, meaning, _⟩ := valid.meaning
-  have headerLen := valid.header_len_eq
-  have totalLen := valid.total_len_eq
-  have mf := valid.more_fragments_eq
-  have fo := valid.fragment_offset_eq
-  have pr := valid.protocol_eq
-  have src := valid.source_eq
-  have dst := valid.destination_eq
+  have header := valid.left
+  have hw := header.well_formed
+  have clean := header.clean
+  obtain ⟨d, meaning, _⟩ := header.meaning
+  have headerLen := header.header_len_eq
+  have totalLen := header.total_len_eq
+  have mf := header.more_fragments_eq
+  have fo := header.fragment_offset_eq
+  have pr := header.protocol_eq
+  have src := header.source_eq
+  have dst := header.destination_eq
   let w := wire p.val
   let cfg := hostOf c e4 e6 g4 g6
   change WellFormed4 w at hw
@@ -195,7 +196,7 @@ theorem unaddressed4_arrive_spec
     (loopback : s.host.config.loopback = c.loopback)
     (mode : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true))
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (taken : v4.taken p = ok (some h))
+    (taken : v4.taken_ingress p = ok (some h))
     (addressed : v4.Host.addressed4 mem s.host h.source h.destination link = ok .Not)
     (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
     ∃ a u, UnaddressedArrivePost mem s q c e4 e6 g4 g6 now link p a u := by
@@ -204,8 +205,9 @@ theorem unaddressed4_arrive_spec
   have receiveStep (u : FictionetSpec.Ip.Host.Upward)
       (recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) u true) :
       Whole.Step cfg ipChoices q (.recv4 w (castOf link) u) q :=
-    ⟨recv, fun icmp => ordinary icmp.2.fields.addressed,
-      fun frag => absurd frag.2.2.1 ordinary, rfl⟩
+    ⟨Or.inl ⟨taken_source_route_allowed taken, recv,
+      fun icmp => ordinary icmp.right.fields.addressed,
+      fun frag => absurd frag.right.right.left ordinary⟩, rfl⟩
   cases flag : s.host.acquiring4 with
   | No =>
     have modeOff : q.acquiring4 = false := by simpa only [flag] using mode
