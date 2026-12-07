@@ -248,6 +248,7 @@ private theorem closeTail_to_run {row : conn.Conn B E} {r : Bool × conn.Conn B 
           recv_buffer := recvCleared,
           early := earlyCleared } = ok closed := by
   unfold closeTail alive.Conn.delete_timed_out at h
+  simp only [Std.bind_assoc] at h
   have tail : ∀ cr, cr = closeReport row →
       (do
         let r ← ring.Ring.clear iR iM row.send_buffer
