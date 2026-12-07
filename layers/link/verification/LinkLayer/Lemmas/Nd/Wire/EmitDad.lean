@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
@@ -11,7 +12,7 @@ import Library
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
-This file: `setTest_own_at`, `emit_dad_spec`, `test_of_own_at`, `own_read_set_deadline`. -/
+This file: `setTest_own_at`, `emit_dad_spec`, `own_read_set_deadline`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -143,43 +144,7 @@ theorem emit_dad_spec
       «to» := macArr,
       option := opt,
       anycast_at := .Never }
-  -- Prove `q.nd.test (ip6Of o.address) = some ⟨0, 0⟩`
-  have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ := by
-    have htake_len : (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
-      rw [List.length_take, hown4]; have := inv.own_len_le; omega
-    have hget : (s.nd.own.val.take s.nd.own_len.val)[idx.val]'(by omega) = o := by
-      rw [List.getElem_take]
-      have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-      rw [ho] at h1; exact (Option.some.inj h1).symm
-    let l1 := (s.nd.own.val.take s.nd.own_len.val).take idx.val
-    let l2 := (s.nd.own.val.take s.nd.own_len.val).drop (idx.val + 1)
-    have hlist : s.nd.own.val.take s.nd.own_len.val = l1 ++ o :: l2 := by
-      dsimp only [l1, l2]
-      rw [← hget, ← List.drop_eq_getElem_cons (by omega), List.take_append_drop]
-    have hnodup := inv.own_nodup
-    rw [hlist, List.map_append, List.map_cons, List.nodup_append] at hnodup
-    have hne_l1 : ∀ x ∈ l1, x.address ≠ o.address := fun x hx heq =>
-      hnodup.2.2 x.address (List.mem_map_of_mem hx) o.address (List.mem_cons_self ..) heq
-    simp only [_root_.Link.Calls.NdState.test, inv.own_eq, hlist, List.filterMap_append,
-      List.filterMap_cons, hst]
-    rw [List.findSome?_append]
-    let fOwn : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
-      match x.state with
-      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
-      | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
-      | .Duplicate => none
-    have hnone1 : (l1.filterMap fOwn).findSome? (fun (x : _root_.Link.Nd.Host.OwnAddress) =>
-          if x.address = ip6Of o.address then match x.status with | .tentative d => some d | .assigned _ => none else none) = none := by
-      rw [List.findSome?_eq_none_iff]
-      intro y hy
-      rw [List.mem_filterMap] at hy
-      obtain ⟨x, hx, hfx⟩ := hy
-      have hne : ip6Of x.address ≠ ip6Of o.address := fun e => hne_l1 x hx (ip6Of_inj e)
-      cases hxs : x.state <;> simp only [fOwn, hxs, Option.some.injEq, reduceCtorEq] at hfx <;>
-        (subst hfx; simp [hne])
-    change ((l1.filterMap fOwn).findSome? (fun (x : _root_.Link.Nd.Host.OwnAddress) =>
-      if x.address = ip6Of o.address then match x.status with | .tentative d => some d | .assigned _ => none else none)).or _ = _
-    rw [hnone1]; simp
+  have htest_o := LinkLayerNdCore.own_test_some inv idx.val hidx o ho hst
   obtain ⟨data, dataRun, _, dataBody⟩ := nonce_octets_spec o.nonce
   have opts_eq : optRawList msg data =
       _root_.Link.Nd.Host.dadNonceOptions (if o.nonce = 0#u64 then none else some o.nonce.val) := by
@@ -499,49 +464,6 @@ theorem emit_dad_spec
                                                                                                            out_len := by rw [hout'_len, hlen],
                                                                                                            step := hstep,
                                                                                                            inv := hinv' }⟩
-
-/-- The reading's test of a tentative address held at `idx`. -/
-theorem test_of_own_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (idx : Usize) (hidx : idx.val < s.nd.own_len.val) (o : nd.Own)
-    (ho : s.nd.own.val[idx.val]? = some o) (hst : o.state = .Tentative) :
-    q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ := by
-  have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
-  have hle4 := inv.own_len_le
-  have htake_len : (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
-    rw [List.length_take, hown4]; have := inv.own_len_le; omega
-  have hget : (s.nd.own.val.take s.nd.own_len.val)[idx.val]'(by omega) = o := by
-    rw [List.getElem_take]
-    have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-    rw [ho] at h1; exact (Option.some.inj h1).symm
-  let l1 := (s.nd.own.val.take s.nd.own_len.val).take idx.val
-  let l2 := (s.nd.own.val.take s.nd.own_len.val).drop (idx.val + 1)
-  have hlist : s.nd.own.val.take s.nd.own_len.val = l1 ++ o :: l2 := by
-    dsimp only [l1, l2]
-    rw [← hget, ← List.drop_eq_getElem_cons (by omega), List.take_append_drop]
-  have hnodup := inv.own_nodup
-  rw [hlist, List.map_append, List.map_cons, List.nodup_append] at hnodup
-  have hne_l1 : ∀ x ∈ l1, x.address ≠ o.address := fun x hx heq =>
-    hnodup.2.2 x.address (List.mem_map_of_mem hx) o.address (List.mem_cons_self ..) heq
-  simp only [_root_.Link.Calls.NdState.test, inv.own_eq, hlist, List.filterMap_append,
-    List.filterMap_cons, hst]
-  rw [List.findSome?_append]
-  let fOwn : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
-    match x.state with
-    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
-    | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
-    | .Duplicate => none
-  have hnone1 : (l1.filterMap fOwn).findSome? (fun (x : _root_.Link.Nd.Host.OwnAddress) =>
-        if x.address = ip6Of o.address then match x.status with | .tentative d => some d | .assigned _ => none else none) = none := by
-    rw [List.findSome?_eq_none_iff]
-    intro y hy
-    rw [List.mem_filterMap] at hy
-    obtain ⟨x, hx, hfx⟩ := hy
-    have hne : ip6Of x.address ≠ ip6Of o.address := fun e => hne_l1 x hx (ip6Of_inj e)
-    cases hxs : x.state <;> simp only [fOwn, hxs, Option.some.injEq, reduceCtorEq] at hfx <;>
-      (subst hfx; simp [hne])
-  change ((l1.filterMap fOwn).findSome? (fun (x : _root_.Link.Nd.Host.OwnAddress) =>
-    if x.address = ip6Of o.address then match x.status with | .tentative d => some d | .assigned _ => none else none)).or _ = _
-  rw [hnone1]; simp
 
 /-- The filtered reading of the interface's addresses ignores a test's
 deadline and refusal time. -/

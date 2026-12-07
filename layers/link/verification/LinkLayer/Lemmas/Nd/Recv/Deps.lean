@@ -547,13 +547,6 @@ theorem test_setTest_eq (n : _root_.Link.Calls.NdState) (target : _root_.Link.Nd
       · simp only [hy, ↓reduceIte] at h ⊢; exact ih h
   exact hgen n.own htest
 
-theorem dadOnNs_sent_eq (lb : Bool) (src : _root_.Link.Nd.Ip6) (d : _root_.Link.Nd.Host.Dad) :
-    (_root_.Link.Nd.Host.dadOnNs lb src d).1.sent = d.sent := by
-  unfold _root_.Link.Nd.Host.dadOnNs
-  split
-  · rfl
-  · dsimp only; split <;> (split <;> rfl)
-
 theorem observation_clean {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} (declined : Bool)

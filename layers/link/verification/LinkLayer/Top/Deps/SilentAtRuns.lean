@@ -727,7 +727,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have := inv.dad_one; rw [this] at hsent; simp at hsent; omega
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hrpos : 0 < s.nd.retrans_ms.val := inv.retrans_bounds.1
-  have htest_o := LinkLayerNdWire.test_of_own_at inv dad hlt o ho hst
+  have htest_o := LinkLayerNdCore.own_test_some inv dad.val hlt o ho hst
   refine ⟨hm_f, ?_, live, hperm, ?_⟩
   · rintro ⟨hen, ⟨b, d, htb, hcas⟩ | h2 | h3 | h4 | h5⟩
     · by_cases hba : b = ip6Of o.address

@@ -66,22 +66,16 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   rw [ho0_eq] at ho0
   have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
     rw [inv.dad_one]; exact from_u32_u8_one
-  obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
     (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
   have h_dad := inv.own_dad_inv at'.val hat o ho hst
   have hsent_le1 := h_dad.sent_le
   have hstarted_le := h_dad.started_le
   have hsent0 := h_dad.unsent
   have hsent1 := h_dad.sent_once
-  have h1_u32 : (1#u32).val = 1 := rfl
   have hc_tr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   by_cases hv_u : v = .Unique
-  · rw [hv_u] at hv_rfc
-    have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-      rw [h1_u32] at hv_rfc
-      split_ifs at hv_rfc with hcond
-      exact hcond
+  · have hdone := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mp hv_u
     obtain ⟨hdad_times, _, _⟩ := hsent1 hdone.1
     obtain ⟨⟨o1, hb1⟩, hm1, ho1v, hb1v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
@@ -306,14 +300,12 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     refine ⟨s, [], q, hdad_exec, .nil rfl, by simp, rfl, fun _ _ _ => rfl, ?_, inv⟩
     intro o' ho' _
     rw [ho, Option.some.injEq] at ho'; subst ho'
-    dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-    rw [h1_u32] at hv_rfc
-    split_ifs at hv_rfc with hcond
-    · cases hv : v <;> simp [hv] at hv_rfc hv_u
-    · by_cases hs0 : o.dad.sent.val = 0
-      · exact Or.inl hs0
-      · right; have hs1 : o.dad.sent.val = 1 := by omega
-        by_contra hle; exact hcond ⟨hs1, by omega⟩
+    by_cases hs0 : o.dad.sent.val = 0
+    · exact Or.inl hs0
+    · right
+      have hs1 : o.dad.sent.val = 1 := by omega
+      by_contra early
+      exact hv_u ((LinkNdHostRfc.dad_done_unique_iff hv_exec).mpr ⟨hs1, by omega⟩)
 
 /-- What `timers_loop0_spec` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

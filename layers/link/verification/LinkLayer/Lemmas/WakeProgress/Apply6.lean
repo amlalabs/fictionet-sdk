@@ -438,19 +438,9 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     rw [ho0_eq] at ho0
     have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
       rw [inv.dad_one]; decide
-    obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
       (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
-    have hv_unique_iff : v = .Unique ↔ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      have h1 : (1#u32).val = 1 := rfl
-      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-      rw [h1] at hv_rfc
-      split_ifs at hv_rfc with hcond
-      · constructor
-        · intro _; exact hcond
-        · intro _; cases hv : v <;> rw [hv] at hv_rfc <;> simp at hv_rfc ⊢
-      · constructor
-        · intro hv; rw [hv] at hv_rfc; cases hv_rfc
-        · exact fun hc => absurd hc hcond
+    have hv_unique_iff := LinkNdHostRfc.dad_done_unique_iff hv_exec
     simp only [array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
     cases hv : v with
     | Pending | Duplicate =>

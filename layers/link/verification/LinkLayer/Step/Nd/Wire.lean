@@ -367,7 +367,7 @@ theorem dad_refused_spec
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
   have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ :=
-    test_of_own_at inv idx hidx o ho hst
+    LinkLayerNdCore.own_test_some inv idx.val hidx o ho hst
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
   obtain ⟨⟨tested, imback⟩, him, htested_eq, hback_eq⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; omega))

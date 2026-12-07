@@ -658,8 +658,10 @@ theorem envelope_fields (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     cases env.checksum_destination <;> simp [ip6At_beBytes]
 
 /-- The parser delivers the header and the options allowed by the configured
-receiver, including an enhanced DAD Nonce when present. Removing the Nonce
-recovers the canonical RFC 4861 outcome for the standard MTU bound. -/
+receiver, including an enhanced DAD Nonce when present. The event list is
+the header, its option events, and `End`. The input length fits in 32 bits.
+Removing the Nonce recovers the canonical RFC 4861 outcome at the standard
+MTU bound. -/
 theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
     (hwf : rx.WellFormed)
     (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
@@ -692,6 +694,11 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
   obtain ⟨r, hr, hm⟩ := LinkNdReceive.received_receives I rx hwf rcv
     (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
     hdb icmp hlen
+  have bounded {out : Link.Nd.Outcome}
+      (receives : Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire) out)
+      (limit : ∀ c, rx.configuredMtu = some c → c ≤ Link.Nd.maxEthernetMtu) :=
+    (Link.Nd.receivesConfigured_iff_receives rx limit ip _ _).mp
+      (LinkNdModel.receive_without_nonce receives)
   refine ⟨r, by rw [← received_eq]; exact hr, ?_⟩
   cases r with
   | ok evs =>
@@ -700,13 +707,8 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     rw [body_eq] at hrec
     have hfun : LinkNdOptionRead.meaning icmp = fun o => opt⟦o, icmp⟧ := funext (opt_eq icmp)
     rw [hfun] at hrec
-    exact ⟨hrec, fun limit =>
-      (Link.Nd.receivesConfigured_iff_receives rx limit ip _ _).mp
-        (LinkNdModel.receive_without_nonce hrec)⟩
-  | error _ =>
-    exact ⟨hm, fun limit =>
-      (Link.Nd.receivesConfigured_iff_receives rx limit ip _ _).mp
-        (LinkNdModel.receive_without_nonce hm)⟩
+    exact ⟨hrec, bounded hrec⟩
+  | error _ => exact ⟨hm, bounded hm⟩
 
 /-- The ND parser refuses exactly what RFC 4861 lets a receiver discard:
 a message of an ND type it refuses breaks a rule (`Link.Nd.Rejects`), or

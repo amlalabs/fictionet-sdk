@@ -28,11 +28,12 @@ theorem nonceSixOf_raw {n : Nat} (bound : n < 2 ^ 48) :
   simp only [show (2 : Nat) ^ 8 = 256 by decide, Nat.mod_mod, Nat.mod_eq_of_lt high]
   rw [digits]
 
-theorem firstNonceSix_raw {n : Nat} (bound : n < 2 ^ 48) :
-    firstNonceSix [.unrecognized optNonce (nonceRawOption n).body] =
-      if n = 0 then none else some n := by
-  simpa only [firstNonceSix, List.find?_cons, Option'.type, beq_self_eq_true, ↓reduceIte]
-    using nonceSixOf_raw bound
+theorem dadOnNs_sent_eq (lb : Bool) (src : Ip6) (d : Dad) :
+    (dadOnNs lb src d).1.sent = d.sent := by
+  unfold dadOnNs
+  split
+  · rfl
+  · dsimp only; split <;> (split <;> rfl)
 
 theorem nonceRawOption_inj {n₁ n₂ : Nat} (bound₁ : n₁ < 2 ^ 48) (bound₂ : n₂ < 2 ^ 48)
     (equal : nonceRawOption n₁ = nonceRawOption n₂) : n₁ = n₂ := by

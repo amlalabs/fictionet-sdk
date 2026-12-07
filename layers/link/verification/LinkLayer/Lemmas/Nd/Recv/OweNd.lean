@@ -1,3 +1,4 @@
+import Link.Facts.NdHost
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -207,6 +208,17 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       exact ⟨hmf, hnod, hcomp, hnoexp⟩
     | accept body os =>
       obtain ⟨n', hacc, -, rfl⟩ := hrest
+      have ends_frame {base : _root_.Link.Calls.NdState} {a : Ip6} {v : DadVerdict}
+          (ends : base.Ends c a v n') (clean : base.missedDeadline = false)
+          (compat : OwedNsReachCompat base) : n'.missedDeadline = false ∧ OwedNsReachCompat n' := by
+        obtain ⟨_, _, _, rfl⟩ := ends
+        refine ⟨clean, ?_⟩
+        intro x act member
+        split at member
+        · cases member
+        · rename_i enabled
+          simp only [enabled]
+          exact compat x act member
       cases body with
       | rs =>
         have hd : declined = false := by cases declined <;> simp_all [_root_.Link.Calls.Accepts]
@@ -229,14 +241,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             | unique | duplicate =>
               rw [hvr] at hacc
               obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hnod hnoexp
-              have hmd_n' : n'.missedDeadline = false := by
-                obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
-              have hcomp' : OwedNsReachCompat n' := by
-                obtain ⟨_, _, _, rfl⟩ := hacc
-                intro x act hm
-                split at hm
-                · cases hm
-                · rename_i hndis; simp only [hndis]; exact hcomp x act hm
+              obtain ⟨hmd_n', hcomp'⟩ := ends_frame hacc hnm hcomp
               exact ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
           · simp only [hed] at hacc
             cases hvr : (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).2 with
@@ -294,14 +299,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                   ((q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).own.any fun o => o.address == sol.target && o.anycast) = true →
                   t' ≤ sol.received + 1000 := fun s hs ha => hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
               obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hst_nod hst_noexp
-              have hmd_n' : n'.missedDeadline = false := by
-                obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
-              have hcomp' : OwedNsReachCompat n' := by
-                obtain ⟨_, _, _, rfl⟩ := hacc
-                intro x act hm
-                split at hm
-                · cases hm
-                · rename_i hndis; simp only [hndis]; exact hcomp x act hm
+              obtain ⟨hmd_n', hcomp'⟩ := ends_frame hacc hnm hcomp
               refine ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
         | none =>
           rw [htest] at hacc
@@ -383,13 +381,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         | some d =>
           rw [htest] at hacc
           obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hnod hnoexp
-          have hmd_n' : n'.missedDeadline = false := by obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
-          have hcomp' : OwedNsReachCompat n' := by
-            obtain ⟨_, _, _, rfl⟩ := hacc
-            intro x act hm
-            split at hm
-            · cases hm
-            · rename_i hndis; simp only [hndis]; exact hcomp x act hm
+          obtain ⟨hmd_n', hcomp'⟩ := ends_frame hacc hnm hcomp
           exact ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
         | none =>
           rw [htest] at hacc

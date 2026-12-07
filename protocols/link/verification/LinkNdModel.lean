@@ -316,6 +316,11 @@ theorem ndModel_some (rx : Receiver) (ip : IpFields) (b : Bytes) (body : Body)
   exact ⟨k, raws, rfl, hhop, by omega, hcode, hallow, haddr, hsc, hus, hsum, h.1.symm,
     by rw [← h.2, hd]⟩
 
+private theorem interpreted_nonce_usable {o : RawOption} (nonce : o.type = optNonce) :
+    unusableOnEthernet (interpret o) = false := by
+  simp [interpret, nonce, optNonce, optSourceLinkAddr, optTargetLinkAddr, optPrefixInfo,
+    optRedirectedHeader, optMtu, unusableOnEthernet]
+
 /-- Option type 14 (`optNonce`) is always `.unrecognized`, which is never
 unusable on Ethernet; thus `unusableOnEthernet` agrees on `usedOptionsWithNonce true`
 and canonical `usedOptions`. -/
@@ -328,8 +333,7 @@ theorem unusable_withNonce_eq (k : Kind) (o : RawOption) :
     cases k <;> simp [Kind.usesWithNonce, Kind.uses] at hc ⊢ <;> first | exact hc | exact Or.inl hc
   · intro h hc
     by_cases h14 : o.type = optNonce
-    · simp [interpret, h14, optNonce, optSourceLinkAddr, optTargetLinkAddr, optPrefixInfo,
-        optRedirectedHeader, optMtu, unusableOnEthernet]
+    · exact interpreted_nonce_usable h14
     · apply h
       cases k <;> simp [Kind.usesWithNonce, Kind.uses, h14] at hc ⊢ <;> exact hc
 
@@ -365,8 +369,7 @@ private theorem valid_nonce_usable {rx : Receiver} {ip : IpFields} {b : Bytes} {
     intro o ho h14
     obtain ⟨r, -, rfl⟩ := List.mem_map.mp ho
     rw [interpret_type] at h14
-    simp [interpret, h14, optNonce, optSourceLinkAddr, optTargetLinkAddr, optPrefixInfo,
-      optRedirectedHeader, optMtu, unusableOnEthernet]
+    exact interpreted_nonce_usable h14
 
 /-- Removing the enhanced DAD option gives the configured receiver's
 ordinary ND observation. -/

@@ -408,7 +408,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
             unfold discovery.Link.dad_timer at hdt
             simp only [array_as_ref_eq, Std.bind_ok, ho, lift] at hdt
             have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
-            obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
+            obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
               (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
             simp only [htr, hv_exec, Std.bind_ok] at hdt
             cases hv : v with
@@ -416,14 +416,8 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
               rw [hv] at hdt; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt
               subst s1; exact hhat
             | Unique =>
-              rw [hv] at hv_rfc hdt
-              have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-                have h1_u32 : (1#u32).val = 1 := rfl
-                have hsent_le1 := (inv.own_dad_inv at'.val hlt_nat o ho_get hst).sent_le
-                dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-                rw [h1_u32] at hv_rfc
-                split_ifs at hv_rfc with hcond
-                exact ⟨by omega, hcond.2⟩
+              rw [hv] at hdt
+              have hdone := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mp hv
               by_cases hup_nz : 0 < s.upward_notices.val
               · have hlt_up : s.owed_up_len.val < s.upward_notices.val := by omega
                 have hup_le16 : s.upward_notices.val ≤ 16 := inv.upward_notices_le

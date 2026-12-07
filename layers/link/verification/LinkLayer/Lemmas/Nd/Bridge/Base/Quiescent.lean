@@ -94,10 +94,8 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [ho, Option.some.injEq] at h1; subst h1; exact ho'
   have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
     rw [inv.dad_one]; decide
-  obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
     (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
-  have hsent_le1 := (inv.own_dad_inv at'.val hat o ho htent).sent_le
-  have h1_u32 : (1#u32).val = 1 := rfl
   have hdt_u := hdt
   unfold discovery.Link.dad_timer at hdt_u
   simp only [array_as_ref_eq, Std.bind_ok, ho_sl, lift, htr, hv_exec] at hdt_u
@@ -110,12 +108,8 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
     intro o1 ho1 ht1 hs1
     rcases hq_core o1 ho1 ht1 with h0 | hlt <;> omega
   | Unique =>
-    rw [hv] at hv_rfc hdt_u
-    have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-      rw [h1_u32] at hv_rfc
-      split_ifs at hv_rfc with hcond
-      exact ⟨by omega, hcond.2⟩
+    rw [hv] at hdt_u
+    have hdone := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mp hv
     simp only [Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
     obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))

@@ -553,6 +553,14 @@ structure OptionSliceSpecPost (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
 
 theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
     ∃ (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8), OptionSliceSpecPost out link arr len sl := by
+  have six (kind : U8)
+      (read : ∀ arr, ndwire.six_octet_option kind link = ok arr → ndwire.option_octets out link = ok (arr, 8#usize))
+      (bytes : optBytes out link = [kind, 1#u8] ++ link.val) :
+      ∃ arr len sl, OptionSliceSpecPost out link arr len sl := by
+    obtain ⟨arr, encoded, octets⟩ := six_octet_option_spec kind link
+    obtain ⟨sl, sliced, val⟩ := array_index_range_to_spec arr 8#usize (by decide)
+    refine ⟨arr, 8#usize, sl, ⟨read arr encoded, sliced, ?_⟩⟩
+    rw [val, List.take_of_length_le (by rw [arr.property]), octets, bytes]
   cases ho : out.option with
   | Nothing =>
     let arr := Std.Array.repeat 8#usize 0#u8
@@ -562,29 +570,17 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
                                 bytes_eq := ?_ }⟩
     simp [optBytes, ho, hslv]
   | Source =>
-    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER link
-    obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
-                                sliced := hsl,
-                                bytes_eq := ?_ }⟩
-    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
-    simp [optBytes, ho, fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER]
+    exact six fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER
+      (fun _ h => by simp [ndwire.option_octets, ho, h])
+      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER])
   | Target =>
-    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.TARGET_LINK_LAYER link
-    obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
-                                sliced := hsl,
-                                bytes_eq := ?_ }⟩
-    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
-    simp [optBytes, ho, fictionet_proto_link.ndp.option.TARGET_LINK_LAYER]
+    exact six fictionet_proto_link.ndp.option.TARGET_LINK_LAYER
+      (fun _ h => by simp [ndwire.option_octets, ho, h])
+      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.TARGET_LINK_LAYER])
   | Nonce =>
-    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.NONCE link
-    obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
-                                sliced := hsl,
-                                bytes_eq := ?_ }⟩
-    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
-    simp [optBytes, ho, fictionet_proto_link.ndp.option.NONCE]
+    exact six fictionet_proto_link.ndp.option.NONCE
+      (fun _ h => by simp [ndwire.option_octets, ho, h])
+      (by simp [optBytes, ho, fictionet_proto_link.ndp.option.NONCE])
 
 /-- `q.nd.sender c` is well-formed up to `c.station.deviceMtu` under `StateInv c s q`. -/
 theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
