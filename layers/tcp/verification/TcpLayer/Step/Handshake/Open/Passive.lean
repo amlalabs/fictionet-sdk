@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.StatusSet.Times
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
+import TcpLayer.Effect.Tcp.HostOpenPassive
 
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenPassive -/
 
@@ -129,7 +130,7 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
               simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
               have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
               rw [hs1]
-              unfold Tcp.host_open_passive
+              simp only [TcpEffect.Tcp.host_open_passive_eq]
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
               rfl)

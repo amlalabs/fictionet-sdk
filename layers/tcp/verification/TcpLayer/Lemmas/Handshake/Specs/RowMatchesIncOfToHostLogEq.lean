@@ -18,6 +18,10 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.ConnectionLoop
+import TcpLayer.Effect.Tcp.ConnectConflicts
+import TcpLayer.Effect.Tcp.ConnectConflictsLoop
+import TcpLayer.Effect.Tcp.Connection
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -106,8 +110,7 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : Rw) (ends : conn.Ends) (count : Usize) (fuel : Nat) (at_ : Usize)
-    (hfuel : count.val - at_.val ≤ fuel)
+    (t : Rw) (ends : conn.Ends) (count at_ : Usize)
     (hprev : ∀ j : Usize, j.val < at_.val → ∀ r,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
@@ -118,56 +121,49 @@ private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
       (res = none → ∀ j : Usize, j.val < count.val → ∀ r,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
         ¬ (HasFourTuple r.state ∧ r.ends = ends)) := by
-  induction fuel generalizing at_ with
-  | zero =>
-    unfold Tcp.connection_loop
-    have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
-    simp only [hge, ↓reduceIte]
-    have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hge; omega
-    exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r hr => hprev j (by omega) r hr)⟩
-  | succ fuel ih =>
-    unfold Tcp.connection_loop
-    by_cases hlt : at_ < count
-    · simp only [hlt, ↓reduceIte]
-      have hat_lt : at_.val < count.val := hlt
-      obtain ⟨o, _, ho, -⟩ := hRows.1 t at_
-      rw [ho, bind_ok]
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
-        (by have := count.hBounds; simp; scalar_tac))
-      have hat1_eq : at1.val = at_.val + 1 := by simpa using hat1v
-      cases o with
-      | none =>
-        dsimp only; rw [hat1, bind_ok]
-        apply ih at1 (by omega)
-        intro j hj r hr
-        by_cases hja : j.val < at_.val
-        · exact hprev j hja r hr
-        · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-          subst hjeq; rw [ho] at hr; cases ok_inj hr
+  obtain ⟨readSlot, _, _, _⟩ := hRows
+  obtain ⟨out, walk⟩ := Loop.LoopFirst.exists_of_step
+    (n := count) (Skip := TcpEffect.ConnectionSkip mem t ends)
+    (Hit := TcpEffect.ConnectionHit mem t ends) (dflt := none) (start := at_) (by
+      intro i _ _
+      obtain ⟨row, _, read, _⟩ := readSlot t i
+      cases row with
+      | none => exact Or.inl (.empty (read := read))
       | some row =>
-        dsimp only
-        obtain ⟨m, hm, hm_iff⟩ := matches_row_conn_spec row ends
-        rw [hm, bind_ok]
-        cases m with
-        | Connection =>
-          simp only [bind_ok, ↓reduceIte]
-          refine ⟨some at_, rfl, fun i hi => ?_, (fun h => by cases h)⟩
-          obtain rfl := Option.some.inj hi
-          exact ⟨hat_lt, row, ho, hm_iff.mp rfl⟩
-        | Listener | No =>
-          have hnc : ¬ (HasFourTuple row.state ∧ row.ends = ends) := by
-            rw [← hm_iff]; simp
-          simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
-          apply ih at1 (by omega)
-          intro j hj r hr
-          by_cases hja : j.val < at_.val
-          · exact hprev j hja r hr
-          · have hjeq : j = at_ := UScalar.eq_of_val_eq (by omega)
-            subst hjeq; rw [ho] at hr; obtain rfl := Option.some.inj (ok_inj hr)
-            exact hnc
-    · simp only [hlt, ↓reduceIte]
-      have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hlt; omega
-      exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r hr => hprev j (by omega) r hr)⟩
+        obtain ⟨kind, matched, _⟩ := matches_row_conn_spec row ends
+        by_cases connection : kind = .Connection
+        · subst kind
+          exact Or.inr ⟨some i, .found (read := read) (matched := matched)⟩
+        · exact Or.inl (.other (read := read) (matched := matched) (different := connection)))
+  refine ⟨out, (TcpEffect.connection_loop_effect mem t ends count at_ out).mpr walk, ?_, ?_⟩
+  · intro i equal
+    subst out
+    cases walk with
+    | hit _ below _ found =>
+      match found with
+      | .found (row := row) (read := read) (matched := matched) =>
+        obtain ⟨kind, same, iff⟩ := matches_row_conn_spec row ends
+        rw [matched] at same
+        obtain rfl := Library.ok_inj same
+        exact ⟨below, row, read, iff.mp rfl⟩
+  · intro equal j below row read
+    subst out
+    cases walk with
+    | hit _ _ _ found => cases found
+    | none all =>
+      by_cases earlier : j.val < at_.val
+      · exact hprev j earlier row read
+      · match all j (Nat.le_of_not_gt earlier) below with
+        | .empty (read := empty) =>
+          rw [read] at empty
+          cases Library.ok_inj empty
+        | .other (read := otherRead) (matched := matched) (different := different) =>
+          rw [read] at otherRead
+          obtain rfl := Option.some.inj (Library.ok_inj otherRead)
+          obtain ⟨kind, same, iff⟩ := matches_row_conn_spec row ends
+          rw [matched] at same
+          obtain rfl := Library.ok_inj same
+          exact fun connection => different (iff.mpr connection)
 
 theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -179,10 +175,9 @@ theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
         HasFourTuple row.state ∧ row.ends = ends) ∧
       (res = none → ∀ j r, SlotSome mem s j r →
         ¬ (HasFourTuple r.state ∧ r.ends = ends)) := by
-  unfold Tcp.connection
+  simp only [TcpEffect.Tcp.connection_eq]
   rw [hcnt, bind_ok]
-  obtain ⟨res, hres, hsome, hnone⟩ := connection_loop_spec hRows s.rows ends count count.val 0#usize
-    (by simp) (fun _ hj => by simp at hj)
+  obtain ⟨res, hres, hsome, hnone⟩ := connection_loop_spec hRows s.rows ends count 0#usize (fun _ hj => by simp at hj)
   refine ⟨res, hres, ?_, ?_⟩
   · intro i hi
     obtain ⟨hi_lt, row, hrow, hft, heq⟩ := hsome i hi
@@ -207,7 +202,7 @@ private theorem connect_conflicts_loop_spec
           HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends) := by
   induction fuel generalizing i with
   | zero =>
-    unfold Tcp.connect_conflicts_loop
+    rw [TcpEffect.Tcp.connect_conflicts_loop_eq]
     have hge : ¬ (i < count) := fun h => by have : i.val < count.val := h; omega
     simp only [hge, ↓reduceIte]
     have hi_ge : count.val ≤ i.val := by have : ¬ (i.val < count.val) := hge; omega
@@ -215,7 +210,7 @@ private theorem connect_conflicts_loop_spec
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
     intro j hj hne r hr hc1 hc2; exact hprev j (by omega) hne r hr ⟨hc1, hc2⟩
   | succ fuel ih =>
-    unfold Tcp.connect_conflicts_loop
+    rw [TcpEffect.Tcp.connect_conflicts_loop_eq]
     by_cases hlt : i < count
     · simp only [hlt, ↓reduceIte]
       have hi_lt : i.val < count.val := hlt
@@ -287,7 +282,7 @@ theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (skip : Usize) (ends : conn.Ends) :
     ∃ b, Tcp.connect_conflicts mem s skip ends = ok b ∧
       (b = true ↔ ∃ j r, j ≠ skip ∧ SlotSome mem s j r ∧ HasFourTuple r.state ∧ r.ends = ends) := by
-  unfold Tcp.connect_conflicts
+  simp only [TcpEffect.Tcp.connect_conflicts_eq]
   rw [hcnt, bind_ok]
   obtain ⟨b, hb, hiff⟩ := connect_conflicts_loop_spec hRows s.rows skip ends count count.val 0#usize
     (by simp) (fun _ hj => by simp at hj)

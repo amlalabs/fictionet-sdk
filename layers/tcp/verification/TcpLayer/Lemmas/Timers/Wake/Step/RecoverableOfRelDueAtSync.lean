@@ -23,6 +23,10 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestDeferred
+import TcpLayer.Effect.Tcp.EarliestDeferredLoop
+import TcpLayer.Effect.Tcp.EarliestNearMax
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,7 +115,7 @@ private theorem dwalk_end (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
     (floor : U64) (ringFree : Bool) (count at_ : Usize) (wake : U64) (hge : ¬ at_ < count) :
     dwalk mem s far1 hasDef floor ringFree count wake at_ = dwalkEnd mem s far1 wake := by
   unfold dwalk dwalkEnd walkEnd
-  rw [Tcp.earliest_deferred_loop]
+  rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
   simp only [hge, ↓reduceIte]
   split
   · rfl
@@ -142,7 +146,7 @@ private theorem dwalkEnd_total
     · simp only [ho, ↓reduceIte]
       by_cases hclk : seq.FAR.val / 2 ≤ s.clock.val
       · simp only [hm, hclk, and_self, ↓reduceIte]
-        unfold Tcp.earliest_near_max
+        simp only [TcpEffect.Tcp.earliest_near_max_eq]
         obtain ⟨w, hw, _, _⟩ := near_max_loop_spec mem hRows s.rows count.val count 0#usize (by simp)
         exact ⟨w, by simp [hcnt, hw], fun h => absurd rfl h⟩
       · exact ⟨m, by simp [hclk], fun h => absurd hm h⟩
@@ -258,7 +262,7 @@ theorem earliest_deferred_loop_with_bounds
       cases o0 with
       | none =>
         refine hcont wake ?_ (le_refl _) (fun _ h => by cases h) (fun _ h => by cases h) (fun hw _ _ => hw) (fun _ _ h => by cases h)
-        unfold dwalk; rw [Tcp.earliest_deferred_loop]; simp [hlt', hrow0, hat1]
+        unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]; simp [hlt', hrow0, hat1]
       | some row =>
         have hnondef_branch : ¬ isDefRow hasDef row →
             (dwalk mem s far1 hasDef floor ringFree count wake at_ =
@@ -362,7 +366,7 @@ theorem earliest_deferred_loop_with_bounds
         cases hasDef with
         | false =>
           apply hnondef_branch (fun h => by cases h.1)
-          unfold dwalk; rw [Tcp.earliest_deferred_loop]
+          unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
           simp only [hlt', ↓reduceIte, hrow0, Bool.false_eq_true, bind_ok]
           cases howes : row.owes with
           | false =>
@@ -427,7 +431,7 @@ theorem earliest_deferred_loop_with_bounds
                   · exact le_refl _
                   · rename_i h; have : ¬ row.incarnation.timers.wake.val < floor.val := h; omega
                 refine ⟨w', ?_, ?_, ?_, ?_⟩
-                · unfold dwalk; rw [Tcp.earliest_deferred_loop]
+                · unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
                   simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf']
                   have hw0_eq : (if row.incarnation.timers.wake < floor then ok floor else ok row.incarnation.timers.wake) = ok w0 := by
                     dsimp [w0]; split <;> rfl
@@ -455,7 +459,7 @@ theorem earliest_deferred_loop_with_bounds
                   · exact hff
                   · exact hfw
                 refine ⟨wfar, ?_, hwfar_le, ?_, hwfar_fl⟩
-                · unfold dwalk; rw [Tcp.earliest_deferred_loop]
+                · unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
                   simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hwfar_eq, hat1]
                 · simp only [defWake, hwf, ↓reduceIte]
                   dsimp [wfar]; split <;> scalar_tac
@@ -469,7 +473,7 @@ theorem earliest_deferred_loop_with_bounds
             have hbitb : ((row.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = false := by
               rw [← Bool.not_eq_true]; intro hb; exact hbit ((u8_and_ne_zero_iff _ _).1 hb)
             apply hnondef_branch (fun h => hbit h.2)
-            unfold dwalk; rw [Tcp.earliest_deferred_loop]
+            unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
             simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, Bool.false_eq_true]
             cases howes : row.owes with
             | false =>
@@ -569,7 +573,7 @@ theorem earliest_deferred_with_bounds
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         isDefRow hasDef row → w.val < seq.FAR.val) := by
   intro hasDef ringFree
-  unfold Tcp.earliest_deferred
+  simp only [TcpEffect.Tcp.earliest_deferred_eq]
   by_cases hclk_ne : (s.clock != s.deferred_at) = true
   · exact ⟨0#u64, by simp [hclk_ne], Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
   · have hclk_eq : s.clock = s.deferred_at := by
@@ -624,7 +628,7 @@ theorem earliest_deferred_with_bounds
         · simp only [ho, ↓reduceIte] at hw
           by_cases hclk : seq.FAR.val / 2 ≤ s.clock.val
           · simp only [hmfar, hclk, and_self, ↓reduceIte] at hw
-            unfold Tcp.earliest_near_max at hw
+            simp only [TcpEffect.Tcp.earliest_near_max_eq] at hw
             rw [hcnt, bind_ok] at hw
             obtain ⟨w1, hw1, h1, h2⟩ := near_max_loop_spec mem hRows s.rows count.val count 0#usize (by simp)
             rw [hw1] at hw; obtain rfl := ok_inj hw
@@ -690,7 +694,7 @@ theorem wake_far_no_deferred
       _ ((owedLaw laws).as_ref s.owed)
     change Tcp.earliest mem s = ok seq.FAR at wake
     have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskNe
-    unfold Tcp.earliest at wake
+    simp only [TcpEffect.Tcp.earliest_eq] at wake
     simp only [hmask, ↓reduceIte, lift, bind_ok] at wake
     split at wake
     · have eq := ok_inj wake

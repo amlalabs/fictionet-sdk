@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.ChooseLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem prepare_owed_reset_spec
   let hlen : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
   have hcl : Tcp.choose_len mem s now =
       ok (some hlen, { s2 with prepared := Prepared.Reset }) := by
-    unfold Tcp.choose_len
+    simp only [TcpEffect.Tcp.choose_len_eq]
     rw [TcpLayerStepClock.clock_at_eq, bind_ok]
     have hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true := by
       simp only [hpos', decide_true, Bool.true_or]
@@ -480,7 +481,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
           ok (some fictionet_proto_tcp.segment.FIXED_LEN, { after with prepared := .Reset })
   have native : Tcp.choose_len mem s now = finish choice after := by
     have pos : s.owed_len > 0#usize := positive
-    unfold Tcp.choose_len
+    simp only [TcpEffect.Tcp.choose_len_eq]
     rw [TcpLayerStepClock.clock_at_eq, bind_ok]
     simp only [pos, decide_true, Bool.true_or, ↓reduceIte, TcpLayerStepClock.step_clock_clockAt, bind_ok, uncurry_apply_pair]
     have deferStep : (if clocked.deferred_mask != 0#u8 then

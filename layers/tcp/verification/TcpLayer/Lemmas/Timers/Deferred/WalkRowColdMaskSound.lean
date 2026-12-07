@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Tcp.ClearDeferred
+import TcpLayer.Effect.Tcp.ClearDeferredLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -244,11 +246,11 @@ theorem clear_deferred_loop_step (t : Rw) (count at_ at1 : Usize)
       Tcp.clear_deferred_loop mem (back0 (o0.map clrRow)) count at1 := by
   cases o0 with
   | none =>
-    conv_lhs => rw [Tcp.clear_deferred_loop]
+    conv_lhs => rw [TcpEffect.Tcp.clear_deferred_loop_eq]
     simp only [hlt, ↓reduceIte, hmut, bind_ok]
     simp [hat1]
   | some row =>
-    conv_lhs => rw [Tcp.clear_deferred_loop]
+    conv_lhs => rw [TcpEffect.Tcp.clear_deferred_loop_eq]
     simp only [hlt, ↓reduceIte, hmut, bind_ok]
     by_cases hc : ((row.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · have hcv := (deferred_bit_iff row.cold_mask).1 hc
@@ -266,75 +268,81 @@ theorem clear_deferred_loop_spec
         ∀ (i : Usize) o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok o →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i =
             ok (if at_.val ≤ i.val ∧ i.val < count.val then o.map clrRow else o) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro t count at_ hfuel
-    refine ⟨t, ?_, rfl, ?_⟩
-    · unfold Tcp.clear_deferred_loop
-      have hge : ¬ (at_ < count) := fun hlt => by
-        have : at_.val < count.val := hlt; omega
-      simp only [hge, ↓reduceIte]
-    · intro i o hio
-      have : ¬ (at_.val ≤ i.val ∧ i.val < count.val) := fun ⟨h1, h2⟩ => by omega
-      simp only [this, ↓reduceIte]
-      exact hio
-  | succ fuel ih =>
-    intro t count at_ hfuel
-    by_cases hlt : at_.val < count.val
-    · have hlt' : at_ < count := hlt
-      obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 t at_
-      obtain ⟨at1, hat1, hat1v⟩ :=
-        ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      have hat1v' : at1.val = at_.val + 1 := by simpa using hat1v
-      have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back0 (o0.map clrRow)) =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t := by
-        cases o0 with
-        | none => exact congrArg _ (hRows.2.2.2 t at_ back0 hmut0)
-        | some row => exact (hRows.2.1 t at_ row back0 hmut0 (clrRow row)).1
-      have hread1 : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (o0.map clrRow)) j =
-          if j = at_ then ok (o0.map clrRow)
-          else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j := by
-        intro j
-        cases o0 with
-        | none =>
-          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 none) j = _
-          rw [hRows.2.2.2 t at_ back0 hmut0]
-          split
-          · rename_i hj; subst hj; rw [hrow0]; rfl
-          · rfl
-        | some row =>
-          exact (hRows.2.1 t at_ row back0 hmut0 (clrRow row)).2 j
-      have hstep := clear_deferred_loop_step mem t count at_ at1 o0 back0 hlt' hmut0 hat1
-      obtain ⟨t', hloop, hcnt', hrd'⟩ := ih (back0 (o0.map clrRow)) count at1 (by omega)
-      refine ⟨t', hstep.trans hloop, hcnt'.trans hcnt1, ?_⟩
-      intro i o hio
-      by_cases heq : i = at_
-      · subst heq
-        have h1 := hread1 i
-        simp only [↓reduceIte] at h1
-        rw [hrd' i _ h1]
-        rw [hrow0] at hio
-        obtain rfl := ok_inj hio
-        have hn1 : ¬ (at1.val ≤ i.val) := by omega
-        have hy : (i.val ≤ i.val ∧ i.val < count.val) := ⟨Nat.le_refl _, hlt⟩
-        simp only [hn1, false_and, hy, and_self, ↓reduceIte, ite_true]
-      · have hne : i.val ≠ at_.val := fun h0 => heq (UScalar.eq_of_val_eq h0)
-        have h1 := hread1 i
-        simp only [heq, ↓reduceIte] at h1
-        rw [hio] at h1
-        rw [hrd' i o h1]
-        have hiff : (at1.val ≤ i.val ∧ i.val < count.val) ↔
-            (at_.val ≤ i.val ∧ i.val < count.val) := by omega
-        simp only [hiff]
-    · refine ⟨t, ?_, rfl, ?_⟩
-      · unfold Tcp.clear_deferred_loop
-        have hge : ¬ (at_ < count) := fun h0 => hlt h0
-        simp only [hge, ↓reduceIte]
-      · intro i o hio
-        have : ¬ (at_.val ≤ i.val ∧ i.val < count.val) := fun ⟨_, h2⟩ => by omega
-        simp only [this, ↓reduceIte]
-        exact hio
+  intro _ t count start _
+  obtain ⟨get, write, _, leave⟩ := hRows
+  let rows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+  let Inv (i : Usize) (current : Rw) :=
+    start.val ≤ i.val ∧ i.val ≤ max start.val count.val ∧
+    rows.count current = rows.count t ∧
+    ∀ j o, rows.row t j = ok o →
+      rows.row current j = ok (if start.val ≤ j.val ∧ j.val < i.val then o.map clrRow else o)
+  let Post (current : Rw) :=
+    rows.count current = rows.count t ∧
+    ∀ j o, rows.row t j = ok o →
+      rows.row current j = ok (if start.val ≤ j.val ∧ j.val < count.val then o.map clrRow else o)
+  have initial : Inv start t := by
+    refine ⟨Nat.le_refl _, Nat.le_max_left _ _, rfl, ?_⟩
+    intro j o read
+    have outside : ¬ (start.val ≤ j.val ∧ j.val < start.val) := by omega
+    simpa only [outside, ↓reduceIte] using read
+  have advance : ∀ i next current, i.val < count.val → i + 1#usize = ok next →
+      Inv i current → ∃ changed, TcpEffect.ClearDeferredStep mem i current changed ∧ Inv next changed := by
+    intro i next current below inc inv
+    obtain ⟨lower, _, countEq, readEq⟩ := inv
+    have nextValue : next.val = i.val + 1 := by simpa using Library.add_val inc
+    obtain ⟨slot, back, atRow, atMut⟩ := get current i
+    have mapEq : slot.map TcpEffect.clearDeferredRow = slot.map clrRow := by
+      cases slot with
+      | none => rfl
+      | some _ => rfl
+    let changed := back (slot.map clrRow)
+    have countChange : rows.count changed = rows.count current := by
+      cases slot with
+      | none => exact congrArg rows.count (leave current i back atMut)
+      | some row => exact (write current i row back atMut (clrRow row)).left
+    have rowChange (j : Usize) : rows.row changed j =
+        if j = i then ok (slot.map clrRow) else rows.row current j := by
+      cases slot with
+      | none =>
+        change rows.row (back none) j = _
+        rw [leave current i back atMut]
+        by_cases same : j = i
+        · subst j
+          simpa only [↓reduceIte, Option.map_none] using atRow
+        · simp only [same, ↓reduceIte]
+      | some row => exact (write current i row back atMut (clrRow row)).right j
+    refine ⟨changed, ?_, ⟨by omega, Nat.le_trans (by omega) (Nat.le_max_right _ _),
+      countChange.trans countEq, ?_⟩⟩
+    · dsimp only [changed]
+      rw [← mapEq]
+      exact .read (read := atMut)
+    · intro j o originalRead
+      rw [rowChange]
+      by_cases same : j = i
+      · subst j
+        have previous : ¬ (start.val ≤ i.val ∧ i.val < i.val) := by omega
+        have currentRead := readEq i o originalRead
+        simp only [previous, ↓reduceIte] at currentRead
+        rw [atRow] at currentRead
+        obtain rfl := Library.ok_inj currentRead
+        have now : start.val ≤ i.val ∧ i.val < next.val := ⟨lower, by omega⟩
+        simp [now]
+      · have different : j.val ≠ i.val := fun equal => same (UScalar.eq_of_val_eq equal)
+        have beforeNext : (start.val ≤ j.val ∧ j.val < next.val) ↔
+            (start.val ≤ j.val ∧ j.val < i.val) := by omega
+        simpa only [same, ↓reduceIte, beforeNext] using readEq j o originalRead
+  have done : ∀ i current, ¬ i.val < count.val → Inv i current → Post current := by
+    intro i current past inv
+    obtain ⟨_, upper, countEq, readEq⟩ := inv
+    refine ⟨countEq, ?_⟩
+    intro j o read
+    have doneRange : (start.val ≤ j.val ∧ j.val < i.val) ↔
+        (start.val ≤ j.val ∧ j.val < count.val) := by omega
+    simpa only [doneRange] using readEq j o read
+  obtain ⟨out, fold, post⟩ := Loop.LoopFold.exists_of_invariant
+    (Step := TcpEffect.ClearDeferredStep mem) (n := count) Inv Post initial advance done
+  exact ⟨out, (TcpEffect.clear_deferred_loop_effect mem count start t out).mpr fold,
+    post.left, post.right⟩
 
 /-- `clear_deferred`: the mask is cleared, `deferred_at` is `FAR`, and every
 present row is the old one, cleared when rows were deferred. -/
@@ -354,7 +362,7 @@ theorem clear_deferred_spec
     obtain ⟨t', hloop, hcnt', hrd'⟩ :=
       clear_deferred_loop_spec mem hRows n.val s.rows n 0#usize (by simp)
     refine ⟨t', ?_, hcnt', ?_⟩
-    · unfold Tcp.clear_deferred
+    · simp only [TcpEffect.Tcp.clear_deferred_eq]
       simp only [lift, bind_ok, hb, ↓reduceIte, hn, hloop]
     · intro i row'
       simp only [hb, walkRow, ↓reduceIte]
@@ -385,7 +393,7 @@ theorem clear_deferred_spec
         simp only [hc, and_self, ↓reduceIte, ite_true]
         rfl
   · refine ⟨s.rows, ?_, rfl, ?_⟩
-    · unfold Tcp.clear_deferred
+    · simp only [TcpEffect.Tcp.clear_deferred_eq]
       simp only [lift, bind_ok, hb, Bool.false_eq_true, ↓reduceIte]
     · intro i row'
       have hb' : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = false := by

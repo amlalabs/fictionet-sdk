@@ -22,6 +22,7 @@ import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -397,11 +398,11 @@ theorem earliest_near_max_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_near_max_loop mem t n at' = ok seq.FAR
   | 0, at', hk => by
-    unfold Tcp.earliest_near_max_loop
+    rw [TcpEffect.Tcp.earliest_near_max_loop_eq]
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
     simp only [hge, ↓reduceIte]
   | k + 1, at', hk => by
-    unfold Tcp.earliest_near_max_loop
+    rw [TcpEffect.Tcp.earliest_near_max_loop_eq]
     by_cases hlt : at' < n
     · simp only [hlt, ↓reduceIte]
       have hat : at'.val < n.val := hlt

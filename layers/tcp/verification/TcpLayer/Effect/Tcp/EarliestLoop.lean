@@ -1,0 +1,87 @@
+import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
+
+/-! Read one iteration of `Tcp.earliest_loop` through its translation. -/
+
+open Aeneas Aeneas.Std Result ControlFlow Error
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+theorem Tcp.earliest_loop_eq
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows) (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (a : Array Std.U8 32#usize) (i2 : Std.U64) (i3 : Std.Usize) (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool) (i4 : Std.U8) (i5 : Std.U64) (i6 : Std.U64) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
+    fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 i4 i5 i6 count wake «at» =
+      ((do
+      if «at» < count
+      then
+        let o ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            t «at»
+        match o with
+        | none =>
+          let at1 ← «at» + 1#usize
+          Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 i4 i5 i6
+            count wake at1
+        | some row =>
+          if row.owes
+          then
+            let (r, b3) ←
+              match row.reset with
+              | conn.Reset.None => ok (conn.Reset.None, false)
+              | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
+            let p1 ←
+              output.Conn.plan
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with reset := r }
+            let b4 ←
+              match p1 with
+              | output.Planned.Segment _ => ok false
+              | output.Planned.Held => ok false
+              | output.Planned.Nothing => ok true
+            if b3 || (¬ b4)
+            then ok 0#u64
+            else
+              let wake1 ←
+                if row.incarnation.timers.wake < wake
+                then ok row.incarnation.timers.wake
+                else ok wake
+              let at1 ← «at» + 1#usize
+              Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 i4 i5
+                i6 count wake1 at1
+          else
+            let wake1 ←
+              if row.incarnation.timers.wake < wake
+              then ok row.incarnation.timers.wake
+              else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 i4 i5 i6
+              count wake1 at1
+      else
+        let i7 ← seq.FAR / 2#u64
+        if (wake = seq.FAR) && (i6 >= i7)
+        then
+          Tcp.earliest_near_max memoryMemoryInst
+            {
+              rows := t,
+              owed := t1,
+              owed_start := i,
+              owed_len := i1,
+              key := a,
+              generation := i2,
+              turn := i3,
+              prepared := p,
+              built := b,
+              reports_owed := b1,
+              advice_owed := b2,
+              deferred_mask := i4,
+              deferred_at := i5,
+              clock := i6
+            }
+        else ok wake
+      ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 i4 i5 i6 count wake «at»
+
+end TcpEffect

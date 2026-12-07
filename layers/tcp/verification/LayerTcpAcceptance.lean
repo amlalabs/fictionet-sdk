@@ -135,6 +135,10 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestLoop
 
 /-! # RFC acceptance: the TCP layer
 
@@ -3910,14 +3914,16 @@ theorem topHost_prepare_none :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
   simp only [TcpEffect.Tcp.layer_prepare_eq]
-  unfold Tcp.choose_len Tcp.choose_len_loop1
+  simp only [TcpEffect.Tcp.choose_len_eq]
+  simp (config := {singlePass := true}) only [TcpEffect.Tcp.choose_len_loop1_eq]
   simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
 
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
       ok seq.FAR := by
   simp only [TcpEffect.Tcp.layer_wake_eq]
-  unfold Tcp.earliest Tcp.earliest_loop
+  simp only [TcpEffect.Tcp.earliest_eq]
+  simp (config := {singlePass := true}) only [TcpEffect.Tcp.earliest_loop_eq]
   simp only [topHost, topMem, emptyRows, lift, bind_ok]
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
   have hh_ne0 : h.val ≠ 0 := by

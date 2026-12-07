@@ -31,6 +31,7 @@ import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ConnectConflicts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -198,7 +199,7 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok true := by
-    simpa [Tcp.connect_conflicts, s1] using hconf
+    simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .ConnectionAlreadyExists, []), s1) :=
     tcpHostApi_call_eq (by
@@ -226,7 +227,7 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
-    simpa [Tcp.connect_conflicts, s1] using hconf
+    simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by

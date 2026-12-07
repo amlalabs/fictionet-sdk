@@ -19,6 +19,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.Find
+import TcpLayer.Effect.Tcp.FindLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -516,7 +518,7 @@ theorem find_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
   induction k with
   | zero =>
     intro at' listener hk hnoConn hnoList hhasList
-    unfold Tcp.find_loop
+    rw [TcpEffect.Tcp.find_loop_eq]
     have hge : ¬ (at' < count) := by
       intro hlt
       have : at'.val < count.val := hlt
@@ -540,7 +542,7 @@ theorem find_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
       · intro j hj r hr; exact hnoList heq j (by omega) r hr
   | succ k ih =>
     intro at' listener hk hnoConn hnoList hhasList
-    unfold Tcp.find_loop
+    rw [TcpEffect.Tcp.find_loop_eq]
     by_cases hlt : at' < count
     · simp only [hlt, ↓reduceIte]
       have hat_lt : at'.val < rs.length := by rw [← hcnt]; exact hlt
@@ -662,7 +664,7 @@ theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp) (fun j hj => by simp at hj) (fun _ j hj => by simp at hj)
     (fun h => absurd rfl h)
   have hfind : Tcp.find mem s ends = ok res := by
-    unfold Tcp.find
+    simp only [TcpEffect.Tcp.find_eq]
     rw [hcnt, bind_ok]
     exact hloop
   refine ⟨res, hfind, ?_⟩

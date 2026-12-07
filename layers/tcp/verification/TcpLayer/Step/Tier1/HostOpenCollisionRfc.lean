@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Tcp.HostOpenActive
+import TcpLayer.Effect.Tcp.ConnectConflicts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -220,7 +221,7 @@ theorem host_open_collision_rfc
       reusable ring
   · intro hrows hex
     have hcc : Tcp.connect_conflicts mem s atIdx ends = ok true := by
-      unfold Tcp.connect_conflicts
+      simp only [TcpEffect.Tcp.connect_conflicts_eq]
       rw [hcnt, bind_ok]
       obtain ⟨b, hb, hiff⟩ :=
         connect_conflicts_loop_iff mem s.rows atIdx ends count hrows count.val 0#usize (by simp)

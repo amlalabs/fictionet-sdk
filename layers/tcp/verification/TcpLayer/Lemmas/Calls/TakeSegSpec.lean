@@ -39,6 +39,12 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.Find
+import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.FindForLoop
+import TcpLayer.Effect.Tcp.FindLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -512,10 +518,10 @@ private theorem find_for_loop_eq {mem : memory.Memory M Bf Rn Rw Ow}
   | 0, listener, at', hn => by
     have hge : ¬ at' < count := by
       intro hlt; have : at'.val < count.val := hlt; omega
-    unfold Tcp.find_for_loop Tcp.find_loop
+    rw [TcpEffect.Tcp.find_for_loop_eq, TcpEffect.Tcp.find_loop_eq]
     simp only [hge, ↓reduceIte]
   | n + 1, listener, at', hn => by
-    unfold Tcp.find_for_loop Tcp.find_loop
+    rw [TcpEffect.Tcp.find_for_loop_eq, TcpEffect.Tcp.find_loop_eq]
     by_cases hlt : at' < count
     · simp only [hlt, ↓reduceIte]
       have hltv : at'.val < count.val := hlt
@@ -555,7 +561,7 @@ private theorem find_for_eq_find {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join)) :
     Tcp.find_for mem s network sp dp = Tcp.find mem s ends := by
-  unfold Tcp.find_for Tcp.find
+  simp only [TcpEffect.Tcp.find_for_eq, TcpEffect.Tcp.find_eq]
   rw [hcnt, bind_ok, bind_ok]
   exact find_for_loop_eq s.rows rs network sp dp ends hends count hlen hrow count.val count 0#usize (by omega)
 
@@ -1341,7 +1347,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have hpos_u : s.owed_len > 0#usize := hpos
   have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   refine ⟨?_, ?_⟩
-  · simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
+  · simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
     obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
@@ -1364,7 +1370,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }
     have hclen : Tcp.choose_len mem s now =
         ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
-      unfold Tcp.choose_len
+      simp only [TcpEffect.Tcp.choose_len_eq]
       simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_eq,
         TcpLayerStepClock.stepped_clockAt, TcpLayerStepClock.effNow_clockAt, TcpLayerStepClock.stepped_eq]
       simp only [hpos_u, hdef, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,

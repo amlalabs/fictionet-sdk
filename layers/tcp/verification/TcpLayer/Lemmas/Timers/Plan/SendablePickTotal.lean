@@ -30,6 +30,8 @@ import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Effect.Tcp.PullReport
+import TcpLayer.Effect.Tcp.PullReportLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -606,12 +608,12 @@ private theorem pull_report_loop_ne_taken :
   | zero =>
     intro t b count at_ t' b' hfuel h
     have hge : ¬ (at_ < count) := fun hlt => by have : at_.val < count.val := hlt; omega
-    rw [Tcp.pull_report_loop] at h
+    rw [TcpEffect.Tcp.pull_report_loop_eq] at h
     simp only [hge, ↓reduceIte] at h
     cases (Prod.mk.inj (ok_inj h)).1
   | succ fuel ih =>
     intro t b count at_ t' b' hfuel h
-    rw [Tcp.pull_report_loop] at h
+    rw [TcpEffect.Tcp.pull_report_loop_eq] at h
     by_cases hlt : at_.val < count.val
     · have hlt' : at_ < count := hlt
       simp only [hlt', ↓reduceIte] at h
@@ -650,7 +652,7 @@ theorem pull_ne_taken
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Taken, s') at h
   simp only [TcpEffect.Tcp.takes_pull_eq] at h
   split at h
-  · simp only [TcpEffect.Tcp.pull_report_at_eq, Tcp.pull_report] at h
+  · simp only [TcpEffect.Tcp.pull_report_at_eq, TcpEffect.Tcp.pull_report_eq] at h
     rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
     obtain ⟨count, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨p, t', b'⟩, hloop, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -665,7 +667,7 @@ theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {p}
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s') at h
   simp only [TcpEffect.Tcp.takes_pull_eq] at h
   split at h
-  · simp only [TcpEffect.Tcp.pull_report_at_eq, Tcp.pull_report] at h
+  · simp only [TcpEffect.Tcp.pull_report_at_eq, TcpEffect.Tcp.pull_report_eq] at h
     rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
     obtain ⟨count, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨p1, t', b'⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

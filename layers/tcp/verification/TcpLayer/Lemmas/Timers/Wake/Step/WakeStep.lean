@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestNearMax
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,7 +71,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
       exact hnot (recoverable_mono_le hle' hrec)
     exact ⟨by simp [U64.max, UScalar.max, U64.numBits], by change 0 < t; omega⟩
   change ∃ w : U64, Tcp.earliest mem s = ok w ∧ _
-  unfold Tcp.earliest
+  simp only [TcpEffect.Tcp.earliest_eq]
   simp only [lift, bind_ok]
   by_cases h1 : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = true
   · exact ⟨0#u64, by simp only [h1, ↓reduceIte], fun hrec t hnot => hzero_ok t hrec hnot⟩
@@ -160,7 +162,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
           unfold walkEnd
           by_cases hc : m = seq.FAR ∧ seq.FAR.val / 2 ≤ s.clock.val
           · simp only [hc.1, hc.2, and_self, ↓reduceIte]
-            unfold Tcp.earliest_near_max
+            simp only [TcpEffect.Tcp.earliest_near_max_eq]
             rw [hcnt, bind_ok]
             obtain ⟨w, hw, _, _⟩ := near_max_loop_spec mem laws.rows s.rows count.val count 0#usize (by simp)
             exact ⟨w, hw, fun h => absurd rfl h⟩

@@ -15,6 +15,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Tcp.TcpReportOf
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Effect.Tcp.PullReport
+import TcpLayer.Effect.Tcp.PullReportLoop
 
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
@@ -162,7 +164,7 @@ theorem pull_report_loop_spec
     have hge : ¬ (at_ < count) := fun hlt => by
       have : at_.val < count.val := hlt; omega
     refine ⟨.Nothing, t, false, ?_, Or.inl ⟨rfl, rfl, ?_⟩⟩
-    · unfold Tcp.pull_report_loop; simp only [hge, ↓reduceIte]
+    · rw [TcpEffect.Tcp.pull_report_loop_eq]; simp only [hge, ↓reduceIte]
     · have hat : at_.val = count.val := by omega
       rw [hat]; exact skimmed_refl mem t _
   | succ fuel ih =>
@@ -179,7 +181,7 @@ theorem pull_report_loop_spec
         have hb : back none = t := hR.2.2.2 t at_ back hmut
         obtain ⟨p, t', b', hrec, hout⟩ := ih t at1 hcount hle1 hfuel1
         refine ⟨p, t', b', ?_, ?_⟩
-        · unfold Tcp.pull_report_loop
+        · rw [TcpEffect.Tcp.pull_report_loop_eq]
           simp [hlt, hmut, hat1, hb, hrec]
         · exact loopOut_cons mem t t t' b b' count at_ at1 p none hlt hat1v hrow
             (fun _ h => by cases h) rfl
@@ -198,7 +200,7 @@ theorem pull_report_loop_spec
             obtain ⟨-, hrs⟩ := hnone rfl
             obtain ⟨p, t', b', hrec, hout⟩ := ih _ at1 hcnt1 hle1 hfuel1
             refine ⟨p, t', b', ?_, ?_⟩
-            · unfold Tcp.pull_report_loop
+            · rw [TcpEffect.Tcp.pull_report_loop_eq]
               simp [hlt, hmut, hat1, hp, htr, hrec]
             · refine loopOut_cons mem t _ t' b b' count at_ at1 p (some row) hlt hat1v hrow ?_
                 hset.1 ?_ hout
@@ -215,7 +217,7 @@ theorem pull_report_loop_spec
             obtain ⟨tr', htr'⟩ := tcp_report_of_ok rep
             refine ⟨_, _, _, ?_, Or.inr ⟨at_, row, rep, rs, t, le_refl _, hlt,
               skimmed_refl mem t _, hrow, hp, hfirst.symm, htr, hset.1, hset.2, rfl, tr', htr', rfl⟩⟩
-            unfold Tcp.pull_report_loop
+            rw [TcpEffect.Tcp.pull_report_loop_eq]
             simp [hlt, hmut, hp, htr, htr']
         · have hpf : row.reports.pending = false := by simpa using hp
           have hset := hR.2.1 t at_ row back hmut row
@@ -223,7 +225,7 @@ theorem pull_report_loop_spec
               ok count := hset.1.trans hcount
           obtain ⟨p, t', b', hrec, hout⟩ := ih _ at1 hcnt1 hle1 hfuel1
           refine ⟨p, t', b', ?_, ?_⟩
-          · unfold Tcp.pull_report_loop
+          · rw [TcpEffect.Tcp.pull_report_loop_eq]
             simp [hlt, hmut, hat1, hpf, hrec]
           · refine loopOut_cons mem t _ t' b b' count at_ at1 p (some row) hlt hat1v hrow ?_
               hset.1 ?_ hout
@@ -239,7 +241,7 @@ theorem pull_report_loop_spec
               · simp [hj]
     · refine ⟨.Nothing, t, false, ?_, Or.inl ⟨rfl, rfl, ?_⟩⟩
       · have hge : ¬ (at_ < count) := hlt
-        unfold Tcp.pull_report_loop; simp only [hge, ↓reduceIte]
+        rw [TcpEffect.Tcp.pull_report_loop_eq]; simp only [hge, ↓reduceIte]
       · have hat : at_.val = count.val := by omega
         rw [hat]; exact skimmed_refl mem t _
 
@@ -255,7 +257,7 @@ theorem pull_report_spec
   obtain ⟨p, t, b', hloop, hout⟩ := pull_report_loop_spec mem hR count.val s.rows s.reports_owed
     count 0#usize hcount (by simp) (by simp)
   refine ⟨p, t, b', ?_, hout⟩
-  unfold Tcp.pull_report
+  simp only [TcpEffect.Tcp.pull_report_eq]
   simp [hcount, hloop]
 
 /-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it

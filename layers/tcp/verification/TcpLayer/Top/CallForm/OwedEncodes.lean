@@ -27,6 +27,13 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.ConnectionLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Tcp.EarliestDeferred
+import TcpLayer.Effect.Tcp.EarliestDeferredLoop
+import TcpLayer.Effect.Tcp.EarliestLoop
+import TcpLayer.Effect.Tcp.EarliestNearMax
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -253,33 +260,17 @@ theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (ends : conn.Ends) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.connection_loop mem t ends n at' = ok none
-  | 0, at', hk => by
-    unfold Tcp.connection_loop
-    have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
-    simp only [hge, ↓reduceIte]
-  | k + 1, at', hk => by
-    unfold Tcp.connection_loop
-    by_cases hlt : at' < n
-    · simp only [hlt, ↓reduceIte]
-      have hat : at'.val < n.val := hlt
-      obtain ⟨o, _, ho, -⟩ := hRows.1 t at'
-      rw [ho, bind_ok]
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize)
-        (by have := n.hBounds; simp; scalar_tac))
-      cases o with
-      | none =>
-        dsimp only
-        rw [hat1, bind_ok]
-        exact connection_loop_closed hRows t n hcl ends k at1 (by simp at hat1v; omega)
-      | some row =>
-        dsimp only
-        have hst := (hcl.2 at' row hat ho).1
-        have hmr : matches_row row ends = ok .No := by
-          simp only [TcpEffect.matches_row_eq]; simp [hst]
-        rw [hmr, bind_ok]
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
-        exact connection_loop_closed hRows t n hcl ends k at1 (by simp at hat1v; omega)
-    · simp only [hlt, ↓reduceIte]
+  | _, at', _ => by
+    refine (TcpEffect.connection_loop_effect mem t ends n at' none).mpr (.none (all := ?_))
+    intro i _ below
+    obtain ⟨row, _, read, _⟩ := hRows.left t i
+    cases row with
+    | none => exact .empty (read := read)
+    | some row =>
+      have hst := (hcl.2 i row below read).1
+      have matched : matches_row row ends = ok .No := by
+        simp only [TcpEffect.matches_row_eq]; simp [hst]
+      exact .other (read := read) (matched := matched) (different := by intro impossible; cases impossible)
 
 theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -292,12 +283,12 @@ theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
           ok (none, { s with rows := t', prepared := .Nothing }) ∧
         ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
   | 0, s, at', seen, hk, _, hcl => by
-    unfold Tcp.choose_len_loop1
+    rw [TcpEffect.Tcp.choose_len_loop1_eq]
     have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
     simp only [hge, ↓reduceIte]
     exact ⟨s.rows, rfl, hcl⟩
   | k + 1, s, at', seen, hk, hat, hcl => by
-    unfold Tcp.choose_len_loop1
+    rw [TcpEffect.Tcp.choose_len_loop1_eq]
     by_cases hlt : seen < n
     · simp only [hlt, ↓reduceIte]
       have hs_lt : seen.val < n.val := hlt
@@ -333,18 +324,20 @@ theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerHostWalks.walk mem s n seq.FAR at' =
           ok seq.FAR
   | 0, at', hk => by
-    unfold Tcp.earliest_loop
+    unfold TcpLayerHostWalks.walk
+    rw [TcpEffect.Tcp.earliest_loop_eq]
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
     simp only [hge, ↓reduceIte]
     obtain ⟨half, hhalf, -⟩ := UScalar.div_spec seq.FAR (y := 2#u64) (by decide)
     rw [hhalf, bind_ok]
     split
-    · unfold Tcp.earliest_near_max
+    · simp only [TcpEffect.Tcp.earliest_near_max_eq]
       rw [hcl.1, bind_ok]
       exact earliest_near_max_loop_closed hRows s.rows n hcl n.val 0#usize (by simp)
     · rfl
   | k + 1, at', hk => by
-    unfold Tcp.earliest_loop
+    unfold TcpLayerHostWalks.walk
+    rw [TcpEffect.Tcp.earliest_loop_eq]
     by_cases hlt : at' < n
     · simp only [hlt, ↓reduceIte]
       have hat : at'.val < n.val := hlt
@@ -366,7 +359,7 @@ theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨half, hhalf, -⟩ := UScalar.div_spec seq.FAR (y := 2#u64) (by decide)
       rw [hhalf, bind_ok]
       split
-      · unfold Tcp.earliest_near_max
+      · simp only [TcpEffect.Tcp.earliest_near_max_eq]
         rw [hcl.1, bind_ok]
         exact earliest_near_max_loop_closed hRows s.rows n hcl n.val 0#usize (by simp)
       · rfl
@@ -382,12 +375,12 @@ theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
           ok (none, { s with rows := t' }) ∧
         ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
   | 0, s, at', seen, hk, _, hcl => by
-    unfold Tcp.choose_rows_cold_loop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]
     have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
     simp only [hge, ↓reduceIte]
     exact ⟨s.rows, rfl, hcl⟩
   | k + 1, s, at', seen, hk, hat, hcl => by
-    unfold Tcp.choose_rows_cold_loop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]
     by_cases hlt : seen < n
     · simp only [hlt, ↓reduceIte]
       have hs_lt : seen.val < n.val := hlt
@@ -423,11 +416,13 @@ private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       TcpLayerHostWalks.dwalk mem s fm1 false floor rf n seq.FAR at' = ok fm1
   | 0, at', hk => by
-    unfold Tcp.earliest_deferred_loop
+    unfold TcpLayerHostWalks.dwalk
+    rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
     simp only [hge, ↓reduceIte, hpos, decide_true, Bool.true_and]
   | k + 1, at', hk => by
-    unfold Tcp.earliest_deferred_loop
+    unfold TcpLayerHostWalks.dwalk
+    rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
     by_cases hlt : at' < n
     · simp only [hlt, ↓reduceIte]
       have hat : at'.val < n.val := hlt
@@ -457,7 +452,7 @@ theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hdm : s.deferred_mask = DEFERRED_OWED)
     (sl : Slice Owed) (hsl : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl) :
     ∃ w, Tcp.earliest_deferred mem s = ok w := by
-  unfold Tcp.earliest_deferred
+  simp only [TcpEffect.Tcp.earliest_deferred_eq]
   have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
     rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
   have hsub : 1 ≤ seq.FAR.val := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]

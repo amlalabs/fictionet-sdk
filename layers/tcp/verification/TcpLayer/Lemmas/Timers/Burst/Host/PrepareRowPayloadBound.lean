@@ -54,6 +54,11 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1222,14 +1227,14 @@ private theorem choose_rows_cold_loop_burst_le
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o hfuel hcnt _ _ hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     exact ⟨le_refl _, hcnt, fun _ _ hc => by cases hc⟩
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hcnt hat huv hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat' : at_.val < count.val := hat hlt
@@ -1294,14 +1299,14 @@ private theorem choose_len_loop0_burst_le
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o hfuel hcnt _ _ hloop
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     exact ⟨le_refl _, hcnt, fun _ hc => by cases hc⟩
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hcnt hat huv hloop
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat' : at_.val < count.val := hat hlt
@@ -1360,14 +1365,14 @@ private theorem choose_len_loop1_burst_le
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o hfuel hcnt _ _ hloop
-    rw [Tcp.choose_len_loop1] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     exact ⟨le_refl _, hcnt, fun _ hc => by cases hc⟩
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hcnt hat huv hloop
-    rw [Tcp.choose_len_loop1] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat' : at_.val < count.val := hat hlt
@@ -1427,7 +1432,7 @@ theorem choose_len_retryBurst_le
         BurstRowWf lwE sx.clock row) →
       UnvisitedWf mem lwE sx n at_ 0#usize :=
     fun sx at_ hall j row hj _ hr => hall j row hj hr
-  unfold Tcp.choose_len at h
+  simp only [TcpEffect.Tcp.choose_len_eq] at h
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at h
   split at h
   · rw [TcpLayerStepClock.step_clock_clockAt, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -1490,7 +1495,7 @@ theorem choose_len_retryBurst_le
     · simp only [lift, bind_ok] at h
       split at h
       · obtain ⟨⟨o3, s3⟩, hc3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        unfold Tcp.choose_rows_cold at hc3
+        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
         obtain ⟨count, hcount, hc3⟩ := bind_ok_inv hc3
         rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
         obtain ⟨at_, hat_, hc3⟩ := bind_ok_inv hc3

@@ -36,6 +36,8 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenActiveRefusal
+import TcpLayer.Effect.Tcp.ConnectConflicts
+import TcpLayer.Effect.Tcp.OwedMatchesEnds
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_active over TcpTopInvPlus -/
 
@@ -106,7 +108,7 @@ theorem call_open_active_plus
         let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
         have hrows : s1.rows = s.rows := rfl
         have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-        have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok true := by simpa [Tcp.connect_conflicts, s1] using hconf
+        have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok true := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
         have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
             ok ((.Refused .ConnectionAlreadyExists, []), s1) :=
           TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -124,7 +126,7 @@ theorem call_open_active_plus
           have hrows : s1.rows = s.rows := rfl
           have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
           have hlis' : c.incarnation.state = .Listen := hlis
-          have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
+          have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
           have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
               ok ((.Refused .InsufficientResources, []), s1) :=
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -142,7 +144,7 @@ theorem call_open_active_plus
             let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
             have hrows : s1.rows = s.rows := rfl
             have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-            have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
+            have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
             obtain ⟨te, hte, hmatch_fn, -⟩ := TcpLayerTopHandshakeHostSpecs.tcp_error_of_spec e
             obtain ⟨err, herr⟩ := hmatch_fn (href_ne e rfl)
             have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
@@ -170,7 +172,7 @@ theorem call_open_active_plus
               let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
               have hrows : s1.rows = s.rows := rfl
               have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-              have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
+              have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
               have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
               have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
                   ok ((.Refused .InsufficientResources, []), s1) :=
@@ -194,9 +196,9 @@ theorem call_open_active_plus
                 let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
                 have hrows : s1.rows = s.rows := rfl
                 have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-                have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
+                have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
                 have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
-                have howed1 : Tcp.owed_matches_ends mem s1 ends = ok true := by simpa [Tcp.owed_matches_ends, s1] using howed
+                have howed1 : Tcp.owed_matches_ends mem s1 ends = ok true := by simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
                 have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
                     ok ((.Refused .InsufficientResources, []), s1) :=
                   TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -226,9 +228,9 @@ theorem call_open_active_plus
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-                  have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
+                  have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
                   have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
-                  have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [Tcp.owed_matches_ends, s1] using howed
+                  have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
                   have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
                     rw [← show c.incarnation.state = .Closed from hcl]
                   have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length := hrst_cap (by rw [hrst]; simp)

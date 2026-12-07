@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.FlushRowReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -387,7 +388,7 @@ theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
 
 theorem flush_row_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize)
     (hq : HostOk lw s) (h : Tcp.flush_row_reset mem s at' = ok s') : HostOk lw s' := by
-  unfold Tcp.flush_row_reset at h
+  simp only [TcpEffect.Tcp.flush_row_reset_eq] at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   split at h

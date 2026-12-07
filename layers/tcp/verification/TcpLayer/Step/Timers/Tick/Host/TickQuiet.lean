@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
+import TcpLayer.Effect.Tcp.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -125,7 +126,7 @@ theorem tick_quiet
   obtain ⟨rows, run, sameCount, sameRows⟩ := tick_loop_quiet laws clocked effective count 0#usize
     (by intro i row _ hi read; exact quiet i row hi read)
   refine ⟨rows, ?_, sameCount.trans counted, sameRows⟩
-  rw [Tcp.tick, clock, bind_ok]
+  rw [TcpEffect.Tcp.tick_eq, clock, bind_ok]
   simp only [uncurry_apply_pair, counted, bind_ok]
   simpa only [TcpLayerTopTimersTickHost.tickLoopOn] using run
 

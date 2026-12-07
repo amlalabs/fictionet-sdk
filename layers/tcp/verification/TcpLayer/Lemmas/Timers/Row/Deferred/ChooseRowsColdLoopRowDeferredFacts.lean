@@ -31,6 +31,8 @@ import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -477,14 +479,14 @@ theorem choose_rows_cold_loop_row_deferred_facts
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o _ _ hloop ridx len ho
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
     rw [← hnone] at ho; cases ho
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hat hloop ridx len ho
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat_lt : at_.val < count.val := hat (by omega)
@@ -545,14 +547,14 @@ theorem choose_len_loop0_row_deferred_facts
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o _ _ hloop ridx hprep
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     cases hprep
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hat hloop ridx hprep
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat_lt : at_.val < count.val := hat (by omega)

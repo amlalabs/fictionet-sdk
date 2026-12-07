@@ -20,6 +20,7 @@ import TcpLayer.Effect.Tcp.SendOf
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.LayerHeader
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.ChooseLen
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -108,7 +109,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     have hc : Tcp.choose_len mem s now =
         ok (some fictionet_proto_tcp.segment.FIXED_LEN,
           { s1 with prepared := Prepared.Reset }) := by
-      unfold Tcp.choose_len
+      simp only [TcpEffect.Tcp.choose_len_eq]
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
@@ -126,7 +127,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     obtain ⟨r, hr⟩ := send_of_owed_ok o len32
     have hc : Tcp.choose_len mem s now =
         ok (some len32, { s1 with prepared := Prepared.Reset }) := by
-      unfold Tcp.choose_len
+      simp only [TcpEffect.Tcp.choose_len_eq]
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         hadd, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,

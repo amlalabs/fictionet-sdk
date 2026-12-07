@@ -27,6 +27,9 @@ import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestDeferred
+import TcpLayer.Effect.Tcp.EarliestNearMax
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -589,7 +592,7 @@ theorem wake_far_facts
           intro hhalf j row hj hr hnw
           unfold TcpLayerTopTimersWake.walkEnd at hwake
           simp only [hm_far, hhalf, and_self, ↓reduceIte] at hwake
-          unfold Tcp.earliest_near_max at hwake
+          simp only [TcpEffect.Tcp.earliest_near_max_eq] at hwake
           rw [hcnt', bind_ok] at hwake
           obtain ⟨w1, hw1, h1, _⟩ := near_max_loop_spec mem laws.rows s'.rows count.val count 0#usize (by simp)
           rw [hw1] at hwake
@@ -605,7 +608,7 @@ theorem wake_far_facts
         · intro p hp hhot
           exact hnohot ⟨j, row, p, Nat.zero_le _, hj, hr, hp, hhot⟩
     · have hdm_b : (s'.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
-      unfold Tcp.earliest at hwake
+      simp only [TcpEffect.Tcp.earliest_eq] at hwake
       have how_f : ((s'.owed_len > 0#usize) && ((s'.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
         simp [howed0]
       simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
@@ -624,7 +627,7 @@ theorem wake_far_facts
               mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
               ¬ NearWork row := by
           intro hhalf j row hj hr hnw
-          unfold Tcp.earliest_deferred at hw1
+          simp only [TcpEffect.Tcp.earliest_deferred_eq] at hw1
           have hclk_ne_f : (s'.clock != s'.deferred_at) = false := by
             rw [hclk_eq]; exact bne_self_eq_false _
           simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
@@ -648,7 +651,7 @@ theorem wake_far_facts
             simp only [ho_f, Bool.false_eq_true, ↓reduceIte] at hw1
             by_cases hm0 : m0 = seq.FAR
             · simp only [hm0, hhalf, and_self, ↓reduceIte] at hw1
-              unfold Tcp.earliest_near_max at hw1
+              simp only [TcpEffect.Tcp.earliest_near_max_eq] at hw1
               rw [hcnt', bind_ok] at hw1
               obtain ⟨w2, hw2, h1, _⟩ := near_max_loop_spec mem laws.rows s'.rows count.val count 0#usize (by simp)
               rw [hw2] at hw1

@@ -28,6 +28,10 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -330,14 +334,14 @@ private theorem choose_rows_cold_loop_none_readback
   induction fuel with
   | zero =>
     intro cur s3 eff count at_ seen hfuel hclk hfar hpos hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     exact ⟨hpos, hclk, rfl, rfl⟩
   | succ fuel ih =>
     intro cur s3 eff count at_ seen hfuel hclk hfar hpos hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hfix : TcpLayerStepClock.clockAt eff = eff := by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
       have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
@@ -407,13 +411,13 @@ private theorem choose_len_loop0_reset_readback
   induction fuel with
   | zero =>
     intro cur s' now count at_ seen len hfuel hloop _
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     cases (Prod.mk.inj (ok_inj hloop)).1
   | succ fuel ih =>
     intro cur s' now count at_ seen len hfuel hloop hreset
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -456,7 +460,7 @@ theorem choose_len_reset_facts
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok head ∧
       len = owedHdrLen head := by
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -497,7 +501,7 @@ theorem choose_len_reset_facts
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           cases hreset
         | none =>
-          unfold Tcp.choose_rows_cold at hc3
+          simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
           obtain ⟨cnt3, _, hc3⟩ := bind_ok_inv hc3
           obtain ⟨at3, _, hc3⟩ := bind_ok_inv hc3
           obtain ⟨hpos3, hclk3, hdm3, hda3⟩ :=

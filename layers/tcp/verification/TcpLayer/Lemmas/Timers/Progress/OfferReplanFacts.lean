@@ -35,6 +35,8 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -633,11 +635,11 @@ theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
   | zero =>
     intro s now count at_ seen remaining
     have done : ¬ seen < count := by change ¬ seen.val < count.val; omega
-    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    rw [TcpEffect.Tcp.choose_len_loop1_eq, TcpEffect.Tcp.choose_len_loop0_eq]
     simp only [done, ↓reduceIte]
   | succ fuel ih =>
     intro s now count at_ seen remaining
-    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    rw [TcpEffect.Tcp.choose_len_loop1_eq, TcpEffect.Tcp.choose_len_loop0_eq]
     by_cases inside : seen < count
     · simp only [inside, ↓reduceIte]
       apply congrArg (fun next => Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) >>= next)

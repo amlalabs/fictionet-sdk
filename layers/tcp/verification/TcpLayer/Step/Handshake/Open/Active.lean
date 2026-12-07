@@ -36,6 +36,8 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenActiveRefusal
+import TcpLayer.Effect.Tcp.ConnectConflicts
+import TcpLayer.Effect.Tcp.OwedMatchesEnds
 
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenActive -/
 
@@ -119,11 +121,11 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                 let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
                 have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
-                  simpa [Tcp.connect_conflicts, s1] using hconf
+                  simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
                 have hreus1 : Tcp.row_reusable mem s1 row = ok true := by
                   simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
                 have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by
-                  simpa [Tcp.owed_matches_ends, s1] using howed
+                  simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
                 have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
                   rw [← show c.incarnation.state = .Closed from hcl]
                 cases hrst : c.reset with

@@ -34,6 +34,10 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +81,7 @@ theorem choose_len_none_owed_zero
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (none, s')) :
     s.owed_len = 0#usize := by
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -289,13 +293,13 @@ theorem choose_len_loop_and_rows_cold_of_offer
         change seen.val < count.val at inside
         omega
       exact ⟨none, none, current,
-        by rw [Tcp.choose_len_loop0]; simp only [done, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
-        by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
+        by rw [TcpEffect.Tcp.choose_len_loop0_eq]; simp only [done, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+        by rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [done, ↓reduceIte], sound, noSelection⟩
     | succ fuel ih =>
       intro current i seen sound bound index
       by_cases inside : seen < count
       · obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound (index inside)
-        rw [Tcp.choose_len_loop0, Tcp.choose_rows_cold_loop]
+        rw [TcpEffect.Tcp.choose_len_loop0_eq, TcpEffect.Tcp.choose_rows_cold_loop_eq]
         simp only [inside, ↓reduceIte, read, bind_ok, uncurry_apply_pair]
         cases offered with
         | some len =>
@@ -338,8 +342,8 @@ theorem choose_len_loop_and_rows_cold_of_offer
             unfold next at cold
             split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using cold
       · exact ⟨none, none, current,
-          by rw [Tcp.choose_len_loop0]; simp only [inside, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
-          by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
+          by rw [TcpEffect.Tcp.choose_len_loop0_eq]; simp only [inside, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+          by rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]; simp only [inside, ↓reduceIte],
           sound, noSelection⟩
   let first := if s.turn < count then s.turn else 0#usize
   have firstInside : (0#usize : Usize) < count → first < count := by
@@ -351,7 +355,7 @@ theorem choose_len_loop_and_rows_cold_of_offer
   obtain ⟨length, choice, after, warm, run, kept, admitted⟩ :=
     loop count.val s first 0#usize ready (by omega) firstInside
   refine ⟨length, choice, after, warm, ?_, kept, admitted⟩
-  unfold Tcp.choose_rows_cold
+  simp only [TcpEffect.Tcp.choose_rows_cold_eq]
   rw [counted, bind_ok]
   unfold first at run
   split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
@@ -396,7 +400,7 @@ theorem choose_len_of_row_offers_when_empty
   have start : (if s.turn < count then ok s.turn else ok 0#usize) =
       ok (if s.turn < count then s.turn else 0#usize) := by
     split <;> rfl
-  unfold Tcp.choose_len
+  simp only [TcpEffect.Tcp.choose_len_eq]
   rw [TcpLayerStepClock.clock_at_eq, bind_ok]
   simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
     Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
@@ -462,7 +466,7 @@ theorem choose_len_of_row_offers_empty_queue
       ok (if start.turn < count then start.turn else 0#usize) := by
     split <;> rfl
   dsimp only [clocked] at clockedMask started
-  unfold Tcp.choose_len
+  simp only [TcpEffect.Tcp.choose_len_eq]
   rw [TcpLayerStepClock.clock_at_eq, bind_ok]
   simp only [skipQueue, ↓reduceIte, TcpLayerStepClock.step_clock_clockAt, bind_ok, uncurry_apply_pair, clockedMask, started,
     startEmpty, lt_irrefl, startCount, first]

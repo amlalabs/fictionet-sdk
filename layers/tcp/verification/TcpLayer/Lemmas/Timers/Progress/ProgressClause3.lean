@@ -27,6 +27,10 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -219,14 +223,14 @@ theorem choose_rows_cold_loop_facts
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen o hfuel hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
     exact ⟨le_refl _, rfl, fun _ hc => by cases hc⟩
   | succ fuel ih =>
     intro s s1 now count at_ seen o hfuel hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -291,7 +295,7 @@ theorem choose_len_loop0_facts
   induction fuel with
   | zero =>
     intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
@@ -299,7 +303,7 @@ theorem choose_len_loop0_facts
       fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
   | succ fuel ih =>
     intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -411,7 +415,7 @@ theorem choose_len_facts
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
           max s.clock.val (callTime now) ≤ s'.clock.val)) := by
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -446,7 +450,7 @@ theorem choose_len_facts
       by_cases hdo : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = true
       · simp only [hdo, ↓reduceIte] at hcl
         obtain ⟨⟨oc, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-        unfold Tcp.choose_rows_cold at hcold
+        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold
         rw [hs2_cnt, bind_ok] at hcold
         obtain ⟨at0, _, hcold⟩ := bind_ok_inv hcold
         obtain ⟨hclk3, hcnt3, hp3⟩ := choose_rows_cold_loop_facts mem hRows count.val s2 s3

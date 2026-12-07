@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.OfferDueRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Tcp.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
     Tcp.tick mem s now = TcpLayerTopTimersTickHost.tickLoopOn mem clocked clocked.clock count 0#usize ∧
       TickLoopResult laws config key clocked l h count 0#usize := by
   constructor
-  · rw [Tcp.tick, step, bind_ok]
+  · rw [TcpEffect.Tcp.tick_eq, step, bind_ok]
     simp only [uncurry_apply_pair, counted, bind_ok, clock, TcpLayerTopTimersTickHost.tickLoopOn]
   · exact tick_loop_records rel reads rows notBefore due counted
       (fun j row _ present => ranges j row present) deferred

@@ -32,6 +32,10 @@ import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -423,13 +427,13 @@ private theorem choose_rows_cold_loop_plan_source
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen ridx len hfuel hloop
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     cases (Prod.mk.inj (ok_inj hloop)).1
   | succ fuel ih =>
     intro s s1 now count at_ seen ridx len hfuel hloop hpos
-    rw [Tcp.choose_rows_cold_loop] at hloop
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -482,13 +486,13 @@ private theorem choose_len_loop0_plan_source
   induction fuel with
   | zero =>
     intro s s1 now count at_ seen len hfuel hloop
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     cases (Prod.mk.inj (ok_inj hloop)).1
   | succ fuel ih =>
     intro s s1 now count at_ seen len hfuel hloop hpos
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -529,7 +533,7 @@ private theorem choose_len_plan_source
           mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst source = ok (.Segment s1.built.plan) := by
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -554,7 +558,7 @@ private theorem choose_len_plan_source
           obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           have hlen_eq : len' = len := Option.some.inj hopt
           obtain rfl := Prepared.Row.inj hsel.symm
-          unfold Tcp.choose_rows_cold at hcold
+          simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold
           obtain ⟨count, _, hcold⟩ := bind_ok_inv hcold
           obtain ⟨at0, _, hcold⟩ := bind_ok_inv hcold
           exact (choose_rows_cold_loop_plan_source mem hRows count.val s2 s3 eff count at0 0#usize at_ len'

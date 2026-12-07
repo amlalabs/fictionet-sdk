@@ -27,6 +27,10 @@ import DatagramsInterface.Effect.ErroredQuoted
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ClearDeferred
+import TcpLayer.Effect.Tcp.Connection
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -261,7 +265,7 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
                (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b6) 8#i32 (by decide) (by decide))
              simp only [hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok]
              have hconn : ∀ e_ends : conn.Ends, Tcp.connection mem s e_ends = ok none := fun e_ends => by
-               unfold Tcp.connection
+               simp only [TcpEffect.Tcp.connection_eq]
                rw [hcl.1, bind_ok]
                exact connection_loop_closed hRows s.rows n hcl e_ends n.val 0#usize (by simp)
              rw [hconn, bind_ok])
@@ -272,7 +276,7 @@ private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
     ∃ t', Tcp.choose_rows_cold mem s now = ok (none, { s with rows := t' }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
-  unfold Tcp.choose_rows_cold
+  simp only [TcpEffect.Tcp.choose_rows_cold_eq]
   rw [hcl.1, bind_ok]
   let at0 : Usize := if s.turn < n then s.turn else 0#usize
   have hat0 : 0 < n.val → at0.val < n.val := by
@@ -309,7 +313,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
   have hne0 : (DEFERRED_OWED != 0#u8) = true := by rewrite [DEFERRED_OWED_eq]; decide
   by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
   · simp only [hgt, ↓reduceIte]
-    unfold Tcp.choose_len
+    simp only [TcpEffect.Tcp.choose_len_eq]
     simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
       TcpLayerStepClock.clockAt_clockAt]
     rcases hdm with hdm | hdm
@@ -322,7 +326,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       by_cases hneq : s.deferred_at != TcpLayerStepClock.clockAt now
       · simp only [hneq, ↓reduceIte]
-        unfold Tcp.clear_deferred
+        simp only [TcpEffect.Tcp.clear_deferred_eq]
         simp only [hdm, hmor, hm0, lift, bind_ok, bne_self_eq_false,
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩
@@ -337,7 +341,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
         refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
         cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, ho, bind_ok]
   · simp only [hgt, ↓reduceIte]
-    unfold Tcp.choose_len
+    simp only [TcpEffect.Tcp.choose_len_eq]
     simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
       TcpLayerStepClock.clockAt_clockAt]
     rcases hdm with hdm | hdm
@@ -350,7 +354,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       by_cases hneq : s.deferred_at != s.clock
       · simp only [hneq, ↓reduceIte]
-        unfold Tcp.clear_deferred
+        simp only [TcpEffect.Tcp.clear_deferred_eq]
         simp only [hdm, hmor, hm0, lift, bind_ok, bne_self_eq_false,
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩

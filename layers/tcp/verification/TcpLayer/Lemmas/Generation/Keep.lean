@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.FlushRowReset
 
 /-! # Host calls that keep the host's generation
 
@@ -50,7 +51,7 @@ theorem owe_with_ts_generation
 
 theorem flush_row_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (h : Tcp.flush_row_reset mem s at_ = ok s') : s'.generation = s.generation := by
-  unfold Tcp.flush_row_reset at h
+  simp only [TcpEffect.Tcp.flush_row_reset_eq] at h
   obtain ⟨⟨o, back⟩, -, h⟩ := bind_ok_inv h
   cases o with
   | none => rw [← ok_inj h]

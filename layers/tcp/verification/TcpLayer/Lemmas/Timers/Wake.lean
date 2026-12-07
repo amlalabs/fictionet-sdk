@@ -6,6 +6,8 @@ import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.EarliestLoop
+import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 
@@ -75,7 +77,7 @@ theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none)
     (hat1 : at_ + 1#usize = ok at1) :
     walk mem s count w at_ = walk mem s count w at1 := by
-  conv_lhs => unfold walk; rw [Tcp.earliest_loop]
+  conv_lhs => unfold walk; rw [TcpEffect.Tcp.earliest_loop_eq]
   simp [hlt, hrow, hat1]
 
 theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
@@ -85,7 +87,7 @@ theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
     (hat1 : at_ + 1#usize = ok at1) :
     walk mem s count w at_ =
       walk mem s count (lessWake row w) at1 := by
-  conv_lhs => unfold walk; rw [Tcp.earliest_loop]
+  conv_lhs => unfold walk; rw [TcpEffect.Tcp.earliest_loop_eq]
   unfold lessWake
   by_cases hw : row.incarnation.timers.wake.val < w.val
   · have hw' : row.incarnation.timers.wake < w := hw
@@ -129,7 +131,7 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
         rcases hhot.2 with h | h
         · exact absurd hr h
         · exact h
-      conv_lhs => unfold walk; rw [Tcp.earliest_loop]
+      conv_lhs => unfold walk; rw [TcpEffect.Tcp.earliest_loop_eq]
       cases p with
       | Segment pl => simp [hlt, hrow, howes, hr, hp'', hp3]
       | Held => simp [hlt, hrow, howes, hr, hp'', hp3]
@@ -139,7 +141,7 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
         by_contra h
         exact hnot ⟨howes, Or.inr h⟩
       subst hpn
-      conv_lhs => unfold walk; rw [Tcp.earliest_loop]
+      conv_lhs => unfold walk; rw [TcpEffect.Tcp.earliest_loop_eq]
       unfold lessWake
       by_cases hw : row.incarnation.timers.wake.val < w.val
       · have hw' : row.incarnation.timers.wake < w := hw
@@ -165,7 +167,7 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
       rw [this]; exact hp'
     have hhot : Hot row p := ⟨howes, Or.inl (by rw [hr]; exact fun h => by cases h)⟩
     refine ⟨fun _ => ?_, fun h => absurd hhot h⟩
-    conv_lhs => unfold walk; rw [Tcp.earliest_loop]
+    conv_lhs => unfold walk; rw [TcpEffect.Tcp.earliest_loop_eq]
     cases p <;> simp [hlt, hrow, howes, hr, hp'', hp3]
 
 /-- Some row in `at_..count` is hot. -/
@@ -199,7 +201,7 @@ theorem walk_end (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake : U64)
     walk mem s count wake at_ = walkEnd mem s wake := by
   obtain ⟨h, hh, hhv⟩ := far_half
   unfold walk walkEnd
-  rw [Tcp.earliest_loop]
+  rw [TcpEffect.Tcp.earliest_loop_eq]
   simp only [hge, ↓reduceIte, hh, bind_ok]
   by_cases hc : wake = seq.FAR ∧ seq.FAR.val / 2 ≤ s.clock.val
   · have hge2 : s.clock >= h := by
@@ -355,7 +357,7 @@ theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
     (hat1 : at_ + 1#usize = ok at1) :
     Tcp.earliest_near_max_loop mem t count at_ =
       if nearB row then seq.FAR - 1#u64 else Tcp.earliest_near_max_loop mem t count at1 := by
-  conv_lhs => rw [Tcp.earliest_near_max_loop]
+  conv_lhs => rw [TcpEffect.Tcp.earliest_near_max_loop_eq]
   simp only [hlt, ↓reduceIte, hrow, bind_ok]
   unfold nearB
   rcases hs : row.incarnation.state <;> rcases hf : row.incarnation.send.fin <;> rcases hi : row.incarnation.idle <;>
@@ -379,7 +381,7 @@ theorem near_max_loop_spec
     have hge : ¬ (at_ < count) := fun hlt => by
       have : at_.val < count.val := hlt; omega
     refine ⟨seq.FAR, ?_, ?_, fun _ => rfl⟩
-    · rw [Tcp.earliest_near_max_loop]; simp only [hge, ↓reduceIte]
+    · rw [TcpEffect.Tcp.earliest_near_max_loop_eq]; simp only [hge, ↓reduceIte]
     · rintro ⟨j, row, h1, h2, -⟩; omega
   | succ fuel ih =>
     intro count at_ hfuel
@@ -424,7 +426,7 @@ theorem near_max_loop_spec
       cases o0 with
       | none =>
         refine hpass (fun row h => by cases h) ?_
-        conv_lhs => rw [Tcp.earliest_near_max_loop]
+        conv_lhs => rw [TcpEffect.Tcp.earliest_near_max_loop_eq]
         simp [hlt', hrow0, hat1]
       | some row =>
         have hstep := near_loop_row mem t count at_ at1 row hlt' hrow0 hat1
@@ -439,7 +441,7 @@ theorem near_max_loop_spec
           exact hpass (fun r h => by cases h; exact hn) hstep
     · have hge : ¬ (at_ < count) := fun h0 => hlt h0
       refine ⟨seq.FAR, ?_, ?_, fun _ => rfl⟩
-      · rw [Tcp.earliest_near_max_loop]; simp only [hge, ↓reduceIte]
+      · rw [TcpEffect.Tcp.earliest_near_max_loop_eq]; simp only [hge, ↓reduceIte]
       · rintro ⟨j, row, h1, h2, -⟩; omega
 
 end Walk

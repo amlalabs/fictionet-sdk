@@ -32,6 +32,10 @@ import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -532,12 +536,12 @@ private theorem prepare_syn_no_syn_ack
     induction fuel with
     | zero =>
       intro sx s1 eff count r0 seen ridx len _ hloop
-      rw [Tcp.choose_rows_cold_loop] at hloop
+      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
       have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
       simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
     | succ fuel ih =>
       intro sx s1 eff count r0 seen ridx len hfuel hloop c hc hcs
-      rw [Tcp.choose_rows_cold_loop] at hloop
+      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
       by_cases hlt : seen.val < count.val
       · have hlt' : seen < count := hlt
         simp only [hlt', ↓reduceIte] at hloop
@@ -575,12 +579,12 @@ private theorem prepare_syn_no_syn_ack
     induction fuel with
     | zero =>
       intro sx s1 count r0 seen len _ hloop
-      rw [Tcp.choose_len_loop0] at hloop
+      rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
       have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
       simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
     | succ fuel ih =>
       intro sx s1 count r0 seen len hfuel hloop hp1 c hc hcs
-      rw [Tcp.choose_len_loop0] at hloop
+      rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
       by_cases hlt : seen.val < count.val
       · have hlt' : seen < count := hlt
         simp only [hlt', ↓reduceIte] at hloop
@@ -639,7 +643,7 @@ private theorem prepare_syn_no_syn_ack
         obtain rfl := Prepared.Row.inj hsel.symm
         rw [hs'_built]
         rw [hs'_rows] at hrow
-        unfold Tcp.choose_len at hcl
+        simp only [TcpEffect.Tcp.choose_len_eq] at hcl
         rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
         by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
         · simp only [hcond, ↓reduceIte] at hcl
@@ -664,7 +668,7 @@ private theorem prepare_syn_no_syn_ack
                 obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)
                 have hlen_eq : len' = len := Option.some.inj hopt
                 obtain rfl := Prepared.Row.inj hsp.symm
-                unfold Tcp.choose_rows_cold at hcold_c
+                simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold_c
                 obtain ⟨count, _, hcold_c⟩ := bind_ok_inv hcold_c
                 obtain ⟨at0, _, hcold_c⟩ := bind_ok_inv hcold_c
                 exact hcold count.val s2 s3 eff count at0 0#usize at_ len' (Nat.sub_le _ _) hcold_c row hrow hss

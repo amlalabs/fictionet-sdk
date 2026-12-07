@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.MatchesRow
+import TcpLayer.Effect.Tcp.Find
+import TcpLayer.Effect.Tcp.FindLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,7 +142,7 @@ private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       row.ends = ends
   | 0, listener, at', idx, row, hn, hlis, hfl, hidx, hst => by
     have hge : ¬ at' < count := fun hlt => by have : at'.val < count.val := hlt; omega
-    unfold Tcp.find_loop at hfl
+    rw [TcpEffect.Tcp.find_loop_eq] at hfl
     simp only [hge, ↓reduceIte] at hfl
     split at hfl
     · rename_i hlt
@@ -150,7 +152,7 @@ private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hst] at hlr_st; cases hlr_st
     · simp at hfl
   | n + 1, listener, at', idx, row, hn, hlis, hfl, hidx, hst => by
-    unfold Tcp.find_loop at hfl
+    rw [TcpEffect.Tcp.find_loop_eq] at hfl
     by_cases hlt : at' < count
     · simp only [hlt, ↓reduceIte] at hfl
       have hltv : at'.val < rs.length := by have : at'.val < count.val := hlt; omega
@@ -227,7 +229,7 @@ theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (hidx : rs[idx.val]? = some (some row))
     (hst : row.state = .Established) :
     row.ends = ends := by
-  unfold Tcp.find at hfind
+  simp only [TcpEffect.Tcp.find_eq] at hfind
   rw [hcnt, bind_ok] at hfind
   exact find_loop_established_ends s.rows rs ends count hlen hrow count.val count 0#usize idx row
     (by omega) (fun h => by omega) hfind hidx hst

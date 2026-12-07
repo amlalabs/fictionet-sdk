@@ -34,6 +34,7 @@ import TcpLayer.Effect.User.CloseRefusal
 import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.User.Close
 import TcpLayer.Effect.Conn.Derive.StateEq
+import TcpLayer.Effect.Tcp.ConnectConflictsLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1467,7 +1468,7 @@ theorem connect_conflicts_loop_iff
   induction k with
   | zero =>
     intro i hk
-    unfold Tcp.connect_conflicts_loop
+    rw [TcpEffect.Tcp.connect_conflicts_loop_eq]
     have hnot : ¬ (i < count) := by
       intro hlt; have : i.val < count.val := hlt; omega
     rw [ite_eq_right hnot]
@@ -1477,7 +1478,7 @@ theorem connect_conflicts_loop_iff
     · rintro ⟨j, hij, hjc, _⟩; omega
   | succ k ih =>
     intro i hk
-    unfold Tcp.connect_conflicts_loop
+    rw [TcpEffect.Tcp.connect_conflicts_loop_eq]
     by_cases hlt : i < count
     · rw [ite_eq_left hlt]
       have hlt_v : i.val < count.val := hlt

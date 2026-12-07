@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Effect.Tcp.FlushRowReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -472,7 +473,7 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
         row.reset = conn.Reset.None) :
     ∃ s', Tcp.flush_row_reset mem s at_ = ok s' ∧ TcpRowsEquiv mem s' s ∧
       s'.generation = s.generation := by
-  unfold Tcp.flush_row_reset
+  simp only [TcpEffect.Tcp.flush_row_reset_eq]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at_
   rw [hmut, bind_ok]
   simp only [uncurry_apply_pair]

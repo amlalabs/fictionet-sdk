@@ -38,6 +38,9 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -204,7 +207,7 @@ private theorem choose_len_loop0_none_quiet
     omega
   | succ k ih =>
     intro s s1 now count at_ seen hfuel hcnt hat howed hcap huv hloop j row hj hdist hrow1 hnd_row
-    rw [Tcp.choose_len_loop0] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -249,13 +252,13 @@ private theorem choose_len_loop0_none_quiet
               induction f with
               | zero =>
                 intro sa sb a0 s0 hf _ _ _ hl
-                rw [Tcp.choose_len_loop0] at hl
+                rw [TcpEffect.Tcp.choose_len_loop0_eq] at hl
                 have hge : ¬ (s0 < count) := fun h => by have : s0.val < count.val := h; omega
                 simp only [hge, ↓reduceIte] at hl
                 obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
               | succ m ihm =>
                 intro sa sb a0 s0 hf hc ha hcd' hl
-                rw [Tcp.choose_len_loop0] at hl
+                rw [TcpEffect.Tcp.choose_len_loop0_eq] at hl
                 by_cases hltm : s0.val < count.val
                 · have hltm' : s0 < count := hltm
                   simp only [hltm', ↓reduceIte] at hl
@@ -349,7 +352,7 @@ private theorem choose_len_loop1_none_quiet
     omega
   | succ k ih =>
     intro s s1 now count at_ seen hfuel hcnt hat howed hcap huv hnd hloop j row hj hdist hrow1
-    rw [Tcp.choose_len_loop1] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       simp only [hlt', ↓reduceIte] at hloop
@@ -407,13 +410,13 @@ private theorem choose_len_loop1_none_quiet
               induction f with
               | zero =>
                 intro sa sb a0 s0 hf _ _ _ hl
-                rw [Tcp.choose_len_loop1] at hl
+                rw [TcpEffect.Tcp.choose_len_loop1_eq] at hl
                 have hge : ¬ (s0 < count) := fun h => by have : s0.val < count.val := h; omega
                 simp only [hge, ↓reduceIte] at hl
                 obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hl); rfl
               | succ m ihm =>
                 intro sa sb a0 s0 hf hc ha hcd' hl
-                rw [Tcp.choose_len_loop1] at hl
+                rw [TcpEffect.Tcp.choose_len_loop1_eq] at hl
                 by_cases hltm : s0.val < count.val
                 · have hltm' : s0 < count := hltm
                   simp only [hltm', ↓reduceIte] at hl
@@ -506,7 +509,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
       exact hRel.host_queue.deferred_rows_sync ⟨i, r, ⟨count, hcnt, hi, hr⟩, hcl_st, hne⟩ hzero
   intro j row hslot hnotdef
   obtain ⟨n', hn', hj', hrow'⟩ := hslot
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   split at hcl
   · -- `s.owed_len > 0 ∨ s.deferred_mask ≠ 0`

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
+import TcpLayer.Effect.Tcp.HostOpenPassive
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_passive over TcpTopInvPlus -/
 
@@ -152,7 +153,7 @@ theorem call_open_passive_plus
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
               simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
               have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-              rw [hs1]; unfold Tcp.host_open_passive
+              rw [hs1]; simp only [TcpEffect.Tcp.host_open_passive_eq]
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
               rfl)

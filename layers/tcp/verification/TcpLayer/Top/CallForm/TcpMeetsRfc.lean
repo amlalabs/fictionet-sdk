@@ -48,6 +48,9 @@ import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ClearDeferred
+import TcpLayer.Effect.Tcp.Earliest
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -1185,7 +1188,7 @@ theorem tcp_meets_rfc {Secret : Type}
         obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
           (by simp) (by simpa using hat0) hcl
         have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-          unfold Tcp.choose_len
+          simp only [TcpEffect.Tcp.choose_len_eq]
           rw [TcpLayerStepClock.clock_at_eq, bind_ok]
           simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
           have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
@@ -1444,7 +1447,7 @@ theorem tcp_meets_rfc {Secret : Type}
         have hunb : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
             mem s = ok s1 := by
           simp only [TcpEffect.Tcp.layer_unblocked_eq]
-          unfold Tcp.clear_deferred
+          simp only [TcpEffect.Tcp.clear_deferred_eq]
           simp [s1, hdmo, hne0, hmor, lift]
         have hqm1 : QueueMatch lw cap s1 q :=
           { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
@@ -1457,7 +1460,7 @@ theorem tcp_meets_rfc {Secret : Type}
       by_cases hpos : s.owed_len > 0#usize
       · rcases hdef_s with hdm0 | ⟨hdmo, _⟩
         · have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
+            simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
             simp [hpos, hdm0, hm0, lift]
           exact ⟨0#u64, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
         · have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
@@ -1466,14 +1469,14 @@ theorem tcp_meets_rfc {Secret : Type}
           have hne0' : ¬ (DEFERRED_OWED = 0#u8) := by rewrite [DEFERRED_OWED_eq]; decide
           obtain ⟨w, hw_ed⟩ := earliest_deferred_closed hRows' s n hcl hpos hdmo _ (lw.as_ref s.owed)
           have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w := by
-            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
+            simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
             simp only [hdmo, hmoo, hne0, hne0', decide_false, lift, bind_ok, Bool.and_false,
               Bool.false_eq_true, ↓reduceIte, hw_ed]
           exact ⟨w, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
       · have hdef0 : s.deferred_mask = 0#u8 :=
           hdef_s.resolve_right (fun ⟨_, h⟩ => hpos h)
         have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
-          simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
+          simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
           simp only [hpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
             bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl.1]
           simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
@@ -1510,7 +1513,7 @@ theorem tcp_meets_rfc {Secret : Type}
           obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
             (by simp) (by simpa using hat0) hcl
           have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            unfold Tcp.choose_len
+            simp only [TcpEffect.Tcp.choose_len_eq]
             rw [TcpLayerStepClock.clock_at_eq, bind_ok]
             simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
@@ -1527,7 +1530,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
           have hw' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               mem { s with rows := t', prepared := .Nothing } = ok seq.FAR := by
-            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
+            simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
             simp only [hnotpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
               bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl'.1]
             simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' { s with rows := t', prepared := .Nothing }
@@ -1583,7 +1586,7 @@ theorem tcp_meets_rfc {Secret : Type}
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            simp only [TcpEffect.Tcp.layer_prepare_eq, Tcp.choose_len]
+            simp only [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq]
             simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
@@ -1682,7 +1685,7 @@ theorem tcp_meets_rfc {Secret : Type}
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            simp only [TcpEffect.Tcp.layer_prepare_eq, Tcp.choose_len]
+            simp only [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq]
             simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl

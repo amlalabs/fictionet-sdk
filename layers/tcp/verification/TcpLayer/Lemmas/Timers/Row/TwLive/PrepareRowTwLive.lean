@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Tick.TwLive
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseRowsCold
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,7 +63,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       TwLive (effNow s now) c := by
   have hRows := laws.rows
-  unfold Tcp.choose_len at hcl
+  simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -106,7 +108,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       by_cases hdo : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = true
       · simp only [hdo, ↓reduceIte] at hcl
         obtain ⟨⟨oc, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-        unfold Tcp.choose_rows_cold at hcold
+        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold
         rw [hs2_cnt, bind_ok] at hcold
         obtain ⟨at0, hat0, hcold⟩ := bind_ok_inv hcold
         have hat0_lt : 0 < count.val → at0.val < count.val := by

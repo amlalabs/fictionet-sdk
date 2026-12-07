@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.FindForLoop
+import CoreProofs.Lemmas.Loop.For
 import Library
 import StorageLaws
 import TcpLayer.Effect.Tcp.BoundToPeer
@@ -25,15 +27,29 @@ open fictionet_layer_tcp
 
 set_option autoImplicit false
 
+namespace TcpEffect
+
+theorem Tcp.find_for_eq
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) :
+    fictionet_layer_tcp.Tcp.find_for memoryMemoryInst self network source_port destination_port =
+      ((do
+      let count ←
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+          self.rows
+      Tcp.find_for_loop memoryMemoryInst self.rows network source_port
+        destination_port count count 0#usize
+      ) : Result (Option Std.Usize)) := rfl
+
+end TcpEffect
+
 namespace TcpLayerFindFor
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-
-private theorem succ_ok (a c : Usize) (h : a.val < c.val) :
-    ∃ a1 : Usize, (a + 1#usize : Result Usize) = ok a1 ∧ a1.val = a.val + 1 := by
-  obtain ⟨a1, run, value⟩ := Library.ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize)
-    (by have := c.hBounds; simp; scalar_tac))
-  exact ⟨a1, run, by simpa using value⟩
 
 /-- `matches_peer` always answers. -/
 theorem matches_peer_ok {B E : Type} (row : conn.Conn B E)
@@ -160,9 +176,9 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
   | succ fuel ih =>
     intro listener at_ res hfuel hle pre lis
     by_cases hlt : at_.val < count.val
-    · obtain ⟨at1, hat1, hat1v⟩ := succ_ok at_ count hlt
+    · obtain ⟨at1, hat1, hat1v⟩ := Loop.loopIndex_next at_ count hlt
       have hlt' : at_ < count := hlt
-      unfold Tcp.find_for_loop
+      rw [TcpEffect.Tcp.find_for_loop_eq]
       simp only [hlt', ↓reduceIte]
       -- The walk goes on from `at1` with the slot at `at_` answering `m`.
       have next : ∀ m, Answers mem t net sp dp at_ m → m ≠ .Connection →
@@ -267,7 +283,7 @@ where
           ∀ j : Usize, j.val < listener.val → Answers mem t net sp dp j .No)) :
       Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ↔
         Picks (Answers mem t net sp dp) count res := by
-    unfold Tcp.find_for_loop
+    rw [TcpEffect.Tcp.find_for_loop_eq]
     have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
     simp only [hge, ↓reduceIte]
     rcases lis with ⟨rfl, allNo⟩ | ⟨llt, lans, lbefore⟩
@@ -309,7 +325,7 @@ theorem find_for_effect (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segme
   have start := fun (count : Usize) =>
     find_for_loop_iff (mem := mem) s.rows net sp dp count count.val count 0#usize res (by omega)
       (by simp) (fun j hj => by simp at hj) (Or.inl ⟨rfl, fun j hj => by simp at hj⟩)
-  unfold Tcp.find_for
+  simp only [TcpEffect.Tcp.find_for_eq]
   constructor
   · intro h
     obtain ⟨count, hc, h⟩ := Library.bind_ok_inv h
@@ -360,7 +376,7 @@ theorem answers_of_rows {t1 t2 : Rw} {net : fictionet_proto_tcp.segment.Network}
 theorem find_for_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     Tcp.find_for mem s' net sp dp = Tcp.find_for mem s net sp dp := by
-  unfold Tcp.find_for
+  simp only [TcpEffect.Tcp.find_for_eq]
   rw [sameRows]
 
 /-- Over lawful rows `find_for` always answers. -/
@@ -386,16 +402,16 @@ theorem find_for_ok
     induction fuel with
     | zero =>
       intro listener at_ hfuel
-      unfold Tcp.find_for_loop
+      rw [TcpEffect.Tcp.find_for_loop_eq]
       have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
       simp only [hge, ↓reduceIte]
       split <;> exact ⟨_, rfl⟩
     | succ fuel ih =>
       intro listener at_ hfuel
-      unfold Tcp.find_for_loop
+      rw [TcpEffect.Tcp.find_for_loop_eq]
       by_cases hlt : at_ < count
       · have hltv : at_.val < count.val := hlt
-        obtain ⟨at1, hat1, hat1v⟩ := succ_ok at_ count hltv
+        obtain ⟨at1, hat1, hat1v⟩ := Loop.loopIndex_next at_ count hltv
         simp only [hlt, ↓reduceIte]
         obtain ⟨m, here⟩ := every at_
         rcases here with ⟨ho, rfl⟩ | ⟨r, ho, hm⟩
@@ -412,7 +428,7 @@ theorem find_for_ok
           | No => simp only []; rw [hat1, bind_ok]; exact ih listener at1 (by omega)
       · simp only [hlt, ↓reduceIte]
         split <;> exact ⟨_, rfl⟩
-  unfold Tcp.find_for
+  simp only [TcpEffect.Tcp.find_for_eq]
   rw [hc, bind_ok]
   exact walk count.val count 0#usize (by omega)
 

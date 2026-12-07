@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenPassiveRefusal
+import TcpLayer.Effect.Tcp.HostOpenPassive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,7 +97,7 @@ theorem call_open_passive_fresh
       simp only [uncurry_apply_pair]
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]
-      unfold Tcp.host_open_passive
+      simp only [TcpEffect.Tcp.host_open_passive_eq]
       simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opened,
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
         Bool.false_eq_true, ↓reduceIte]

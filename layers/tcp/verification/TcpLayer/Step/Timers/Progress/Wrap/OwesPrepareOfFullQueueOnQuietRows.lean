@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OfferResetRel
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,11 +139,11 @@ theorem choose_len_of_first_row_offer
   have start : (if s.turn < count then ok s.turn else ok 0#usize) = ok i := by
     rw [first]
     split <;> rfl
-  unfold Tcp.choose_len
+  simp only [TcpEffect.Tcp.choose_len_eq]
   rw [TcpLayerStepClock.clock_at_eq, bind_ok]
   simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
     Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
-  rw [Tcp.choose_len_loop1]
+  rw [TcpEffect.Tcp.choose_len_loop1_eq]
   simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
 
 #print axioms choose_len_of_first_row_offer

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.TickLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -168,7 +169,7 @@ theorem tick_loop_skip_spec
   unfold tickLoopOn
   cases o with
   | none =>
-    rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
+    rw [TcpEffect.Tcp.tick_loop_eq, ite_eq_left inside, read, bind_ok]
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, advance]
   | some row =>
     have noDue := quiet row rfl
@@ -178,7 +179,7 @@ theorem tick_loop_skip_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now
     have noTw : tw = false := Bool.eq_false_iff.mpr (fun h => noDue (Or.inr (twIff.mp h)))
-    rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
+    rw [TcpEffect.Tcp.tick_loop_eq, ite_eq_left inside, read, bind_ok]
     simp only [TcpLayerTier1.seq_reached_eq, noWake, decide_false,
       bind_ok, Bool.false_eq_true, ↓reduceIte, timeWait, noTw, uncurry_apply_pair, advance]
 
@@ -237,7 +238,7 @@ theorem tick_loop_step_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now
       unfold tickLoopOn raiseFlags
-      rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
+      rw [TcpEffect.Tcp.tick_loop_eq, ite_eq_left inside, read, bind_ok]
       simp only [uncurry_apply_pair]
       rw [TcpLayerTier1.seq_reached_eq, bind_ok]
       by_cases wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
@@ -341,7 +342,7 @@ theorem tick_loop_done
     (now : U64) (count at_ : Usize) (done_ : ¬ at_ < count) :
     tickLoopOn mem s now count at_ = ok s := by
   unfold tickLoopOn
-  rw [Tcp.tick_loop, ite_eq_right done_]
+  rw [TcpEffect.Tcp.tick_loop_eq, ite_eq_right done_]
   simp only [bind_ok, uncurry_apply_pair]
 
 #print axioms tick_loop_skip_spec

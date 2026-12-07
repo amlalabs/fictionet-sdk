@@ -19,6 +19,12 @@ import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Tcp.ClearDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -304,7 +310,7 @@ theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
 
 theorem clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow)
     (hq : HostOk lw s) (h : Tcp.clear_deferred mem s = ok s') : HostOk lw s' := by
-  unfold Tcp.clear_deferred at h
+  simp only [TcpEffect.Tcp.clear_deferred_eq] at h
   simp only [lift, bind_ok] at h
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -325,13 +331,13 @@ theorem choose_rows_cold_loop_queue (now : U64) (count : Usize) (k : Nat) :
   induction k with
   | zero =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_rows_cold_loop at h
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
     split at h
     · rename_i hlt; have : seen.val < count.val := hlt; omega
     · finp
   | succ k ih =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_rows_cold_loop at h
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
     split at h
     · rename_i hlt
       have hlt' : seen.val < count.val := hlt
@@ -351,7 +357,7 @@ theorem choose_rows_cold_loop_queue (now : U64) (count : Usize) (k : Nat) :
 
 theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : HostOk lw s' := by
-  unfold Tcp.choose_rows_cold at h
+  simp only [TcpEffect.Tcp.choose_rows_cold_eq] at h
   obtain ⟨count, _, h⟩ := bind_ok_inv h
   obtain ⟨a, _, h⟩ := bind_ok_inv h
   exact choose_rows_cold_loop_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
@@ -362,7 +368,7 @@ theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
   induction k with
   | zero =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop0 at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
     split at h
     · rename_i hlt
       have : seen.val < count.val := hlt
@@ -370,7 +376,7 @@ theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
     · finp
   | succ k ih =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop0 at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
     split at h
     · rename_i hlt
       have hlt' : seen.val < count.val := hlt
@@ -396,7 +402,7 @@ theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
   induction k with
   | zero =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop1 at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
     split at h
     · rename_i hlt
       have : seen.val < count.val := hlt
@@ -404,7 +410,7 @@ theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
     · finp
   | succ k ih =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop1 at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
     split at h
     · rename_i hlt
       have hlt' : seen.val < count.val := hlt
@@ -426,7 +432,7 @@ theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
 
 theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : HostOk lw s' := by
-  unfold Tcp.choose_len at h
+  simp only [TcpEffect.Tcp.choose_len_eq] at h
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at h
   split at h
   · obtain ⟨⟨eff, s0⟩, hsc, h⟩ := bind_ok_inv h

@@ -34,6 +34,11 @@ import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -354,11 +359,11 @@ private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
-    rw [Tcp.choose_rows_cold_loop] at h
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
     simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
   | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h => by
-    rw [Tcp.choose_rows_cold_loop] at h
+    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
     by_cases hlt : seen < count
     · simp only [hlt, ↓reduceIte] at h
       obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -390,11 +395,11 @@ private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
-    rw [Tcp.choose_len_loop0] at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
     simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
   | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h, hsel => by
-    rw [Tcp.choose_len_loop0] at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
     by_cases hlt : seen < count
     · simp only [hlt, ↓reduceIte] at h
       obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -420,11 +425,11 @@ private theorem choose_len_loop1_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
-    rw [Tcp.choose_len_loop1] at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
     simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
   | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h, hsel => by
-    rw [Tcp.choose_len_loop1] at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
     by_cases hlt : seen < count
     · simp only [hlt, ↓reduceIte] at h
       obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -489,7 +494,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
             (PlanFlagFacts row0 s'.built.plan ∧
               HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
                 s'.built.plan) := by
-          unfold Tcp.choose_len at hcl
+          simp only [TcpEffect.Tcp.choose_len_eq] at hcl
           rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
           split at hcl
           · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -516,7 +521,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
                   have hrows_eq : s'.rows = self3.rows := by rw [← hs_r]
                   have hbuilt_eq : s'.built = self3.built := by rw [← hs_r]
                   rw [hrows_eq, hbuilt_eq]
-                  unfold Tcp.choose_rows_cold at hc3
+                  simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
                   obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
                   obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
                   exact choose_rows_cold_loop_flag_facts laws.rows cnt.val self2 self3 eff cnt at0 0#usize at_ p_len (by simp) hc3

@@ -38,6 +38,8 @@ import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.TxIpFields
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseRowsCold
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,7 +154,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
               mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row_p) ∧
               s'.clock.val ≤ row_p.now.val ∧
               PreparedPlanRuns mem r0 row_p s'.key built0 s'.built s'.clock flags := by
-          unfold Tcp.choose_len at hcl
+          simp only [TcpEffect.Tcp.choose_len_eq] at hcl
           rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
           split at hcl
           · obtain ⟨⟨eff, self1⟩, hsc, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -183,7 +185,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
                   obtain ⟨p_at, p_len⟩ := p
                   obtain ⟨hlo, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
                   obtain rfl := Option.some.inj hlo
-                  unfold Tcp.choose_rows_cold at hc3
+                  simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
                   obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
                   obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
                   obtain ⟨hp3, hclk3, hor3⟩ := choose_rows_cold_loop_origin laws.rows cnt.val

@@ -27,6 +27,8 @@ import TcpLayer.Effect.Tcp.TcpStateOf
 import TcpLayer.Effect.Tcp.TcpStatusOf
 import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Effect.Tcp.RowReusable
+import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Effect.Tcp.OwedMatchesEndsLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -324,11 +326,11 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
     ∃ b, Tcp.owed_matches_ends_loop ends places size at_ seen limit = ok b := by
   induction fuel generalizing at_ seen with
   | zero =>
-    unfold Tcp.owed_matches_ends_loop
+    rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
     have hge : ¬ (seen < limit) := fun h => by have : seen.val < limit.val := h; omega
     exact ⟨false, by simp [hge]⟩
   | succ fuel ih =>
-    unfold Tcp.owed_matches_ends_loop
+    rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
     by_cases hlt : seen < limit
     · simp only [hlt, ↓reduceIte]
       have hs_lt : seen.val < limit.val := hlt
@@ -359,7 +361,7 @@ theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2) :
     ∃ b, Tcp.owed_matches_ends mem s ends = ok b := by
-  unfold Tcp.owed_matches_ends
+  simp only [TcpEffect.Tcp.owed_matches_ends_eq]
   rw [(owedLaw laws).as_ref, bind_ok]
   let places := (owedLaw laws).view s.owed
   by_cases hz : Slice.len places = 0#usize

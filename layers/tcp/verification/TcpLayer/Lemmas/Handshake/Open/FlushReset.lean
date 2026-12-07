@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Tcp.FlushRowReset
 
 /-! # TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed -/
 
@@ -137,7 +138,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       hitem_seq, hitem_ack, hitem_fl⟩ :=
     hf_non (by simp)
   have hflush : Tcp.flush_row_reset mem s1 at_ = ok s_fl := by
-    unfold Tcp.flush_row_reset
+    simp only [TcpEffect.Tcp.flush_row_reset_eq]
     rw [hmut, bind_ok, uncurry_apply_pair]
     dsimp only
     rw [hrst, show row.incarnation.state = .Closed from hcl]

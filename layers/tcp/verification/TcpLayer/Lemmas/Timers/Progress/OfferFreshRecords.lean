@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Tcp.EarliestDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -463,7 +465,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           exact ⟨hgt, Or.inr ⟨j0, row0, hj0, hrow0, hw0.symm⟩⟩
     · -- Deferred path: `s'.deferred_mask ≠ 0#u8`
       have hdm_b : (s'.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
-      unfold Tcp.earliest at hwake
+      simp only [TcpEffect.Tcp.earliest_eq] at hwake
       have how_f : ((s'.owed_len > 0#usize) && ((s'.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
         simp [howed']
       simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
@@ -474,7 +476,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       obtain ⟨hclk'_eq, hda'_eq⟩ := hdef_clk' hdm
       rcases hspec with rfl | ⟨_, _, m, _, _, hgt_at⟩
       · exfalso
-        unfold Tcp.earliest_deferred at hw1
+        simp only [TcpEffect.Tcp.earliest_deferred_eq] at hw1
         have hclk_ne_f : (s'.clock != s'.deferred_at) = false := by
           rw [hda'_eq]; exact bne_self_eq_false _
         simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
