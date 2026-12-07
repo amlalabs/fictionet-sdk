@@ -251,6 +251,7 @@ theorem answer_unsupported_rfc
     (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 ≠ 0)
     (optSeen : Q.opt.isSome = true → Q.opt_present = true)
     (lawful : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (stage : ∃ s, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok s ∧
       1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max)
     (sections : ∃ s, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok s ∧
@@ -268,7 +269,7 @@ theorem answer_unsupported_rfc
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl,
         optSeen (by simp [has])⟩)
   obtain ⟨length, self', out', HO31⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
-      empty lawful stage sections hrc room limit
+      empty lawful htr stage sections hrc room limit
   have run := HO31.finish; obtain ⟨r, HR31⟩ := HO31.reply; have decoded := HR31.decode; have value := HR31.rcode_val
   have qr := HR31.qr; have id := HR31.id_val; have opcode := HR31.opcode_val; have question := HR31.question
   have answer := HR31.answer; have authority := HR31.authority; have opt := HR31.opt; have sender := HR31.sender

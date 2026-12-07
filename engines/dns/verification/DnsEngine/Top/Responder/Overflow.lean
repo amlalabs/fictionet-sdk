@@ -78,17 +78,32 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
   obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
   have hform := DnsEffect.Responder.Write.FORMERR_val
   have hml : DnsResponderArena.MemoryLawful MI := (arenas_lawful_iff MI).mp hlaw
-  obtain ⟨length, self', out', hfinish⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0
-    responder.write.FORMERR on out hr0 hml hstage hsect
-    (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
-  obtain ⟨r, hreply⟩ := hfinish.reply
-  refine ⟨length, self', out', ?_⟩
-  exact ⟨hans _ hfinish.finish, r, overflowReply_iff.mpr
-    { decode := hreply.decode
-      error := fun _ => by rw [hreply.rcode_val, hform]; rfl
-      qr := hreply.qr
-      id := Fin.ext (by rw [hreply.id_val, hid])
-      question := hreply.question
-      sender := hreply.sender }⟩
+  cases htr : self.truncate with
+  | AsNeeded =>
+    obtain ⟨length, self', out', hfinish⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0
+      responder.write.FORMERR on out hr0 hml htr hstage hsect
+      (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
+    obtain ⟨r, hreply⟩ := hfinish.reply
+    refine ⟨length, self', out', ?_⟩
+    exact ⟨hans _ hfinish.finish, r, overflowReply_iff.mpr
+      { decode := hreply.decode
+        error := fun _ => by rw [hreply.rcode_val, hform]; rfl
+        qr := hreply.qr
+        id := Fin.ext (by rw [hreply.id_val, hid])
+        question := hreply.question
+        sender := hreply.sender }⟩
+  | Always =>
+    obtain ⟨length, self', out', hfinish⟩ := DnsResponderError.finish_header_only_always MI self Q b r0
+      responder.write.FORMERR on out hr0 hml htr hstage hsect
+      (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
+    obtain ⟨r, hreply⟩ := hfinish.reply
+    refine ⟨length, self', out', ?_⟩
+    exact ⟨hans _ hfinish.finish, r, overflowReply_iff.mpr
+      { decode := hreply.decode
+        error := fun _ => by rw [hreply.rcode_val, hform]; rfl
+        qr := hreply.qr
+        id := Fin.ext (by rw [hreply.id_val, hid])
+        question := hreply.question
+        sender := hreply.sender }⟩
 
 end DnsResponderOverflow

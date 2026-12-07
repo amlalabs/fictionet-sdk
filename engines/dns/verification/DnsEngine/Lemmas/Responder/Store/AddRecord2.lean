@@ -57,6 +57,7 @@ theorem add_record_not_encodable (hlaw : DnsResponderArena.MemoryLawful MI)
       blocked_len := ?_,
       octets_len := rfl,
       config := ?_,
+      truncate := ?_,
       octets := (by rw [ho3']; exact hf12),
       octets_length := (by rw [ho3']; exact hlen2),
       stage := ?_ }
@@ -68,6 +69,7 @@ theorem add_record_not_encodable (hlaw : DnsResponderArena.MemoryLawful MI)
     · show s3.zones_len = s.zones_len; rw [hs3]; exact hzl2
     · show s3.blocked_len = s.blocked_len; rw [hs3]; exact hbl2
     · show s3.config = s.config; rw [hs3]; exact hcf2'
+    · show s3.truncate = s.truncate; rw [hs3]; exact _hta.truncate_eq
     · intro st0 hst0
       show ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s3.arenas.stage = ok st' ∧ _
       rw [hs3]; exact hst st0 (by rw [hsa2]; exact hst0)
@@ -562,6 +564,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
         blocked_len := rfl,
         octets_len := rfl,
         config := rfl,
+        truncate := rfl,
         octets := ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩,
         octets_length := hl1,
         stage := (fun st hst => ⟨st, hst, rfl⟩) }

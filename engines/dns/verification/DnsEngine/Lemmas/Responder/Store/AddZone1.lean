@@ -19,7 +19,7 @@ the same arena lengths, counts and configuration, the octets kept below the
 mark, and stage and sections of the same lengths. -/
 theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (hcfg : s'.config = s.config)
+    (hcfg : s'.config = s.config) (htr : s'.truncate = s.truncate)
     (hzr : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s)
     (hrr : recordRows MI s' = recordRows MI s) (hbr : blockedRows MI s' = blockedRows MI s)
     (hzl : s'.zones_len = s.zones_len) (hrl : s'.records_len = s.records_len)
@@ -50,6 +50,7 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
   refine {
     sizes := {
     sameConfig := (by rw [hcfg]; exact h1),
+    truncate_as_needed := (by rw [htr]; exact _hsz.truncate_as_needed),
     payload := h2,
     zones := (by rw [hzl, hzn]; exact h3),
     records := (by rw [hrl, hrn]; exact h4),
@@ -185,6 +186,7 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
   records_len : s1.records_len = s.records_len
   blocked_len : s1.blocked_len = s.blocked_len
   config : s1.config = s.config
+  truncate : s1.truncate = s.truncate
   blocked : s1.arenas.blocked = s.arenas.blocked
   sections : s1.arenas.sections = s.arenas.sections
   dat_val : dat.val = s.octets_len.val + origin.length
@@ -239,6 +241,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
       blocked_len := rfl,
       octets_len := rfl,
       config := rfl,
+      truncate := rfl,
       octets := ⟨hmark, by rw [show octetsOf MI _ = octetsOf MI s from ho1]; exact hmark,
         by rw [show octetsOf MI _ = octetsOf MI s from ho1]⟩,
       octets_length := (by rw [show octetsOf MI _ = octetsOf MI s from ho1]),
@@ -269,6 +272,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
       blocked_len := ?_,
       octets_len := rfl,
       config := ?_,
+      truncate := ?_,
       octets := (by rw [ho3']; exact hf12),
       octets_length := (by rw [ho3']; exact hlen2),
       stage := ?_ }
@@ -280,6 +284,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     · show sC.zones_len = s.zones_len; rw [hs3]; exact hzl2
     · show sC.blocked_len = s.blocked_len; rw [hs3]; exact hbl2
     · show sC.config = s.config; rw [hs3]; exact hcf2'
+    · show sC.truncate = s.truncate; rw [hs3]; exact _hta.truncate_eq
     · intro st0 hst0
       show ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref sC.arenas.stage = ok st' ∧ _
       rw [hs3]; exact hst st0 (by rw [hsa2]; exact hst0)
@@ -354,6 +359,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
       records_len := ?_,
       blocked_len := ?_,
       config := ?_,
+      truncate := ?_,
       blocked := ?_,
       sections := ?_,
       dat_val := hat2,
@@ -371,6 +377,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     · show sC.records_len = s.records_len; exact hrlC
     · show sC.blocked_len = s.blocked_len; rw [hs3]; exact hbl2
     · show sC.config = s.config; rw [hs3]; exact hcf2'
+    · show sC.truncate = s.truncate; rw [hs3]; exact _hta.truncate_eq
     · show sC.arenas.blocked = s.arenas.blocked; rw [hs3]; exact hba2
     · show sC.arenas.sections = s.arenas.sections; rw [hs3]; exact hsec2
     · show sC.octets_len.val = _; rw [hs3]; exact hn2
@@ -602,13 +609,14 @@ theorem new_zone_good {config : responder.Config}
     rw [show s1'.arenas.sections = s.arenas.sections from hout.sections]; exact har.sections_ref
   refine {
     sizes := {
-      sameConfig := ?_, payload := h2, zones := ?_, records := ?_, blocked := ?_, octets := ?_,
+      sameConfig := ?_, truncate_as_needed := ?_, payload := h2, zones := ?_, records := ?_, blocked := ?_, octets := ?_,
       arenas := ⟨sec, st', {
         sections_ref := hsecs, stage_ref := hst',
         sections_ge := har.sections_ge, sections_le := har.sections_le,
         stage_room := ?_, stage_max := by rw [hstl]; exact har.stage_max }⟩ },
     rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_, blocked := ?_, apex := ?_ }
   · show s1.config = config; rw [hout.config]; exact h1
+  · show s1.truncate = .AsNeeded; rw [hout.truncate]; exact hg.sizes.truncate_as_needed
   · show i4.val ≤ (listOf _ s1.arenas.zones).length
     rw [hout.zones, List.length_set, hi4]; omega
   · show i5.val ≤ (listOf _ s1.arenas.records).length

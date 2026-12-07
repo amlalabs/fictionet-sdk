@@ -98,8 +98,8 @@ theorem inv_iff {MI : responder.Memory M Z R B O S X} {config : responder.Config
 def RespInvFld.reads : RespInvFld → List RespInvPart
   | .good =>
     [ .server .zonesLen, .server .recordsLen, .server .blockedLen, .server .octetsLen,
-      .server .config, .server .zones, .server .records, .server .blocked, .server .octets,
-      .server .stage, .server .sections ]
+      .server .config, .server .truncate, .server .zones, .server .records, .server .blocked,
+      .server .octets, .server .stage, .server .sections ]
   | .data =>
     [ .server .recordsLen, .server .records, .server .octets ]
   | .rows =>
@@ -134,6 +134,7 @@ theorem RespInvFld.frame {MI : responder.Memory M Z R B O S X} {config : respond
     have hbl : s'.blocked_len = s.blocked_len := hs (.server .blockedLen) (by simp [RespInvFld.reads])
     have hol : s'.octets_len = s.octets_len := hs (.server .octetsLen) (by simp [RespInvFld.reads])
     have hcf : s'.config = s.config := hs (.server .config) (by simp [RespInvFld.reads])
+    have htr : s'.truncate = s.truncate := hs (.server .truncate) (by simp [RespInvFld.reads])
     have hzn : s'.arenas.zones = s.arenas.zones := hs (.server .zones) (by simp [RespInvFld.reads])
     have hrc : s'.arenas.records = s.arenas.records := hs (.server .records) (by simp [RespInvFld.reads])
     have hbk : s'.arenas.blocked = s.arenas.blocked := hs (.server .blocked) (by simp [RespInvFld.reads])
@@ -150,8 +151,8 @@ theorem RespInvFld.frame {MI : responder.Memory M Z R B O S X} {config : respond
         scratch := s'.scratch } := by
       cases hs1 : s
       cases hs2 : s'
-      simp only [hs1, hs2] at hzl hrl hbl hol hcf hArenas
-      simp only [hzl, hrl, hbl, hol, hcf, hArenas]
+      simp only [hs1, hs2] at hzl hrl hbl hol hcf htr hArenas
+      simp only [hzl, hrl, hbl, hol, hcf, htr, hArenas]
     rw [hEq]
     exact DnsResponderStore.StoreGood.frame MI hf s.arenas.stage s.arenas.sections s'.scratch
       (fun st h => ⟨st, h, rfl⟩) (fun rs h => ⟨rs, h, rfl⟩)

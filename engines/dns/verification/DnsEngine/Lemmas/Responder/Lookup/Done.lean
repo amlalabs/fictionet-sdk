@@ -348,7 +348,8 @@ structure QStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
 
 /-- `finish` on a complete answer with no OPT: one of the three replies. -/
 theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (self : responder.Server M Z R B O S X) (htr : self.truncate = .AsNeeded)
+    (Q : responder.read.Query) (rp : responder.write.Reply)
     (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
     (hqs : QStaged MI self rp q) (hopt : rp.opt = false)
     (hmax : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
@@ -407,7 +408,7 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     omega
   unfold fullOf hdrOf at *
   rw [hoo] at hfits hsend hrules ⊢
-  obtain ⟨ft⟩ := finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx hs hrows1 hG hE hfits hsend
+  obtain ⟨ft⟩ := finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx htr hs hrows1 hG hE hfits hsend
     hrules hmini out hout hout'
   exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
     (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr (.plain hopt ft.sized),
@@ -415,7 +416,8 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 
 /-- `finish` on a complete answer: one of the three replies. -/
 theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (self : responder.Server M Z R B O S X) (htr : self.truncate = .AsNeeded)
+    (Q : responder.read.Query) (rp : responder.write.Reply)
     (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
     (hqs : QStaged MI self rp q)
     (hroom : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
@@ -437,7 +439,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
             Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] []
             (optFor self.config.udp_payload Q rp) []) := by
   cases hopt : rp.opt with
-  | false => exact finish_noopt MI hlaw self Q rp on q L hb hqs hopt hmax hrows1 hfits hsend hrules out hout hout'
+  | false => exact finish_noopt MI hlaw self htr Q rp on q L hb hqs hopt hmax hrows1 hfits hsend hrules out hout hout'
   | true =>
     obtain ⟨st, rows, _hba⟩ := hb
     have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
@@ -460,7 +462,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
       rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega)
         (by omega)]
       exact forall₂_append' fG fE
-    exact finish_gen MI self Q rp on [q] L.an L.ns L.gl L.ex hlaw hpre hG hE hrc hfits hsend hrules out hout hout'
+    exact finish_gen MI self Q rp on [q] L.an L.ns L.gl L.ex hlaw htr hpre hG hE hrc hfits hsend hrules out hout hout'
 
 /-! ## `DoneServes` -/
 
@@ -561,9 +563,11 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     obtain ⟨rs', h', hl'⟩ := hsec rows hrows
     rw [he] at h; simp only at h; rw [h', ok.injEq] at h; subst h
     rw [hl']; exact hrows1 rows hrows
+  have htr1 : self1.truncate = .AsNeeded := by
+    obtain ⟨t', t2, hkeep7⟩ := hmv.keeps; have he := hkeep7.eq; rw [he]; exact hg.sizes.truncate_as_needed
   have hcf0 := hcont (Slice.from ([] : List Address) (by simp))
   rw [← hcfg] at hcf0
-  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 Q rp1 on q L hb1
+  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 htr1 Q rp1 on q L hb1
     hqs hroom hmax1 hrows1' (by omega) hcf0.fits hcf0.send hcf0.rules out hout hout'
   obtain ⟨self', out'', hfin', _hr5⟩ := _hr4; obtain ⟨hfr, hol, hsent⟩ := _hr5
   rw [hfin', ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at hfin

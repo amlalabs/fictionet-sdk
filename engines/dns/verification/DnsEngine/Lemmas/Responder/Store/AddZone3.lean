@@ -14,7 +14,7 @@ variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 /-- A refused call that left everything read as it was keeps the invariant. -/
 theorem good_of_kept {config : responder.Config} {s t : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s t) : StoreGoodW MI w config t := by
-  refine good_of_view MI hg hk.config ?_ ?_ ?_ hk.zones_len hk.records_len hk.blocked_len
+  refine good_of_view MI hg hk.config hk.truncate ?_ ?_ ?_ hk.zones_len hk.records_len hk.blocked_len
     hk.octets_len ?_ ?_ ?_ hk.octets hk.octets_length hk.stage hk.sections
   · simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len]
   · simp only [recordRows, hk.records, hk.records_len]
@@ -549,11 +549,13 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       have h13 := hk3.octets
       rw [hoct2, hoctl2] at h13
       exact frame_trans hout.octets h13 (by rw [hout.octets_len]; omega)
-    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR ?_ rfl rfl ?_ rfl ?_ ?_ ?_ eF ?_ ?_ ?_)
+    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ ?_ eZ eR ?_ rfl rfl ?_ rfl ?_ ?_ ?_ eF ?_ ?_ ?_)
       (fun _ _ h => by cases h)
       (Cuts.of_view MI (SameView.of_frame MI hgw eZ eR eF) (Cuts.of_good MI hg))
     · show s3.config = s.config
       rw [hk3.config, hs2]; exact hout.config
+    · show s3.truncate = s.truncate
+      rw [hk3.truncate, hs2]; exact hout.truncate
     · show (listOf _ s3.arenas.blocked).take s3.blocked_len.val = (listOf _ s.arenas.blocked).take s.blocked_len.val
       rw [hk3.blocked, hk3.blocked_len, hkm2.blocked, hs2]
       show (listOf _ s1.arenas.blocked).take s1.blocked_len.val = _

@@ -40,12 +40,12 @@ def IsBlocked (s : responder.Server M Z R B O S X) (x : Slice U8) (a : Usize)
 private theorem is_blocked_step (s : responder.Server M Z R B O S X) (x : Slice U8) (a : Usize)
     (rows : Slice responder.BlockedRow) (i : Usize) (v : Bool) (hi : i.val < s.blocked_len.val) :
     responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len
-        s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+        s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
         s.arenas.stage s.arenas.sections s.scratch x a rows i = ok v ↔
       (v = true ∧ IsBlocked.Hit MI s x a rows i) ∨
         (∃ i1 : Usize, ScanPast (IsBlocked.Pass MI s x a rows) i i1 (
           responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len
-            s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
+            s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked
             s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x a rows i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.blocked_len hi
   have hlt : i < s.blocked_len := by scalar_tac
@@ -89,7 +89,7 @@ private theorem is_blocked_step (s : responder.Server M Z R B O S X) (x : Slice 
 private theorem is_blocked_stop (s : responder.Server M Z R B O S X) (x : Slice U8) (a : Usize)
     (rows : Slice responder.BlockedRow) (i : Usize) (hi : s.blocked_len.val ≤ i.val) :
     responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len
-        s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+        s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
         s.arenas.stage s.arenas.sections s.scratch x a rows i = ok false := by
   rw [responder.store.Server.is_blocked_loop]
   have : ¬ i < s.blocked_len := by simp only [UScalar.lt_equiv]; omega
@@ -104,7 +104,7 @@ theorem is_blocked_effect (s : responder.Server M Z R B O S X) (x : Slice U8) (a
   have walk := fun rows => scan_effect s.blocked_len.val (IsBlocked.Pass MI s x a rows)
     (fun i v => v = true ∧ IsBlocked.Hit MI s x a rows i) false
     (fun i => responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len
-        s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+        s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
         s.arenas.stage s.arenas.sections s.scratch x a rows i)
     (fun i v hi => is_blocked_step MI s x a rows i v hi)
     (fun i hi => is_blocked_stop MI s x a rows i hi) 0#usize v

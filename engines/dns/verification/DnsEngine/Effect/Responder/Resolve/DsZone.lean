@@ -77,7 +77,7 @@ variable {MI : responder.Memory M Z R B O S X}
 theorem of_walk {s : responder.Server M Z R B O S X} {best at_ : Usize} {st : Slice U8} {cls : Std.U16}
     {outer z : Usize} (walk : Walk MI s best at_ st cls outer z) :
     responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
       s.arenas.sections s.scratch best at_ st cls outer = ok z := by
   induction walk with
   | @done outer past =>
@@ -131,7 +131,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {best at_ : Usize} {st : Sl
 theorem to_walk {s : responder.Server M Z R B O S X} {best at_ : Usize} {st : Slice U8} {cls : Std.U16}
     {outer z : Usize}
     (h : responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
       s.arenas.sections s.scratch best at_ st cls outer = ok z) :
     Walk MI s best at_ st cls outer z := by
   unfold responder.resolve.Server.ds_zone_loop at h

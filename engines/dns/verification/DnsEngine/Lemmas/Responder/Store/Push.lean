@@ -160,6 +160,7 @@ theorem good_pushed {config : responder.Config}
         stage_room := har.stage_room, stage_max := har.stage_max }⟩
     exact {
       sameConfig := h1,
+      truncate_as_needed := _hsz.truncate_as_needed,
       payload := h2,
       zones := h3,
       records := (by rw [hi1]; rw [hlen]; omega),

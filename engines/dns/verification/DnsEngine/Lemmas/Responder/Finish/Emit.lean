@@ -455,6 +455,7 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     (qs : List Dns.Question) (an ns : List Dns.RR) (oo : Option Dns.Opt) (glue extra : List Dns.RR)
     (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
       MI.coreconvertAsMutSelf_SectionsSliceRecordInst)
+    (htr : s.truncate = .AsNeeded)
     (hs : Staged MI s rp qs an ns oo (glue ++ extra))
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
       1 ≤ rows.length)
@@ -514,7 +515,7 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
       (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
     rw [message_length, message_length]; simp only [List.flatMap_append, List.length_append]; omega
   have measured : DnsEffect.Responder.Write.Measured MI s Q rp on room h rc v1 :=
-    { limit := hroom, head := hh, records := hrc, size := hv1 }
+    { room_of := .asNeeded htr hroom, head := hh, records := hrc, size := hv1 }
   have hdrop : req.val + rp.extra.val = rc.val := by
     show _hts.req_recs.val + rp.extra.val = _hts.total_recs.val
     omega
@@ -686,6 +687,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
     (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport)
     (qs : List Dns.Question) (an ns glue extra : List Dns.RR)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (hp : PreStaged MI self rp qs an ns (glue ++ extra))
     (hgl : glue.length = rp.glue.val) (hex : extra.length = rp.extra.val)
     (hrc : rp.rcode.val ≤ 16)
@@ -767,7 +769,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       intro rows h
       obtain ⟨st, rows', hpa⟩ := hp
       rw [hpa.sections_ref, ok.injEq] at h; subst h; exact hpa.sections_pos
-    obtain ⟨ft⟩ := finish_tail MI self Q rp on qs an ns none glue extra hlx hs hrows1 hgl hex hfits hsend
+    obtain ⟨ft⟩ := finish_tail MI self Q rp on qs an ns none glue extra hlx htr hs hrows1 hgl hex hfits hsend
       hrules (hmini none (fun o h => by cases h)) out hout hout'
     exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
       (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr (.plain hopt ft.sized),
@@ -855,7 +857,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       intro rs h; rw [ht2, ok.injEq] at h; subst h; rw [hlen1]; exact h1
     obtain ⟨ft⟩ := finish_tail MI { self with arenas := { self.arenas with stage := t1, sections := t2 } }
         Q { rp with staged := i1 } on qs an ns
-        (some (optOf self.config.udp_payload rp.rcode.val (doOf Q) rp.blocked)) glue extra hlx hs hrows1
+        (some (optOf self.config.udp_payload rp.rcode.val (doOf Q) rp.blocked)) glue extra hlx htr hs hrows1
         hgl hex hfits hsend hrules (hmini _ (fun o ho => hoptok o (by rw [hoo]; exact ho)))
         out hout hout'
     exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',

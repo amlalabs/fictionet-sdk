@@ -19,6 +19,7 @@ inductive Part where
   | blockedLen
   | octetsLen
   | config
+  | truncate
   | zones
   | records
   | blocked
@@ -55,6 +56,7 @@ def Part.Same (s s' : responder.Server M Z R B O S X) : Part → Prop
   | .blockedLen => s'.blocked_len = s.blocked_len
   | .octetsLen => s'.octets_len = s.octets_len
   | .config => s'.config = s.config
+  | .truncate => s'.truncate = s.truncate
   | .zones => s'.arenas.zones = s.arenas.zones
   | .records => s'.arenas.records = s.arenas.records
   | .blocked => s'.arenas.blocked = s.arenas.blocked

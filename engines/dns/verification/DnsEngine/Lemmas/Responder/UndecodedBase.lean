@@ -316,6 +316,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     (Q : responder.read.Query) (b : Bool) (on : responder.Transport) (query out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -462,7 +463,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
       omega
   obtain ⟨room, hroom, len, _hr25⟩ := DnsResponderFinish.finish_gen MI
     { self with arenas := { self.arenas with stage := back cur' } } Q (echoReply b rcode r asked)
-    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    on [q] [] [] [] [] hlaw htr hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)

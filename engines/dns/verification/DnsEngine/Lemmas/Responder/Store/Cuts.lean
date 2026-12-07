@@ -633,7 +633,8 @@ theorem good_of_octets {config : responder.Config} {s : responder.Server M Z R B
   have httl := hg.ttls; have horig := hg.origins; have hbl := hg.blocked; have hapex := hg.apex
   refine {
     sizes := {
-      sameConfig := hg.sizes.sameConfig, payload := hg.sizes.payload,
+      sameConfig := hg.sizes.sameConfig, truncate_as_needed := hg.sizes.truncate_as_needed,
+      payload := hg.sizes.payload,
       zones := hg.sizes.zones, records := hg.sizes.records, blocked := hg.sizes.blocked,
       octets := by rw [hl]; exact hn',
       arenas := ⟨sec, st, {

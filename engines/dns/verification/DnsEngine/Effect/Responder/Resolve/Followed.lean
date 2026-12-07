@@ -53,7 +53,7 @@ variable {MI : responder.Memory M Z R B O S X}
 theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
     {at_ : Usize} {st : Slice U8} {n : Usize} {b : Bool} (walk : Walk MI s reply at_ st n b) :
     responder.resolve.Server.followed_loop MI s.zones_len s.records_len s.blocked_len
-      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
       s.arenas.stage s.arenas.sections s.scratch reply at_ st n = ok b := by
   induction walk with
   | @done n past =>
@@ -86,7 +86,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
 theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
     {at_ : Usize} {st : Slice U8} {n : Usize} {b : Bool}
     (h : responder.resolve.Server.followed_loop MI s.zones_len s.records_len s.blocked_len
-      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
       s.arenas.stage s.arenas.sections s.scratch reply at_ st n = ok b) :
     Walk MI s reply at_ st n b := by
   unfold responder.resolve.Server.followed_loop at h

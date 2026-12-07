@@ -77,4 +77,60 @@ theorem flagWord_lt (q r : Nat) : flagWord q r < 2 ^ 16 := by
     (Nat.and_lt_two_pow _ (by norm_num))) (Nat.and_lt_two_pow _ (by norm_num)))
     (Nat.and_lt_two_pow _ (by norm_num))) (Nat.and_lt_two_pow _ (by norm_num))
 
+/-- The flag word `flags` builds with AA clear and TC set. -/
+def flagWordTc (q r : Nat) : Nat :=
+  ((((32768 ||| (q &&& 30720)) ||| (q &&& 256)) ||| (q &&& 16)) ||| 512) ||| (r &&& 15)
+
+theorem flagTc_qr (q r : Nat) : flagWordTc q r / 2 ^ 15 % 2 ^ 1 = 1 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num
+
+theorem flagTc_opcode (q r : Nat) : flagWordTc q r / 2 ^ 11 % 2 ^ 4 = q / 2 ^ 11 % 2 ^ 4 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num [low16]
+
+theorem flagTc_aa (q r : Nat) : flagWordTc q r / 2 ^ 10 % 2 ^ 1 = 0 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num
+
+theorem flagTc_tc (q r : Nat) : flagWordTc q r / 2 ^ 9 % 2 ^ 1 = 1 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num
+
+theorem flagTc_rd (q r : Nat) : flagWordTc q r / 2 ^ 8 % 2 ^ 1 = q / 2 ^ 8 % 2 ^ 1 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num [low2]
+
+theorem flagTc_ra (q r : Nat) : flagWordTc q r / 2 ^ 7 % 2 ^ 1 = 0 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num
+
+theorem flagTc_z (q r : Nat) : flagWordTc q r / 2 ^ 4 % 2 ^ 3 = q / 2 ^ 4 % 2 ^ 1 := by
+  unfold flagWordTc
+  simp only [Nat.or_div_two_pow, Nat.and_div_two_pow, Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num [low2, low8]
+
+theorem flagTc_rcode (q r : Nat) : flagWordTc q r % 2 ^ 4 = r % 2 ^ 4 := by
+  unfold flagWordTc
+  simp only [Nat.or_mod_two_pow, Nat.and_mod_two_pow]
+  norm_num [low16]
+
+/-- `flags` with AA clear and TC set (`DnsEffect.Responder.Write.flagsVal`) is
+`flagWordTc`. -/
+theorem flagsVal_tc (q r : Nat) : DnsEffect.Responder.Write.flagsVal q false true r = flagWordTc q r := by
+  simp [DnsEffect.Responder.Write.flagsVal, flagWordTc]
+
+theorem flagWordTc_lt (q r : Nat) : flagWordTc q r < 2 ^ 16 := by
+  unfold flagWordTc
+  refine Nat.or_lt_two_pow (Nat.or_lt_two_pow (Nat.or_lt_two_pow (Nat.or_lt_two_pow
+    (Nat.or_lt_two_pow (by norm_num) (Nat.and_lt_two_pow _ (by norm_num)))
+    (Nat.and_lt_two_pow _ (by norm_num))) (Nat.and_lt_two_pow _ (by norm_num)))
+    (by norm_num)) (Nat.and_lt_two_pow _ (by norm_num))
+
 end DnsResponderError

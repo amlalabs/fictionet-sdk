@@ -69,7 +69,7 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
     rw [listOf_ok _ _ _ viewOctets]
   refine {
     sizes := {
-      sameConfig := hc, payload := ?_,
+      sameConfig := hc, truncate_as_needed := fields.truncate, payload := ?_,
       zones := by rw [hz0]; simp, records := by rw [hr0]; simp, blocked := by rw [hb0]; simp,
       octets := by rw [ho]; simp,
       arenas := ⟨sections, stage, {

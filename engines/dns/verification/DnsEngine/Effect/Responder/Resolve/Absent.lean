@@ -70,7 +70,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (walk : Walk MI s reply z at_ len ask st labels k res s' reply') :
     responder.resolve.Server.absent_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
       s.arenas.sections s.scratch reply z at_ len ask st labels k = ok (res, s', reply') := by
   induction walk with
   | @up k k1 ancestor res s' reply' le skip notHeld step rest ih =>
@@ -98,7 +98,7 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (h : responder.resolve.Server.absent_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
       s.arenas.sections s.scratch reply z at_ len ask st labels k = ok (res, s', reply')) :
     Walk MI s reply z at_ len ask st labels k res s' reply' := by
   unfold responder.resolve.Server.absent_loop at h

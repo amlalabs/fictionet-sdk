@@ -217,6 +217,7 @@ theorem ArenasReadyAt.frame {s s' : responder.Server M Z R B O S X}
 
 structure Sizes (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
   sameConfig : s.config = config
+  truncate_as_needed : s.truncate = .AsNeeded
   payload : 512 ≤ config.udp_payload.val
   zones : s.zones_len.val ≤
     (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length
@@ -363,7 +364,8 @@ theorem StoreGoodW.frame {config : responder.Config} {s : responder.Server M Z R
   obtain ⟨sec', hsec', hsecl⟩ := hsec sec har.sections_ref
   exact {
     sizes := {
-      sameConfig := hg.sizes.sameConfig, payload := hg.sizes.payload,
+      sameConfig := hg.sizes.sameConfig, truncate_as_needed := hg.sizes.truncate_as_needed,
+      payload := hg.sizes.payload,
       zones := hg.sizes.zones, records := hg.sizes.records,
       blocked := hg.sizes.blocked, octets := hg.sizes.octets,
       arenas := ⟨sec', st', {

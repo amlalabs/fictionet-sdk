@@ -225,7 +225,7 @@ structure EchoFinishAt (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
 theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (on : responder.Transport) (out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16) (r : Std.Usize)
-    (hlaw : DnsResponderArena.MemoryLawful MI) (cur : Slice U8)
+    (hlaw : DnsResponderArena.MemoryLawful MI) (htr : s1.truncate = .AsNeeded) (cur : Slice U8)
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok cur)
     (hstl : 262 ≤ cur.length) (hmax0 : cur.length + 65600 ≤ Usize.max)
     (rows : Slice fictionet_proto_dns.dns_message.Record)
@@ -317,7 +317,7 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
       omega
   obtain ⟨room, hroom, len, _hr7⟩ := DnsResponderFinish.finish_gen MI
     s1 Q (echoReply Q.opt.isSome rcode r asked (anyOf on))
-    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    on [q] [] [] [] [] hlaw htr hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)
@@ -458,8 +458,10 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
       exact ⟨rs', by rw [he]; exact h', hl'⟩
     have hcfg : self1.config = s.config := by obtain ⟨t, t2, hkeep3⟩ := hmv.keeps
                                               have he := hkeep3.eq; rw [he]
+    have htr1 : self1.truncate = .AsNeeded := by
+      obtain ⟨t, t2, hkeep3⟩ := hmv.keeps; have he := hkeep3.eq; rw [he]; exact hrd.truncate_as_needed
     obtain ⟨len, self', out1, _hef⟩ := echo_finish_at MI self1 Q on out
-      asked q responder.write.SERVFAIL len1 hlaw cur hcur (by omega) (by omega) rows1 hrows1'
+      asked q responder.write.SERVFAIL len1 hlaw htr1 cur hcur (by omega) (by omega) rows1 hrows1'
       (by rw [hrl]; exact hrows1 rows hrows) (by rw [hctk]; exact hat1) hlen1 hv hkind.symm hclass.symm
       (Or.inl (by
         have h2 : responder.write.SERVFAIL.val = 2 := DnsEffect.Responder.Write.SERVFAIL_val

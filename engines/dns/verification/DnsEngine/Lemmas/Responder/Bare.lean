@@ -297,6 +297,7 @@ offering no recursion, on any transport. -/
 theorem answer_unsupported_whole (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (hstage : ∃ s, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok s ∧
       1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max)
     (hsect : ∃ s, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok s ∧
@@ -329,7 +330,7 @@ theorem answer_unsupported_whole (MI : responder.Memory M Z R B O S X)
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl,
         optSeen (by simp [has])⟩)
   obtain ⟨length, self', out', HO21⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
-      empty hlaw hstage hsect hrc hout hout'
+      empty hlaw htr hstage hsect hrc hout hout'
   have run := HO21.finish; obtain ⟨r, HR21⟩ := HO21.reply; have value := HR21.rcode_val; have ropt := HR21.opt
   have sender := HR21.sender; have hol := HO21.out_len; obtain ⟨oo, HF21⟩ := HR21.form; have hr := HF21.msg
   have hlen := HF21.size; have htake := HF21.bytes; have hfits := HF21.fits; have hoo := HF21.opt
@@ -514,6 +515,7 @@ zones are structured, on any transport. -/
 theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (hstage : ∃ s, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok s ∧
       1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max)
     (hsect : ∃ s, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok s ∧
@@ -542,7 +544,7 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
     · obtain ⟨_, opt, _, _hr11⟩ := version.mp bad; obtain ⟨has, _, _⟩ := _hr11
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl, by simp [has]⟩)
   obtain ⟨length, self', out', HO22⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt.isSome r0 rcode on out
-      empty hlaw hstage hsect hrc hout hout'
+      empty hlaw htr hstage hsect hrc hout hout'
   have run := HO22.finish; obtain ⟨r, HR22⟩ := HO22.reply; have value := HR22.rcode_val; have ropt := HR22.opt
   have sender := HR22.sender; have hol := HO22.out_len; obtain ⟨oo, HF22⟩ := HR22.form; have hr := HF22.msg
   have hlen := HF22.size; have htake := HF22.bytes; have hfits := HF22.fits; have hoo := HF22.opt

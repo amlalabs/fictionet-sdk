@@ -64,7 +64,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     {row : responder.RecordRow} {st : Slice U8} {n : Usize} {b : Bool}
     (walk : Walk MI s reply row st n b) :
     responder.resolve.Server.rrset_in_reply_loop MI s.zones_len s.records_len s.blocked_len
-      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
       s.arenas.stage s.arenas.sections s.scratch reply row st n = ok b := by
   induction walk with
   | @done n past =>
@@ -101,7 +101,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
 theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
     {row : responder.RecordRow} {st : Slice U8} {n : Usize} {b : Bool}
     (h : responder.resolve.Server.rrset_in_reply_loop MI s.zones_len s.records_len s.blocked_len
-      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
       s.arenas.stage s.arenas.sections s.scratch reply row st n = ok b) :
     Walk MI s reply row st n b := by
   unfold responder.resolve.Server.rrset_in_reply_loop at h

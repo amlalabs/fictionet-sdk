@@ -73,6 +73,7 @@ structure Made (config : responder.Config) (arenas : responder.Arenas M Z R B O 
   blocked_len : s.blocked_len = 0#usize
   octets_len : s.octets_len = 0#usize
   config : s.config = config
+  truncate : s.truncate = .AsNeeded
   arenas : s.arenas = arenas
   scratch : s.scratch = scratch
 
@@ -172,7 +173,7 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
     subst hbt
     exact .made hsmall hnc sized hst hb (by scalar_tac) hsc
       { zones_len := rfl, records_len := rfl, blocked_len := rfl, octets_len := rfl,
-        config := rfl, arenas := rfl, scratch := rfl }
+        config := rfl, truncate := rfl, arenas := rfl, scratch := rfl }
   · intro w
     unfold responder.Server.new
     match w with

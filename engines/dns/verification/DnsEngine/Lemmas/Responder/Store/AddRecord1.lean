@@ -68,6 +68,7 @@ structure Kept (s s' : responder.Server M Z R B O S X) : Prop where
   blocked_len : s'.blocked_len = s.blocked_len
   octets_len : s'.octets_len = s.octets_len
   config : s'.config = s.config
+  truncate : s'.truncate = s.truncate
   octets : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val
   octets_length : (octetsOf MI s').length = (octetsOf MI s).length
   stage : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
@@ -86,6 +87,7 @@ theorem Kept.refl {s : responder.Server M Z R B O S X} (h : s.octets_len.val ≤
     blocked_len := rfl,
     octets_len := rfl,
     config := rfl,
+    truncate := rfl,
     octets := ⟨h, h, rfl⟩,
     octets_length := rfl,
     stage := (fun st hst => ⟨st, hst, rfl⟩) }
@@ -124,6 +126,7 @@ structure TwoAppends (w : Option Nat) (config : responder.Config)
   zones_len : s2.zones_len = s.zones_len
   records_len : s2.records_len = s.records_len
   config_eq : s2.config = s.config
+  truncate_eq : s2.truncate = s.truncate
   arena_zones : s2.arenas.zones = s.arenas.zones
   arena_records : s2.arenas.records = s.arenas.records
   arena_blocked : s2.arenas.blocked = s.arenas.blocked
@@ -186,7 +189,7 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   refine {
     good := hg2, at1_eq := rfl, at2_val := hat2v, octets_len_val := by rw [hn2, hn1v],
     frame := hf12, slice_x := ?_, slice_y := ?_, octets_len_le := by rw [hl2, hl1, hn2, hn1v]; omega,
-    zones_len := rfl, records_len := rfl, config_eq := rfl,
+    zones_len := rfl, records_len := rfl, config_eq := rfl, truncate_eq := rfl,
     arena_zones := rfl, arena_records := rfl, arena_blocked := rfl, blocked_len := rfl,
     arena_stage := rfl, arena_sections := rfl,
     zone_rrs := fun z => (hzr2 z).trans (hzr1 z), data_eq := hd2.trans hd1,
@@ -274,6 +277,7 @@ theorem append_then_err_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config 
     blocked_len := rfl,
     octets_len := rfl,
     config := rfl,
+    truncate := rfl,
     octets := hframe,
     octets_length := hlen,
     stage := (fun st hst => ⟨st, hst, rfl⟩) }

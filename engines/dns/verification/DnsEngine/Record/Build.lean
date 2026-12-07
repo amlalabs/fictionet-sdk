@@ -104,8 +104,9 @@ unless given. -/
 @[simp] def server {M Z R B O S X : Type} (arenas : responder.Arenas M Z R B O S X)
     (scratch : fictionet_proto_dns.dns_message.Scratch) (config : responder.Config := responderConfig)
     (zones_len : Usize := 0#usize) (records_len : Usize := 0#usize) (blocked_len : Usize := 0#usize)
-    (octets_len : Usize := 0#usize) : responder.Server M Z R B O S X :=
-  { zones_len, records_len, blocked_len, octets_len, config, arenas, scratch }
+    (octets_len : Usize := 0#usize) (truncate : responder.Truncate := .AsNeeded) :
+    responder.Server M Z R B O S X :=
+  { zones_len, records_len, blocked_len, octets_len, config, truncate, arenas, scratch }
 
 /-- A responder reply: RCODE `0`, no flag, no question echoed, no record, no
 OPT, nothing staged, and all RRsets for ANY, unless given. -/

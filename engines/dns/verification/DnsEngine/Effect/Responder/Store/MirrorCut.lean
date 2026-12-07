@@ -78,10 +78,10 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
     (origin : Usize) («class» : U16) (i : Usize) (acc : MirrorCut.Acc M Z R B O S X)
     (v : Usize × responder.Arenas M Z R B O S X) (hi : i.val < before.val) :
     responder.store.Server.mirror_cut_loop MI s.zones_len acc.len s.blocked_len s.octets_len
-        s.config acc.arenas s.scratch z before origin «class» i = ok v ↔
+        s.config s.truncate acc.arenas s.scratch z before origin «class» i = ok v ↔
       ∃ acc', ∃ i1 : Usize, FoldPast (MirrorCut.Step MI s z origin «class») i acc acc' i1 (
         responder.store.Server.mirror_cut_loop MI s.zones_len acc'.len s.blocked_len s.octets_len
-          s.config acc'.arenas s.scratch z before origin «class» i1 = ok v) := by
+          s.config s.truncate acc'.arenas s.scratch z before origin «class» i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i before hi
   have hlt : i < before := by scalar_tac
   rw [responder.store.Server.mirror_cut_loop]
@@ -167,7 +167,7 @@ private theorem mirror_cut_stop (s : responder.Server M Z R B O S X) (z : Usize)
     (origin : Usize) («class» : U16) (i : Usize) (acc : MirrorCut.Acc M Z R B O S X)
     (hi : before.val ≤ i.val) :
     responder.store.Server.mirror_cut_loop MI s.zones_len acc.len s.blocked_len s.octets_len
-        s.config acc.arenas s.scratch z before origin «class» i = ok (acc.len, acc.arenas) := by
+        s.config s.truncate acc.arenas s.scratch z before origin «class» i = ok (acc.len, acc.arenas) := by
   rw [responder.store.Server.mirror_cut_loop]
   have : ¬ i < before := by simp only [UScalar.lt_equiv]; omega
   simp [this]
@@ -176,11 +176,11 @@ private theorem mirror_cut_stop (s : responder.Server M Z R B O S X) (z : Usize)
 theorem mirror_cut_loop_effect (s : responder.Server M Z R B O S X) (z : Usize) (origin : Usize)
     («class» : U16) (v : Usize × responder.Arenas M Z R B O S X) :
     responder.store.Server.mirror_cut_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-        s.config s.arenas s.scratch z s.records_len origin «class» 0#usize = ok v ↔
+        s.config s.truncate s.arenas s.scratch z s.records_len origin «class» 0#usize = ok v ↔
       MirrorCut MI s z s.records_len origin «class» 0#usize ⟨s.records_len, s.arenas⟩ v :=
   fold_effect _ _ _
     (fun acc i => responder.store.Server.mirror_cut_loop MI s.zones_len acc.len s.blocked_len
-      s.octets_len s.config acc.arenas s.scratch z s.records_len origin «class» i)
+      s.octets_len s.config s.truncate acc.arenas s.scratch z s.records_len origin «class» i)
     (fun i acc v hi => mirror_cut_step MI s z s.records_len origin «class» i acc v hi)
     (fun i acc hi => mirror_cut_stop MI s z s.records_len origin «class» i acc hi)
     ⟨s.records_len, s.arenas⟩ 0#usize v

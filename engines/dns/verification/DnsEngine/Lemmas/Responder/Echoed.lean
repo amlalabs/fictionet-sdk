@@ -277,6 +277,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     (Q : responder.read.Query) (on : responder.Transport) (query out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -424,7 +425,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
   obtain ⟨room, hroom, len, _hr15⟩ := DnsResponderFinish.finish_gen MI
     { self with arenas := { self.arenas with stage := back cur' } } Q
     (echoReply Q.opt.isSome rcode r asked (anyOf on))
-    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    on [q] [] [] [] [] hlaw htr hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)
@@ -552,6 +553,7 @@ structure EchoCommonAt (MI : responder.Memory M Z R B O S X) (s0 : responder.Ser
 
 theorem echo_common (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -576,7 +578,7 @@ theorem echo_common (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     · exact Or.inl h
     · obtain ⟨-, op, hQo, -⟩ := hs o ho
       exact Or.inr ⟨h1, by simp [hQo]⟩
-  obtain ⟨s, back, hm, _hr6⟩ := echo_finish MI self Q on query out asked q rcode hlaw st0 hst0 hstl hmax0 hrows1 hsec hmax hat hle hv
+  obtain ⟨s, back, hm, _hr6⟩ := echo_finish MI self Q on query out asked q rcode hlaw htr st0 hst0 hstl hmax0 hrows1 hsec hmax hat hle hv
       hstart hkind.symm hclass.symm hrc' hout hout'
   obtain ⟨len1, s1, hexp, _hr7⟩ := _hr6; obtain ⟨len, self', out', _hr8⟩ := _hr7
   obtain ⟨hfin, hfr, hol, _hr9⟩ := _hr8; obtain ⟨hw, hfits, hsend, _hr10⟩ := _hr9
@@ -599,6 +601,7 @@ frame; the reply serves the query for every responder reading as
 theorem answer_badvers_echo (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -617,7 +620,7 @@ theorem answer_badvers_echo (MI : responder.Memory M Z R B O S X) (self : respon
   have hbv : responder.write.BADVERS.val = Dns.Rcode.badVers := by
     rw [DnsEffect.Responder.Write.BADVERS_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
-    echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
+    echo_common MI self on query out hlaw htr st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.BADVERS (Or.inr ⟨hbv, o0, ho0⟩)
   have hread := _hec.read_ok; have hid := _hec.id_val; have hfl := _hec.flags_val; have h12 := _hec.len_ge12
   have hqr8 := _hec.qr_clear; have hopQ := _hec.opcode_zero; have hW := _hec.whole_true; have hqd := _hec.qdcount_one
@@ -657,6 +660,7 @@ offering no recursion and implementing QUERY. -/
 theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -675,7 +679,7 @@ theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : re
   have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
     rw [DnsEffect.Responder.Write.REFUSED_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
-    echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
+    echo_common MI self on query out hlaw htr st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.REFUSED (Or.inl (by rw [hrf]; decide))
   have hread := _hec.read_ok; have hid := _hec.id_val; have hfl := _hec.flags_val; have h12 := _hec.len_ge12
   have hqr8 := _hec.qr_clear; have hopQ := _hec.opcode_zero; have hW := _hec.whole_true; have hqd := _hec.qdcount_one
@@ -755,6 +759,7 @@ implementing QUERY, whose zones are structured and of a class 1 to 253. -/
 theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
     (hlaw : DnsResponderArena.MemoryLawful MI)
+    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -775,7 +780,7 @@ theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : respo
   have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
     rw [DnsEffect.Responder.Write.REFUSED_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
-    echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
+    echo_common MI self on query out hlaw htr st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.REFUSED (Or.inl (by rw [hrf]; decide))
   have hread := _hec.read_ok; have hid := _hec.id_val; have hfl := _hec.flags_val; have h12 := _hec.len_ge12
   have hqr8 := _hec.qr_clear; have hopQ := _hec.opcode_zero; have hW := _hec.whole_true; have hqd := _hec.qdcount_one
