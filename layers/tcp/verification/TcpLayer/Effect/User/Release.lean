@@ -31,6 +31,7 @@ theorem release_application_eq (row : conn.Conn B E) (now : U64) :
     obtain ⟨result, closed⟩ := answer
     simp only [uncurry_apply_pair]
     cases state : closed.incarnation.state <;>
-      simp [finWait2State, state, arm_fin_wait_2_eq]
+      simp [finWait2State, arm_fin_wait_2_eq]
+    all_goals rw [← state]
 
 end TcpEffect

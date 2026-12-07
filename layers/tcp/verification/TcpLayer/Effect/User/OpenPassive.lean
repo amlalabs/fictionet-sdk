@@ -31,7 +31,7 @@ inductive OpenPassiveRun (row : conn.Conn B E) (port : U16) (bound : conn.Bound)
       OpenPassiveRun row port bound generation (.Err error, row)
   | listening {reset next : conn.Conn B E}
       (refusal : user.Conn.open_passive_refusal row = ok none)
-      (resetSettings : user.Conn.reset_settings bufferRef bufferMut runsRef runsMut row = ok reset)
+      (resetSettings : user.Conn.reset_settings bufferRef bufferMut runsRef runsMut { row with orphaned := false } = ok reset)
       (listenAgain : arrive.Conn.listen_again bufferRef bufferMut runsRef runsMut
         (passiveRow reset port bound generation) = ok next) :
       OpenPassiveRun row port bound generation (.Ok (), next)
@@ -43,7 +43,7 @@ theorem open_passive_eq (row : conn.Conn B E) (port : U16) (bound : conn.Bound) 
         match refusal with
         | some error => ok (.Err error, row)
         | none =>
-          let reset ← user.Conn.reset_settings bufferRef bufferMut runsRef runsMut row
+          let reset ← user.Conn.reset_settings bufferRef bufferMut runsRef runsMut { row with orphaned := false }
           let next ← arrive.Conn.listen_again bufferRef bufferMut runsRef runsMut
             (passiveRow reset port bound generation)
           ok (.Ok (), next)) := by
