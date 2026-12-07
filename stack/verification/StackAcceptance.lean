@@ -1,4 +1,5 @@
 import RfcAcceptance
+import TcpLayer.Effect.Conn.Constants
 import StackProofs.Top.Difftest
 
 /-! # RFC acceptance: `fictionet-stack` differential-testing fixes
@@ -390,7 +391,8 @@ private theorem want_wake_ip_wake :
     obtain ⟨ip, hip, hfit6, -, -⟩ := claim 1500#usize (by unfold FictionetSpec.Ip.ipv6MinMtu; decide) (by decide)
     simp only [Result.ok.injEq, Option.some.injEq] at hip
     subst hip
-    unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen at hfit6
+    rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6
+    unfold TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
   (pin := 9902475778963652418)
 

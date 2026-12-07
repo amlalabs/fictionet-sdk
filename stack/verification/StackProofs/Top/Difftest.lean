@@ -1,4 +1,5 @@
 import FictionetStack
+import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
@@ -1753,19 +1754,17 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     simp only [↓reduceIte]
     rw [howed_eq, Std.bind_ok, hhost_eq, Std.bind_ok, hreasm_eq, Std.bind_ok]
   · change fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ p6.val
-    rw [hp6]
-    unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
+    rw [hp6, fictionet_layer_tcp.conn.MSS_V6_val]
+    unfold TcpProtoSpec.fixedHeaderLen
     have hmin' : 1280 ≤ mtu.val := hmin
-    have h1220 : (1220#u64 : U64).val = 1220 := rfl
     omega
   · change p6.val + 40 = mtu.val
     have hmin' : 1280 ≤ mtu.val := hmin
     omega
   · intro h1500
     change fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ p4.val
-    rw [hp4]
-    unfold fictionet_layer_tcp.conn.MSS_V4 TcpProtoSpec.fixedHeaderLen
-    have h4 : (1460#u64 : U64).val = 1460 := rfl
+    rw [hp4, fictionet_layer_tcp.conn.MSS_V4_val]
+    unfold TcpProtoSpec.fixedHeaderLen
     omega
 
 /-- The native IPv6 address walk keeps the pending ICMP FIFO and host
