@@ -71,7 +71,7 @@ structure InstalledOwn (transmits now : Nat) (address : U128) (anycast : Bool) (
   tentative_or_assigned : o.state = .Tentative ∨ o.state = .Assigned
   tentative_iff : o.state = .Tentative ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = true
   assigned_iff : o.state = .Assigned ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = false
-  fresh : o.state = .Tentative → o.dad = ⟨0#u32, 0#u32⟩ ∧ o.deadline.val = activeAt now ∧
+  fresh : o.state = .Tentative → o.dad = ⟨0#u32⟩ ∧ o.deadline.val = activeAt now ∧
     o.refused = .Never
 
 /-- A refused fresh observation leaves its input state intact. The receive

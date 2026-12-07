@@ -77,8 +77,10 @@ theorem foundOf_5 (h : t.val = 5) :
       (LinkPz.num32 (ndp.option_fixed.MtuBody.ofBytes (LinkNdFixed.pad 6#usize body)).mtu)) := by
   simp [LinkNdOptionRead.FoundOf, h]
 theorem foundOf_other (h1 : t.val ≠ 1) (h2 : t.val ≠ 2) (h3 : t.val ≠ 3) (h4 : t.val ≠ 4)
-    (h5 : t.val ≠ 5) (sp : parse.Span) : LinkNdOptionRead.FoundOf D t body (.Unknown t sp) := by
-  simp [LinkNdOptionRead.FoundOf, h1, h2, h3, h4, h5]
+    (h5 : t.val ≠ 5) (sp : parse.Span) (hs : LinkNdOptionRead.spanBytes D sp = body.map Link.ofWire)
+    (hb : 0 < sp.start.val ∧ sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ D.length) :
+    LinkNdOptionRead.FoundOf D t body (.Unknown t sp) := by
+  simp [LinkNdOptionRead.FoundOf, h1, h2, h3, h4, h5, hs, hb]
 
 end
 
@@ -163,11 +165,17 @@ theorem found_lf (D : List U8) (pos : Usize) (t u : U8) (rest : List U8)
     have hfb : fields.val = body := by rw [hf]; exact take_all _ (by simp; omega)
     rw [LinkNdOptionRead.whole_mtu _ fields (by rw [hfb]; omega), hfb]
   · rw [started_other t k1 k2 k3 k4 k5] at hsp
-    obtain ⟨sp, hsp1⟩ : ∃ sp, sized = .Unknown t sp := by
+    obtain ⟨sp, hsp1, hsp2⟩ : ∃ sp, sized = .Unknown t sp ∧
+        (sp.start.val = pos.val + 2 ∧ sp.end.val = pos.val + size.val) := by
       cases sized <;> simp_all [LinkNdOptionRead.Spanned]
     subst hsp1
-    exact ⟨0#usize, .Unknown t sp, rfl, by simp, fun fields _ => LinkNdRun.whole_unknown t sp _ _,
-      foundOf_other D t body k1 k2 k3 k4 k5 sp⟩
+    refine ⟨0#usize, .Unknown t sp, rfl, by simp, fun fields _ => LinkNdRun.whole_unknown t sp _ _,
+      foundOf_other D t body k1 k2 k3 k4 k5 sp ?_ ?_⟩
+    · have := spanBytes_eq D pos.val t u rest hD sp 0 (8 * u.val - 2) (by omega) (by omega) (by omega)
+      simpa [hbody] using this
+    · have hdl := congrArg List.length hD
+      simp only [List.length_drop, List.length_cons] at hdl
+      omega
 
 /-- A whole option kept as unknown: its fixed fields give it as it is. -/
 theorem found_unknown (pos : Usize) (t : U8) (sized : ndp.NdOption) (size : Usize)
@@ -182,11 +190,11 @@ theorem found_unknown (pos : Usize) (t : U8) (sized : ndp.NdOption) (size : Usiz
 theorem delivered_unknown {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
     (rx : Link.Nd.Receiver) (hans : LinkNdOptionRead.Answers inst rcv rx) (h : ndp.Header)
     (D : List U8) (t : U8) (sp : parse.Span)
-    (huse : (LinkNdOptions.headerKind h).uses.contains t.val = false) :
+    (huse : ((LinkNdOptions.headerKind h).usesWithNonce true).contains t.val = false) :
     ndp.delivered inst (some rcv) h (.Unknown t sp) = ok (.Ok (.Unknown t sp, false)) := by
   rw [LinkNdOptionRead.delivered_kept inst rcv rx hans h D (.Unknown t sp) (.Unknown t sp)
     (by simp [ndp.received_option])]
-  have hn : t.val ∉ (LinkNdOptions.headerKind h).uses := by simpa using huse
+  have hn : t.val ∉ (LinkNdOptions.headerKind h).usesWithNonce true := by simpa using huse
   simp [LinkNdOptions.optionNumber, hn]
 
 end LinkNdDriveFound

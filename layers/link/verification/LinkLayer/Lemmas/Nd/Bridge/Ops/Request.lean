@@ -57,7 +57,7 @@ theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config}
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
   obtain ⟨_, m, hm, hdisj⟩ := hstep
   have hm_f : m = false := missedAt_false hm hnm hnod
-  rcases hdisj with ⟨_, _, _, rfl⟩ | ⟨hall, _, rfl⟩
+  rcases hdisj with ⟨_, _, _, rfl⟩ | ⟨hall, _, _, _, _, rfl⟩
   · exact ⟨hm_f, fun ⟨hen, hc⟩ => hnod ⟨hen, hc⟩⟩
   refine ⟨hm_f, fun ⟨hen, hc⟩ => ?_⟩
   cases rq with
@@ -352,8 +352,8 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-         s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+         s'.nd.link_mtu, s'.nd.dad_transmits,
+         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
@@ -419,10 +419,11 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
               rw [hv] at hv_rfc hdt
               have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
                 have h1_u32 : (1#u32).val = 1 := rfl
-                dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
+                have hsent_le1 := (inv.own_dad_inv at'.val hlt_nat o ho_get hst).sent_le
+                dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
                 rw [h1_u32] at hv_rfc
                 split_ifs at hv_rfc with hcond
-                exact hcond
+                exact ⟨by omega, hcond.2⟩
               by_cases hup_nz : 0 < s.upward_notices.val
               · have hlt_up : s.owed_up_len.val < s.upward_notices.val := by omega
                 have hup_le16 : s.upward_notices.val ≤ 16 := inv.upward_notices_le
@@ -524,8 +525,8 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
         retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
         link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-        loopback := n3.loopback, solicitations := n3.solicitations,
-        solicit_at := sol3, random := n3.random, generation := n3.generation,
+        solicitations := n3.solicitations,
+        solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
         dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
         rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
         dest_next := n3.dest_next },
@@ -546,8 +547,8 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
         retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
         link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-        loopback := n3.loopback, solicitations := n3.solicitations,
-        solicit_at := sol3, random := n3.random, generation := n3.generation,
+        solicitations := n3.solicitations,
+        solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
         dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
         rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
         dest_next := n3.dest_next },

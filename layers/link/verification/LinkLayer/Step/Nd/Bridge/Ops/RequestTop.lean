@@ -38,7 +38,7 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
   have inv' := request_post.inv
   have hs'_now : s'.now.val = s.now.val := by
     have hclk : q'.arp.clock = s.now.val := by
-      rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩⟩ <;> rfl
+      rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩ <;> rfl
     rw [← inv'.clock_eq, hclk]
   refine ⟨s', [.request s.now.val (readAddressRequest rq) own' reports], q', { run := hreq,
                                                                                runs := runs_single hstep,

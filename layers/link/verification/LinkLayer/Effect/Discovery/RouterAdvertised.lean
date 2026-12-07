@@ -66,8 +66,8 @@ def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N 
 Reachable Time step. -/
 def raTimes (n : nd.Nd M A N O N6 R6 D6 Ow OU) :=
   (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms, n.retrans_ms,
-    n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.loopback, n.solicitations, n.solicit_at,
-    n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
+    n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.solicitations, n.solicit_at,
+    n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
     n.ns_unheld, n.dest_next)
 
 /-! ## The relation -/
@@ -223,13 +223,13 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 D6 Ow OU) (hop : U8) (rea
           { n with base_reachable_ms := reachable, cur_hop_limit := hop } reachable
         ok (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms, i,
           n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu, n1.dad_transmits,
-          n1.loopback, n1.solicitations, n1.solicit_at, n1.random, n1.generation,
+          n1.solicitations, n1.solicit_at, n1.random, n1.nonces, n1.generation,
           n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay, n1.last_rs, n1.ns_unheld,
           n1.dest_next)
       else
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms,
-          n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.loopback, n.solicitations,
-          n.solicit_at, n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
+          n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.solicitations,
+          n.solicit_at, n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
           n.last_rs, n.ns_unheld, n.dest_next)) = ok t ↔
       ∃ n1, RaReachable mem n hop reachable n1 ∧ t = raTimes n1 := by
   constructor

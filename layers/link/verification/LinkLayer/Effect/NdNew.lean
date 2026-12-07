@@ -24,6 +24,7 @@ structure NdNewWitness (O N6 R6 D6 : Type _) where
   stream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   reachableMs : U64
   nextStream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
+  nonceStream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   ownSlice : Slice nd.Own
   ownFilled : Slice nd.Own
   ownBack : Slice nd.Own → O
@@ -41,11 +42,13 @@ structure NdNewWitness (O N6 R6 D6 : Type _) where
 structure NdNewRun
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (source : fictionet_core.entropy.NdSource) (dad : fictionet_core.entropy.DadSource)
+    (own : O) (cache : N6) (routers : R6) (dests : D6)
     (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) (w : NdNewWitness O N6 R6 D6) : Prop where
   intoStream : fictionet_core.entropy.NdSource.into_stream source = ok w.stream
   sampleCall : nd.sample_from w.stream nd.REACHABLE_TIME_MS = ok (w.reachableMs, w.nextStream)
+  dadIntoStream : fictionet_core.entropy.DadSource.into_stream dad = ok w.nonceStream
   ownMut : mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own = ok (w.ownSlice, w.ownBack)
   ownFill : core.slice.Slice.fill nd.Own.Insts.CoreCloneClone w.ownSlice nd.NO_OWN = ok w.ownFilled
   cacheMut : mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut cache =
@@ -70,10 +73,10 @@ structure NdNewRun
   curHopLimitEq : out.cur_hop_limit = 0#u8
   linkMtuEq : out.link_mtu = linkMtu
   dadTransmitsEq : out.dad_transmits = nd.DUP_ADDR_DETECT_TRANSMITS
-  loopbackEq : out.loopback = nd.Loopback.No
   solicitationsEq : out.solicitations = 0#u8
   solicitAtEq : out.solicit_at = core.num.U64.MAX
   randomEq : out.random = w.nextStream
+  noncesEq : out.nonces = w.nonceStream
   generationEq : out.generation = 0#u64
   destsEq : out.dests = w.destsBack w.destsFilled
   enabledEq : out.enabled = nd.Enabled.No
@@ -86,14 +89,16 @@ structure NdNewRun
 theorem nd_new_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (source : fictionet_core.entropy.NdSource) (dad : fictionet_core.entropy.DadSource)
+    (own : O) (cache : N6) (routers : R6) (dests : D6)
     (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU)
-    (h : nd.Nd.new mem source own cache routers dests linkMtu = ok out) :
-    ∃ w, NdNewRun mem source own cache routers dests linkMtu out w := by
+    (h : nd.Nd.new mem source dad own cache routers dests linkMtu = ok out) :
+    ∃ w, NdNewRun mem source dad own cache routers dests linkMtu out w := by
   unfold nd.Nd.new at h
   obtain ⟨stream, hinto, h⟩ := bind_ok_elim h
   obtain ⟨⟨reachableMs, nextStream⟩, hsample, h⟩ := bind_ok_elim h
+  obtain ⟨nonceStream, hdad, h⟩ := bind_ok_elim h
   obtain ⟨⟨ownSlice, ownBack⟩, hownMut, h⟩ := bind_ok_elim h
   obtain ⟨ownFilled, hownFill, h⟩ := bind_ok_elim h
   obtain ⟨⟨cacheSlice, cacheBack⟩, hcacheMut, h⟩ := bind_ok_elim h
@@ -107,6 +112,7 @@ theorem nd_new_to_run
     stream := stream
     reachableMs := reachableMs
     nextStream := nextStream
+    nonceStream := nonceStream
     ownSlice := ownSlice
     ownFilled := ownFilled
     ownBack := ownBack
@@ -122,6 +128,7 @@ theorem nd_new_to_run
   }, {
     intoStream := hinto
     sampleCall := hsample
+    dadIntoStream := hdad
     ownMut := hownMut
     ownFill := hownFill
     cacheMut := hcacheMut
@@ -140,10 +147,10 @@ theorem nd_new_to_run
     curHopLimitEq := rfl
     linkMtuEq := rfl
     dadTransmitsEq := rfl
-    loopbackEq := rfl
     solicitationsEq := rfl
     solicitAtEq := rfl
     randomEq := rfl
+    noncesEq := rfl
     generationEq := rfl
     destsEq := rfl
     enabledEq := rfl
@@ -157,21 +164,22 @@ theorem nd_new_to_run
 theorem nd_new_of_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (source : fictionet_core.entropy.NdSource) (dad : fictionet_core.entropy.DadSource)
+    (own : O) (cache : N6) (routers : R6) (dests : D6)
     (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) {w : NdNewWitness O N6 R6 D6}
-    (r : NdNewRun mem source own cache routers dests linkMtu out w) :
-    nd.Nd.new mem source own cache routers dests linkMtu = ok out := by
+    (r : NdNewRun mem source dad own cache routers dests linkMtu out w) :
+    nd.Nd.new mem source dad own cache routers dests linkMtu = ok out := by
   unfold nd.Nd.new
-  simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.ownMut, r.ownFill,
+  simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.dadIntoStream, r.ownMut, r.ownFill,
     r.cacheMut, r.cacheFill, r.routersMut, r.routersFill, r.destsMut, r.destsFill,
     Std.uncurry_apply_pair, ok.injEq]
   cases out
   have h1 := r.ownEq; have h2 := r.ownLenEq; have h3 := r.cacheEq; have h4 := r.routersEq
   have h5 := r.baseReachableEq; have h6 := r.reachableEq; have h7 := r.retransEq
   have h8 := r.curHopLimitEq; have h9 := r.linkMtuEq; have h10 := r.dadTransmitsEq
-  have h11 := r.loopbackEq; have h12 := r.solicitationsEq; have h13 := r.solicitAtEq
-  have h14 := r.randomEq; have h15 := r.generationEq; have h16 := r.destsEq
+  have h11 := r.solicitationsEq; have h12 := r.solicitAtEq
+  have h13 := r.randomEq; have h14 := r.noncesEq; have h15 := r.generationEq; have h16 := r.destsEq
   have h17 := r.enabledEq; have h18 := r.enabledAtEq; have h19 := r.rsDelayEq
   have h20 := r.lastRsEq; have h21 := r.nsUnheldEq; have h22 := r.destNextEq
   dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
@@ -182,12 +190,13 @@ theorem nd_new_of_run
 theorem nd_new_effect
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (source : fictionet_core.entropy.NdSource) (dad : fictionet_core.entropy.DadSource)
+    (own : O) (cache : N6) (routers : R6) (dests : D6)
     (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) :
-    nd.Nd.new mem source own cache routers dests linkMtu = ok out ↔
-      ∃ w, NdNewRun mem source own cache routers dests linkMtu out w :=
-  ⟨nd_new_to_run mem source own cache routers dests linkMtu out,
-   fun ⟨_, r⟩ => nd_new_of_run mem source own cache routers dests linkMtu out r⟩
+    nd.Nd.new mem source dad own cache routers dests linkMtu = ok out ↔
+      ∃ w, NdNewRun mem source dad own cache routers dests linkMtu out w :=
+  ⟨nd_new_to_run mem source dad own cache routers dests linkMtu out,
+   fun ⟨_, r⟩ => nd_new_of_run mem source dad own cache routers dests linkMtu out r⟩
 
 end LinkEffect

@@ -1876,6 +1876,61 @@ found, the address is unique and may be assigned. -/
 def dadDone (transmits retransTimer lastSent now : Nat) (d : Dad) : DadVerdict :=
   if d.sent = transmits ∧ lastSent + retransTimer ≤ now then .unique else .pending
 
+/-- Typed Link-level observation of the first Nonce option (type 14) in a
+Neighbor Solicitation's delivered options (RFC 7527 section 4.1; Linux
+`ndisc_recv_ns`). Recognizes a six-octet body as its big-endian value
+(returning `none` for an all-zero body, another length, or absence). RFC 3971
+section 5.3.2 permits longer multiples of eight octets minus two; longer
+bodies are accepted by the parser without being labeled malformed and yield
+`none` here (`rfc/link/DEVIATIONS.md`). -/
+def firstNonceSix (os : List Option') : Option Nat :=
+  match os.find? (fun o => o.type == optNonce) with
+  | some (.unrecognized _ body) =>
+    if body.length = 6 then
+      let v :=
+        byteAt body 0 * 2 ^ 40 + byteAt body 1 * 2 ^ 32 +
+        byteAt body 2 * 2 ^ 24 + byteAt body 3 * 2 ^ 16 +
+        byteAt body 4 * 2 ^ 8 + byteAt body 5
+      if v = 0 then none else some v
+    else none
+  | _ => none
+
+/-- The six-octet big-endian wire encoding of a 48-bit nonce `n`, framed as a
+Nonce option (type 14, length 1; RFC 3971 section 5.3.2, RFC 7527 section
+4.1). -/
+def nonceRawOption (n : Nat) : RawOption :=
+  { type := optNonce
+    len := 1
+    body := [
+      (n / 2 ^ 40 % 256).toUInt8,
+      (n / 2 ^ 32 % 256).toUInt8,
+      (n / 2 ^ 24 % 256).toUInt8,
+      (n / 2 ^ 16 % 256).toUInt8,
+      (n / 2 ^ 8 % 256).toUInt8,
+      (n % 256).toUInt8
+    ] }
+
+/-- Sibling DAD solicitation check with RFC 7527 nonce-based loopback
+detection (`rfc/link/DEVIATIONS.md`; Linux `ndisc_recv_ns` with enhanced
+DAD). From a unicast source, ignored (`.pending`). From the unspecified
+source, ignored as loopback only when at least one probe has been sent
+(`sent ≠ 0`), a nonzero nonce was drawn for this test (`ours = some o`,
+`o ≠ 0`), and the received probe carries that matching nonce (`nonce = some n`,
+`n = o`). A match before any send (`sent = 0`), a zero or absent received
+nonce, an absent/exhausted local nonce (`ours = none`), or a different nonce
+marks the address `.duplicate`. -/
+def dadOnNsNonce (source : Ip6) (nonce ours : Option Nat) (sent : Nat) : DadVerdict :=
+  if source ≠ unspecified then .pending
+  else match nonce, ours with
+    | some n, some o =>
+      if sent ≠ 0 ∧ n ≠ 0 ∧ n = o then .pending else .duplicate
+    | _, _ => .duplicate
+
+/-- Sibling DAD completion check over the sent-probe count alone (RFC 4862
+section 5.4, without the loopback received counter). -/
+def dadDoneSent (transmits retransTimer lastSent now sent : Nat) : DadVerdict :=
+  if sent = transmits ∧ lastSent + retransTimer ≤ now then .unique else .pending
+
 /-- What the link reports to IP about tentative address `address` when its
 test ends: the shared boundary record `StackBoundary.AddressReport`. A unique
 address is assigned ("Once an address is determined to be unique, it may be

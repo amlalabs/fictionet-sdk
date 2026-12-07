@@ -20,19 +20,19 @@ theorem filterMap_set_duplicate (l : List nd.Own) (idx : Nat) (o : nd.Own) (dad'
     (hget : l[idx]? = some o) (hnodup : (l.map nd.Own.address).Nodup) :
     ((l.set idx { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }).filterMap fun x =>
       match x.state with
-      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
       | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
       | .Duplicate => none) =
     _root_.Link.Nd.Host.without
       (l.filterMap fun x =>
         match x.state with
-        | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+        | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
         | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
         | .Duplicate => none)
       (ip6Of o.address) := by
   let fm : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
     match x.state with
-    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
     | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
     | .Duplicate => none
   change (l.set idx { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }).filterMap fm =
@@ -115,7 +115,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     rw [List.getElem?_take_of_lt hat_lt, ho]
   have hown_eq' : n'.own = (s'.nd.own.val.take s'.nd.own_len.val).filterMap fun x =>
       match x.state with
-      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
       | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
       | .Duplicate => none := by
     rw [htake_set, filterMap_set_duplicate _ _ o dad' htake_get inv.own_nodup]
@@ -328,6 +328,15 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
             try rw [hinv_fields.now]
             exact inv.own_refused_inv i hi o' ho' htent'
+        case ownNonceInv =>
+          intro i hi o' ho' htent'
+          rw [hinv_fields.nd_own_len] at hi
+          rw [hown_val] at ho'
+          by_cases hia : i = at'.val
+          · subst hia
+            rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
+          · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
+            exact inv.own_nonce_inv i hi o' ho' htent'
         case dueBoundFld =>
           refine ⟨?_, ?_, ?_, ?_⟩
           · rw [hinv_fields.due,

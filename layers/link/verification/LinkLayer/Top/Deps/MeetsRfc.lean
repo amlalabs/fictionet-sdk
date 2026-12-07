@@ -351,16 +351,16 @@ theorem link_meets_rfc_of_deps
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
-    (source : fictionet_core.entropy.NdSource)
+    (sources : fictionet_layer_link.Sources)
     (deviceMtu : Std.U32)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source deviceMtu = ok (some s₀))
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀))
     (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps c) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig address source
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -378,7 +378,7 @@ theorem link_meets_rfc_of_deps
   | Ip =>
     rw [linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨LinkLayerBareIp.BareIpRel _,
-      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address source deviceMtu s₀ _ start,
+      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ start,
       LinkLayerBareIp.bare_ip_meets_rfc _⟩
   | Ethernet =>
     have hrouters_eq : max 2
@@ -388,19 +388,19 @@ theorem link_meets_rfc_of_deps
       simp [Array.val_to_slice, arenas.routers6.property]
     by_cases h1280 : 1280 ≤ deviceMtu.val
     · obtain ⟨individual, -, hsol_max, hrm_fn, q₀, hrun₀, hkept₀, inv₀⟩ :=
-        new_ok_refines_eth config arenas address source deviceMtu h1280 s₀ start
-      obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
+        new_ok_refines_eth config arenas address sources deviceMtu h1280 s₀ start
+      obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec sources.nd
       have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
       have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
           s₀.upward_notices.val deviceMtu.val =
-          _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS
+          _root_.Link.Calls.linkLayerConfig address sources.nd false nd.sample_from KEEP_MS
             config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
             (_root_.Link.Calls.linkRouterPlaces
               (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
             deviceMtu := by
-        rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source deviceMtu s₀ start,
-          ← LinkEffect.link_new_upward_notices _ config arenas _ address source deviceMtu s₀ start]
-        exact linkCfg_eq_linkLayerConfig address source individual rm s₀.unreachable_ms
+        rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address sources deviceMtu s₀ start,
+          ← LinkEffect.link_new_upward_notices _ config arenas _ address sources deviceMtu s₀ start]
+        exact linkCfg_eq_linkLayerConfig address sources.nd individual rm s₀.unreachable_ms
           s₀.upward_notices _ hrouters_eq deviceMtu st' hsam
       have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) := by
         generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
@@ -414,11 +414,11 @@ theorem link_meets_rfc_of_deps
       rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val),
         ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
-          new_resolution_capacity config arenas .Ethernet address source deviceMtu s₀ start, hfresh₀⟩,
+          new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
         link_meets_rfc_inner _ (hdeps _)⟩
     · rw [linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨LinkLayerDisabledV6Eth.DisabledV6EthRel _,
-        LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address source _ hrouters_eq deviceMtu s₀ start (by omega),
+        LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _ hrouters_eq deviceMtu s₀ start (by omega),
         LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _)⟩
 
 end LinkLayerTop

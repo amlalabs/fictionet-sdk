@@ -242,14 +242,16 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨s', hw, -, -, -, inv'⟩ := bare_withdraw_own_spec inv addr
     rw [hw]
     let own' := q.nd.own.filter (fun o => o.address != ip6Of addr)
-    let q' : _root_.Link.Calls.State := { q with nd := { q.nd with own := own' } }
+    let q' : _root_.Link.Calls.State := { q with nd := { q.nd with
+      own := own', dadNonce := fun x => if x.toList = bytes16 addr then none else q.nd.dadNonce x } }
     have hallow : _root_.Link.Nd.Host.AddressRequestAllowed c.transmits s.now.val q.nd.own
         (readAddressRequest (.Withdraw addr)) own' [] := by
       left; refine ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, rfl, rfl⟩
     have hst : _root_.Link.Calls.Step c q (.request s.now.val (readAddressRequest (.Withdraw addr)) own' []) q' := by
-      refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, trivial, ?_⟩⟩
+      refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, trivial, none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩⟩
       simp [q', hqat, readAddressRequest, inv.dups_nil, inv.nd_owedNa_nil, inv.nd_not_missed, _root_.Link.Calls.filterAssignedNa]
-    exact ⟨s', own', [], q', rfl, hst, inv'⟩
+    exact ⟨s', own', [], q', rfl, hst,
+      LinkBareIpFrame.inv_frame inv' [] [.ndDadNonce] (by frame_same) (by frame_same) (by bare_frame_rest)⟩
   | Install addr anyc pref val =>
     unfold discovery.Link.request; dsimp only
     by_cases hlife : pref.isSome ∨ val.isSome
@@ -379,8 +381,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
                   retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
                   link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
-                  loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
-                  solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
+                  solicitations := s1.nd.solicitations,
+                  solicit_at := s1.nd.solicit_at, random := s1.nd.random, nonces := s1.nd.nonces, generation := s1.nd.generation,
                   dests := s1.nd.dests, enabled := .No, enabled_at := s1.nd.enabled_at,
                   rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
                   dest_next := s1.nd.dest_next },
@@ -460,7 +462,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep]
                   started := fun x => if x.toList = bytes16 addr then s.now.val else q.nd.started x
                   dadTimes := fun x => if x.toList = bytes16 addr then [] else q.nd.dadTimes x
-                  dadRefused := fun x => if x.toList = bytes16 addr then none else q.nd.dadRefused x } }
+                  dadRefused := fun x => if x.toList = bytes16 addr then none else q.nd.dadRefused x
+                  dadNonce := fun x => if x.toList = bytes16 addr then none else q.nd.dadNonce x } }
             have hallow : _root_.Link.Nd.Host.AddressRequestAllowed c.transmits s.now.val q.nd.own
                 (readAddressRequest (.Install addr anyc none none)) own' [rep] := by
               left; refine ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid.1, hvalid.2.1, hvalid.2.2, ?_⟩
@@ -482,13 +485,13 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   have := inv1.own_len_le; have := inv.own_len_le; omega
                 rw [inv.own_eq, List.length_map, List.length_take, hsown4]; omega
             have hst : _root_.Link.Calls.Step c q (.request s.now.val (readAddressRequest (.Install addr anyc none none)) own' [rep]) q' := by
-              refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, ⟨hqdis, ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid⟩, Or.inr ⟨rfl, rfl⟩, hcap_ok⟩, ?_⟩⟩
+              refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, ⟨hqdis, ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid⟩, Or.inr ⟨rfl, rfl⟩, hcap_ok⟩, none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩⟩
               simp [q', hqat, readAddressRequest, inv.dups_nil, inv.nd_owedNa_nil, inv.nd_enabled_none, inv.bareIp_true,
                 inv.nd_not_missed, _root_.Link.Calls.filterAssignedNa, _root_.Link.Calls.pushOwedUp]
             have inv3 : BareIpInv c s3 q' := by
               rw [hs3_eq]
               exact
-                (LinkBareIpFrame.inv_frame inv1 [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn, .ndStarted, .ndDadTimes, .ndOwedUp, .ndDadRefused]
+                (LinkBareIpFrame.inv_frame inv1 [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn, .ndStarted, .ndDadTimes, .ndOwedUp, .ndDadRefused, .ndDadNonce]
                   (by frame_same [hs1_take, hs1own4, hs3_ring])
                   (by frame_same)
                   (by

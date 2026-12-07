@@ -2786,16 +2786,28 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       have hqfin_rs : q_fin.nd.rs = q.nd.rs := by rw [hqfin_eq]; exact hqns_f.rs
       have hqfin_ras : q_fin.nd.ras = q.nd.ras := by rw [hqfin_eq]; exact hqns_f.ras
       have hqfin_up : q_fin.nd.owedUp = q_col.nd.owedUp := by rw [hqfin_eq]; exact hqns_up
+      have hq_dn : q_fin.nd.dadNonce = q.nd.dadNonce := by
+        rw [hqfin_eq]
+        exact
+          (runs_preserve_field (fun q => q.nd.dadNonce) hruns_ns (fun e he _ _ hs => by
+          obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he
+          replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
+          ((runs_preserve_field (fun q => q.nd.dadNonce) hruns_col (fun e he _ _ hs => by
+          obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
+          replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
+          (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
       have harpf := arp_fields_congr (q' := q_fin) inv
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.neighbours hs'_keep.now hs'_keep.keep_ms hq_f4 hqfin_arp
       exact
-        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
-          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras])
+          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn])
           (by
             state_frame_rest
+            case ownNonceInv =>
+              rw [hs'_nd, hq_dn]; exact inv.own_nonce_inv
             case medium =>
               exact hs'_keep.medium.trans inv.medium
             case stationBroadcasts =>
@@ -2804,8 +2816,6 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hs'_nd]; exact inv.transmits_eq
             case dadOne =>
               rw [hs'_nd]; exact inv.dad_one
-            case loopbackS =>
-              rw [hs'_nd]; exact inv.loopback_s
             case clockEq =>
               rw [hqfin_arp, hs'_keep.now]; exact inv.clock_eq
             case addrs4Len =>

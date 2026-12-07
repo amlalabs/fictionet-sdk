@@ -487,7 +487,7 @@ theorem option_sized_overflow (h : ndp.Header) (o : ndp.NdOption) (start : Usize
           rw [hca] at hc
           have hle : v.val ≤ Usize.max := by scalar_tac
           omega
-      by_cases huse : (LinkNdOptions.headerKind h).uses.contains k.val = true
+      by_cases huse : ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = true
       · exact ⟨.Length, by simp [hz, hlf, Library.result_branch_ok, lift, hm, hadd_none,
           core.option.Option.ok_or, Library.result_branch_err, Library.result_residual_same]⟩
       · exact ⟨.Length, by simp [hz, hlf, Library.result_branch_ok, lift, hm, hadd_none,

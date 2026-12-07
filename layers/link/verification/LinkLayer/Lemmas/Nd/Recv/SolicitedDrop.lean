@@ -35,7 +35,7 @@ theorem admit_solicited_after_prune {s s_p : ArrayLink} {now : U64}
 /-- Refusing admission for a full ring leaves an assigned solicitation's
 native station at the pruned state `s_p`. -/
 theorem solicited_full_refused {s s_p : ArrayLink} (env : ndwire.Envelope) (target : U128)
-    (slla : Option (Std.Array U8 6#usize)) (index : Usize) (own : nd.Own)
+    (read : ndwire.Read) (index : Usize) (own : nd.Own)
     (place : nd.Nd.own_place Mem s.nd target = ok index)
     (inside : index ≠ s.nd.own_len)
     (entry : s.nd.own.val[index.val]? = some own)
@@ -43,7 +43,7 @@ theorem solicited_full_refused {s s_p : ArrayLink} (env : ndwire.Envelope) (targ
     (full : s.owed_len.val = 8)
     (pruned : discovery.Link.prune_owed Mem s s.now = ok s_p)
     (full_p : s_p.owed_len.val = 8) :
-    discovery.Link.solicited Mem s s.now env target slla = ok s_p := by
+    discovery.Link.solicited Mem s s.now env target read = ok s_p := by
   have hindex : Slice.index_usize s.nd.own.to_slice index = ok own := by
     simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, entry]
   have hadmit := admit_solicited_after_prune full pruned

@@ -10,7 +10,6 @@ import LinkNdEncode
 import LinkNdReceive
 import LinkEthPort
 import LinkArpFrame
-import Link.Facts.Wire
 
 /-! # The link codecs against `LinkWireSpec`
 
@@ -658,17 +657,9 @@ theorem envelope_fields (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     simp only [he, ↓reduceIte, hz, Bool.false_eq_true, hcd, hdst]
     cases env.checksum_destination <;> simp [ip6At_beBytes]
 
-/-- The ND parser, on every message, against RFC 4861 and the configured-MTU
-profile (`Link.Nd.ReceivesConfigured`): what a caller of `ndp::Message` gets
-for a whole ICMPv6 message is an outcome `Link.Nd.ReceivesConfigured` allows.
-Within the standard Ethernet MTU bound the same outcome also satisfies
-`Link.Nd.Receives`. It is the header event, one event for each option the message delivers and then
-`End`, and the receiver accepts the body the header stands for with the options
-the events stand for (each what `Link.Nd.interpret` reads, a Prefix Information
-prefix masked by `Link.Nd.maskPrefix`); or it is a refusal, and the receiver
-discards the message. The receiver's answers and the envelope are the spec's
-receiver and IPv6 fields; the message is at most 2^32 - 1 octets, the most the
-32-bit upper-layer length of the checksum pseudo-header carries. -/
+/-- The parser delivers the header and the options allowed by the configured
+receiver, including an enhanced DAD Nonce when present. Removing the Nonce
+recovers the canonical RFC 4861 outcome for the standard MTU bound. -/
 theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
     (hwf : rx.WellFormed)
     (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
@@ -688,12 +679,13 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
       match r with
       | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
           evs = .Header H :: os.map .Option ++ [.End] ∧
-          let outcome := Link.Nd.Outcome.accept body⟦H⟧ (os.map fun o => opt⟦o, icmp⟧)
-          Link.Nd.ReceivesConfigured rx ip (icmp.map Link.ofWire) outcome ∧
+          let options := os.map fun o => opt⟦o, icmp⟧
+          Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire) (.accept body⟦H⟧ options) ∧
           ((∀ c, rx.configuredMtu = some c → c ≤ Link.Nd.maxEthernetMtu) →
-            Link.Nd.Receives rx ip (icmp.map Link.ofWire) outcome)
+            Link.Nd.Receives rx ip (icmp.map Link.ofWire)
+              (.accept body⟦H⟧ (options.filter fun o => o.type != Link.Nd.optNonce)))
       | .error _ =>
-          Link.Nd.ReceivesConfigured rx ip (icmp.map Link.ofWire) .discard ∧
+          Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire) .discard ∧
           ((∀ c, rx.configuredMtu = some c → c ≤ Link.Nd.maxEthernetMtu) →
             Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard) := by
   obtain ⟨hs, hd, hsb, hdb⟩ := envelope_fields env ip hsrc hdst hext hcd
@@ -701,11 +693,6 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
     hdb icmp hlen
   refine ⟨r, by rw [← received_eq]; exact hr, ?_⟩
-  have bounded (outcome : Link.Nd.Outcome)
-      (configured : Link.Nd.ReceivesConfigured rx ip (icmp.map Link.ofWire) outcome)
-      (limit : ∀ c, rx.configuredMtu = some c → c ≤ Link.Nd.maxEthernetMtu) :
-      Link.Nd.Receives rx ip (icmp.map Link.ofWire) outcome :=
-    (Link.Nd.receivesConfigured_iff_receives rx limit ip _ outcome).mp configured
   cases r with
   | ok evs =>
     obtain ⟨H, os, he, hrec⟩ := hm
@@ -713,8 +700,13 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     rw [body_eq] at hrec
     have hfun : LinkNdOptionRead.meaning icmp = fun o => opt⟦o, icmp⟧ := funext (opt_eq icmp)
     rw [hfun] at hrec
-    exact ⟨hrec, bounded _ hrec⟩
-  | error e => exact ⟨hm, bounded _ hm⟩
+    exact ⟨hrec, fun limit =>
+      (Link.Nd.receivesConfigured_iff_receives rx limit ip _ _).mp
+        (LinkNdModel.receive_without_nonce hrec)⟩
+  | error _ =>
+    exact ⟨hm, fun limit =>
+      (Link.Nd.receivesConfigured_iff_receives rx limit ip _ _).mp
+        (LinkNdModel.receive_without_nonce hm)⟩
 
 /-- The ND parser refuses exactly what RFC 4861 lets a receiver discard:
 a message of an ND type it refuses breaks a rule (`Link.Nd.Rejects`), or

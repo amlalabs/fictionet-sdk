@@ -210,7 +210,7 @@ theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     obtain ⟨n', hn', hn'v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
     rw [hn', ok.injEq] at hn; subst hn; omega
-  | Source | Target =>
+  | Source | Target | Nonce _ =>
     rw [hopt] at hn; dsimp only at hn; simp only [Std.bind_ok] at hn
     obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))

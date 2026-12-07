@@ -546,35 +546,44 @@ theorem needs_dad_rfc (transmits : U8) (anycast : Bool) :
     have r : (transmits.val != 0) = true := bne_iff_ne.mpr h
     cases anycast <;> simp only [l, r] <;> decide
 
-/-- A valid solicitation for the tentative address from `source`: the
-test's counts and verdict are what RFC 4862 section 5.4.3 says
-(`Link.Nd.Host.dadOnNs`), while fewer than `2^32 - 1` solicitations from
-the unspecified address were counted (a test ends at the first one that
-makes the address a duplicate). -/
-theorem dad_on_ns_rfc (loopback : nd.Loopback) (source : U128) (d : nd.Dad)
-    (hd : d.received.val < 4294967295) :
-    nd.dad_on_ns loopback source d ⦃ r =>
-      (({ sent := r.1.sent.val, received := r.1.received.val } : Link.Nd.Host.Dad),
-        verdict⟦r.2⟧) =
-      Link.Nd.Host.dadOnNs (match loopback with
-          | nd.Loopback.No => false
-          | nd.Loopback.Yes => true)
-        addr⟦source⟧ { sent := d.sent.val, received := d.received.val } ⦄ := by
-  unfold nd.dad_on_ns Link.Nd.Host.dadOnNs
+/-- A valid solicitation for the tentative address from `source` with received
+six-octet nonce `nonce` (`0` for absent), while this test drew `ours` (`0` for
+absent) and sent `d.sent` solicitations: the verdict matches
+`Link.Nd.Host.dadOnNsNonce`. -/
+theorem dad_on_ns_rfc (source : U128) (nonce ours : U64) (d : nd.Dad) :
+    nd.dad_on_ns source nonce ours d ⦃ v =>
+      verdict⟦v⟧ =
+      Link.Nd.Host.dadOnNsNonce addr⟦source⟧
+        (if nonce = 0#u64 then none else some nonce.val)
+        (if ours = 0#u64 then none else some ours.val)
+        d.sent.val ⦄ := by
+  unfold nd.dad_on_ns Link.Nd.Host.dadOnNsNonce
   by_cases hs : source = 0#u128
   · have hu : addr⟦source⟧ = Link.Nd.unspecified := (addr_eq_unspecified source).mpr hs
     subst hs
-    step*
-    all_goals (cases loopback <;> simp_all; split <;> simp_all; scalar_tac)
+    simp only [hu, ne_eq, not_true_eq_false, ↓reduceIte]
+    by_cases hn : nonce = 0#u64
+    · subst hn; simp
+    · by_cases ho : ours = 0#u64
+      · subst ho; simp [hn]
+      · simp only [hn, ho, ↓reduceIte]
+        have hnv : nonce.val ≠ 0 := fun h => hn (UScalar.eq_of_val_eq h)
+        by_cases hsent : d.sent = 0#u32
+        · simp [hsent]
+        · have hsv : d.sent.val ≠ 0 := fun h => hsent (UScalar.eq_of_val_eq h)
+          by_cases heq : nonce = ours
+          · subst heq; simp [hsent, hn, hsv, hnv]
+          · have hveq : nonce.val ≠ ours.val := fun h => heq (UScalar.eq_of_val_eq h)
+            simp [heq, hsv, hnv, hveq]
   · have hu : ¬ addr⟦source⟧ = Link.Nd.unspecified := by rwa [addr_eq_unspecified]
     simp_all
 
-/-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDone`). -/
+/-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDoneSent`). -/
 theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :
     nd.dad_done transmits retrans last now d ⦃ v =>
-      verdict⟦v⟧ = Link.Nd.Host.dadDone transmits.val retrans.val last.val now.val
-        { sent := d.sent.val, received := d.received.val } ⦄ := by
-  unfold nd.dad_done Link.Nd.Host.dadDone
+      verdict⟦v⟧ = Link.Nd.Host.dadDoneSent transmits.val retrans.val last.val now.val
+        d.sent.val ⦄ := by
+  unfold nd.dad_done Link.Nd.Host.dadDoneSent
   step*
   all_goals (simp_all; scalar_tac)
 

@@ -369,7 +369,7 @@ theorem listens_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         · right; right; left
           cases hs : o.state with
           | Tentative =>
-            exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩,
+            exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩,
               List.mem_filterMap.mpr ⟨o, hmem, by simp [hs]⟩, hsol⟩
           | Assigned =>
             exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,

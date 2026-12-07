@@ -25,7 +25,7 @@ pub enum Confirmed {
     Yes,
 }
 
-fn dad_probe(own: &Own) -> NdOut {
+const fn dad_probe(own: &Own) -> NdOut {
     let target = own.address;
     let destination = nd::solicited_node(target);
     NdOut {

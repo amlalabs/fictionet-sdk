@@ -220,70 +220,89 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           rw [htest] at hacc
           have hd : declined = false := by cases declined <;> simp_all
           simp only [hd, Bool.false_eq_true, ↓reduceIte] at hacc
-          cases hvr : (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).2 with
-          | pending =>
-            rw [hvr] at hacc; subst hacc
-            refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setTest], ?_, hcomp,
-              fun s hs ha => hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)⟩
-            intro hov
-            obtain ⟨hen, hbody⟩ := hov
-            apply hnod; refine ⟨hen, ?_⟩
-            rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
-            · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
-            · left
-              dsimp only at htx
-              by_cases hxt : x = target
-              · subst hxt
-                have htx' : (q₁.nd.setTest x (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).test x = some dx := htx
-                rw [test_setTest_eq q₁.nd x d _ htest] at htx'
-                cases htx'
-                rw [dadOnNs_sent_eq] at hdt
-                exact ⟨x, d, htest, hdt⟩
-              · have htx' : (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).test x = some dx := htx
-                rw [test_setTest_ne q₁.nd target x _ hxt] at htx'
-                exact ⟨x, dx, htx', hdt⟩
-            · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (Or.inl h3))
-            · exfalso
-              have hle := hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
-              have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-              omega
-          | unique | duplicate =>
-            rw [hvr] at hacc
-            have hst_nod : ¬ (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).Overdue c t' := by
+          by_cases hed : c.enhancedDad = true
+          · simp only [hed, ↓reduceIte] at hacc
+            cases hvr : _root_.Link.Nd.Host.dadOnNsNonce ip.src (_root_.Link.Nd.Host.firstNonceSix os) (q₁.nd.dadNonce target) d.sent with
+            | pending =>
+              rw [hvr] at hacc; subst hacc
+              exact ⟨by simp [hnm, hmf], hnod, hcomp, hnoexp⟩
+            | unique | duplicate =>
+              rw [hvr] at hacc
+              obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hnod hnoexp
+              have hmd_n' : n'.missedDeadline = false := by
+                obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
+              have hcomp' : OwedNsReachCompat n' := by
+                obtain ⟨_, _, _, rfl⟩ := hacc
+                intro x act hm
+                split at hm
+                · cases hm
+                · rename_i hndis; simp only [hndis]; exact hcomp x act hm
+              exact ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
+          · simp only [hed] at hacc
+            cases hvr : (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).2 with
+            | pending =>
+              rw [hvr] at hacc; subst hacc
+              refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setTest], ?_, hcomp,
+                fun s hs ha => hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)⟩
               intro hov
               obtain ⟨hen, hbody⟩ := hov
               apply hnod; refine ⟨hen, ?_⟩
               rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
               · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
               · left
+                dsimp only at htx
                 by_cases hxt : x = target
                 · subst hxt
-                  rw [test_setTest_eq q₁.nd x d _ htest] at htx
-                  cases htx
+                  have htx' : (q₁.nd.setTest x (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).test x = some dx := htx
+                  rw [test_setTest_eq q₁.nd x d _ htest] at htx'
+                  cases htx'
                   rw [dadOnNs_sent_eq] at hdt
                   exact ⟨x, d, htest, hdt⟩
-                · rw [test_setTest_ne q₁.nd target x _ hxt] at htx
-                  exact ⟨x, dx, htx, hdt⟩
+                · have htx' : (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).test x = some dx := htx
+                  rw [test_setTest_ne q₁.nd target x _ hxt] at htx'
+                  exact ⟨x, dx, htx', hdt⟩
               · exact Or.inr (Or.inl h2)
               · exact Or.inr (Or.inr (Or.inl h3))
               · exfalso
                 have hle := hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
                 have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
                 omega
-            have hst_noexp : ∀ sol ∈ (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).owedNa,
-                ((q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).own.any fun o => o.address == sol.target && o.anycast) = true →
-                t' ≤ sol.received + 1000 := fun s hs ha => hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
-            obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hst_nod hst_noexp
-            have hmd_n' : n'.missedDeadline = false := by
-              obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
-            have hcomp' : OwedNsReachCompat n' := by
-              obtain ⟨_, _, _, rfl⟩ := hacc
-              intro x act hm
-              split at hm
-              · cases hm
-              · rename_i hndis; simp only [hndis]; exact hcomp x act hm
-            refine ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
+            | unique | duplicate =>
+              rw [hvr] at hacc
+              have hst_nod : ¬ (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).Overdue c t' := by
+                intro hov
+                obtain ⟨hen, hbody⟩ := hov
+                apply hnod; refine ⟨hen, ?_⟩
+                rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+                · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
+                · left
+                  by_cases hxt : x = target
+                  · subst hxt
+                    rw [test_setTest_eq q₁.nd x d _ htest] at htx
+                    cases htx
+                    rw [dadOnNs_sent_eq] at hdt
+                    exact ⟨x, d, htest, hdt⟩
+                  · rw [test_setTest_ne q₁.nd target x _ hxt] at htx
+                    exact ⟨x, dx, htx, hdt⟩
+                · exact Or.inr (Or.inl h2)
+                · exact Or.inr (Or.inr (Or.inl h3))
+                · exfalso
+                  have hle := hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
+                  have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
+                  omega
+              have hst_noexp : ∀ sol ∈ (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).owedNa,
+                  ((q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).own.any fun o => o.address == sol.target && o.anycast) = true →
+                  t' ≤ sol.received + 1000 := fun s hs ha => hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha)
+              obtain ⟨hnod', hnoexp'⟩ := overdue_of_ends_step hacc hst_nod hst_noexp
+              have hmd_n' : n'.missedDeadline = false := by
+                obtain ⟨_, _, _, rfl⟩ := hacc; exact hnm
+              have hcomp' : OwedNsReachCompat n' := by
+                obtain ⟨_, _, _, rfl⟩ := hacc
+                intro x act hm
+                split at hm
+                · cases hm
+                · rename_i hndis; simp only [hndis]; exact hcomp x act hm
+              refine ⟨by simp [hmd_n', hmf], hnod', hcomp', hnoexp'⟩
         | none =>
           rw [htest] at hacc
           by_cases hass : q₁.nd.assigned target = true
@@ -754,7 +773,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp
       (.accept (.na router solicited overrides (ip6Of target)) os))
     (htlla : tlla.map macOf = _root_.Link.Calls.tlla os)
     (htest_none : q.nd.test (ip6Of target) = none)
@@ -868,7 +887,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q_app := by
     refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n_nd, hacc_nd, ?_, ?_⟩ }⟩
-    · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
+    · simp only [hcond_nd, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, and_self, ↓reduceIte]; exact hrec
     · rw [Bool.or_false]
       exact setEntry_act_ipv6Disabled q.nd s.now.val (ip6Of target) (after.map readEntry)
         (solicited && (after.map readEntry).any (·.reach == .reachable)) (readActions acts)

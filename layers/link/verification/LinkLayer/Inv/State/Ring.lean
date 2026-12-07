@@ -927,6 +927,7 @@ def linkCfg (address : Std.Array U8 6#usize)
   allowClaimEviction := true
   deviceMtu := deviceMtu
   configuredMtuBound := true
+  enhancedDad := true
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
 individual and the first `sample_from` on the source's stream returns `rm`. -/

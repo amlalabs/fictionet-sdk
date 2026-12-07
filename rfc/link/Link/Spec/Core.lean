@@ -399,17 +399,18 @@ def ReceivesInEthernet (rx : Receiver) (wire : Bytes) (out : Outcome)
       ((∃ ip icmp, binding ip icmp ∧ Receives rx ip icmp out)
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 
-/-- Profile clause for `ReceivesInEthernet` (`rfc/link/DEVIATIONS.md`, Departs
-from RFC 2464 section 2): uses `ReceivesConfigured` so MTU options are checked
-against `rx.configuredMtu` when set. When `rx.configuredMtu` is `none` or at
-most 1500, equivalent to canonical `ReceivesInEthernet`. -/
-def ReceivesInEthernetConfigured (rx : Receiver) (wire : Bytes) (out : Outcome)
-    (layer : Ipv6Layer := {}) : Prop :=
+/-- Ethernet composition of ND receive under the configured MTU and
+optional DAD Nonce delivery profiles. -/
+def ReceivesInEthernetConfiguredFor (deliverNonce : Bool) (rx : Receiver)
+    (wire : Bytes) (out : Outcome) (layer : Ipv6Layer := {}) : Prop :=
   ∃ f data, Eth.Receives wire (.ok f) ∧ f.tag = none ∧ f.payload = .typed Eth.etherTypeIPv6 data
     ∧ let packet := data.take (40 + be16At data 4)
       let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
-      ((∃ ip icmp, binding ip icmp ∧ ReceivesConfigured rx ip icmp out)
+      ((∃ ip icmp, binding ip icmp ∧ ReceivesConfiguredFor deliverNonce rx ip icmp out)
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
+
+/-- Ethernet ND receive under the configured MTU profile. -/
+abbrev ReceivesInEthernetConfigured := ReceivesInEthernetConfiguredFor false
 
 end Nd
 end Link

@@ -224,50 +224,8 @@ theorem owed_na_emit_spec
     unfold optRawList
     rw [hout_opt']
     cases hts : rep.tlla.isSome <;> simp [_root_.Link.Nd.hasOption, _root_.Link.Nd.optTargetLinkAddr]
-  have hspec_ok :
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
-      let opts := optRawList out s.address
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ (q.nd.sender c).linkMtu ∧
-      match LinkNdEmitRfc.bodyOf out.header with
-      | .rs =>
-        ((q.nd.sender c).assigned ip.src ∨
-          (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, (q.nd.sender c).assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        ((q.nd.sender c).assigned ip.src ∨
-          (_root_.Link.Nd.isUnspecified ip.src ∧ (q.nd.sender c).dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        (q.nd.sender c).assigned ip.src ∧
-        (router = true ↔ (q.nd.sender c).role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-        _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = [] ∧
-        ip.dst = (if _root_.Link.Nd.isUnspecified sol.ip.src then _root_.Link.Nd.allNodes else sol.ip.src) ∧
-        solicited = !_root_.Link.Nd.isUnspecified sol.ip.src ∧
-        target = _root_.Link.Nd.ip6At sol.icmp 8 ∧
-        ((q.nd.sender c).assigned (_root_.Link.Nd.ip6At sol.icmp 8) ∨
-          (q.nd.sender c).proxied (_root_.Link.Nd.ip6At sol.icmp 8)) ∧
-        ¬ (q.nd.sender c).dadInProgress (_root_.Link.Nd.ip6At sol.icmp 8) ∧
-        (_root_.Link.Nd.isMulticast sol.ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-        ((q.nd.sender c).proxied target → override = false)
-      | _ => False := by
+  have hspec_ok : WritePreconditions out s.address (q.nd.sender c) (.answers sol.ip sol.icmp) := by
+    unfold WritePreconditions
     refine ⟨hdst_nu, hdst_nl, hsrc_wf.2.1, hmtu_fit, ?_⟩
     rw [hout_hdr]
     simp only [LinkNdEmitRfc.bodyOf, LinkNdEmitRfc.addr]
@@ -283,9 +241,9 @@ theorem owed_na_emit_spec
     · intro _; rw [hrep_tlla_has]; simp [rep, _root_.Link.Nd.Host.naReply]
   have hwritable : ndwire.writable out s.address = ok true :=
     ndwire_writable_spec out s.address (q.nd.sender c) (.answers sol.ip sol.icmp) hwf
-      (by rw [← macOf_toList, ← inv.station_mac]; rfl) hk_opt hspec_ok
+      (fun _ => by rw [← macOf_toList, ← inv.station_mac]; rfl) hk_opt hspec_ok
   obtain ⟨outBuf', icmp, r, hwrite, hbuf'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_spec inv out outBuf (.answers sol.ip sol.icmp) houtBuf_len hmcast_to hk_opt hspec_ok
+    ndwire_write_eth_spec inv out outBuf (.answers sol.ip sol.icmp) s.address (fun _ => rfl) houtBuf_len hmcast_to hk_opt hspec_ok
   rw [hout_hdr] at hencEth
   simp only [LinkNdEmitRfc.bodyOf, LinkNdEmitRfc.addr] at hencEth
   have ht_eq : _root_.Link.Nd.ip6At ((Wire.beBytes 16 target.val).map _root_.Link.ofWire) 0 = sol.target :=
@@ -408,7 +366,7 @@ theorem dad_refused_spec
   have href := inv.own_refused_inv idx.val hidx o ho hst
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
-  have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, o.dad.received.val⟩ :=
+  have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ :=
     test_of_own_at inv idx hidx o ho hst
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
   obtain ⟨⟨tested, imback⟩, him, htested_eq, hback_eq⟩ := LinkStationSend.ok_of_spec
@@ -436,7 +394,7 @@ theorem dad_refused_spec
     rw [array_as_mut_eq, bind_pair_ok, him, bind_pair_ok, hdue', Std.bind_ok]
   refine ⟨s', hrun, ?_, ?_, rfl, dl, hownArr'_val⟩
   · -- the reading's refused `dadNs`
-    refine LinkStepOwn.dadNs_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, missed := hm, next := by rw [hq_at] }⟩
+    refine LinkStepOwn.dadNs_iff.mpr ⟨⟨o.dad.sent.val, 0⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, missed := hm, next := by rw [hq_at] }⟩
     rw [hdad0.1]
     have hr1 := href.1
     cases hr : o.refused with
@@ -523,7 +481,6 @@ theorem dad_refused_spec
                   simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
                   subst hx
                   refine { sent_le := hdad_inv.sent_le
-                           received_zero := hdad_inv.received_zero
                            started_le := hdad_inv.started_le
                            unsent := fun _ => ⟨hdad0.1, ?_⟩
                            sent_once := fun h => by simp only [o'] at h; omega }
@@ -534,6 +491,17 @@ theorem dad_refused_spec
                   omega
                 · simp only [heq, ↓reduceIte] at hx
                   exact inv.own_dad_inv i hi x hx hxs
+          case ownNonceInv =>
+            exact fun i hi x hx hxs => by
+                dsimp only [s'] at hi hx ⊢
+                rw [hownArr'_val, List.getElem?_set] at hx
+                by_cases heq : idx.val = i
+                · subst heq
+                  simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
+                  subst hx
+                  exact inv.own_nonce_inv idx.val hidx o ho hst
+                · simp only [heq, ↓reduceIte] at hx
+                  exact inv.own_nonce_inv i hi x hx hxs
           case ownRefusedInv =>
             exact fun i hi x hx hxs => by
                 dsimp only [s'] at hi hx ⊢
@@ -589,12 +557,12 @@ theorem write_nd_ready_spec
   rw [hrs] at hrs'; rw [ok.injEq] at hrs'; subst hrs'
   by_cases h1 : dad < s.nd.own_len
   · have h1v : dad.val < s.nd.own_len.val := by scalar_tac
-    have h78 : len.val = 78 := hdad_l h1v
     obtain ⟨o, ho, hst, hsent, -, hrefd⟩ := hdad_found h1v
+    have hdad_len : len.val = if o.nonce = 0#u64 then 78 else 86 := hdad_l h1v o ho
     obtain ⟨s', out', opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
-      emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by omega)
+      emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by rw [hbuf, hdad_len])
     refine ⟨s', out', .dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire),
-      q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
+      q', { run := ?_, out_len := by rw [hout'_len, ← hdad_len], step := hstep, below_out := rfl, above_out := rfl,
             up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
     unfold discovery.Link.write_nd_ready
     rw [hdad, Std.bind_ok]

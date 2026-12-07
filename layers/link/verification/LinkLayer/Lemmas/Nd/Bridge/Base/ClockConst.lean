@@ -102,7 +102,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | withdraw _ => subst hstep; exact hclk
   | request t' _ _ _ =>
     have ht' := hte t' rfl
-    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := hstep <;> exact ht'
+    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩⟩ := hstep <;> exact ht'
   | confirm t' _ =>
     have ht' := hte t' rfl
     obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := hstep <;> exact ht'

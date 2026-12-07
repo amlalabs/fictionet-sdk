@@ -24,12 +24,12 @@ theorem optModel_cons2 (rx : Link.Nd.Receiver) (k : Link.Nd.Kind) (src : Link.Nd
       if LinkNdModel.slla k src t.val then none
       else if u.val = 0 then none
       else if 8 * u.val - 2 > rest.length then none
-      else if k.uses.contains t.val && Link.Nd.unusableOnEthernet (Link.Nd.interpret
+      else if (k.usesWithNonce true).contains t.val && Link.Nd.unusableOnEthernet (Link.Nd.interpret
           ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩) then none
       else match LinkNdModel.optModel rx k src ((rest.map Link.ofWire).drop (8 * u.val - 2)) with
         | none => none
         | some tail => some
-            (if k.uses.contains t.val && !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret
+            (if (k.usesWithNonce true).contains t.val && !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret
                 ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩)
               then Link.Nd.interpret ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩ :: tail
               else tail) := by
@@ -71,7 +71,8 @@ def Outcome (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields) (icmp : List U8) (H 
   | .ok evs' => ∃ os : List ndp.NdOption, evs' = evs ++ os.map .Option ++ [.End] ∧
       LinkNdModel.optModel rx (LinkNdOptions.headerKind H) ip.src (rem.map Link.ofWire) =
         some (os.map (LinkNdOptionRead.meaning icmp)) ∧
-      Link.Nd.checksumValid ip (icmp.map Link.ofWire) = true
+      Link.Nd.checksumValid ip (icmp.map Link.ofWire) = true ∧
+      ∀ o ∈ os, LinkNdOptionRead.UnknownSpansOk icmp o
   | .error _ =>
       LinkNdModel.optModel rx (LinkNdOptions.headerKind H) ip.src (rem.map Link.ofWire) = none ∨
         Link.Nd.checksumValid ip (icmp.map Link.ofWire) = false
@@ -109,7 +110,7 @@ theorem end_phase (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields) (env : ndp.Env
   by_cases hz : value = 0#u16
   · refine ⟨_, rfl, ?_⟩
     simp only [hz, ↓reduceIte, Outcome]
-    exact ⟨[], by simp, by simp [optModel_nil], hiff.mp hz⟩
+    exact ⟨[], by simp, by simp [optModel_nil], hiff.mp hz, fun _ h => by cases h⟩
   · refine ⟨_, rfl, ?_⟩
     simp only [hz, ↓reduceIte, Outcome]
     right
@@ -136,14 +137,16 @@ theorem after_option (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields) (icmp : Lis
     (hnone : LinkNdModel.optModel rx (LinkNdOptions.headerKind H) ip.src
         (rem'.map Link.ofWire) = none →
       LinkNdModel.optModel rx (LinkNdOptions.headerKind H) ip.src ((pre ++ rem').map Link.ofWire) =
-        none) :
+        none)
+    (hsp0 : ∀ o ∈ os0, LinkNdOptionRead.UnknownSpansOk icmp o) :
     ∃ r, (do let a ← (pre ++ rem').foldl (LinkNdDrive.step inst) (ok (.ok (evs, s)))
              LinkNdDrive.close inst a) = ok r ∧ Outcome rx ip icmp H evs (pre ++ rem') r := by
   refine ⟨r', by rw [LinkNdDrive.fold_append, hfold]; exact hr', ?_⟩
   cases r' with
   | ok evs' =>
-    obtain ⟨os, he, hm, hc⟩ := hout
-    exact ⟨os0 ++ os, by rw [he]; simp, by rw [hmodel _ hm]; simp, hc⟩
+    obtain ⟨os, he, hm, hc, hsp⟩ := hout
+    exact ⟨os0 ++ os, by rw [he]; simp, by rw [hmodel _ hm]; simp, hc, fun o ho =>
+      (List.mem_append.mp ho).elim (hsp0 o) (hsp o)⟩
   | error e =>
     rcases hout with hm | hc
     · exact Or.inl (hnone hm)
@@ -234,8 +237,8 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
       intro hlf
       obtain ⟨_, _, he, -⟩ := h2 hu0 hlf
       cases he
-    have huse : (LinkNdOptions.headerKind s.header).uses.contains t.val = true := by
-      cases hc' : (LinkNdOptions.headerKind s.header).uses.contains t.val
+    have huse : ((LinkNdOptions.headerKind s.header).usesWithNonce true).contains t.val = true := by
+      cases hc' : ((LinkNdOptions.headerKind s.header).usesWithNonce true).contains t.val
       · obtain ⟨_, _, he, -⟩ := h3 hu0 hlf hc'
         cases he
       · rfl
@@ -243,7 +246,7 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
     have hun := LinkNdFacts.incompatible_length_unusable
       ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩ (by simp; omega)
       (by simp; omega) hlf
-    have huse' : t.val ∈ (LinkNdOptions.headerKind H).uses := by simpa using huse
+    have huse' : t.val ∈ (LinkNdOptions.headerKind H).usesWithNonce true := by simpa using huse
     simp [hu0, htr, huse', hun]
   -- the length octet is taken: an option of `8 * Length` octets
   obtain ⟨hsize, hu0⟩ := LinkNdOptionRead.option_sized_size s.header _ s.total t u sized size hrz
@@ -312,14 +315,15 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
         ndp.option_fixed.whole sized fields false = ok (some (.Ok found))) →
       ndp.delivered inst (some rcv) H found = ok res →
       (match res with
-        | .Err _ => ((LinkNdOptions.headerKind H).uses.contains t.val &&
+        | .Err _ => (((LinkNdOptions.headerKind H).usesWithNonce true).contains t.val &&
             Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) = true
-        | .Ok (o2, d) => ((LinkNdOptions.headerKind H).uses.contains t.val &&
+        | .Ok (o2, d) => (((LinkNdOptions.headerKind H).usesWithNonce true).contains t.val &&
             Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) = false ∧
-          d = ((LinkNdOptions.headerKind H).uses.contains t.val &&
+          d = (((LinkNdOptions.headerKind H).usesWithNonce true).contains t.val &&
             !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) ∧
           (d = true → LinkNdOptionRead.meaning icmp o2 =
-            Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) →
+            Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩) ∧
+          (d = true → LinkNdOptionRead.UnknownSpansOk icmp o2)) →
       ∃ r, (do let a ← (t :: u :: rest).foldl (LinkNdDrive.step inst) (ok (.ok (evs, s)))
                LinkNdDrive.close inst a) = ok r ∧ Outcome rx ip icmp H evs (t :: u :: rest) r := by
     intro found fl res hfl hfle hwhole hdel hres
@@ -358,7 +362,7 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
       simpa using this
     | Ok p =>
       obtain ⟨o2, d⟩ := p
-      obtain ⟨h4, hdd, hmean⟩ := hres
+      obtain ⟨h4, hdd, hmean, hsp2⟩ := hres
       obtain ⟨t4, ht4, hb4⟩ := LinkNdRun.byte_body_last inst v last r f2 o2 d hvd hvo hvh hv2
         hvlast hvroom hF hd'
       set w := ({ (LinkNdRun.counted v last t4) with
@@ -394,7 +398,7 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
       obtain ⟨r', hr', hout'⟩ := ih (rest.drop L) (pos + 8 * u.val) { w with out := none }
         (evs ++ (if d then [o2] else []).map .Option) (by simp; omega) hdrop' (by omega) hbw
       refine after_option inst rx ip icmp H evs (if d then [o2] else []) _ (rest.drop L) s _
-        hfold_all r' hr' hout' ?_ ?_
+        hfold_all r' hr' hout' ?_ ?_ ?_
       · intro tail htail
         rw [hmodel_eq]
         simp only [hslf, Bool.false_eq_true, ↓reduceIte, hu0, show ¬ (L > rest.length) by omega,
@@ -408,6 +412,12 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
         simp only [hslf, Bool.false_eq_true, ↓reduceIte, hu0, show ¬ (L > rest.length) by omega,
           h4]
         rw [← List.map_drop, hnone]
+      · intro o ho
+        cases d
+        · simp at ho
+        · simp only [↓reduceIte, List.mem_singleton] at ho
+          subst ho
+          exact hsp2 rfl
   by_cases hlf : LinkNdFacts.LengthForm t.val u.val
   · -- a Length the type's format allows
     obtain ⟨sized', size', he, -, hsp⟩ := h2 hu0 hlf
@@ -428,17 +438,17 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
       rfl
     | Ok p =>
       obtain ⟨o2, d⟩ := p
-      obtain ⟨hd1, hd2⟩ := hok o2 d rfl
-      refine ⟨?_, hd1, hd2⟩
-      cases hx : ((LinkNdOptions.headerKind H).uses.contains t.val &&
+      obtain ⟨hd1, hd2, hd3⟩ := hok o2 d rfl
+      refine ⟨?_, hd1, hd2, fun _ => hd3⟩
+      cases hx : (((LinkNdOptions.headerKind H).usesWithNonce true).contains t.val &&
           Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩))
       · rfl
       · simp only [Bool.and_eq_true] at hx
         obtain ⟨e, he⟩ := hiff.mpr hx
         cases he
   · -- a Length the type's format does not allow, of a type the message does not use
-    have huse : (LinkNdOptions.headerKind s.header).uses.contains t.val = false := by
-      cases hc' : (LinkNdOptions.headerKind s.header).uses.contains t.val
+    have huse : ((LinkNdOptions.headerKind s.header).usesWithNonce true).contains t.val = false := by
+      cases hc' : ((LinkNdOptions.headerKind s.header).usesWithNonce true).contains t.val
       · rfl
       · exact absurd (h1 hu0 hlf hc') (by simp)
     obtain ⟨sized', size', he, -, hsp⟩ := h3 hu0 hlf huse
@@ -449,7 +459,7 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
     apply key (.Unknown t sp) 0#usize (.Ok (.Unknown t sp, false)) hfl0 (by simp)
       (fun fields _ => hwh fields)
       (LinkNdDriveFound.delivered_unknown inst rcv rx hans H icmp t sp huse)
-    have hn : t.val ∉ (LinkNdOptions.headerKind H).uses := by simpa using huse
+    have hn : t.val ∉ (LinkNdOptions.headerKind H).usesWithNonce true := by simpa using huse
     simp [hn]
 
 /-- The rest of a message from any state between options, by induction

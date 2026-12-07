@@ -132,31 +132,31 @@ inductive LinkNewRun
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32) :
     Option (Link M A N O N6 R6 D6 Ow OU) → Prop
   | unfit {layout : memory.Layout}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok false) :
-      LinkNewRun mem config arenas medium address source deviceMtu none
+      LinkNewRun mem config arenas medium address sources deviceMtu none
   | zeroHold {layout : memory.Layout}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok true)
       (zeroHold : config.unreachable_ms = 0#u64) :
-      LinkNewRun mem config arenas medium address source deviceMtu none
+      LinkNewRun mem config arenas medium address sources deviceMtu none
   | overMtu {layout : memory.Layout}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok true)
       (holdPos : 0 < config.unreachable_ms.val)
       (overMtu : 65535 < deviceMtu.val) :
-      LinkNewRun mem config arenas medium address source deviceMtu none
+      LinkNewRun mem config arenas medium address sources deviceMtu none
   | badAddress {layout : memory.Layout}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok true)
       (holdPos : 0 < config.unreachable_ms.val)
       (mtuLe : deviceMtu.val ≤ 65535)
       (invalid : isInvalidEthAddress medium address = true) :
-      LinkNewRun mem config arenas medium address source deviceMtu none
+      LinkNewRun mem config arenas medium address sources deviceMtu none
   | created {layout : memory.Layout} {ndState : nd.Nd M A N O N6 R6 D6 Ow OU}
       {nbSlice nbFilled : Slice Neighbour} {nbBack : Slice Neighbour → N}
       {upSlice upFilled : Slice OwedUp} {upBack : Slice OwedUp → OU}
@@ -166,7 +166,7 @@ inductive LinkNewRun
       (holdPos : 0 < config.unreachable_ms.val)
       (mtuLe : deviceMtu.val ≤ 65535)
       (valid : isInvalidEthAddress medium address = false)
-      (ndCall : nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
+      (ndCall : nd.Nd.new mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6
         arenas.destinations6 deviceMtu = ok ndState)
       (nbMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours =
         ok (nbSlice, nbBack))
@@ -176,17 +176,17 @@ inductive LinkNewRun
       (upFill : core.slice.Slice.fill OwedUp.Insts.CoreCloneClone upSlice NOTHING_UP = ok upFilled)
       (fields : LinkNewFields arenas medium address deviceMtu ndState (nbBack nbFilled) (upBack upFilled)
         config.addresses config.upward_notices config.unreachable_ms link) :
-      LinkNewRun mem config arenas medium address source deviceMtu (some link)
+      LinkNewRun mem config arenas medium address sources deviceMtu (some link)
 
 theorem link_new_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (res : Option (Link M A N O N6 R6 D6 Ow OU))
-    (h : Link.new mem config arenas medium address source deviceMtu = ok res) :
-    LinkNewRun mem config arenas medium address source deviceMtu res := by
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok res) :
+    LinkNewRun mem config arenas medium address sources deviceMtu res := by
   unfold Link.new at h
   obtain ⟨layout, hlay, h⟩ := Library.bind_ok_inv h
   obtain ⟨fit, hfit, h⟩ := Library.bind_ok_inv h
@@ -232,7 +232,7 @@ theorem link_new_to_run
           exact .badAddress hlay hfit hpos hle hbad
         | false =>
           have h' : (do
-            let n ← nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
+            let n ← nd.Nd.new mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6
               arenas.destinations6 deviceMtu
             let (s, as_mut_back) ←
               mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours
@@ -285,11 +285,11 @@ theorem link_new_of_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (res : Option (Link M A N O N6 R6 D6 Ow OU))
-    (r : LinkNewRun mem config arenas medium address source deviceMtu res) :
-    Link.new mem config arenas medium address source deviceMtu = ok res := by
+    (r : LinkNewRun mem config arenas medium address sources deviceMtu res) :
+    Link.new mem config arenas medium address sources deviceMtu = ok res := by
   unfold Link.new
   have h0 := array6_index address 0#usize 0 rfl (by decide)
   have h1 := array6_index address 1#usize 1 rfl (by decide)
@@ -342,25 +342,25 @@ theorem link_new_effect
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (res : Option (Link M A N O N6 R6 D6 Ow OU)) :
-    Link.new mem config arenas medium address source deviceMtu = ok res ↔
-      LinkNewRun mem config arenas medium address source deviceMtu res :=
-  ⟨link_new_to_run mem config arenas medium address source deviceMtu res,
-   link_new_of_run mem config arenas medium address source deviceMtu res⟩
+    Link.new mem config arenas medium address sources deviceMtu = ok res ↔
+      LinkNewRun mem config arenas medium address sources deviceMtu res :=
+  ⟨link_new_to_run mem config arenas medium address sources deviceMtu res,
+   link_new_of_run mem config arenas medium address sources deviceMtu res⟩
 
 /-- `Link::new` keeps the configured failed-neighbour hold. -/
 theorem link_new_unreachable_ms
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (link : Link M A N O N6 R6 D6 Ow OU)
-    (h : Link.new mem config arenas medium address source deviceMtu = ok (some link)) :
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
     link.unreachable_ms = config.unreachable_ms := by
-  match link_new_to_run mem config arenas medium address source deviceMtu _ h with
+  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (fields := fields) .. => exact fields.unreachableMsEq
 
 /-- `Link::new` keeps the configured ordinary upward notice limit. -/
@@ -368,12 +368,12 @@ theorem link_new_upward_notices
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (link : Link M A N O N6 R6 D6 Ow OU)
-    (h : Link.new mem config arenas medium address source deviceMtu = ok (some link)) :
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
     link.upward_notices = config.upward_notices := by
-  match link_new_to_run mem config arenas medium address source deviceMtu _ h with
+  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (fields := fields) .. => exact fields.upwardNoticesEq
 
 /-- `Link::new` keeps the configured device MTU, bounded by 65535. -/
@@ -381,12 +381,12 @@ theorem link_new_device_mtu
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (link : Link M A N O N6 R6 D6 Ow OU)
-    (h : Link.new mem config arenas medium address source deviceMtu = ok (some link)) :
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
     link.device_mtu = deviceMtu ∧ deviceMtu.val ≤ 65535 := by
-  match link_new_to_run mem config arenas medium address source deviceMtu _ h with
+  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (mtuLe := hle) (fields := fields) .. => exact ⟨fields.deviceMtuEq, hle⟩
 
 end LinkEffect

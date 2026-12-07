@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.DrawNonceFrom
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.InState
 import LinkLayer.Effect.Nd.Same
@@ -862,13 +863,18 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
     rw [hd2, Std.bind_ok]
 
 /-- Spec for `discovery.Link.new_own` on an Ethernet link. -/
-theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet) (address : U128) (anycast : Bool) :
+theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet)
+    (hnonces : LinkEffect.Nd.StreamOk s.nd.nonces) (address : U128) (anycast : Bool) :
     ∃ own s',
       discovery.Link.new_own Mem s s.now address anycast = ok (own, s') ∧
       if _root_.Link.Nd.Host.NeedsDad s.nd.dad_transmits.val anycast then
-        ∃ dl : U64, dl.val = activeAt s.now.val ∧
-          own = { nd.NO_OWN with address := address, anycast := anycast, state := .Tentative, deadline := dl } ∧
-          s' = { s with due := if dl < s.due then dl else s.due }
+        ∃ (dl nonce : U64) (nonces' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20),
+          dl.val = activeAt s.now.val ∧
+          LinkEffect.Nd.DrawNonceRun s.nd.nonces nonce nonces' ∧
+          own = { nd.NO_OWN with
+                    address := address, anycast := anycast, state := .Tentative,
+                    deadline := dl, nonce := nonce } ∧
+          s' = { s with nd := { s.nd with nonces := nonces' }, due := if dl < s.due then dl else s.due }
       else
         own = { nd.NO_OWN with address := address, anycast := anycast, state := .Assigned } ∧
         s' = s := by
@@ -879,13 +885,19 @@ theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet) (address : U1
   | true =>
     rw [hnd] at hb_eq; subst hb_eq
     obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val s.now
-    have hsch := schedule_spec s dl
-    refine ⟨{ nd.NO_OWN with address := address, anycast := anycast, state := .Tentative, deadline := dl },
-      { s with due := if dl < s.due then dl else s.due }, ?_, ?_⟩
+    obtain ⟨nonce, nonces', hdraw, hrun⟩ := LinkEffect.Nd.draw_nonce_spec Mem s.nd hnonces
+    let s_mid : ArrayLink := { s with nd := { s.nd with nonces := nonces' } }
+    have hsch := schedule_spec s_mid dl
+    have hs_mid_eq : { s with medium := Medium.Ethernet, nd := { s.nd with nonces := nonces' } } = s_mid := by
+      cases s; simp at hmed; subst hmed; rfl
+    refine ⟨{ nd.NO_OWN with
+                address := address, anycast := anycast, state := .Tentative,
+                deadline := dl, nonce := nonce },
+      { s with nd := { s.nd with nonces := nonces' }, due := if dl < s.due then dl else s.due }, ?_, ?_⟩
     · unfold discovery.Link.new_own
-      rw [hmed]; simp only [Std.bind_ok, uncurry_apply_pair, hb_exec, Bool.true_and, ↓reduceIte, hdl]
-      rw [hmed_eq, hsch]; simp only [Std.bind_ok, hmed]
-    · simp only [↓reduceIte]; exact ⟨dl, hdlv, rfl, rfl⟩
+      rw [hmed]; simp only [Std.bind_ok, uncurry_apply_pair, hb_exec, Bool.true_and, ↓reduceIte, hdl, hdraw]
+      rw [hs_mid_eq, hsch]; simp only [Std.bind_ok, s_mid, hmed]
+    · simp only [↓reduceIte]; exact ⟨dl, nonce, nonces', hdlv, hrun, rfl, rfl⟩
   | false =>
     rw [hnd] at hb_eq; subst hb_eq
     refine ⟨{ nd.NO_OWN with address := address, anycast := anycast, state := .Assigned }, s, ?_, ?_⟩
@@ -959,12 +971,12 @@ theorem own_dups_count_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
 /-- Helper: `FromU32U8.from 1#u8 = 1#u32`. -/
 theorem from_u32_u8_one : core.convert.num.FromU32U8.from 1#u8 = 1#u32 := by decide
 
-/-- Helper: `StateInv` implies `q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, o.dad.received.val⟩`
+/-- Helper: `StateInv` implies `q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩`
 for any tentative `own[at']`. -/
 theorem own_test_some {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (at' : Nat) (hat : at' < s.nd.own_len.val)
     (o : nd.Own) (ho : s.nd.own.val[at']? = some o) (hst : o.state = .Tentative) :
-    q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, o.dad.received.val⟩ := by
+    q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ := by
   unfold _root_.Link.Calls.NdState.test
   rw [inv.own_eq]
   have hmem : o ∈ s.nd.own.val.take s.nd.own_len.val := by
@@ -974,14 +986,14 @@ theorem own_test_some {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   have hnodup := inv.own_nodup
   let f : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
     match x.state with
-    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
     | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
     | .Duplicate => none
   suffices h : ∀ l : List nd.Own, (l.map nd.Own.address).Nodup → o ∈ l →
       ((l.filterMap f).findSome? fun (x : _root_.Link.Nd.Host.OwnAddress) =>
           if x.address = ip6Of o.address then
             match x.status with | .tentative d => some d | .assigned _ => none
-          else none) = some ⟨o.dad.sent.val, o.dad.received.val⟩ by
+          else none) = some ⟨o.dad.sent.val, 0⟩ by
     exact h _ hnodup hmem
   intro l
   induction l with
@@ -1001,7 +1013,7 @@ theorem own_filterMap_set_assigned (l : List nd.Own) (k : Nat) (o : nd.Own) (dl 
     (hst : o.state = .Tentative) :
     let f : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
       match x.state with
-      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+      | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
       | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
       | .Duplicate => none
     (l.set k { o with state := .Assigned, deadline := dl }).filterMap f =

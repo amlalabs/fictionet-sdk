@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive ConfFld where
   | medium | receiveLimitEq | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
   | configuredMtuBound | stationHrd | stationHw | stationMac | stationActive | stationPromisc
-  | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
+  | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | enhancedDadC
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
   | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
   | answerOnlyKnownNsEq | allowClaimEvictionEq
@@ -50,7 +50,7 @@ def ConfFld.reads : ConfFld → List Part
   | .transmitsEq => [.ndDadTransmits]
   | .dadOne => [.ndDadTransmits]
   | .loopbackC => []
-  | .loopbackS => [.ndLoopback]
+  | .enhancedDadC => []
   | .timerSlackEq => []
   | .bareIpFalse => []
   | .maxAddrs4Eq => []
@@ -84,7 +84,7 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .transmitsEq => []
   | .dadOne => []
   | .loopbackC => []
-  | .loopbackS => []
+  | .enhancedDadC => []
   | .timerSlackEq => []
   | .bareIpFalse => []
   | .maxAddrs4Eq => []
@@ -123,7 +123,7 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .transmitsEq => c.transmits = s.nd.dad_transmits.val
   | .dadOne => s.nd.dad_transmits = 1#u8
   | .loopbackC => c.loopback = false
-  | .loopbackS => s.nd.loopback = .No
+  | .enhancedDadC => c.enhancedDad = true
   | .timerSlackEq => c.timerSlack = 1000
   | .bareIpFalse => c.bareIp = false
   | .maxAddrs4Eq => c.maxAddrs4 = some 4
@@ -161,7 +161,7 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | transmitsEq => exact h.transmits_eq
   | dadOne => exact h.dad_one
   | loopbackC => exact h.loopback_c
-  | loopbackS => exact h.loopback_s
+  | enhancedDadC => exact h.enhancedDad_c
   | timerSlackEq => exact h.timerSlack_eq
   | bareIpFalse => exact h.bareIp_false
   | maxAddrs4Eq => exact h.maxAddrs4_eq
@@ -267,10 +267,8 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
   | loopbackC =>
     simp only [ConfFld.holds] at h ⊢
     exact h
-  | loopbackS =>
-    have e0 : s'.nd.loopback = s.nd.loopback := ha .ndLoopback (by decide)
+  | enhancedDadC =>
     simp only [ConfFld.holds] at h ⊢
-    simp only [e0]
     exact h
   | timerSlackEq =>
     simp only [ConfFld.holds] at h ⊢

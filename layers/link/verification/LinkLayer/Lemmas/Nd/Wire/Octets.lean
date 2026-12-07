@@ -1,3 +1,4 @@
+import CodecMeaning.Checksum.Folding
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.HostRfc
@@ -195,6 +196,7 @@ def optLen (out : ndwire.NdOut) : Nat :=
   | .Nothing => 0
   | .Source => 8
   | .Target => 8
+  | .Nonce => 8
 
 /-- What `ndwire_packet_len_spec` gives about `n`. -/
 structure NdwirePacketLenSpecPost (out : ndwire.NdOut) (n : Aeneas.Std.Usize) : Prop where
@@ -225,7 +227,7 @@ theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
     · unfold ndwire.packet_len
       simp only [Std.bind_ok, hfl, hi1, hn, ho]
     · simp only [optLen, ho]; omega
-  | Source | Target =>
+  | Source | Target | Nonce =>
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := i1) (y := 8#usize) (by scalar_tac))
     have hn_eq : n.val = i1.val + 8 := by simpa using hnv
@@ -233,6 +235,25 @@ theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
     · unfold ndwire.packet_len
       simp only [Std.bind_ok, hfl, hi1, hn, ho]
     · simp only [optLen, ho]; omega
+
+theorem dad_probe_eq (o : nd.Own) (group : U128) (mac : Std.Array U8 6#usize)
+    (groupRun : nd.solicited_node o.address = ok group) (macRun : nd.group_link group = ok mac) :
+    discovery.dad_probe o = ok
+    { header := .NeighborSolicitation o.address
+      source := 0#u128, destination := group, «to» := mac,
+      option := if o.nonce != 0#u64 then .Nonce else .Nothing, anycast_at := .Never } := by
+  unfold discovery.dad_probe
+  rw [groupRun, Std.bind_ok, macRun, Std.bind_ok]
+  by_cases empty : o.nonce = 0#u64 <;> simp [empty]
+
+theorem dad_probe_opt_len (o : nd.Own) (group : U128) (mac : Std.Array U8 6#usize) :
+    optLen
+    { header := .NeighborSolicitation o.address
+      source := 0#u128
+      destination := group, «to» := mac, anycast_at := .Never,
+      option := if o.nonce != 0#u64 then .Nonce else .Nothing } =
+      if o.nonce = 0#u64 then 0 else 8 := by
+  by_cases empty : o.nonce = 0#u64 <;> simp [optLen, empty]
 
 /-- What `owed_len_of_spec` gives about `n`. -/
 structure OwedLenOfSpecPost (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
@@ -264,12 +285,73 @@ theorem owed_len_of_spec (owed : Owed) :
       simp only [hpl, Std.bind_ok, hn]
     · cases h; exact ⟨pl, hpl, hn_eq⟩
 
-/-- Expected wire octets for the single link-layer address option of `out`. -/
+private theorem ofWire_byte_eq (m : Nat) :
+    _root_.Link.ofWire (Wire.byte m) = (m % 256).toUInt8 := by
+  apply UInt8.toNat_inj.mp
+  rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
+  simp [UInt8.toNat_ofNat']
+
+theorem nonce_octets_spec (nonce : U64) :
+    ∃ a : Std.Array U8 6#usize,
+      ndwire.nonce_octets nonce = ok a ∧
+      a.val = Wire.beBytes 6 nonce.val ∧
+      a.val.map _root_.Link.ofWire = (_root_.Link.Nd.Host.nonceRawOption nonce.val).body := by
+  let bytes := core.num.U64.to_be_bytes nonce
+  have number : Wire.beNat bytes.val = nonce.val := by
+    have digits := core.num.U64.to_be_bytes.step_spec nonce
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (nonce.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = nonce.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [show bytes = core.num.U64.to_be_bytes nonce from rfl, digits,
+      ← CodecMeaning.fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 64) (by decide)]
+    rfl
+  have full : bytes.val = Wire.beBytes 8 nonce.val := by
+    have inverse := Wire.beBytes_beNat bytes.val
+    rw [bytes.property, number] at inverse
+    exact inverse.symm
+  have run : ndwire.nonce_octets nonce ⦃ res => res.val = Wire.beBytes 6 nonce.val ⦄ := by
+    unfold ndwire.nonce_octets
+    simp only [lift, Std.bind_ok]
+    step*
+    simp only [Std.Array.make_val]
+    simp_all [bytes, Wire.beBytes, List.getElem_cons_zero, List.getElem_cons_succ]
+  obtain ⟨a, ha, hval⟩ := LinkStationSend.ok_of_spec run
+  refine ⟨a, ha, hval, ?_⟩
+  rw [hval]
+  simp only [Wire.beBytes, List.map_cons, List.map_nil, ofWire_byte_eq,
+    _root_.Link.Nd.Host.nonceRawOption]
+  norm_num
+
+theorem six_octet_option_spec (kind : U8) (data : Std.Array U8 6#usize) :
+    ∃ a : Std.Array U8 8#usize,
+      ndwire.six_octet_option kind data = ok a ∧
+      a.val = [kind, 1#u8] ++ data.val := by
+  have hl : data.val.length = 6 := data.property
+  obtain ⟨b0, b1, b2, b3, b4, b5, hb⟩ :
+      ∃ b0 b1 b2 b3 b4 b5 : U8, data.val = [b0, b1, b2, b3, b4, b5] := by
+    match h : data.val, hl with
+    | [x0, x1, x2, x3, x4, x5], _ => exact ⟨x0, x1, x2, x3, x4, x5, rfl⟩
+  have hidx : ∀ (k : Usize) (hk : k.val < 6),
+      Std.Array.index_usize data k = ok (data.val[k.val]'(by omega)) :=
+    fun k hk => LinkNdHostRfc.index6 data k hk
+  let arr := Std.Array.make 8#usize [kind, 1#u8, b0, b1, b2, b3, b4, b5]
+  refine ⟨arr, ?_, by simp [arr, Std.Array.make, Std.Array.from_val, hb]⟩
+  unfold ndwire.six_octet_option
+  simp only [hidx 0#usize (by decide), hidx 1#usize (by decide), hidx 2#usize (by decide),
+    hidx 3#usize (by decide), hidx 4#usize (by decide), hidx 5#usize (by decide),
+    Std.bind_ok, hb, arr]
+  rfl
+
+/-- Expected wire octets for the single option of `out`. -/
 def optBytes (out : ndwire.NdOut) (link : Std.Array U8 6#usize) : List U8 :=
   match out.option with
   | .Nothing => []
   | .Source => [1#u8, 1#u8] ++ link.val
   | .Target => [2#u8, 1#u8] ++ link.val
+  | .Nonce => [14#u8, 1#u8] ++ link.val
 
 /-- Expected `RawOption` list for `out`. -/
 def optRawList (out : ndwire.NdOut) (link : Std.Array U8 6#usize) : List _root_.Link.Nd.RawOption :=
@@ -277,6 +359,7 @@ def optRawList (out : ndwire.NdOut) (link : Std.Array U8 6#usize) : List _root_.
   | .Nothing => []
   | .Source => [⟨1, 1, link.val.map _root_.Link.ofWire⟩]
   | .Target => [⟨2, 1, link.val.map _root_.Link.ofWire⟩]
+  | .Nonce => [⟨14, 1, link.val.map _root_.Link.ofWire⟩]
 
 theorem optBytes_length (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
     (optBytes out link).length = optLen out := by
@@ -288,8 +371,9 @@ theorem optRawList_flatMap (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       (optBytes out link).map _root_.Link.ofWire := by
   have h1 : UInt8.ofNat 1 = _root_.Link.ofWire 1#u8 := by decide
   have h2 : UInt8.ofNat 2 = _root_.Link.ofWire 2#u8 := by decide
+  have h14 : UInt8.ofNat 14 = _root_.Link.ofWire 14#u8 := by decide
   cases ho : out.option <;>
-    simp [optRawList, optBytes, ho, _root_.Link.Nd.RawOption.bytes, h1, h2]
+    simp [optRawList, optBytes, ho, _root_.Link.Nd.RawOption.bytes, h1, h2, h14]
 
 theorem optRawList_senderOk (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
     ∀ o ∈ optRawList out link, _root_.Link.Nd.optionSenderOk o := by
@@ -312,6 +396,13 @@ theorem optRawList_senderOk (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       fun h => by simp [_root_.Link.Nd.optPrefixInfo] at h,
       fun h => by simp [_root_.Link.Nd.optRedirectedHeader] at h,
       fun h => by simp [_root_.Link.Nd.optMtu] at h⟩
+  | Nonce =>
+    intro o h
+    simp only [optRawList, ho, List.mem_singleton] at h
+    subst h
+    simp [_root_.Link.Nd.optionSenderOk, _root_.Link.Nd.optSourceLinkAddr,
+      _root_.Link.Nd.optTargetLinkAddr, _root_.Link.Nd.optPrefixInfo, _root_.Link.Nd.optRedirectedHeader,
+      _root_.Link.Nd.optMtu, hl]
 
 theorem isUnspecified_eq_iff (a : _root_.Link.Nd.Ip6) :
     _root_.Link.Nd.isUnspecified a = true ↔ a = _root_.Link.Nd.unspecified := by
@@ -327,7 +418,8 @@ theorem isUnspecified_eq_iff (a : _root_.Link.Nd.Ip6) :
 
 theorem optRawList_linkAddrOk (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause) (k : _root_.Link.Nd.Kind)
-    (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
+    (hmac : out.option = .Source ∨ out.option = .Target →
+      link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk : out.option = .Target → k = .neighborAdvertisement) :
     ∀ o ∈ optRawList out link, _root_.Link.Nd.linkAddrOk s cause k o := by
   cases ho : out.option with
@@ -335,12 +427,17 @@ theorem optRawList_linkAddrOk (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
   | Source =>
     intro o h
     simp only [optRawList, ho, List.mem_singleton] at h; subst h
-    exact ⟨fun _ => hmac, fun h => by simp [_root_.Link.Nd.optTargetLinkAddr] at h⟩
+    exact ⟨fun _ => hmac (Or.inl ho), fun h => by simp [_root_.Link.Nd.optTargetLinkAddr] at h⟩
   | Target =>
     intro o h
     simp only [optRawList, ho, List.mem_singleton] at h; subst h
     refine ⟨fun h => by simp [_root_.Link.Nd.optSourceLinkAddr] at h, fun _ => ?_⟩
-    rw [hk ho]; exact hmac
+    rw [hk ho]; exact hmac (Or.inr ho)
+  | Nonce =>
+    intro o h
+    simp only [optRawList, ho, List.mem_singleton] at h; subst h
+    exact ⟨fun h => by simp [_root_.Link.Nd.optSourceLinkAddr] at h,
+      fun h => by simp [_root_.Link.Nd.optTargetLinkAddr] at h⟩
 
 theorem opts_eq_optRawList (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (opts : List _root_.Link.Nd.RawOption)
@@ -364,7 +461,7 @@ theorem opts_eq_optRawList (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
       have hge := (hraw_len o (List.mem_cons_self ..)).2
       simp only [List.flatMap_cons, List.length_append, List.length_nil] at hlen
       omega
-  | Source | Target =>
+  | Source | Target | Nonce =>
     cases opts with
     | nil =>
       have hlen := congrArg List.length hflat
@@ -429,14 +526,6 @@ structure OptionSliceSpecPost (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
 
 theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
     ∃ (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8), OptionSliceSpecPost out link arr len sl := by
-  have hl : link.val.length = 6 := link.property
-  obtain ⟨b0, b1, b2, b3, b4, b5, hb⟩ :
-      ∃ b0 b1 b2 b3 b4 b5 : U8, link.val = [b0, b1, b2, b3, b4, b5] := by
-    match h : link.val, hl with
-    | [x0, x1, x2, x3, x4, x5], _ => exact ⟨x0, x1, x2, x3, x4, x5, rfl⟩
-  have hidx : ∀ (k : Usize) (hk : k.val < 6),
-      Std.Array.index_usize link k = ok (link.val[k.val]'(by omega)) :=
-    fun k hk => LinkNdHostRfc.index6 link k hk
   cases ho : out.option with
   | Nothing =>
     let arr := Std.Array.repeat 8#usize 0#u8
@@ -446,33 +535,29 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
                                 bytes_eq := ?_ }⟩
     simp [optBytes, ho, hslv]
   | Source =>
-    let arr := Std.Array.make 8#usize
-      [fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER, 1#u8, b0, b1, b2, b3, b4, b5]
-    have hoop : ndwire.option_octets out link = ok (arr, 8#usize) := by
-      unfold ndwire.option_octets
-      simp only [ho, hidx 0#usize (by decide), hidx 1#usize (by decide), hidx 2#usize (by decide),
-        hidx 3#usize (by decide), hidx 4#usize (by decide), hidx 5#usize (by decide),
-        Std.bind_ok, hb, arr]
-      rfl
+    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER link
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
-    simp only [arr, Std.Array.make, Std.Array.from_val,
-      fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER] at hslv
-    simp [optBytes, ho, hb, hslv]
+    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
+                                sliced := hsl,
+                                bytes_eq := ?_ }⟩
+    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
+    simp [optBytes, ho, fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER]
   | Target =>
-    let arr := Std.Array.make 8#usize
-      [fictionet_proto_link.ndp.option.TARGET_LINK_LAYER, 1#u8, b0, b1, b2, b3, b4, b5]
-    have hoop : ndwire.option_octets out link = ok (arr, 8#usize) := by
-      unfold ndwire.option_octets
-      simp only [ho, hidx 0#usize (by decide), hidx 1#usize (by decide), hidx 2#usize (by decide),
-        hidx 3#usize (by decide), hidx 4#usize (by decide), hidx 5#usize (by decide),
-        Std.bind_ok, hb, arr]
-      rfl
+    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.TARGET_LINK_LAYER link
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
-    simp only [arr, Std.Array.make, Std.Array.from_val,
-      fictionet_proto_link.ndp.option.TARGET_LINK_LAYER] at hslv
-    simp [optBytes, ho, hb, hslv]
+    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
+                                sliced := hsl,
+                                bytes_eq := ?_ }⟩
+    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
+    simp [optBytes, ho, fictionet_proto_link.ndp.option.TARGET_LINK_LAYER]
+  | Nonce =>
+    obtain ⟨arr, harr, harrv⟩ := six_octet_option_spec fictionet_proto_link.ndp.option.NONCE link
+    obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
+    refine ⟨arr, 8#usize, sl, { run := by simp [ndwire.option_octets, ho, harr],
+                                sliced := hsl,
+                                bytes_eq := ?_ }⟩
+    rw [hslv, List.take_of_length_le (by rw [arr.property]), harrv]
+    simp [optBytes, ho, fictionet_proto_link.ndp.option.NONCE]
 
 /-- `q.nd.sender c` is well-formed up to `c.station.deviceMtu` under `StateInv c s q`. -/
 theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -553,56 +638,61 @@ theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
 showing that if the policy for `Encodes` holds, `PutMessage.new` MUST succeed (cannot return `.Err`),
 and therefore `ndwire.writable out link = ok true` and `PutMessage.new` returns `.Ok pm` whose
 emitted bytes satisfy `Link.Nd.Encodes`. -/
+/-- Packet and sender obligations shared by the IPv6 and Ethernet writers. -/
+def WritePreconditions (out : ndwire.NdOut) (data : Std.Array U8 6#usize)
+    (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause) : Prop :=
+  let ip : _root_.Link.Nd.IpFields :=
+    ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
+  let opts := optRawList out data
+  _root_.Link.Nd.isUnspecified ip.dst = false ∧
+  _root_.Link.Nd.isLoopback ip.dst = false ∧
+  _root_.Link.Nd.isLoopback ip.src = false ∧
+  40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ s.linkMtu ∧
+  match LinkNdEmitRfc.bodyOf out.header with
+  | .rs =>
+    (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, s.assigned a)) ∧
+    (_root_.Link.Nd.isUnspecified ip.src →
+      _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
+    ip.dst = _root_.Link.Nd.allRouters
+  | .ns target =>
+    (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ s.dadInProgress target)) ∧
+    (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
+    _root_.Link.Nd.isMulticast target = false ∧
+    _root_.Link.Nd.isUnspecified target = false ∧
+    _root_.Link.Nd.isLoopback target = false ∧
+    (_root_.Link.Nd.isUnspecified ip.src →
+      _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
+      _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
+    (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
+      _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
+  | .na router solicited override target =>
+    s.assigned ip.src ∧
+    (router = true ↔ s.role = .router) ∧
+    _root_.Link.Nd.isMulticast target = false ∧
+    (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
+    (match cause with
+    | .answers nsIp ns =>
+      _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
+      _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
+      ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
+      solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
+      target = _root_.Link.Nd.ip6At ns 8 ∧
+      (s.assigned (_root_.Link.Nd.ip6At ns 8) ∨ s.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
+      ¬ s.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
+      (_root_.Link.Nd.isMulticast nsIp.dst →
+        _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
+      (s.proxied target → override = false)
+    | _ => False)
+  | _ => False
+
 theorem ndwire_put_message_ok
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)
     (hwf : s.WellFormed)
-    (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
+    (hmac : out.option = .Source ∨ out.option = .Target →
+      link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk_opt : out.option = .Target → (LinkNdEmitRfc.kindOf out.header) = .neighborAdvertisement)
-    (hspec_ok :
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
-      let opts := optRawList out link
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ s.linkMtu ∧
-      match LinkNdEmitRfc.bodyOf out.header with
-      | .rs =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, s.assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ s.dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        s.assigned ip.src ∧
-        (router = true ↔ s.role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        match cause with
-        | .answers nsIp ns =>
-          _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-          _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
-          ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
-          solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
-          target = _root_.Link.Nd.ip6At ns 8 ∧
-          (s.assigned (_root_.Link.Nd.ip6At ns 8) ∨ s.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
-          ¬ s.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
-          (_root_.Link.Nd.isMulticast nsIp.dst →
-            _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-          (s.proxied target → override = false)
-        | _ => False
-      | _ => False) :
+    (hspec_ok : WritePreconditions out link s cause) :
     let ip : _root_.Link.Nd.IpFields :=
       ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
     ∃ (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8)
@@ -703,7 +793,7 @@ theorem ndwire_put_message_ok
         rw [hbp i (by simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]; omega)]
         exact hrv i h4 h8
       | RouterAdvertisement _ _ _ _ _ _ =>
-        exfalso; simp [hh, LinkNdEmitRfc.bodyOf] at hspec_ok
+        exfalso; simp [WritePreconditions, hh, LinkNdEmitRfc.bodyOf] at hspec_ok
       | NeighborSolicitation _ =>
         rw [hh] at hrv hbp
         intro i h4 h8
@@ -714,7 +804,7 @@ theorem ndwire_put_message_ok
         exact ⟨by rw [hbp 4 (by simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen])]; exact hrv.1,
           fun i h5 h8 => by rw [hbp i (by simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]; omega)]; exact hrv.2 i h5 h8⟩
       | Redirect _ _ =>
-        exfalso; simp [hh, LinkNdEmitRfc.bodyOf] at hspec_ok
+        exfalso; simp [WritePreconditions, hh, LinkNdEmitRfc.bodyOf] at hspec_ok
     have hbody0 : _root_.Link.Nd.bodyOf (LinkNdEmitRfc.kindOf out.header) icmp0 =
         LinkNdEmitRfc.bodyOf out.header := by
       have hb_pre := hreads.body
@@ -733,7 +823,7 @@ theorem ndwire_put_message_ok
         exact hbyte_take (off + j) (by omega)
       cases hh : out.header with
       | RouterSolicitation => rfl
-      | RouterAdvertisement _ _ _ _ _ _ => exfalso; simp [hh, LinkNdEmitRfc.bodyOf] at hspec_ok
+      | RouterAdvertisement _ _ _ _ _ _ => exfalso; simp [WritePreconditions, hh, LinkNdEmitRfc.bodyOf] at hspec_ok
       | NeighborSolicitation _ =>
         rw [hh] at hb_pre hip6_eq
         simp only [_root_.Link.Nd.bodyOf, LinkNdEmitRfc.kindOf] at hb_pre ⊢
@@ -743,7 +833,7 @@ theorem ndwire_put_message_ok
         simp only [_root_.Link.Nd.bodyOf, LinkNdEmitRfc.kindOf] at hb_pre ⊢
         rw [hbyte_pre 4 (by simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]),
           hip6_eq 8 (by simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen])]; exact hb_pre
-      | Redirect _ _ => exfalso; simp [hh, LinkNdEmitRfc.bodyOf] at hspec_ok
+      | Redirect _ _ => exfalso; simp [WritePreconditions, hh, LinkNdEmitRfc.bodyOf] at hspec_ok
     have henc0 : _root_.Link.Nd.Encodes s cause (LinkNdEmitRfc.bodyOf out.header)
         (optRawList out link) ip icmp0 := by
       obtain ⟨hnu, hnl_d, hnl_s, hmtu, hpol⟩ := hspec_ok
@@ -819,52 +909,10 @@ theorem ndwire_writable_spec {maxMtu : Nat}
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)
     (hwf : s.WellFormedUpTo maxMtu)
-    (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
+    (hmac : out.option = .Source ∨ out.option = .Target →
+      link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk_opt : out.option = .Target → (LinkNdEmitRfc.kindOf out.header) = .neighborAdvertisement)
-    (hspec_ok :
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
-      let opts := optRawList out link
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ s.linkMtu ∧
-      match LinkNdEmitRfc.bodyOf out.header with
-      | .rs =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, s.assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ s.dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        s.assigned ip.src ∧
-        (router = true ↔ s.role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        match cause with
-        | .answers nsIp ns =>
-          _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-          _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
-          ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
-          solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
-          target = _root_.Link.Nd.ip6At ns 8 ∧
-          (s.assigned (_root_.Link.Nd.ip6At ns 8) ∨ s.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
-          ¬ s.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
-          (_root_.Link.Nd.isMulticast nsIp.dst →
-            _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-          (s.proxied target → override = false)
-        | _ => False
-      | _ => False) :
+    (hspec_ok : WritePreconditions out link s cause) :
     ndwire.writable out link = ok true := by
   let s' : _root_.Link.Nd.Sender :=
     { s with linkMtu := max _root_.Link.Nd.minLinkMtu (min s.linkMtu _root_.Link.Nd.maxEthernetMtu) }

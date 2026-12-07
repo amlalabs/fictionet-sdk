@@ -47,10 +47,13 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   dadFinished_eq : q₁.nd.dadFinished = q₂.nd.dadFinished
   missedDeadline_eq : q₁.nd.missedDeadline = q₂.nd.missedDeadline
   dadRefused_eq : q₁.nd.dadRefused = q₂.nd.dadRefused
+  dadNonce_sent_eq : ∀ o ∈ q₁.nd.own, ∀ d, o.status = .tentative d → d.sent ≠ 0 →
+    q₁.nd.dadNonce o.address = q₂.nd.dadNonce o.address
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl⟩
+    .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
+    fun _ _ _ _ _ => rfl⟩
 
 theorem StateAgree.test_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
     q₁.nd.test = q₂.nd.test := by
@@ -140,7 +143,8 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
       enabled_eq := h.enabled_eq, owedUp_perm := h.owedUp_perm
       ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
       dadFinished_eq := h.dadFinished_eq
-      missedDeadline_eq := h.missedDeadline_eq }
+      missedDeadline_eq := h.missedDeadline_eq
+      dadNonce_sent_eq := h.dadNonce_sent_eq }
 
 /-- A retained failure row is outside the agreement, so an observed entry
 agrees exactly as `setEntry` does. -/
@@ -181,7 +185,8 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
       exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
     ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
     dadFinished_eq := h.dadFinished_eq
-    missedDeadline_eq := h.missedDeadline_eq }
+    missedDeadline_eq := h.missedDeadline_eq
+    dadNonce_sent_eq := h.dadNonce_sent_eq }
 
 /-- A neighbor timer's result agrees whichever of two agreeing states it is
 applied to: the terminal-completion guard reads the cache entry and the
@@ -263,7 +268,25 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
       owedUp_perm := by dsimp only; rw [hrep_eq]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
       ipv6Disabled_eq := hdis_val
       retransChangedAt_eq := h.retransChangedAt_eq
-      dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq }
+      dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq
+      dadNonce_sent_eq := by
+        intro o ho dx hst hsent
+        dsimp only at ho
+        split at ho
+        · have hf := (List.mem_filter.mp ho).2
+          rw [hst] at hf; cases hf
+        · cases v with
+          | pending => rw [hown₁] at ho; exact h.dadNonce_sent_eq o ho dx hst hsent
+          | unique =>
+            rw [hown₁, List.mem_map] at ho
+            obtain ⟨o0, ho0, rfl⟩ := ho
+            by_cases haddr : o0.address = a
+            · simp only [haddr, ↓reduceIte] at hst; cases hst
+            · simp only [haddr, ↓reduceIte] at hst ⊢
+              exact h.dadNonce_sent_eq o0 ho0 dx hst hsent
+          | duplicate =>
+            rw [hown₁, without, List.mem_filter] at ho
+            exact h.dadNonce_sent_eq o ho.1 dx hst hsent }
 
 theorem step_agree_nd {c : _root_.Link.Calls.Config}
     {q₁ q₂ q₁' q₂' : _root_.Link.Calls.State}
@@ -316,23 +339,82 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
           rw [ht] at hacc1 hacc2
           have hd : declined = false := by cases declined <;> simp_all
           simp only [hd, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
-          cases hv : (dadOnNs c.loopback ip.src d).2 with
-          | pending =>
-            simp only [hv] at hacc1 hacc2
-            rw [hacc1, hacc2]
-            exact { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-          | duplicate =>
-            simp only [hv] at hacc1 hacc2
-            have hset : StateAgree { q₁ with nd := q₁.nd.setTest target (dadOnNs c.loopback ip.src d).1 }
-                                   { q₂ with nd := q₂.nd.setTest target (dadOnNs c.loopback ip.src d).1 } :=
-              { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-            exact ends_agree hset hacc1 hacc2 hdis_eq (fun _ => hbf)
-          | unique =>
-            simp only [hv] at hacc1 hacc2
-            have hset : StateAgree { q₁ with nd := q₁.nd.setTest target (dadOnNs c.loopback ip.src d).1 }
-                                   { q₂ with nd := q₂.nd.setTest target (dadOnNs c.loopback ip.src d).1 } :=
-              { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-            exact ends_agree hset hacc1 hacc2 hdis_eq (fun hc => by cases hc)
+          by_cases hed : c.enhancedDad = true
+          · simp only [hed, ↓reduceIte] at hacc1 hacc2
+            have hnonce_verdict :
+                dadOnNsNonce ip.src (firstNonceSix os) (q₁.nd.dadNonce target) d.sent =
+                dadOnNsNonce ip.src (firstNonceSix os) (q₂.nd.dadNonce target) d.sent := by
+              by_cases hs0 : d.sent = 0
+              · rw [hs0]
+                unfold dadOnNsNonce
+                split
+                · rfl
+                · cases firstNonceSix os <;> cases q₁.nd.dadNonce target <;> cases q₂.nd.dadNonce target <;> simp
+              · have ht1 : q₁.nd.test target = some d := by rw [h.test_eq, ht]
+                obtain ⟨o, ho, hmo⟩ := List.exists_of_findSome?_eq_some ht1
+                split at hmo
+                · rename_i hoa
+                  cases hst : o.status with
+                  | assigned _ => rw [hst] at hmo; cases hmo
+                  | tentative d' =>
+                    rw [hst] at hmo; cases hmo
+                    rw [← hoa, h.dadNonce_sent_eq o ho d hst hs0]
+                · cases hmo
+            rw [hnonce_verdict] at hacc1
+            cases hv : dadOnNsNonce ip.src (firstNonceSix os) (q₂.nd.dadNonce target) d.sent with
+            | pending =>
+              simp only [hv] at hacc1 hacc2
+              rw [hacc1, hacc2]; exact h
+            | duplicate =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree h hacc1 hacc2 hdis_eq (fun _ => hbf)
+            | unique =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree h hacc1 hacc2 hdis_eq (fun hc => by cases hc)
+          · simp only [hed] at hacc1 hacc2
+            have hset_agree : StateAgree { q₁ with nd := q₁.nd.setTest target (dadOnNs c.loopback ip.src d).1 }
+                                         { q₂ with nd := q₂.nd.setTest target (dadOnNs c.loopback ip.src d).1 } :=
+              { h with
+                own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq]
+                dadNonce_sent_eq := by
+                  intro o ho dx hst hsent
+                  have hsent_eq : (dadOnNs c.loopback ip.src d).1.sent = d.sent := by
+                    unfold dadOnNs; split
+                    · rfl
+                    · dsimp only; split <;> (split <;> rfl)
+                  simp only [_root_.Link.Calls.NdState.setTest, List.mem_map] at ho
+                  obtain ⟨o0, ho0, rfl⟩ := ho
+                  by_cases hoa : o0.address = target
+                  · simp only [hoa, ↓reduceIte] at hst ⊢
+                    cases hst0 : o0.status with
+                    | assigned _ => simp [hst0] at hst
+                    | tentative d0 =>
+                      simp only [hst0, OwnStatus.tentative.injEq] at hst
+                      subst hst
+                      have ht1 : q₁.nd.test target = some d := by rw [h.test_eq, ht]
+                      obtain ⟨o1, ho1, hmo1⟩ := List.exists_of_findSome?_eq_some ht1
+                      split at hmo1
+                      · rename_i hoa1
+                        cases hst1 : o1.status with
+                        | assigned _ => rw [hst1] at hmo1; cases hmo1
+                        | tentative d1 =>
+                          rw [hst1] at hmo1; cases hmo1
+                          rw [← hoa1]
+                          exact h.dadNonce_sent_eq o1 ho1 d hst1 (hsent_eq ▸ hsent)
+                      · cases hmo1
+                  · simp only [hoa, ↓reduceIte] at hst ⊢
+                    exact h.dadNonce_sent_eq o0 ho0 dx hst hsent }
+            cases hv : (dadOnNs c.loopback ip.src d).2 with
+            | pending =>
+              simp only [hv] at hacc1 hacc2
+              rw [hacc1, hacc2]
+              exact hset_agree
+            | duplicate =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree hset_agree hacc1 hacc2 hdis_eq (fun _ => hbf)
+            | unique =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree hset_agree hacc1 hacc2 hdis_eq (fun hc => by cases hc)
         | none =>
           rw [ht] at hacc1 hacc2; dsimp only at hacc1 hacc2
           rw [h.assigned_eq] at hacc1

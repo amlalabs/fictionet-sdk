@@ -216,7 +216,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
       exact hm
   | request t _ _ _ =>
     obtain ⟨-, m, hmiss, hdisj⟩ := hstep
-    rcases hdisj with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩
+    rcases hdisj with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩
     · exact hmiss.mpr (Or.inl hm)
     · exact hmiss.mpr (Or.inl hm)
   | confirm t _ =>
@@ -556,7 +556,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
     obtain ⟨-, m, hmiss, hdisj⟩ := hstep
-    rcases hdisj with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩
+    rcases hdisj with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩
     · exact hmiss.mpr (Or.inr hod)
     · exact hmiss.mpr (Or.inr hod)
   | confirm t _ =>

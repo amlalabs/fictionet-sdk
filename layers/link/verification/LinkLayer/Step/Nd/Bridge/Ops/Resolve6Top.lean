@@ -50,8 +50,8 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-         s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+         s'.nd.link_mtu, s'.nd.dad_transmits,
+         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
@@ -116,12 +116,9 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
               (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o_at.last s.now o_at.dad)
             have hv_uniq : v = .Unique := by
               have h1 : (1#u32).val = 1 := rfl
-              have hrec0 : o_at.dad.received.val = 0 := by
-                have := (inv.own_dad_inv at'.val hlt_nat o_at ho_at_get hst_at).received_zero
-                rw [this]; rfl
               have hc : 1 ≤ o_at.dad.sent.val ∧ o_at.last.val + s.nd.retrans_ms.val ≤ s.now.val := ⟨by omega, hle_now⟩
-              dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
-              rw [h1, hrec0] at hv_rfc
+              dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+              rw [h1] at hv_rfc
               cases hv : v <;> rw [hv] at hv_rfc <;> simp [hc, hsent] at hv_rfc ⊢
             simp only [htr, hv_exec, hv_uniq, Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
             obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
@@ -974,8 +971,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                       base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
                       retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
                       link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-                      loopback := n3.loopback, solicitations := n3.solicitations,
-                      solicit_at := sol3, random := n3.random, generation := n3.generation,
+                      solicitations := n3.solicitations,
+                      solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
                       dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
                       rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
                       dest_next := n3.dest_next },
@@ -996,8 +993,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                       base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
                       retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
                       link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-                      loopback := n3.loopback, solicitations := n3.solicitations,
-                      solicit_at := sol3, random := n3.random, generation := n3.generation,
+                      solicitations := n3.solicitations,
+                      solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
                       dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
                       rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
                       dest_next := n3.dest_next },

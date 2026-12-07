@@ -290,7 +290,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
       parser.out = none →
       parser.ended = false →
       parser.total.val + (CodecMeaning.pieceHeld id input).length ≤ 65535 →
-      got = evs.foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32 } →
+      got = evs.foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32, nonce_start := 0#usize, nonce_end := 0#usize } →
       (CodecMeaning.pieceHeld id input).foldl
         (LinkNdDrive.step ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView)
         (ok (.ok (evs, parser))) = ok final →
@@ -302,7 +302,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
         | .error _ => valid' = false
         | .ok (evs', pf) =>
           valid' = true ∧ p' = pf ∧
-          got' = evs'.foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32 } := by
+          got' = evs'.foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32, nonce_start := 0#usize, nonce_end := 0#usize } := by
   intro k
   induction k using Nat.strong_induction_on with
   | _ k ih =>
@@ -419,7 +419,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
       rw [hpstep, Std.bind_ok]
       rw [hs1o] at hfold
       have hgot' : gatherOne got ev =
-          (evs ++ [ev]).foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32 } := by
+          (evs ++ [ev]).foldl gatherOne { header := none, slla := none, tlla := none, mtu := 0#u32, nonce_start := 0#usize, nonce_end := 0#usize } := by
         rw [List.foldl_append, List.foldl_cons, List.foldl_nil, hgot]
       exact ih (CodecMeaning.pieceHeld id i1).length hlen1 { s1 with out := none } i1
         (gatherOne got ev) (evs ++ [ev]) final (le_refl _) hv1 hrec1 hs1d rfl hs1e hmax1 hgot' hfold
@@ -441,8 +441,9 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
       rw [ndwire.read_loop, hb]
       simp
 
-/-- `ndwire.read` refines `Link.Nd.ReceivesConfigured` against `q.nd.rx c`, extracting the exact
-header, `slla`, `tlla`, and accepted `mtu` within `[1280, c.station.deviceMtu]`. -/
+/-- `ndwire.read` refines the configured MTU and Nonce delivery profiles
+against `q.nd.rx c`, reading the exact header, link addresses, accepted MTU,
+and first six-octet Nonce. -/
 theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (p : Slice U8) (env : ndwire.Envelope)
@@ -458,15 +459,17 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     let icmp := wireSlice p env.start.val env.end.val
     ∃ res, ndwire.read p env ownSl s.nd.dests.to_slice s.nd.cache.to_slice s.nd.routers.to_slice s.device_mtu = ok res ∧
       match res with
-      | none => _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp .discard
+      | none => _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp .discard
       | some rd => ∃ os,
-          _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp (.accept (LinkNdValidate.bodyView rd.header) os) ∧
+          _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp (.accept (LinkNdValidate.bodyView rd.header) os) ∧
           rd.slla.map macOf = _root_.Link.Calls.slla os ∧
           rd.tlla.map macOf = _root_.Link.Calls.tlla os ∧
           (rd.mtu ≠ 0#u32 → 1280 ≤ rd.mtu.val ∧ rd.mtu.val ≤ c.station.deviceMtu) ∧
           (∀ cur : Nat,
             (_root_.Link.Calls.mtus os).foldl (fun m x => if 1280 ≤ x ∧ x ≤ c.station.deviceMtu then x else m) cur =
-              if rd.mtu = 0#u32 then cur else rd.mtu.val) := by
+              if rd.mtu = 0#u32 then cur else rd.mtu.val) ∧
+          (if rd.nonce = 0#u64 then none else some rd.nonce.val) =
+            _root_.Link.Nd.Host.firstNonceSix os := by
   intro ip icmp
   obtain ⟨hcalls, hmtu_v, hmtu_rx, hwf⟩ := view_receiver_calls inv ownSl hownSl hlive
   let v : ndwire.View :=
@@ -499,7 +502,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hmtu_pair : ∃ m, ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok m ∧
       m.map (fun x => x.val) = (q.nd.rx c s.now.val).configuredMtu :=
     ⟨some s.device_mtu, hmtu_v, by rw [hmtu_rx]; rfl⟩
-  obtain ⟨r, hr_drive, hrec⟩ := LinkNdReceive.received_receives
+  obtain ⟨r, hr_drive, hrec⟩ := LinkNdReceive.received_receives_spans
     ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView (q.nd.rx c s.now.val) hwf v hcalls hmtu_pair
     codec ip hsrc hdst rfl hsource hdestination icmpU8 hmax_len
   rw [hicmp_map] at hrec
@@ -553,7 +556,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hinp_valid : CodecMeaning.pieceValid id inp := ⟨Nat.zero_le _, le_refl _⟩
     obtain ⟨res_loop, hloop_eq, hloop_prop⟩ :=
       read_loop_eq_drive (q.nd.rx c s.now.val) v hcalls hans icmpU8.length m inp
-        { header := none, slla := none, tlla := none, mtu := 0#u32 } [] final
+        { header := none, slla := none, tlla := none, mtu := 0#u32, nonce_start := 0#usize, nonce_end := 0#usize } [] final
         (by rw [hinp_held]) hinp_valid hm_rec hm_done hm_out hm_end
         (by rw [hinp_held, hm_tot]; simp; omega) rfl (hinp_held.symm ▸ hfold)
     rw [hsl_idx, Std.bind_ok, hpnew, Std.bind_ok, hloop_eq, Std.bind_ok]
@@ -681,7 +684,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         subst ho2_eq
         have hr_ok : r = .ok (evs' ++ [.End]) := (ok_inj hclose3).symm
         subst hr_ok
-        obtain ⟨H, os, hevs_eq, hrec_acc⟩ := hrec
+        obtain ⟨H, os, hevs_eq, hrec_acc, hsp⟩ := hrec
         have hevs' : evs' = .Header H :: os.map .Option := by
           have := List.append_cancel_right hevs_eq
           simpa using this
@@ -692,7 +695,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           subst hmo
           have hmem : _root_.Link.Nd.Option'.mtu m.val ∈ os.map (LinkNdOptionRead.meaning icmpU8) :=
             List.mem_map.mpr ⟨.Mtu m, ho, rfl⟩
-          unfold _root_.Link.Nd.ReceivesConfigured at hrec_acc
+          unfold _root_.Link.Nd.ReceivesConfiguredFor at hrec_acc
           simp only [_root_.Link.Calls.NdState.rx, reduceCtorEq, false_and, ↓reduceIte] at hrec_acc
           rcases hrec_acc.2 with ⟨_, hdisc⟩ | ⟨msg, _, hbranch⟩
           · cases hdisc
@@ -710,10 +713,33 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               exact ⟨by have := of_decide_eq_false hnot_ign.1; omega,
                 by have h2 := hnot_ign.2; rw [inv.device_mtu_eq, ← inv.station_device_mtu_eq] at h2; exact h2⟩
             · cases hdisc
-        have hfold_opt := gatherOne_fold_options os icmpU8 c.station.deviceMtu hmtus_ok
-          { header := some H, slla := none, tlla := none, mtu := 0#u32 }
+        have hfold_opt := gatherOne_fold_options os icmpU8 c.station.deviceMtu hmtus_ok hsp
+          { header := some H, slla := none, tlla := none, mtu := 0#u32, nonce_start := 0#usize, nonce_end := 0#usize }
         rw [← hgot'] at hfold_opt
-        obtain ⟨hgh, hgs, hgt, hgm⟩ := hfold_opt
+        obtain ⟨hgh, hgs, hgt, hgm, hgn⟩ := hfold_opt
+        simp only [↓reduceIte] at hgn
+        have hnonce_eval : ∃ nonce : U64,
+            ndwire.nonce_at sl got'.nonce_start got'.nonce_end = ok nonce ∧
+            (if nonce = 0#u64 then none else some nonce.val) =
+              _root_.Link.Nd.Host.firstNonceSix (os.map (LinkNdOptionRead.meaning icmpU8)) := by
+          unfold _root_.Link.Nd.Host.firstNonceSix
+          rw [firstNonceSpan_meaning]
+          cases hfn : firstNonceSpan os with
+          | none =>
+            rw [hfn] at hgn
+            refine ⟨0#u64, ?_, by simp⟩
+            rw [hgn.1]
+            exact nonce_at_zero sl got'.nonce_end
+          | some sp =>
+            rw [hfn] at hgn
+            have hmem := firstNonceSpan_mem hfn
+            have hbounds := hsp _ hmem fictionet_proto_link.ndp.option.NONCE sp rfl
+            obtain ⟨nonce, hnonce_ok, hnonce_eq⟩ :=
+              nonce_at_spec sl sp.start sp.end hbounds.1 hbounds.2.1 (by simpa [sl] using hbounds.2.2)
+            refine ⟨nonce, ?_, ?_⟩
+            · rw [hgn.1, hgn.2]; exact hnonce_ok
+            · simpa [sl] using hnonce_eq
+        obtain ⟨nonce, hnonce_ok, hnonce_eq⟩ := hnonce_eval
         have hmtu_bound : got'.mtu ≠ 0#u32 → 1280 ≤ got'.mtu.val ∧ got'.mtu.val ≤ c.station.deviceMtu := by
           intro hnz
           have hsome : (if got'.mtu = 0#u32 then none else some got'.mtu.val) = some got'.mtu.val := by
@@ -733,10 +759,10 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               · rename_i hx; exact ihx (some x) (fun _ h => by injection h with h; subst h; exact hx) y hy
               · exact ihx acc hacc y hy
           exact hfold_bound _ none (fun _ h => by cases h) got'.mtu.val hsome
-        refine ⟨some ⟨H, got'.slla, got'.tlla, got'.mtu⟩, ?_,
-          os.map (LinkNdOptionRead.meaning icmpU8), hrec_acc, ?_, ?_, hmtu_bound, ?_⟩
+        refine ⟨some ⟨H, got'.slla, got'.tlla, got'.mtu, nonce⟩, ?_,
+          os.map (LinkNdOptionRead.meaning icmpU8), hrec_acc, ?_, ?_, hmtu_bound, ?_, hnonce_eq⟩
         · simp [hp_mk, hend_call, LinkNdControl.next_spec, hparser'_eq, LinkNdControl.takeOutput,
-            hpf_out_done.2.1, hgh]
+            hpf_out_done.2.1, hnonce_ok, hgh]
         · simpa using hgs
         · simpa using hgt
         · intro cur

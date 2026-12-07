@@ -195,8 +195,11 @@ theorem Nd.receivesConfigured_iff_receives (rx : Nd.Receiver)
     Nd.ReceivesConfigured rx ip icmp out ↔ Nd.Receives rx ip icmp out := by
   have hfun : Nd.mustIgnoreConfigured rx = Nd.mustIgnore rx :=
     funext (Nd.mustIgnoreConfigured_eq_mustIgnore rx hle)
-  unfold Nd.ReceivesConfigured Nd.Receives
-  rw [hfun]
+  have sameOptions (m : Nd.Message) : Nd.usedOptionsWithNonce false m = Nd.usedOptions m := by
+    unfold Nd.usedOptionsWithNonce Nd.usedOptions
+    cases m.body.kind <;> rfl
+  unfold Nd.ReceivesConfigured Nd.ReceivesConfiguredFor Nd.Receives
+  simp only [hfun, sameOptions]
 
 /-- Header length of an Ethernet request: 18 octets with an outer C-tag, 14
 octets without one (IEEE 802.3 clause 3.2; IEEE 802.1Q clause 9.3). -/

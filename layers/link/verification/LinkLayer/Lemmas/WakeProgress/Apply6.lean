@@ -442,27 +442,16 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
     have hv_unique_iff : v = .Unique ↔ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
       have h1 : (1#u32).val = 1 := rfl
-      have hrec0 : o.dad.received.val = 0 := by
-        have := (inv.own_dad_inv at'.val hat o ho hst).received_zero
-        rw [this]; rfl
       have hsent_le : o.dad.sent.val ≤ 1 := (inv.own_dad_inv at'.val hat o ho hst).sent_le
-      unfold _root_.Link.Nd.Host.dadDone at hv_rfc
-      rw [h1, hrec0] at hv_rfc
-      constructor
-      · intro hv; rw [hv] at hv_rfc
-        by_cases hc : 1 ≤ o.dad.sent.val ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val
-        · exact ⟨by omega, hc.2⟩
-        · have hnot0 : ¬ (0 < 0) := Nat.lt_irrefl 0
-          have hc' : ¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) :=
-            fun h => hc ⟨by omega, h.2⟩
-          simp only [hc', ↓reduceIte] at hv_rfc
-          cases hv_rfc
-      · rintro ⟨hs1, hle⟩
-        have hc : 1 ≤ o.dad.sent.val ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := ⟨by omega, hle⟩
-        have hnot0 : ¬ (0 < 0) := Nat.lt_irrefl 0
-        cases hv : v <;> rw [hv] at hv_rfc <;> simp only [hc, hs1] at hv_rfc
-        · cases hv_rfc
-        · cases hv_rfc
+      unfold _root_.Link.Nd.Host.dadDoneSent at hv_rfc
+      rw [h1] at hv_rfc
+      split_ifs at hv_rfc with hcond
+      · constructor
+        · intro _; exact ⟨by omega, hcond.2⟩
+        · intro _; cases hv : v <;> rw [hv] at hv_rfc <;> simp at hv_rfc ⊢
+      · constructor
+        · intro hv; rw [hv] at hv_rfc; cases hv_rfc
+        · rintro ⟨hs1, hle⟩; exact absurd ⟨by omega, hle⟩ hcond
     simp only [array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
     cases hv : v with
     | Pending | Duplicate =>
@@ -576,8 +565,8 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-       s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+       s'.nd.link_mtu, s'.nd.dad_transmits,
+       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,

@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive NdFld where
   | routersNodup | routersEq | routersFields | destsNodup | destsNonmcast | destNextLt | destsEq
   | varsEq | mtuBounds | retransBounds | reachableBounds | enabledEq | enabledInv | rsLen
-  | rsLast | rsSolicitAt | dueBoundFld | random
+  | rsLast | rsSolicitAt | dueBoundFld | random | nonces
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -46,6 +46,7 @@ def NdFld.reads : NdFld → List Part
   | .rsSolicitAt => [.ndSolicitAt, .ndEnabled, .ndEnabledAt, .ndRsDelay]
   | .dueBoundFld => [.due, .ndSolicitAt, .ndOwnLen, .ndOwn, .ndCache, .ndRetransMs, .ndRouters]
   | .random => [.ndRandom]
+  | .nonces => [.ndNonces]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def NdFld.specReads : NdFld → List SpecPart
@@ -67,6 +68,7 @@ def NdFld.specReads : NdFld → List SpecPart
   | .rsSolicitAt => [.ndRs, .ndRas]
   | .dueBoundFld => []
   | .random => []
+  | .nonces => []
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def NdFld.Touched (f : NdFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -116,6 +118,7 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
         (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   | .dueBoundFld => dueBound s
   | .random => LinkEffect.Nd.StreamOk s.nd.random
+  | .nonces => LinkEffect.Nd.StreamOk s.nd.nonces
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
 theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -141,6 +144,7 @@ theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | rsSolicitAt => exact h.rs_solicit_at
   | dueBoundFld => exact h.due_bound
   | random => exact h.random
+  | nonces => exact h.nonces
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -269,6 +273,11 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     exact h
   | random =>
     have e0 : s'.nd.random = s.nd.random := ha .ndRandom (by decide)
+    simp only [NdFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | nonces =>
+    have e0 : s'.nd.nonces = s.nd.nonces := ha .ndNonces (by decide)
     simp only [NdFld.holds] at h ⊢
     simp only [e0]
     exact h

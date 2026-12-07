@@ -367,8 +367,8 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       discovery.Link.timers_loop0 Mem x now k = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
-         y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits, y.nd.loopback,
-         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled,
+         y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits,
+         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
          y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.upward_notices, y.now, y.due, y.arp_due) →
       ResCapInv y := by
@@ -491,13 +491,13 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       exact (ih _ y r (by omega) (by omega) hl).trans ht1
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
-    i10, i11, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
+    i10, i11, nc, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
     reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
-    dad_transmits := i8, loopback := l, solicitations := i9, solicit_at := i10,
-    random := i11, generation := i12, dests := a2, enabled := e, enabled_at := i13,
+    dad_transmits := i8, solicitations := i9, solicit_at := i10,
+    random := i11, nonces := nc, generation := i12, dests := a2, enabled := e, enabled_at := i13,
     rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 }
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
@@ -782,18 +782,19 @@ theorem advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64} {target : 
   · rw [ite_eq_right hlt] at h; exact hna r sol ov _ h
 
 theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
-    {env : ndwire.Envelope} {target : U128} {slla : Option (Std.Array U8 6#usize)}
-    (hr : ResCapInv s) (h : discovery.Link.solicited Mem s now env target slla = ok s') :
+    {env : ndwire.Envelope} {target : U128} {read : ndwire.Read}
+    (hr : ResCapInv s) (h : discovery.Link.solicited Mem s now env target read = ok s') :
     ResCapInv s' := by
-  have hns_props : ∀ (bef aft : Option nd.Entry), nd.ns_learn env.source slla bef = ok aft →
+  have hns_props : ∀ (bef aft : Option nd.Entry), nd.ns_learn env.source read.slla bef = ok aft →
       ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by
     intro bef aft hlrn en heq hinc
     unfold nd.ns_learn at hlrn
     split_ifs at hlrn
     · rw [ok.injEq] at hlrn; subst hlrn; exact ⟨en, heq, hinc⟩
-    · cases slla with
-      | none => rw [ok.injEq] at hlrn; subst hlrn; exact ⟨en, heq, hinc⟩
+    · cases hslla : read.slla with
+      | none => rw [hslla, ok.injEq] at hlrn; subst hlrn; exact ⟨en, heq, hinc⟩
       | some _ =>
+        rw [hslla] at hlrn
         cases bef with
         | none => rw [ok.injEq] at hlrn; subst hlrn; cases heq; cases hinc
         | some b =>
@@ -814,13 +815,11 @@ theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     cases b0 with
     | true =>
       simp only [↓reduceIte] at h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
       cases b1 with
-      | true => simp only [↓reduceIte] at h; exact found_duplicate_preserves_resCapInv h (resCapInv_frame hr rfl rfl (le_refl _))
-      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact resCapInv_frame hr rfl rfl (le_refl _)
+      | true => simp only [↓reduceIte] at h; exact found_duplicate_preserves_resCapInv h hr
+      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨b1, -, h⟩ := result_bind_eq_ok h

@@ -49,7 +49,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hnd := inv.own_nodup
     have hsub : ∀ l : List nd.Own, (l.map nd.Own.address).Nodup →
         ((l.filterMap fun o => match o.state with
-          | .Tentative => some (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩ : OwnAddress)
+          | .Tentative => some (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩ : OwnAddress)
           | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
           | .Duplicate => none).map (·.address)).Nodup := by
       intro l hl

@@ -78,7 +78,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   by_cases hv_u : v = .Unique
   · rw [hv_u] at hv_rfc
     have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
+      dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
       rw [h1_u32] at hv_rfc
       split_ifs at hv_rfc with hcond
       exact hcond
@@ -141,7 +141,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     have hstep : _root_.Link.Calls.Step c q (.dadEnd s.now.val (ip6Of o.address)) q' := by
       have htest := own_test_some inv at'.val hat o ho hst
       have hdad_done : _root_.Link.Nd.Host.dadDone c.transmits q.nd.vars.retransTimer
-          ((q.nd.dadTimes (ip6Of o.address)).getLast?.getD 0) s.now.val ⟨o.dad.sent.val, o.dad.received.val⟩ = .unique := by
+          ((q.nd.dadTimes (ip6Of o.address)).getLast?.getD 0) s.now.val ⟨o.dad.sent.val, 0⟩ = .unique := by
         rw [hc_tr1, inv.vars_eq, hdad_times]
         simp only [List.getLast?_singleton, Option.getD_some, _root_.Link.Nd.Host.dadDone, hdone.1, hdone.2, and_self, ↓reduceIte]
       have hends : q.nd.Ends c (ip6Of o.address) .unique n' := by
@@ -153,7 +153,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         cases hm0 : q.nd.missedDeadline with
         | false => rfl
         | true => simp [hmono hm0]
-      refine LinkStep.dadEnd_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, n', m, { clock_le := by rw [inv.clock_eq], test_eq := htest, done := hdad_done, ends := hends, missed := hm, next := ?_ }⟩
+      refine LinkStep.dadEnd_iff.mpr ⟨⟨o.dad.sent.val, 0⟩, n', m, { clock_le := by rw [inv.clock_eq], test_eq := htest, done := hdad_done, ends := hends, missed := hm, next := ?_ }⟩
       dsimp only [q']; rw [state_at_self q s.now.val inv.clock_eq, hmd_or]
     have hs'_nd : s'.nd = { s.nd with own := t1, generation := gen1 } := by rw [hs'_eq]
     have hs'_keep : s' = { s with
@@ -165,7 +165,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       rw [ht1_val, List.take_set]
     have hown_eq' : q'.nd.own = (s'.nd.own.val.take s'.nd.own_len.val).filterMap (fun x =>
         match x.state with
-        | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, x.dad.received.val⟩, none, none⟩
+        | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
         | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
         | .Duplicate => none) := by
       rw [hs'_nd]; dsimp only [q', n', own']; rw [hown_take', inv.own_eq]
@@ -281,6 +281,12 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
               · rw [List.getElem?_set_ne (Ne.symm hja)] at hx
                 have hnow : s'.now = s.now := by rw [hs'_eq]
                 rw [hnow]; exact inv.own_refused_inv j hj x hx hxs
+            case ownNonceInv =>
+              intro j hj x hx hxs; rw [hs'_nd] at hj hx; dsimp only at hj hx; rw [ht1_val] at hx
+              by_cases hja : j = at'.val
+              · subst hja; rw [List.getElem?_set_self (by rw [hown4]; exact hat4)] at hx; cases hx; cases hxs
+              · rw [List.getElem?_set_ne (Ne.symm hja)] at hx
+                exact inv.own_nonce_inv j hj x hx hxs
             case dueBoundFld =>
               obtain ⟨d1, d2, d3, d4⟩ := inv.due_bound
               have hdue_eq : s'.due = s.due := by rw [hs'_eq]
@@ -300,7 +306,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     refine ⟨s, [], q, hdad_exec, .nil rfl, by simp, rfl, fun _ _ _ => rfl, ?_, inv⟩
     intro o' ho' _
     rw [ho, Option.some.injEq] at ho'; subst ho'
-    dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
+    dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
     rw [h1_u32] at hv_rfc
     split_ifs at hv_rfc with hcond
     · cases hv : v <;> simp [hv] at hv_rfc hv_u
@@ -316,8 +322,8 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-       s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+       s'.nd.link_mtu, s'.nd.dad_transmits,
+       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
@@ -533,19 +539,19 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
             let i15 ← lift (core.num.U64.wrapping_add n1_.generation 1#u64)
             ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
               n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
-              n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-              n1_.random, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
+              n1_.dad_transmits, n1_.solicitations, n1_.solicit_at,
+              n1_.random, n1_.nonces, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
               n1_.last_rs, n1_.ns_unheld, n1_.dest_next)
           else
             ok (s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
               s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
-              s.nd.dad_transmits, s.nd.loopback, s.nd.solicitations, s.nd.solicit_at,
-              s.nd.random, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at, s.nd.rs_delay,
+              s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
+              s.nd.random, s.nd.nonces, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at, s.nd.rs_delay,
               s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next)) = ok
           (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms,
            n1.reachable_ms, n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu,
-           n1.dad_transmits, n1.loopback, n1.solicitations, n1.solicit_at,
-           n1.random, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
+           n1.dad_transmits, n1.solicitations, n1.solicit_at,
+           n1.random, n1.nonces, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
            n1.last_rs, n1.ns_unheld, n1.dest_next) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
@@ -619,8 +625,8 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
             let n1_ ← nd.Nd.drop_router Mem { s.nd with routers := r_arr } rt.address
             ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
               n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
-              n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-              n1_.random, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
+              n1_.dad_transmits, n1_.solicitations, n1_.solicit_at,
+              n1_.random, n1_.nonces, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
               n1_.enabled, n1_.enabled_at, n1_.rs_delay, n1_.last_rs, n1_.ns_unheld,
               n1_.dest_next)) = _
           rw [hdrop, bind_tc_ok]

@@ -86,8 +86,8 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
     ∃ d, discovery.Link.next_due_loop1 Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
         s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-        s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
-        s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+        s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
+        s.nd.random s.nd.nonces s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
         s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
         s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due
         due cache k = ok d ∧
@@ -157,9 +157,9 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   routers := s.nd.routers, base_reachable_ms := s.nd.base_reachable_ms,
                   reachable_ms := s.nd.reachable_ms, retrans_ms := s.nd.retrans_ms,
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
-                  dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
+                  dad_transmits := s.nd.dad_transmits,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
+                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -203,9 +203,9 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   routers := s.nd.routers, base_reachable_ms := s.nd.base_reachable_ms,
                   reachable_ms := s.nd.reachable_ms, retrans_ms := s.nd.retrans_ms,
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
-                  dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
+                  dad_transmits := s.nd.dad_transmits,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
+                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -487,8 +487,8 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
   run : discovery.Link.ready_ns_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
       s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-      s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
-      s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+      s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
+      s.nd.random s.nd.nonces s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
       s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
       s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due
       now count cache k = ok idx
@@ -527,9 +527,9 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
               routers := s.nd.routers, base_reachable_ms := s.nd.base_reachable_ms,
               reachable_ms := s.nd.reachable_ms, retrans_ms := s.nd.retrans_ms,
               cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
-              dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
+              dad_transmits := s.nd.dad_transmits,
               solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-              random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
+              random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, dests := s.nd.dests,
               enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
               last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
           owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -760,7 +760,8 @@ structure NdReadyLenSpecPost (s : ArrayLink) (now : U64) (len : Aeneas.Std.Usize
   rs_run : discovery.Link.ready_rs Mem s now = ok rs
   len_run : discovery.Link.nd_ready_len Mem s now = ok len
   len_le : len.val ≤ 86
-  len_dad : (dad.val < s.nd.own_len.val → len.val = 78)
+  len_dad : (dad.val < s.nd.own_len.val → ∀ o, s.nd.own.val[dad.val]? = some o →
+      len.val = if o.nonce = 0#u64 then 78 else 86)
   len_ns : (dad.val = s.nd.own_len.val → ns.val < 8 → len.val = 86)
   len_rs : (dad.val = s.nd.own_len.val → ns.val = 8 → rs = true →
       len.val = if src = 0#u128 then 62 else 70)
@@ -781,25 +782,46 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
   have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
   by_cases h1 : dad < s.nd.own_len
   · have h1v : dad.val < s.nd.own_len.val := by scalar_tac
-    obtain ⟨i54, hi54, hi54v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := ndwire.IPV6_HEADER) (by scalar_tac))
-    obtain ⟨i78, hi78, hi78v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := i54) (y := 24#usize) (by scalar_tac))
-    have h78 : i78.val = 78 := by simp at hi78v; omega
-    refine ⟨i78, dad, ns, src, rs, { dad_run := hdad,
-                                     ns_run := hns,
-                                     assigned := hsrc,
-                                     rs_run := hrs,
-                                     len_run := ?_,
-                                     len_le := by omega,
-                                     len_dad := fun _ => h78,
-                                     len_ns := fun h => by omega,
-                                     len_rs := fun h => by omega,
-                                     len_idle := fun h => by omega,
-                                     len_zero_iff := by omega }⟩
-    unfold discovery.Link.nd_ready_len
-    rw [hdad, Std.bind_ok]
-    simp only [h1, ↓reduceIte, hi54, Std.bind_ok, hi78]
+    have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
+    obtain ⟨o, ho_idx, ho_eq⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s.nd.own.to_slice dad (by simp [Slice.length, Array.val_to_slice, hown4]; omega))
+    have ho_some : s.nd.own.val[dad.val]? = some o := by
+      rw [List.getElem?_eq_getElem (by omega)]
+      congr 1; simpa [Array.val_to_slice] using ho_eq.symm
+    obtain ⟨group, groupPost⟩ := solicited_node_spec o.address
+    obtain ⟨mac, macRun, -⟩ := group_link_spec group
+    let msg : ndwire.NdOut :=
+      { header := .NeighborSolicitation o.address
+        source := 0#u128, destination := group, «to» := mac,
+        option := if o.nonce != 0#u64 then .Nonce else .Nothing
+        anycast_at := .Never }
+    have probe : discovery.dad_probe o = ok msg := dad_probe_eq o group mac groupPost.run macRun
+    obtain ⟨packetLen, packet⟩ := ndwire_packet_len_spec msg
+    have packetSize : packetLen.val = 64 + (if o.nonce = 0#u64 then 0 else 8) := by
+      rw [packet.len_val, dad_probe_opt_len o group mac]
+      rfl
+    obtain ⟨len, sum, sumVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := HEADER) (y := packetLen) (by have := packet.len_le; scalar_tac))
+    have length : len.val = if o.nonce = 0#u64 then 78 else 86 := by
+      rw [sumVal, h14, packetSize]
+      split <;> rfl
+    have positive : 0 < len.val := by rw [length]; split <;> decide
+    refine ⟨len, dad, ns, src, rs,
+      { dad_run := hdad
+        ns_run := hns
+        assigned := hsrc
+        rs_run := hrs
+        len_run := ?_
+        len_le := ?_
+        len_dad := fun _ o' ho' => by rw [ho_some, Option.some.injEq] at ho'; rwa [← ho']
+        len_ns := fun h => by omega
+        len_rs := fun h => by omega
+        len_idle := fun h => by omega
+        len_zero_iff := by omega }⟩
+    · unfold discovery.Link.nd_ready_len
+      rw [hdad, Std.bind_ok]
+      simp only [h1, ↓reduceIte, array_as_ref_eq, Std.bind_ok, ho_idx, probe, packet.run, sum]
+    · rw [length]; split <;> decide
   · have h1v : dad.val = s.nd.own_len.val := by
       have : ¬ dad.val < s.nd.own_len.val := fun h => h1 (by scalar_tac)
       omega

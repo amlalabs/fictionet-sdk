@@ -2471,6 +2471,9 @@ def optPrefixInfo : Nat := 3
 def optRedirectedHeader : Nat := 4
 def optMtu : Nat := 5
 
+/-- Nonce option type (RFC 3971 section 5.3.2; RFC 7527 section 4.1). -/
+def optNonce : Nat := 14
+
 /-- A lifetime of the Prefix Information option: "A value of all one bits
 (0xffffffff) represents infinity" (4.6.2). -/
 inductive Lifetime where
@@ -2564,6 +2567,16 @@ def Kind.uses : Kind → List Nat
   | .neighborSolicitation => [optSourceLinkAddr]
   | .neighborAdvertisement => [optTargetLinkAddr]
   | .redirect => [optTargetLinkAddr, optRedirectedHeader]
+
+/-- Option types used under the narrow RFC 7527 Nonce delivery profile:
+when `deliverNonce` is `true`, Neighbor Solicitation additionally delivers
+option type 14 (`optNonce`) through the existing `.unrecognized 14 body`
+option shape; every other kind matches `Kind.uses`. When `deliverNonce` is
+`false`, this equals `Kind.uses`. -/
+def Kind.usesWithNonce (deliverNonce : Bool) : Kind → List Nat
+  | .neighborSolicitation =>
+    if deliverNonce then [optSourceLinkAddr, optNonce] else [optSourceLinkAddr]
+  | k => k.uses
 
 -- RFC 4861 sections 4 to 4.5, verbatim:
 --
@@ -4160,6 +4173,11 @@ any order (9). -/
 def usedOptions (m : Message) : List Option' :=
   m.options.filter fun o => m.body.kind.uses.contains o.type
 
+/-- Used options under `Kind.usesWithNonce deliverNonce`. When `deliverNonce`
+is `false`, equals `usedOptions m`. -/
+def usedOptionsWithNonce (deliverNonce : Bool) (m : Message) : List Option' :=
+  m.options.filter fun o => (m.body.kind.usesWithNonce deliverNonce).contains o.type
+
 /-- What a receiver does with a valid message. A used option that is
 malformed (see `Option'.malformed`) has no defined meaning, and RFC 4861 does
 not determine whether the message is then discarded or the option alone
@@ -4248,24 +4266,25 @@ def Receives (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Pr
             (used.filter fun o => !unusableOnEthernet o && !mustIgnore rx o && !ign o))
       ∨ (bad ∧ out = .discard)
 
-/-- Profile clause for `Receives` (`rfc/link/DEVIATIONS.md`, Departs from
-RFC 2464 section 2): filters MTU options with `mustIgnoreConfigured` instead
-of `mustIgnore`, so a link configured above 1500 accepts Router Advertisement
-MTU options up to its configured device MTU. When `rx.configuredMtu` is `none`
-or at most 1500, equivalent to canonical `Receives`. -/
-def ReceivesConfigured (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Prop :=
+/-- ND receive with the configured MTU bound and optional delivery of the
+raw DAD Nonce option on Neighbor Solicitations. -/
+def ReceivesConfiguredFor (deliverNonce : Bool) (rx : Receiver) (ip : IpFields)
+    (icmp : Bytes) (out : Outcome) : Prop :=
   rx.WellFormed ∧
   if rx.role = .router ∧ byteAt icmp 0 = Kind.redirect.type then
     out = .discard ∨ (broken rx .redirect ip icmp = [] ∧ out = .routerRedirect)
   else
   (¬ ∃ m, Valid rx ip icmp m) ∧ out = .discard
   ∨ ∃ m, Valid rx ip icmp m ∧
-      let used := usedOptions m
+      let used := usedOptionsWithNonce deliverNonce m
       let bad := used.any unusableOnEthernet
       (∃ ign : Option' → Bool, (∀ o, ign o = true → mayIgnore rx o = true)
         ∧ out = .accept m.body
             (used.filter fun o => !unusableOnEthernet o && !mustIgnoreConfigured rx o && !ign o))
       ∨ (bad ∧ out = .discard)
+
+/-- ND receive under the configured MTU profile. -/
+abbrev ReceivesConfigured := ReceivesConfiguredFor false
 
 -- RFC 4861 sections 6.2.1 to 6.2.8, verbatim:
 --

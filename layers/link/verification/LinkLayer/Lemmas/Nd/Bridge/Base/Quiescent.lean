@@ -112,10 +112,10 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | Unique =>
     rw [hv] at hv_rfc hdt_u
     have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
+      dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
       rw [h1_u32] at hv_rfc
       split_ifs at hv_rfc with hcond
-      exact hcond
+      exact ⟨by omega, hcond.2⟩
     simp only [Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
     obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
@@ -161,8 +161,8 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-       s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+       s'.nd.link_mtu, s'.nd.dad_transmits,
+       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,

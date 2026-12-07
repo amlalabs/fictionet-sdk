@@ -200,6 +200,7 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨_, -, hed⟩ := bind_ok_elim hed
     obtain ⟨_, -, hed⟩ := bind_ok_elim hed
     obtain ⟨_, -, hed⟩ := bind_ok_elim hed
+    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
     obtain ⟨_, _, -, hed⟩ := bind_pair_ok_elim hed
     obtain ⟨_, -, hed⟩ := bind_ok_elim hed
     obtain ⟨_, -, hed⟩ := bind_ok_elim hed
@@ -347,10 +348,10 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     rw [ok.injEq] at hfd; rw [← hfd]
     simpa [rsFields] using (owe_up_now_rs how).2
   have hsol_step : ∀ (st st' : ArrayLink) (t : U64) (env : ndwire.Envelope) (tgt : U128)
-      (slla : Option (Std.Array U8 6#usize)),
-      discovery.Link.solicited Mem st t env tgt slla = ok st' →
+      (read : ndwire.Read),
+      discovery.Link.solicited Mem st t env tgt read = ok st' →
       SolicitAtInv st → SolicitAtInv st' := by
-    intro st st' t env tgt slla hs hso
+    intro st st' t env tgt read hs hso
     unfold discovery.Link.solicited at hs
     obtain ⟨_, -, hs⟩ := bind_ok_elim hs
     split at hs
@@ -359,9 +360,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       obtain ⟨_, -, hs⟩ := bind_ok_elim hs
       obtain ⟨_, _, -, hs⟩ := bind_pair_ok_elim hs
       split at hs
-      · obtain ⟨_, _, -, hs⟩ := bind_pair_ok_elim hs
-        obtain ⟨⟨_, _⟩, -, hs⟩ := bind_ok_elim hs
-        obtain ⟨⟨_, _⟩, -, hs⟩ := bind_ok_elim hs
+      · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
         obtain ⟨_, -, hs⟩ := bind_ok_elim hs
         split at hs
         · exact solicitAtInv_of_rsFields (by simpa [rsFields] using hfd_rs _ _ _ hs) hso
@@ -477,7 +476,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
               match read.header with
               | .RouterSolicitation => ok (true, st4)
               | .RouterAdvertisement _ _ _ _ _ _ => do let st5 ← discovery.Link.router_advertised Mem st4 t env read; ok (true, st5)
-              | .NeighborSolicitation target => do let st5 ← discovery.Link.solicited Mem st4 t env target read.slla; ok (true, st5)
+              | .NeighborSolicitation target => do let st5 ← discovery.Link.solicited Mem st4 t env target read; ok (true, st5)
               | .NeighborAdvertisement router solicited overrides target => do let st5 ← discovery.Link.advertised Mem st4 t target (router, solicited, overrides) read.tlla; ok (true, st5)
               | .Redirect target destination => do let st5 ← discovery.Link.redirected Mem st4 t target destination read.tlla; ok (true, st5)) = ok (b, st') →
         SolicitAtInv st' := by
@@ -507,7 +506,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             rw [ok.injEq, Prod.mk.injEq] at hrb; rw [← hrb.2]; exact hra_step st4 st5 t env rd h5 hso4
           | NeighborSolicitation target =>
             rw [hh] at hrb; obtain ⟨st5, h5, hrb⟩ := bind_ok_elim hrb
-            rw [ok.injEq, Prod.mk.injEq] at hrb; rw [← hrb.2]; exact hsol_step st4 st5 t env target rd.slla h5 hso4
+            rw [ok.injEq, Prod.mk.injEq] at hrb; rw [← hrb.2]; exact hsol_step st4 st5 t env target rd h5 hso4
           | NeighborAdvertisement router solicited overrides target =>
             rw [hh] at hrb; obtain ⟨st5, h5, hrb⟩ := bind_ok_elim hrb
             rw [ok.injEq, Prod.mk.injEq] at hrb; rw [← hrb.2]

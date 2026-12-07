@@ -103,8 +103,8 @@ theorem has_tentative_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
   rw [inv.own_eq]
   constructor
   · rintro ⟨o, ho, ht⟩
-    exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩,
-      List.mem_filterMap.mpr ⟨o, ho, by simp [ht]⟩, ⟨o.dad.sent.val, o.dad.received.val⟩, rfl⟩
+    exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩,
+      List.mem_filterMap.mpr ⟨o, ho, by simp [ht]⟩, ⟨o.dad.sent.val, 0⟩, rfl⟩
   · rintro ⟨oa, hoa, d, hd⟩
     obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
     cases hs : o.state with

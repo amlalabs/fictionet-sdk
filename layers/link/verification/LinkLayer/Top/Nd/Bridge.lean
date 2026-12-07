@@ -420,15 +420,15 @@ theorem link_meets_rfc
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
-    (source : fictionet_core.entropy.NdSource)
+    (sources : fictionet_layer_link.Sources)
     (deviceMtu : Std.U32)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source deviceMtu = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig address source
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -442,6 +442,85 @@ theorem link_meets_rfc
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
-  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address source deviceMtu s₀ start (fun _ => topDeps _)
+  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
+
+/-- Bounded finite progress through the exhausted DAD nonce path: when the
+separate DAD entropy stream `s.nd.nonces` is exhausted,
+1. `new_own` succeeds in one bounded step with absent nonce (`0`) and leaves
+   `nonces` unchanged,
+2. `emit_dad` on an absent-nonce tentative entry succeeds on a 78-octet buffer
+   with empty option list `[]`, preserving `StateInv`, and
+3. once sent (`sent = 1`), `dad_done` reaches `.Unique` after `retrans_ms` while
+   any unspecified-source NS conservatively yields `.Duplicate`. -/
+theorem exhausted_dad_source_progress
+    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q)
+    (hexh : ¬ LinkEffect.Nd.CanDraw s.nd.nonces)
+    (address : U128) :
+    (∃ own s1,
+      discovery.Link.new_own Mem s s.now address false = ok (own, s1) ∧
+      own.state = .Tentative ∧
+      own.nonce = 0#u64 ∧
+      s1.nd.nonces = s.nd.nonces) ∧
+    (∀ (idx : Usize) (out : Slice U8), idx.val < s.nd.own_len.val →
+        ∀ (o : nd.Own), s.nd.own.val[idx.val]? = some o →
+        o.state = .Tentative → o.dad.sent.val < s.nd.dad_transmits.val →
+        LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o →
+        o.nonce = 0#u64 → out.val.length = 78 →
+      ∃ s' out' ip icmp r q',
+        discovery.Link.emit_dad Mem s s.now idx out = ok (s', out') ∧
+        out'.val.length = 78 ∧
+        _root_.Link.Calls.Step c q
+          (.dadNs s.now.val (ip6Of o.address) [] ip icmp r (out'.val.map _root_.Link.ofWire)) q' ∧
+        StateInv c s' q') ∧
+    (∀ (retrans last now : U64) (d : nd.Dad),
+      d.sent = 1#u32 → last.val + retrans.val ≤ now.val →
+      nd.dad_done 1#u32 retrans last now d = ok .Unique) ∧
+    (∀ (peerNonce : U64) (d : nd.Dad),
+      nd.dad_on_ns 0#u128 peerNonce 0#u64 d = ok .Duplicate) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · obtain ⟨own, s1, hnew, hspec⟩ :=
+      LinkLayerNdCore.new_own_spec s inv.medium inv.nonces address false
+    have hnd : _root_.Link.Nd.Host.NeedsDad s.nd.dad_transmits.val false = true := by
+      rw [inv.dad_one]; decide
+    simp only [hnd, ↓reduceIte] at hspec
+    obtain ⟨dl, nonce, nonces', -, hrun, hown, hs1⟩ := hspec
+    obtain ⟨h0, hnc⟩ := hrun.exhausted hexh
+    exact ⟨own, s1, hnew, by rw [hown], by rw [hown, h0], by rw [hs1, hnc]⟩
+  · intro idx out hidx o ho hst hsent href hzero hlen
+    obtain ⟨s', out', opts, ip, icmp, r, q', post⟩ :=
+      LinkLayerNdWire.emit_dad_spec inv idx out hidx o ho hst hsent href (by simpa [hzero] using hlen)
+    have hopts : opts = [] := by
+      obtain ⟨_, _, hstep⟩ := LinkStep.dadNs_iff.mp post.step
+      have he := hstep.enhanced_opts inv.enhancedDad_c
+      have hdn := (inv.own_nonce_inv idx.val hidx o ho hst).2
+      rw [hzero] at hdn; simp only [↓reduceIte] at hdn
+      rw [hdn] at he; exact he
+    subst hopts
+    exact ⟨s', out', ip, icmp, r, q', post.run, by simpa [hzero] using post.out_len, post.step, post.inv⟩
+  · intro retrans last now d hsent hle
+    obtain ⟨v, hv, hrfc⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_done_rfc 1#u32 retrans last now d)
+    have h1 : (1#u32).val = 1 := rfl
+    have hs1 : d.sent.val = 1 := by rw [hsent]; rfl
+    unfold _root_.Link.Nd.Host.dadDoneSent at hrfc
+    rw [h1, hs1] at hrfc
+    have hcond : 1 ≤ 1 ∧ last.val + retrans.val ≤ now.val := ⟨le_refl _, hle⟩
+    simp only [hcond] at hrfc
+    cases v <;> simp at hrfc
+    exact hv
+  · intro peerNonce d
+    obtain ⟨v, hv, hrfc⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_on_ns_rfc 0#u128 peerNonce 0#u64 d)
+    have hsrc : _root_.Link.Nd.ip6At (List.map _root_.Link.ofWire (Wire.beBytes 16 (0#u128).val)) 0 =
+        _root_.Link.Nd.unspecified := by
+      rw [show (0#u128).val = 0 from rfl]; decide
+    unfold _root_.Link.Nd.Host.dadOnNsNonce at hrfc
+    simp only [hsrc, ne_eq, not_true_eq_false, ↓reduceIte] at hrfc
+    by_cases hpn : peerNonce = 0#u64
+    · simp only [hpn, ↓reduceIte] at hrfc
+      cases v <;> simp at hrfc
+      exact hv
+    · simp only [hpn, ↓reduceIte] at hrfc
+      cases v <;> simp at hrfc
+      exact hv
 
 end LinkLayerNdBridge

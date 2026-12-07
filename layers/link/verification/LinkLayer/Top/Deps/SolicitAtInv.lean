@@ -505,7 +505,7 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
       obtain ⟨_, -, hres⟩ := bind_ok_elim hres
       obtain ⟨_, -, hres⟩ := bind_ok_elim hres
       obtain ⟨p22, hp22, hres⟩ := bind_ok_elim hres
-      rcases p22 with ⟨t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, i10, i11, a, e, i12, i13, w, w1, i14⟩
+      rcases p22 with ⟨t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, i10, nc, i11, a, e, i12, i13, w, w1, i14⟩
       have hrs_p : (i8, i9, i12, i13, w) = rsFields st := by
         split at hp22
         · obtain ⟨⟨_, _⟩, -, hp22⟩ := bind_ok_elim hp22
@@ -514,17 +514,17 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
           obtain ⟨_, -, hp22⟩ := bind_ok_elim hp22
           have h := ok.injEq.mp hp22
           have h1 : (i8, i9, i12, i13, w) = rsFields n1 := by
-            rcases h with ⟨-, -, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
+            rcases h with ⟨-, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
           exact h1.trans (by simpa [rsFields] using drop_router_rs hdrop)
         · have h := ok.injEq.mp hp22
-          rcases h with ⟨-, -, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
+          rcases h with ⟨-, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
       obtain ⟨r1, -, hres⟩ := bind_ok_elim hres
       exact (ih _ r1 res hres).trans hrs_p
     · rw [ok.injEq] at hres; rw [← hres]
   unfold discovery.Link.timers at h
   obtain ⟨res0, hl0, h⟩ := bind_ok_elim h
   have hn0 := Prod.mk.inj (hloop0 s 0#usize res0 hl0)
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
   obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
   have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
   rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _⟩
@@ -710,9 +710,14 @@ theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨_, -, hno⟩ := bind_ok_elim hno
     split at hno
     · obtain ⟨_, -, hno⟩ := bind_ok_elim hno
+      obtain ⟨_, n, hdn, hno⟩ := bind_pair_ok_elim hno
+      have hdn_rs : rsFields n = rsFields st.nd := by
+        unfold nd.Nd.draw_nonce at hdn
+        obtain ⟨_, _, -, hdn⟩ := bind_pair_ok_elim hdn
+        rw [ok.injEq, Prod.mk.injEq] at hdn; rw [← hdn.2]; rfl
       obtain ⟨s1, hsc, hno⟩ := bind_ok_elim hno
       rw [ok.injEq, Prod.mk.injEq] at hno; rw [← hno.2]
-      exact (schedule_now_rs hsc).2
+      exact (schedule_now_rs hsc).2.trans hdn_rs
     · rw [ok.injEq, Prod.mk.injEq] at hno; rw [← hno.2]
   unfold discovery.Link.request at h
   cases rq with

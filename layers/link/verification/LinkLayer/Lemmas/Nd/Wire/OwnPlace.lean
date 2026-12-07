@@ -120,8 +120,8 @@ theorem nd_has_tentative_iff_own {c : _root_.Link.Calls.Config} {s : ArrayLink} 
         rw [List.length_take, hown4]; omega
       have h2 := List.getElem?_eq_getElem hlen_t
       rw [h1] at h2; rw [Option.some.inj h2]; exact List.getElem_mem hlen_t
-    refine ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩, ?_,
-      ⟨o.dad.sent.val, o.dad.received.val⟩, rfl⟩
+    refine ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩, ?_,
+      ⟨o.dad.sent.val, 0⟩, rfl⟩
     rw [List.mem_filterMap]
     exact ⟨o, hmem, by simp [hst]⟩
   · rintro ⟨o, ho, d, hd⟩

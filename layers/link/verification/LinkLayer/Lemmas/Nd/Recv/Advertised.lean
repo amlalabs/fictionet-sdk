@@ -64,7 +64,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp
       (.accept (.na router solicited overrides (ip6Of target)) os))
     (htlla : tlla.map macOf = _root_.Link.Calls.tlla os) :
     ∃ s' es q', AdvertisedSpecPost c s q b router solicited overrides target tlla s' es q' := by
@@ -107,7 +107,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hstep_nd : _root_.Link.Calls.Step c q
           (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q' := by
         refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n', ?_, ?_, ?_⟩ }⟩
-        · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
+        · simp only [hcond_nd, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, and_self, ↓reduceIte]; exact hrec
         · simp only [_root_.Link.Calls.Accepts, hta.1, _root_.Link.Nd.Host.dadOnNa]
           rw [← ho_addr]; exact hends
         · simp [n', inv.ipv6_enabled]
@@ -135,7 +135,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hstep_nd : _root_.Link.Calls.Step c q
           (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q' := by
         refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
-        · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
+        · simp only [hcond_nd, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, and_self, ↓reduceIte]; exact hrec
         · simp [_root_.Link.Calls.Accepts, hta.1, hta.2]
         · simp
         · simp [q', hqat, _root_.Link.Calls.NdState.tentative, hta.1, hm_or]
@@ -201,7 +201,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp
       (.accept (.redirect (ip6Of target) (ip6Of destination)) os))
     (htlla : tlla.map macOf = _root_.Link.Calls.tlla os) :
     ∃ s' es q', RedirectedSpecPost c s q b target destination tlla s' es q' := by
@@ -375,7 +375,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         outcome := ⟨{ (q.nd.observe s.now.val (ip6Of target)
             (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
               (q.nd.cache (ip6Of target))) declined) with dest := dest_new }, ?_, by simp, ?_⟩ }⟩
-    · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
+    · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
     · rw [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation]
       refine ⟨fun hd => ?_, rfl⟩
       rw [← hrl_eq]
@@ -697,10 +697,9 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
     have hlast' : o'.last = o.last := by rw [heq]
     have href' : o'.refused = o.refused := by rw [heq]
     rw [haddr]
-    refine { sent_le := ?_, received_zero := ?_, started_le := hdi.started_le, unsent := ?_, sent_once := ?_ } <;>
+    refine { sent_le := ?_, started_le := hdi.started_le, unsent := ?_, sent_once := ?_ } <;>
       (try rw [hsent']) <;> (try rw [hlast'])
     · exact hdi.sent_le
-    · exact hdi.received_zero
     · intro hs0
       refine ⟨(hdi.unsent hs0).1, ?_⟩
       rw [hdl]

@@ -21,7 +21,7 @@ inductive SpecPart where
   | ndCache | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
   | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndRs | ndRas
   | ndEnabled | ndOwedUp | ndIpv6Disabled | ndRetransChangedAt | ndDadFinished
-  | ndMissedDeadline | ndDadRefused
+  | ndMissedDeadline | ndDadRefused | ndDadNonce
   deriving DecidableEq, Repr
 
 /-- `q'` keeps part `p` of `q`. -/
@@ -55,6 +55,7 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .ndDadFinished, q, q' => q'.nd.dadFinished = q.nd.dadFinished
   | .ndMissedDeadline, q, q' => q'.nd.missedDeadline = q.nd.missedDeadline
   | .ndDadRefused, q, q' => q'.nd.dadRefused = q.nd.dadRefused
+  | .ndDadNonce, q, q' => q'.nd.dadNonce = q.nd.dadNonce
 
 /-- Every part in `ps` is kept from `q` to `q'`. -/
 def SpecAgree (ps : List SpecPart) (q q' : _root_.Link.Calls.State) : Prop :=

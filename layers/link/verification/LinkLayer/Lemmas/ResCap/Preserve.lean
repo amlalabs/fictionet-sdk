@@ -465,6 +465,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
+        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
         obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed; simp only [uncurry_apply_pair] at hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed

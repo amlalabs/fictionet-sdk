@@ -123,7 +123,7 @@ theorem emit_ns_spec
         fun hm => by rw [isMulticast_ip6Of, decide_eq_true_eq] at hm; exact False.elim (hnm hm)⟩
     | _ => exact False.elim hact_props
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none
+    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl)
       (by simp [msg, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, hlen])
       hdst_ok.2.2.2
       (fun h => by simp [msg] at h)
@@ -487,7 +487,7 @@ theorem emit_rs_spec
     by_cases h0 : src = 0#u128 <;>
       simp [h0, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen]
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none hlen_msg
+    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl) hlen_msg
       (fun _ => hmacArr_eq)
       (fun h => by dsimp only [msg, opt] at h; split at h <;> cases h)
       (by

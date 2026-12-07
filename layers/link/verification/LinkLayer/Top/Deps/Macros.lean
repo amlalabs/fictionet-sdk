@@ -188,6 +188,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
       true
       true
       ($deviceMtu)
+      true
       true)
 
 local macro "validCfg!" config:term:max : term =>
@@ -232,10 +233,10 @@ theorem linkReading_macro_eq : linkReading! = linkReading := by
 
 /-- When `config` exceeds the fixed `Arrays` arena capacities, `Link.new` returns `ok none`. -/
 theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32)
     (hbad : ¬ validCfg! config) :
-    fictionet_layer_link.Link.new Mem config arenas .Ethernet address source deviceMtu = ok none := by
+    fictionet_layer_link.Link.new Mem config arenas .Ethernet address sources deviceMtu = ok none := by
   have halo : ∀ x : Usize, ∃ y, memory.at_least_one x = ok y ∧
       (x.val = 0 → y.val = 1) ∧ (x.val ≠ 0 → y = x) := by
     intro x
@@ -311,7 +312,7 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
               · have h6 : ¬ n4.val ≤ 8 := fun hle =>
                   hbad_l ⟨by omega, by omega, by omega, by omega, by omega, by omega, hle⟩
                 simp [h1, h2, h3, h4, h5, h5', h6]
-  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source deviceMtu none).mpr
+  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources deviceMtu none).mpr
     (.unfit hlay hfit_false)
 
 /-! ## Section 2: Core `Runs`, `Kept`, `Clock`, `CleanAt`, `TopExtra`, and `TopRel` lemmas -/
@@ -437,7 +438,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     | withdraw _ => subst hs; rfl
   | request t _ _ _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
-    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact ⟨hle, rfl⟩
+    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩ <;> exact ⟨hle, rfl⟩
   | confirm t _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
     rcases hrest with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;> exact ⟨hle, rfl⟩

@@ -30,53 +30,11 @@ theorem ndwire_write_spec
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize) (p : Slice U8)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)
     (hwf : s.WellFormedUpTo maxMtu)
-    (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
+    (hmac : out.option = .Source ∨ out.option = .Target →
+      link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk_opt : out.option = .Target → (LinkNdEmitRfc.kindOf out.header) = .neighborAdvertisement)
     (hlen : p.val.length = 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out)
-    (hspec_ok :
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
-      let opts := optRawList out link
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ s.linkMtu ∧
-      match LinkNdEmitRfc.bodyOf out.header with
-      | .rs =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, s.assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        (s.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ s.dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        s.assigned ip.src ∧
-        (router = true ↔ s.role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        match cause with
-        | .answers nsIp ns =>
-          _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-          _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
-          ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
-          solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
-          target = _root_.Link.Nd.ip6At ns 8 ∧
-          (s.assigned (_root_.Link.Nd.ip6At ns 8) ∨ s.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
-          ¬ s.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
-          (_root_.Link.Nd.isMulticast nsIp.dst →
-            _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-          (s.proxied target → override = false)
-        | _ => False
-      | _ => False) :
+    (hspec_ok : WritePreconditions out link s cause) :
     let ip : _root_.Link.Nd.IpFields :=
       ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
     ∃ (p' : Slice U8) (W : List U8),
@@ -325,55 +283,13 @@ of length `14 + packet_len msg` produces bytes satisfying `Link.Nd.EncodesInEthe
 theorem ndwire_write_eth_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (data : Std.Array U8 6#usize)
+    (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
     (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
     (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
       macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
     (hk_opt : msg.option = .Target → (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
-    (hspec_ok :
-      let snd := q.nd.sender c
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
-      let opts := optRawList msg s.address
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg ≤ snd.linkMtu ∧
-      match LinkNdEmitRfc.bodyOf msg.header with
-      | .rs =>
-        (snd.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, snd.assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        (snd.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ snd.dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        snd.assigned ip.src ∧
-        (router = true ↔ snd.role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        match cause with
-        | .answers nsIp ns =>
-          _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-          _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
-          ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
-          solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
-          target = _root_.Link.Nd.ip6At ns 8 ∧
-          (snd.assigned (_root_.Link.Nd.ip6At ns 8) ∨ snd.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
-          ¬ snd.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
-          (_root_.Link.Nd.isMulticast nsIp.dst →
-            _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-          (snd.proxied target → override = false)
-        | _ => False
-      | _ => False) :
+    (hspec_ok : WritePreconditions msg data (q.nd.sender c) cause) :
     let ip : _root_.Link.Nd.IpFields :=
       ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
     ∃ (out' : Slice U8) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request),
@@ -382,14 +298,14 @@ theorem ndwire_write_eth_spec
         let (sl, back) ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER }
-        let sl1 ← ndwire.write msg s.address sl
+        let sl1 ← ndwire.write msg data sl
         ok (back sl1)) = ok out' ∧
       out'.val.length = out.val.length ∧
       r.dst = macOf msg.to ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
       _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
-        (optRawList msg s.address) ip icmp r (out'.val.map _root_.Link.ofWire) := by
+        (optRawList msg data) ip icmp r (out'.val.map _root_.Link.ofWire) := by
   intro ip
   have hwf := sender_wellFormed inv
   have hmac : s.address.val.map _root_.Link.ofWire = (q.nd.sender c).mac.toList := by
@@ -409,7 +325,7 @@ theorem ndwire_write_eth_spec
   have hsl_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
     rw [hslv, List.length_drop, hout1_len, hlen]; simp [HEADER]; omega
   obtain ⟨sl1, W, hsl1, hsl1_len, hWlen, henc, hpm⟩ :=
-    ndwire_write_spec msg s.address sl (q.nd.sender c) cause hwf hmac hk_opt hsl_len hspec_ok
+    ndwire_write_spec msg data sl (q.nd.sender c) cause hwf (fun kind => hdata kind ▸ hmac) hk_opt hsl_len hspec_ok
   let out' := back sl1
   have hout'v : out'.val = msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val ++ sl1.val := by
     rw [hback sl1]
@@ -441,7 +357,7 @@ theorem ndwire_write_eth_spec
         let (sl', back') ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1' { start := HEADER }
-        let sl1' ← ndwire.write msg s.address sl'
+        let sl1' ← ndwire.write msg data sl'
         ok (back' sl1')) = ok out' := by
     have hidx' : core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
@@ -460,7 +376,7 @@ theorem ndwire_write_eth_spec
   have hfl_bounds : 8 ≤ (LinkNdEmitRfc.kindOf msg.header).fixedLen ∧
       (LinkNdEmitRfc.kindOf msg.header).fixedLen ≤ 40 := by
     cases msg.header <;> simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]
-  have hopt_le : optLen msg ≤ 8 := by unfold optLen; cases msg.option <;> decide
+  have hopt_le : optLen msg ≤ 8 := by unfold optLen; cases msg.option <;> simp
   have hpkt_len : pkt.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
     simp only [pkt, List.length_map, hsl1_len, hsl_len]
   refine ⟨c.station.recog.station_individual, (fun _ h => by cases h), ?_, ?_,
@@ -485,56 +401,14 @@ theorem ndwire_write_eth_spec
 theorem ndwire_write_eth_parts
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (data : Std.Array U8 6#usize)
+    (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
     (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
     (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
       macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
     (hk_opt : msg.option = .Target →
       (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
-    (hspec_ok :
-      let snd := q.nd.sender c
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
-      let opts := optRawList msg s.address
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg ≤ snd.linkMtu ∧
-      match LinkNdEmitRfc.bodyOf msg.header with
-      | .rs =>
-        (snd.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, snd.assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        (snd.assigned ip.src ∨ (_root_.Link.Nd.isUnspecified ip.src ∧ snd.dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        snd.assigned ip.src ∧
-        (router = true ↔ snd.role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        match cause with
-        | .answers nsIp ns =>
-          _root_.Link.byteAt ns 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-          _root_.Link.Nd.commonBroken .neighborSolicitation nsIp ns = [] ∧
-          ip.dst = (if _root_.Link.Nd.isUnspecified nsIp.src then _root_.Link.Nd.allNodes else nsIp.src) ∧
-          solicited = !_root_.Link.Nd.isUnspecified nsIp.src ∧
-          target = _root_.Link.Nd.ip6At ns 8 ∧
-          (snd.assigned (_root_.Link.Nd.ip6At ns 8) ∨ snd.proxied (_root_.Link.Nd.ip6At ns 8)) ∧
-          ¬ snd.dadInProgress (_root_.Link.Nd.ip6At ns 8) ∧
-          (_root_.Link.Nd.isMulticast nsIp.dst →
-            _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-          (snd.proxied target → override = false)
-        | _ => False
-      | _ => False) :
+    (hspec_ok : WritePreconditions msg data (q.nd.sender c) cause) :
     let ip : _root_.Link.Nd.IpFields :=
       ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
     ∃ (out1 sl : Slice U8) (back : Slice U8 → Slice U8) (sl1 : Slice U8)
@@ -542,16 +416,16 @@ theorem ndwire_write_eth_parts
       write_header out msg.to s.address IPV6 = ok out1 ∧
       core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) ∧
-      ndwire.write msg s.address sl = ok sl1 ∧
+      ndwire.write msg data sl = ok sl1 ∧
       (back sl1).val.length = out.val.length ∧
       r.dst = macOf msg.to ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
       _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
-        (optRawList msg s.address) ip icmp r ((back sl1).val.map _root_.Link.ofWire) := by
+        (optRawList msg data) ip icmp r ((back sl1).val.map _root_.Link.ofWire) := by
   intro ip
   obtain ⟨out', icmp, r, hrun, hout'_len, hrdst, hrsrc, hrtag, henc⟩ :=
-    ndwire_write_eth_spec inv msg out cause hlen hmcast_to hk_opt hspec_ok
+    ndwire_write_eth_spec inv msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
   obtain ⟨out1, hout1, hout1v, hout1_len⟩ := write_header_spec out msg.to s.address IPV6
     (by simp only [Slice.length]; omega)
   obtain ⟨⟨sl, back⟩, hidx, hslv, hsl_len, hback⟩ := LinkStationSend.ok_of_spec
@@ -564,8 +438,8 @@ theorem ndwire_write_eth_parts
     simp only [Slice.length] at hout1_len
     rw [hslv, List.length_drop, hout1_len, h14]; omega
   obtain ⟨sl1, W, hsl1, -, -, -, -⟩ :=
-    ndwire_write_spec msg s.address sl (q.nd.sender c) cause (sender_wellFormed inv)
-      (by rw [← macOf_toList, ← inv.station_mac]; rfl) hk_opt hsl_val_len hspec_ok
+    ndwire_write_spec msg data sl (q.nd.sender c) cause (sender_wellFormed inv)
+      (fun kind => by rw [hdata kind, ← macOf_toList, ← inv.station_mac]; rfl) hk_opt hsl_val_len hspec_ok
   rw [hout1, Std.bind_ok, hidx', bind_pair_ok, hsl1, Std.bind_ok, ok.injEq] at hrun
   subst hrun
   exact ⟨out1, sl, back, sl1, icmp, r, hout1, hidx', hsl1, hout'_len, hrdst, hrsrc, hrtag, henc⟩

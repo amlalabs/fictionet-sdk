@@ -117,7 +117,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | address4 rq =>
     cases rq <;> rw [hstep]; split_ifs <;> exact le_refl _
   | request _ _ _ _ =>
-    obtain ⟨_, _, _, ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩⟩ := hstep
+    obtain ⟨_, _, _, ⟨_, _, _, hq'⟩ | ⟨_, _, _, _, _, hq'⟩⟩ := hstep
     · rw [hq']
     · rw [hq']; dsimp only; split_ifs <;> simp
   | confirm _ _ =>

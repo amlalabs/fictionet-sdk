@@ -483,7 +483,6 @@ clock `now`, `RetransTimer` `retrans`, and the RFC record's `started` and
 `dadTimes` at the address). -/
 structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List Nat) (o : nd.Own) : Prop where
   sent_le : o.dad.sent.val ≤ 1
-  received_zero : o.dad.received = 0#u32
   started_le : started ≤ now
   unsent : o.dad.sent.val = 0 → times = [] ∧
     o.deadline.val = activeAt (max started (ownRetryAt o retrans))
@@ -526,7 +525,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
   loopback_c : c.loopback = false
-  loopback_s : s.nd.loopback = .No
+  enhancedDad_c : c.enhancedDad = true
   timerSlack_eq : c.timerSlack = 1000
   bareIp_false : c.bareIp = false
   maxAddrs4_eq : c.maxAddrs4 = some 4
@@ -611,7 +610,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   own_eq : q.nd.own =
     (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
       match o.state with
-      | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+      | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
       | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
       | .Duplicate => none
   dups_mem : ∀ a : _root_.Link.Nd.Ip6, (∃ d, (a, d) ∈ q.dups) ↔
@@ -625,6 +624,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       (match o.refused with | .Never => none | .At t => some t.val) ∧
     (∀ t : U64, o.refused = .At t →
       o.dad.sent.val = 0 ∧ q.nd.started (ip6Of o.address) ≤ t.val ∧ t.val ≤ s.now.val)
+  own_nonce_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+    o.state = .Tentative →
+    o.nonce.val < 2 ^ 48 ∧
+    q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
   -- 8. ND Neighbor Cache & NsSpacing
   active_count_le : activeCount s.nd.cache.val ≤ 8
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
@@ -705,8 +708,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
-  -- 14. Neighbor Discovery's random stream is a well-formed ChaCha20 stream
+  -- 14. Neighbor Discovery's random and DAD nonce streams are well-formed ChaCha20 streams
   random : LinkEffect.Nd.StreamOk s.nd.random
+  nonces : LinkEffect.Nd.StreamOk s.nd.nonces
 
 /-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
 theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}

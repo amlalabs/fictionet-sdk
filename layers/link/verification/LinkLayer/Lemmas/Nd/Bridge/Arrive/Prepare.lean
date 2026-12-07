@@ -56,33 +56,6 @@ theorem eth_receives_ok_det {b : _root_.Link.Bytes} {f1 f2 : _root_.Link.Eth.Fra
     f1 = f2 := by
   exact _root_.Link.Eth.Receives.ok_unique h1 h2
 
-/-- Every `Owed` item has a valid frame length `Link.owed_len_of Mem o = ok len`. -/
-private theorem owed_len_of_ok (o : Owed) : ∃ len : Usize, Link.owed_len_of Mem o = ok len := by
-  unfold Link.owed_len_of
-  cases o with
-  | Arp _ => exact ⟨MIN_FRAME, rfl⟩
-  | Nd out =>
-    unfold ndwire.packet_len
-    have hopt : ∃ op : Usize, (match out.option with
-        | .Nothing => ok 0#usize | .Source => ok 8#usize | .Target => ok 8#usize) = ok op ∧ op.val ≤ 8 := by
-      cases out.option <;> exact ⟨_, rfl, by decide⟩
-    have hfix : ∃ fl : Usize, ndwire.fixed_len out.header = ok fl ∧ fl.val ≤ 40 := by
-      unfold ndwire.fixed_len; cases out.header <;> exact ⟨_, rfl, by decide⟩
-    obtain ⟨op, hop, hop_le⟩ := hopt
-    obtain ⟨fl, hfl, hfl_le⟩ := hfix
-    obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := fl) (by simp [ndwire.IPV6_HEADER]; scalar_tac))
-    obtain ⟨i2, hi2, hi2v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := i1) (y := op) (by have : i1.val = 40 + fl.val := (by simpa [ndwire.IPV6_HEADER] using hi1v); scalar_tac))
-    obtain ⟨i3, hi3, -⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := i2)
-        (by have : i2.val = i1.val + op.val := by simpa using hi2v
-            have : i1.val = 40 + fl.val := by simpa [ndwire.IPV6_HEADER] using hi1v
-            simp [HEADER]; scalar_tac))
-    refine ⟨i3, ?_⟩
-    cases ho : out.option <;> simp only [ho, ok.injEq] at hop <;> subst hop <;>
-      simp only [ho, Std.bind_ok, hfl, hi1, hi2, hi3]
-
 /-- Direct readback of `prepare`'s actual post-timer and post-prune prefix states
 (`advance` → due `timers` → `if owed_len > 0 then prune_owed else ok`), with zero clock-margin
 assumptions. -/
@@ -163,24 +136,24 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
     · rw [hready_eq] at hpos; simp at hpos
     · have hlen_gt : len > 0#usize := hlen_pos
       exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
-        prepared (.nd settle hready_eq hdue hlen_ok hlen_gt)⟩
+        prepared (.nd settle hready_eq hdue lenPost.len_run hlen_gt)⟩
     · have hnot_lt_arp : ¬ (s1.now < s_p'.arp_due) := by
         intro hlt
         have h1 : s1.now.val < s_p'.arp_due.val := hlt
         have h2 : s_p'.arp_due.val ≤ s1.now.val := harp
         omega
       by_cases hdue : s1.now ≥ s_p'.due
-      · obtain ⟨len, _, _, _, _, _, _, _, _, hlen_ok, -⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
+      · obtain ⟨len, _, _, _, _, lenPost⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
         by_cases hpos : len > 0#usize
         · exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
-            prepared (.nd settle hready_eq hdue hlen_ok hpos)⟩
+            prepared (.nd settle hready_eq hdue lenPost.len_run hpos)⟩
         · obtain ⟨due, hdue_ok, -, -⟩ := LinkLayerNdCore.next_due_spec s_p' inv_p.own_len_le
           have hreq' : Link.request_header Mem { s_p' with due := due } = ok (some hd, s_req) := by
             dsimp only at hreq
             rw [ite_eq_left hdue, hdue_ok, Std.bind_ok] at hreq
             exact hreq
           exact ⟨hd, s_req,
-            prepared (.due settle hready_eq hdue hlen_ok hpos hdue_ok (.request hnot_lt_arp hreq'))⟩
+            prepared (.due settle hready_eq hdue lenPost.len_run hpos hdue_ok (.request hnot_lt_arp hreq'))⟩
       · have hreq' : Link.request_header Mem s_p' = ok (some hd, s_req) := by
           dsimp only at hreq
           rw [ite_eq_right hdue] at hreq
@@ -189,8 +162,8 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
   · obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s_p'.owed.to_slice s_p'.owed_start
         (by simp [Slice.length, Array.val_to_slice]; exact inv_p.owed_start_lt))
-    obtain ⟨len, hlen⟩ := owed_len_of_ok o
+    obtain ⟨len, lenPost⟩ := owed_len_of_spec o
     refine ⟨{ len := len, requested := (), least := 0#usize }, s_p', ?_⟩
-    exact prepared (.owed settle hready_eq (mem_owed_ref s_p'.owed) ho hlen)
+    exact prepared (.owed settle hready_eq (mem_owed_ref s_p'.owed) ho lenPost.run)
 
 end LinkLayerNdBridge

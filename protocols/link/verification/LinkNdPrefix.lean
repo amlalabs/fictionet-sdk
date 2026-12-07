@@ -78,7 +78,7 @@ theorem malformed_prefix_rejected (info : ndp.PrefixInformation)
       (.PrefixInformation info) = ok (.Err .OptionLength) := by
   have large : info.prefix_len > 128#u8 := by scalar_tac
   simp [ndp.received_option, large, LinkNdOptions.uses_option_spec,
-    LinkNdOptions.headerKind, Link.Nd.Kind.uses, Link.Nd.optPrefixInfo,
+    LinkNdOptions.headerKind, Link.Nd.Kind.usesWithNonce, Link.Nd.Kind.uses, Link.Nd.optPrefixInfo,
     ndp.option.PREFIX_INFORMATION]
 
 end LinkNdPrefix

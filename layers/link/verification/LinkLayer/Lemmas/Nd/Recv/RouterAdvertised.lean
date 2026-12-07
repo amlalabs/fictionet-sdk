@@ -58,7 +58,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
     (hip_src : ip.src = ip6Of env.source)
     (hrd_hdr : rd.header = .RouterAdvertisement hop managed other lifetime reachable_time retrans_timer)
-    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp
       (.accept (LinkNdValidate.bodyView rd.header) os))
     (hslla : rd.slla.map macOf = _root_.Link.Calls.slla os)
     (hmtu_bound : rd.mtu ≠ 0#u32 → 1280 ≤ rd.mtu.val ∧ rd.mtu.val ≤ c.station.deviceMtu)
@@ -66,7 +66,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       (_root_.Link.Calls.mtus os).foldl (fun m x => if 1280 ≤ x ∧ x ≤ c.station.deviceMtu then x else m) cur =
         if rd.mtu = 0#u32 then cur else rd.mtu.val) :
     ∃ s' es q', RouterAdvertisedSpecPost c s q b env rd s' es q' := by
-  have hrec' : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
+  have hrec' : _root_.Link.Nd.ReceivesConfiguredFor true (q.nd.rx c s.now.val) ip icmp
       (.accept (.ra (if hop.val = 0 then none else some hop.val) managed other lifetime.val
         (if reachable_time.val = 0 then none else some reachable_time.val)
         (if retrans_timer.val = 0 then none else some retrans_timer.val)) os) := by
@@ -135,7 +135,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       s1.nd.solicit_at = s.nd.solicit_at ∧ s1.nd.solicitations = s.nd.solicitations ∧
       s1.nd.enabled = s.nd.enabled ∧ s1.nd.enabled_at = s.nd.enabled_at ∧
       s1.nd.rs_delay = s.nd.rs_delay ∧ s1.nd.last_rs = s.nd.last_rs ∧
-      s1.nd.dad_transmits = s.nd.dad_transmits ∧ s1.nd.loopback = s.nd.loopback ∧
+      s1.nd.dad_transmits = s.nd.dad_transmits ∧ s1.nd.nonces = s.nd.nonces ∧
       s1.nd.dest_next = s.nd.dest_next := by
     rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hlive1 : ∀ r ∈ s1.nd.routers.val, r.address ≠ 0#u128 → s1.now.val < r.since.val + r.lifetime_ms.val := by
@@ -552,9 +552,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       let q_nd : _root_.Link.Calls.State := { q with nd := { n_nd with missedDeadline := m0 } }
       have hstep_nd : _root_.Link.Calls.Step c q ev_nd q_nd := by
         refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨n_nd, ?_, ?_, ?_⟩ }⟩
-        · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
+        · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
         · simp only [hrd_hdr, LinkNdValidate.bodyView, _root_.Link.Calls.Accepts,
-            inv.configured_mtu_bound, ↓reduceIte]
+            inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, ↓reduceIte]
           refine ⟨reach_new.val, vars', hbase_match ▸ hreach_rok, deviceMtuMatch ▸ hvars'_eq, ?_⟩
           rw [_root_.Link.Calls.NdState.WithObservation]
           refine ⟨canDecline, ?_⟩
@@ -671,7 +671,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           | send => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ <;> (rw [hq]; exact hmev_t)
           | router => rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq]; exact hmev_t)
         have hqev_at : q_ev.at s.now.val = q_ev := state_at_eq (by rw [hqev_arp, inv.clock_eq])
-        have hqev_rec : _root_.Link.Nd.ReceivesConfigured (q_ev.nd.rx c s.now.val) ip icmp
+        have hqev_rec : _root_.Link.Nd.ReceivesConfiguredFor true (q_ev.nd.rx c s.now.val) ip icmp
             (.accept (LinkNdValidate.bodyView rd.header) os) := by
           have hrx_parts : (q_ev.nd.rx c s.now.val).role = (q.nd.rx c s.now.val).role ∧
               (q_ev.nd.rx c s.now.val).valid = (q.nd.rx c s.now.val).valid ∧
@@ -724,9 +724,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         let q_nd_ev : _root_.Link.Calls.State := { q_ev with nd := { n_nd_ev with missedDeadline := m_nd } }
         have hstep_nd_ev : _root_.Link.Calls.Step c q_ev ev_nd q_nd_ev := by
           refine LinkStep.nd_iff.mpr ⟨m_nd, { clock_le := by rw [hqev_arp, inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm_nd, outcome := ⟨n_nd_ev, ?_, ?_, ?_⟩ }⟩
-          · simp only [hqev_dis, inv.ipv6_enabled, hqev_own, hident, hnlb, hnmc, and_self, inv.configured_mtu_bound, ↓reduceIte]; exact hqev_rec
+          · simp only [hqev_dis, inv.ipv6_enabled, hqev_own, hident, hnlb, hnmc, and_self, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, ↓reduceIte]; exact hqev_rec
           · simp only [hrd_hdr, LinkNdValidate.bodyView, _root_.Link.Calls.Accepts,
-              inv.configured_mtu_bound, _root_.Link.Calls.NdState.WithObservation, _root_.Link.Calls.NdState.observe,
+              inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, _root_.Link.Calls.NdState.WithObservation, _root_.Link.Calls.NdState.observe,
               Bool.false_eq_true, false_implies, true_and, ↓reduceIte]
             refine ⟨reach_new.val, vars', by rw [hqev_vars]; exact hbase_match ▸ hreach_rok,
               by rw [hqev_vars, ← deviceMtuMatch]; exact hvars'_eq, ?_⟩
@@ -921,12 +921,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           rw [heq]
       have hown_fm : (sf.nd.own.val.take sf.nd.own_len.val).filterMap ((fun o =>
             match o.state with
-            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
             | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
             | .Duplicate => none) : nd.Own → Option _root_.Link.Nd.Host.OwnAddress) =
           (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).filterMap ((fun o =>
             match o.state with
-            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
             | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
             | .Duplicate => none) : nd.Own → Option _root_.Link.Nd.Host.OwnAddress) := by
         have hlen_t : (sf.nd.own.val.take sf.nd.own_len.val).length =
@@ -940,12 +940,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               (l1[i]'h1).dad = (l2[i]'h2).dad) →
             l1.filterMap ((fun o =>
               match o.state with
-              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
               | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
               | .Duplicate => none) : nd.Own → Option _root_.Link.Nd.Host.OwnAddress) =
             l2.filterMap ((fun o =>
               match o.state with
-              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
               | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
               | .Duplicate => none) : nd.Own → Option _root_.Link.Nd.Host.OwnAddress) := by
           intro l1
@@ -1070,7 +1070,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rw [heq]; exact ⟨rfl, rfl⟩
       have hnow_eq : sf.now = s.now := hsf_f.keeps.now.trans (by rw [hs1_rl_eq]; exact hs1_now)
       refine
-        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
+        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
           (by frame_same using hsf_f.keeps)
           (by frame_same [hq1_rl_eq, hq1_rd.2.2.2.1])
           (by
@@ -1082,8 +1082,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             case stationBroadcasts =>
               rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4, hbcl4]
               exact inv1_rl.station_broadcasts
-            case loopbackS =>
-              exact hsf_f.keeps.nd_loopback.trans inv1_rl.loopback_s
             case owedStartLt =>
               rw [hsf_f.keeps.owed_start]; exact inv1_rl.owed_start_lt
             case owedLenLe =>
@@ -1166,6 +1164,13 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               exact (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
                   hsf_f.keeps.now hsf_f.nd_retrans_ms rfl rfl rfl
                   hown_get).2
+            case ownNonceInv =>
+              intro i hi o' ho' htent'
+              rw [hown_len_eq] at hi
+              have hi4 : i < 4 := by have := inv1_rl.own_len_le; omega
+              obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 o' ho'
+              rw [heq] at htent' ⊢
+              exact inv1_rl.own_nonce_inv i hi o ho htent'
             case activeCountLt =>
               unfold activeCount
               rw [hcache_equiv _ (fun _ _ => rfl)]

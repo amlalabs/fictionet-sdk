@@ -164,8 +164,11 @@ one the Rust constructor builds from its configuration.
   defaults and RFC 2464 section 2's MTU.
 * `transmits`: optional. 1 on Ethernet (the default); 0 on a bare IP medium,
   which carries no Neighbor Discovery: RFC 4862 sections 5.1 and 5.4 below.
-* `loopback`: from the configuration (`Nd.loopback = No`: the medium does
-  not loop back the host's own multicast).
+* `loopback`: from the configuration (false: the host uses enhanced
+  Duplicate Address Detection nonces rather than a multicast loopback flag).
+* `enhancedDad`: from the configuration (true: enhanced Duplicate Address
+  Detection with a six-octet Nonce option per test, as documented in
+  `rfc/link/DEVIATIONS.md`).
 * `timerSlack`: from the configuration (the reading's scheduling slack past
   an RFC deadline; not an RFC value).
 * `maxAddrs4`, `maxAddrs6`: from the configuration (`ADDRESSES = 4`).
@@ -252,7 +255,8 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     answerOnlyKnownNs := true
     allowClaimEviction := true
     deviceMtu := deviceMtu.val
-    configuredMtuBound := true }
+    configuredMtuBound := true
+    enhancedDad := true }
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
@@ -260,7 +264,7 @@ attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.maxOwedUp Link.Calls.Config.maxResolutionOwedUp
   Link.Calls.Config.supportsLifetimes Link.Calls.Config.unreachableMs
   Link.Calls.Config.answerOnlyKnownNs Link.Calls.Config.allowClaimEviction
-  Link.Calls.Config.deviceMtu Link.Calls.Config.configuredMtuBound
+  Link.Calls.Config.deviceMtu Link.Calls.Config.configuredMtuBound Link.Calls.Config.enhancedDad
 
 /-- The reading tests each tentative address with one solicitation on
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor

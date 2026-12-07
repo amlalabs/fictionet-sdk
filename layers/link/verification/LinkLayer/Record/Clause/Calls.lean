@@ -89,8 +89,8 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
   receives :
     (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
-          if c.configuredMtuBound = true then
-            Nd.ReceivesConfigured (q.nd.rx c t) ip icmp out
+          if c.configuredMtuBound || c.enhancedDad then
+            Nd.ReceivesConfiguredFor c.enhancedDad (q.nd.rx c t) ip icmp out
           else
             Nd.Receives (q.nd.rx c t) ip icmp out
         else out = .discard)
@@ -255,6 +255,11 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
     | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a); due ≤ t
   src_eq : ip.src = unspecified
   dst_eq : ip.dst = solicitedNode a
+  enhanced_opts :
+    c.enhancedDad = true →
+      opts = match q.nd.dadNonce a with
+        | some n => [nonceRawOption n]
+        | none => []
   encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
@@ -266,10 +271,10 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
 theorem dadNs_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {opts : List RawOption} {ip : IpFields} {icmp : Bytes} {r : Request} {w : Bytes} :
     Link.Calls.Step c q (.dadNs t a opts ip icmp r w) q' ↔ ∃ d m, DadNs c q t a opts ip icmp r w d m q' := by
   constructor
-  · rintro ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, h8, m, h9, h10⟩
-    exact ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩⟩
-  · rintro ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩⟩
-    exact ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, h8, m, h9, h10⟩
+  · rintro ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, hopt, h8, m, h9, h10⟩
+    exact ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, hopt, h8, h9, h10⟩⟩
+  · rintro ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, hopt, h8, h9, h10⟩⟩
+    exact ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, hopt, h8, m, h9, h10⟩
 
 /-- The facts of `Link.Calls.Step` at `.dadEnd`, by name. -/
 structure DadEnd (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (d : Dad) (n' : NdState) (m : Bool) (q' : Link.Calls.State) : Prop where

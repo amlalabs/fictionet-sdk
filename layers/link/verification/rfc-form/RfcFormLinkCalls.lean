@@ -130,6 +130,10 @@ structure Config where
   device MTU bound (`Nd.ReceivesConfigured` and `raVariables ... c.deviceMtu`)
   rather than canonical 1500 (`rfc/link/DEVIATIONS.md`). -/
   configuredMtuBound : Bool := false
+  /-- Whether enhanced Duplicate Address Detection with a six-octet Nonce
+  option is enabled (`rfc/link/DEVIATIONS.md`; RFC 7527 section 4.1). When
+  `false`, canonical RFC 4861/4862 reception and DAD apply verbatim. -/
+  enhancedDad : Bool := false
 
 /-- The capacity available to a terminal address-resolution notice. -/
 def Config.resolutionOwedUp (c : Config) : Option Nat :=
@@ -260,6 +264,9 @@ structure NdState where
   /-- When the layer below last refused each tentative address's Duplicate
   Address Detection solicitation since the address was installed. -/
   dadRefused : Ip6 → Option Nat := fun _ => none
+  /-- Per-address six-octet nonce drawn when each tentative address began
+  Duplicate Address Detection (`none` when absent or exhausted). -/
+  dadNonce : Ip6 → Option Nat := fun _ => none
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -563,10 +570,15 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes)
     match n.test target with
     | some d =>
       if declined then False else
-      let r := dadOnNs c.loopback ip.src d
-      match r.2 with
-      | .pending => n' = n.setTest target r.1
-      | v => (n.setTest target r.1).Ends c target v n'
+      if c.enhancedDad then
+        match dadOnNsNonce ip.src (firstNonceSix os) (n.dadNonce target) d.sent with
+        | .pending => n' = n
+        | v => n.Ends c target v n'
+      else
+        let r := dadOnNs c.loopback ip.src d
+        match r.2 with
+        | .pending => n' = n.setTest target r.1
+        | v => (n.setTest target r.1).Ends c target v n'
     | none =>
       if n.assigned target then
         n.WithObservation c t ip.src (nsLearn ip.src (slla os) (n.cache ip.src)) declined fun n1 =>
@@ -1126,8 +1138,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
-          if c.configuredMtuBound then
-            Nd.ReceivesConfigured (q.nd.rx c t) ip icmp out
+          if c.configuredMtuBound || c.enhancedDad then
+            Nd.ReceivesConfiguredFor c.enhancedDad (q.nd.rx c t) ip icmp out
           else
             Nd.Receives (q.nd.rx c t) ip icmp out
         else out = .discard) ∧
@@ -1204,6 +1216,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a)
       due ≤ t ∧
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
+      (c.enhancedDad = true →
+        opts = match q.nd.dadNonce a with
+          | some n => [nonceRawOption n]
+          | none => []) ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
@@ -1357,34 +1373,40 @@ def Step (c : Config) (q : State) : Ev → State → Prop
               (q.nd.own.any fun o => o.address.toList == a) = true ∨
               (q.dups.any fun d => d.1.toList == a) = true)
          | .withdraw _ => True) ∧
-        q' = { q.at t with
-          dups := match rq with
-            | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
-          nd := { q.nd with
-            own := own'
-            owedNa := filterAssignedNa own' (match rq with
-              | .install a anycast .. =>
-                  q.nd.owedNa.filter fun s =>
-                    if s.target.toList == a then
-                      q.nd.own.any fun o => o.address == s.target && o.anycast == anycast &&
-                        match o.status with | .assigned _ => true | .tentative _ => false
-                    else true
-              | .withdraw _ => q.nd.owedNa)
-            owedUp := if c.maxOwedUp.any (· ≤ q.nd.owedUp.length) then q.nd.owedUp
-              else q.nd.owedUp ++ reports.map Up.report
-            started := match rq with
-              | .install a .. => fun x => if x.toList = a then t else q.nd.started x
-              | .withdraw _ => q.nd.started
-            dadTimes := match rq with
-              | .install a .. => fun x => if x.toList = a then [] else q.nd.dadTimes x
-              | .withdraw _ => q.nd.dadTimes
-            dadRefused := match rq with
-              | .install a .. => fun x => if x.toList = a then none else q.nd.dadRefused x
-              | .withdraw _ => q.nd.dadRefused
-            enabled := match rq, q.nd.enabled with
-              | .install .., none => if c.bareIp then none else some t
-              | _, e => e
-            missedDeadline := m } }))
+        ∃ nonce : Option Nat,
+          (∀ v, nonce = some v → 0 < v ∧ v < 2 ^ 48) ∧
+          (c.enhancedDad = false → nonce = none) ∧
+          q' = { q.at t with
+            dups := match rq with
+              | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
+            nd := { q.nd with
+              own := own'
+              owedNa := filterAssignedNa own' (match rq with
+                | .install a anycast .. =>
+                    q.nd.owedNa.filter fun s =>
+                      if s.target.toList == a then
+                        q.nd.own.any fun o => o.address == s.target && o.anycast == anycast &&
+                          match o.status with | .assigned _ => true | .tentative _ => false
+                      else true
+                | .withdraw _ => q.nd.owedNa)
+              owedUp := if c.maxOwedUp.any (· ≤ q.nd.owedUp.length) then q.nd.owedUp
+                else q.nd.owedUp ++ reports.map Up.report
+              started := match rq with
+                | .install a .. => fun x => if x.toList = a then t else q.nd.started x
+                | .withdraw _ => q.nd.started
+              dadTimes := match rq with
+                | .install a .. => fun x => if x.toList = a then [] else q.nd.dadTimes x
+                | .withdraw _ => q.nd.dadTimes
+              dadRefused := match rq with
+                | .install a .. => fun x => if x.toList = a then none else q.nd.dadRefused x
+                | .withdraw _ => q.nd.dadRefused
+              dadNonce := match rq with
+                | .install a .. => fun x => if x.toList = a then nonce else q.nd.dadNonce x
+                | .withdraw a => fun x => if x.toList = a then none else q.nd.dadNonce x
+              enabled := match rq, q.nd.enabled with
+                | .install .., none => if c.bareIp then none else some t
+                | _, e => e
+              missedDeadline := m } }))
   | .confirm t cf, q' => q.arp.clock ≤ t ∧
       ∃ m, missedAt c q.nd t m ∧
       ((∃ a : Ip6, a.toList = cf.neighbor ∧

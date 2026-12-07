@@ -308,7 +308,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 17207149437690072147)
+  (pin := 627300466067717264)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -523,7 +523,7 @@ codec):
   Link.Nd.EncodesUpTo => not covered
   Link.Nd.NoLinkLocalPrefix => LinkRows.nd_option_no_link_local_prefix_rfc
   Link.Nd.Receives => LinkRfc.nd_receive_rfc
-  Link.Nd.ReceivesConfigured => LinkRfc.nd_receive_rfc
+  Link.Nd.ReceivesConfiguredFor => LinkRfc.nd_receive_rfc
   Link.Nd.RedirectQuote => LinkRows.nd_option_redirect_quote_rfc
   Link.Nd.Rejects => LinkRfc.nd_rejects_rfc
   Link.Nd.Valid => LinkRfc.nd_rejects_rfc

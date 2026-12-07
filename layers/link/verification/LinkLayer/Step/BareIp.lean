@@ -103,15 +103,15 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
 
 /-- `Link.new` with `Medium.Ip` establishes `BareIpRel` at the initial state. -/
 theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (address : Std.Array U8 6#usize) (sources : Sources)
     (deviceMtu : U32) (s₀ : ArrayLink) (routerPlaces : Nat)
-    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address source deviceMtu = ok (some s₀)) :
-    BareIpRel (_root_.Link.Calls.linkLayerConfig address source true
+    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address sources deviceMtu = ok (some s₀)) :
+    BareIpRel (_root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
   obtain ⟨hmed, hrlim, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
     hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr⟩ :=
-    new_ok_bare_ip config arenas address source deviceMtu s₀ hnew
+    new_ok_bare_ip config arenas address sources deviceMtu s₀ hnew
   refine ⟨_root_.Link.Calls.State.initial _, .nil rfl,
     ⟨⟨_, .nil rfl⟩, rfl, rfl, .nil, .nil⟩, ?_⟩
   exact
@@ -121,7 +121,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       maxAddrs6_eq := rfl
       maxOwedUp_eq := by
         change some config.upward_notices.val = some s₀.upward_notices.val
-        rw [LinkEffect.link_new_upward_notices _ config arenas _ address source deviceMtu s₀ hnew]
+        rw [LinkEffect.link_new_upward_notices _ config arenas _ address sources deviceMtu s₀ hnew]
       upward_notices_le := huple
       supportsLifetimes_eq := rfl
       medium := hmed

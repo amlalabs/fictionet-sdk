@@ -279,7 +279,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | withdraw _ => subst hs; rfl
   | request t _ _ _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
-    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact ⟨hle, rfl⟩
+    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩ <;> exact ⟨hle, rfl⟩
   | confirm t _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
     rcases hrest with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;> exact ⟨hle, rfl⟩
@@ -409,8 +409,8 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
          s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
-         s.nd.dad_transmits, s.nd.loopback, s.nd.solicitations, s.nd.solicit_at,
-         s.nd.random, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
+         s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
+         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
@@ -497,8 +497,8 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       base_reachable_ms := s.nd.base_reachable_ms, reachable_ms := s.nd.reachable_ms,
       retrans_ms := s.nd.retrans_ms, cur_hop_limit := s.nd.cur_hop_limit,
       link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
-      loopback := s.nd.loopback, solicitations := s.nd.solicitations,
-      solicit_at := s.nd.solicit_at, random := s.nd.random, generation := s.nd.generation,
+      solicitations := s.nd.solicitations,
+      solicit_at := s.nd.solicit_at, random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation,
       dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
       rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
       dest_next := s.nd.dest_next },
