@@ -91,7 +91,7 @@ theorem frag4b_inv {now : Nat} {q' : State}
     (h : Step testCfg testCh q4aInit (.frag4 now frag4b .unicast) q') :
     now < 60000 ∧ q' = q4abHeld := by
   obtain ⟨_, _, _, _, _, _, r', hjoin, hq⟩ := h
-  rcases hjoin with ⟨hnone, _⟩ | ⟨r, hmem, hnow, hr'⟩
+  rcases hjoin with ⟨hnone, _⟩ | ⟨r, hmem, hnow, _, hr'⟩
   · exact absurd (by simp [q4aInit, key4_frag4b]) (hnone r4a)
   · have hr : r = r4a := by simpa [q4aInit, key4_frag4b] using hmem
     subst hr
@@ -178,7 +178,7 @@ theorem r4_2_positive_completed_slot_held :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
   refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, r4ab, Or.inr ⟨r4a, ?_, ?_, ?_⟩,
+    frag4b_aligned, r4ab, Or.inr ⟨r4a, ?_, ?_, by simp [testCh], ?_⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab⟩, ?_⟩⟩
   · simp [q4aInit, key4_frag4b]
   · decide +kernel

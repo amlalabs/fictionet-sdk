@@ -175,7 +175,7 @@ theorem v4_arrive_spec
         have harr_op : v4.arrive mem s now link p = ok (a, s') := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag, hfr_op]
-        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, htaken⟩ | ⟨rfl, hnow', q1, hheld⟩
+        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, htaken⟩ | ⟨rfl, hnow', q1, hheld⟩ | ⟨rfl, hnow', q', discarded⟩
         · subst hs_eq
           exact ⟨.Done, s', {
             run := harr_op,
@@ -216,6 +216,19 @@ theorem v4_arrive_spec
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
                 Or.inr (Or.inr ⟨rfl, hnow', rfl, hheld.data, hheld.sent4_eq.trans hs4x,
                   hheld.errors6_eq.trans he6x⟩)⟩ }⟩ }⟩
+        · exact ⟨.Done, s', {
+            run := harr_op,
+            not_refused := trivial,
+            limit_last := hlim',
+            after_pre := ⟨s1, q0, pre, {
+              arrival_pre := Or.inl hpre,
+              inv := hinv1,
+              sent4 := hs4x,
+              errors6 := he6x,
+              outcome := Or.inr ⟨.discardOverlap4 t (wire p.val) (castOf link), q', discarded.step,
+                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl,
+                  Or.inl ⟨discarded.inv, discarded.sent4_eq.trans hs4x,
+                    discarded.errors6_eq.trans he6x⟩⟩⟩ }⟩ }⟩
       · have hfrag_f : (h.more_fragments || (h.fragment_offset != 0#u16)) = false := Bool.eq_false_iff.mpr hfrag
         have hwh : Whole4 (wire p.val) := by
           simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f

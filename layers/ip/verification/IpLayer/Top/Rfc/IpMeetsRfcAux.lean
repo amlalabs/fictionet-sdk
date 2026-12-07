@@ -205,7 +205,7 @@ theorem ip_meets_rfc_aux
                         rcases (step_recv4_facts hstep).receive with accepted | refused
                         · exact accepted.right.left
                         · cases refused.right
-                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ => cases htn
+                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru

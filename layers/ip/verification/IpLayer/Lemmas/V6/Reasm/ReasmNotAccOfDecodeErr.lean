@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.SpecFields.StepArrive
+import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.TooBig
 
@@ -214,6 +215,9 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | dropReasm4 _ =>
     obtain ⟨_, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
+  | discardOverlap4 _ _ _ =>
+    obtain ⟨facts⟩ := step_discard_overlap4_facts hstep
+    rw [facts.state_eq]; exact reasmV6Entries_filter hinv6 _
   | expireReasm4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _

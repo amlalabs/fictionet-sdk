@@ -20,6 +20,8 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_source_routed_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_covers
+public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

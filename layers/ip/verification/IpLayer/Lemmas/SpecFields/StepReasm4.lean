@@ -40,6 +40,7 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
       r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
      (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+      (ch.dropPartialOverlap4 = true → ¬ g.PartialOverlap r.fragments) ∧
       r' = { r with fragments := r.fragments ++ [g],
                     last := if g.more then r.last else some g.finish,
                     zero := match r.zero with | some z0 => some z0 | none => z }))
@@ -69,6 +70,36 @@ theorem StepFrag4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now :
       x_next_state⟩ := hview
   exact ⟨x_held_none, x_well_formed, x_clean, x_addressed, x_not_whole, x_aligned, r', x_entry,
       x_next_state⟩
+
+/-- The matched reassembly is discarded on a partial overlap. -/
+structure StepDiscardOverlap4Facts (cfg : HostConfig) (ch : Choices) (q : State)
+    (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (q' : State) where
+  held_none : q.held = none
+  enabled : ch.dropPartialOverlap4 = true
+  input : Frag4Input cfg p link ch.timestampOption
+  source_route_allowed : SourceRouteAllowed4 ch p
+  aligned : Aligned (piece4 p)
+  reassembly : Reassembly
+  mem : (Host.key4 p, reassembly) ∈ q.reasm
+  before_deadline : now < reassembly.first + timeout cfg (Host.key4 p)
+  overlaps : (piece4 p).PartialOverlap reassembly.fragments
+  state_eq : q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ Host.key4 p)) }
+
+theorem step_discard_overlap4_facts {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
+    (step : Step cfg ch q (.discardOverlap4 now p link) q') :
+    Nonempty (StepDiscardOverlap4Facts cfg ch q now p link q') := by
+  obtain ⟨held, enabled, input, allowed, aligned, reassembly, mem, before, overlap, state⟩ := step
+  exact ⟨{ held_none := held, enabled := enabled, input := input,
+           source_route_allowed := allowed, aligned := aligned
+           reassembly, mem, before_deadline := before, overlaps := overlap, state_eq := state }⟩
+
+theorem StepDiscardOverlap4Facts.step {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
+    (facts : StepDiscardOverlap4Facts cfg ch q now p link q') :
+    Step cfg ch q (.discardOverlap4 now p link) q' :=
+  ⟨facts.held_none, facts.enabled, facts.input, facts.source_route_allowed, facts.aligned,
+    facts.reassembly, facts.mem, facts.before_deadline, facts.overlaps, facts.state_eq⟩
 
 /-- The facts of a `completeReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), with its witnesses, by name. -/
 structure StepCompleteReasm4Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key)

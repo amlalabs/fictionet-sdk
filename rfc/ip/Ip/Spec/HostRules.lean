@@ -1609,6 +1609,16 @@ octets long." -/
 def Aligned (f : Fragment) : Prop := f.more = true → f.bytes.length % 8 = 0
 
 /- RFC text (verbatim):
+  None: this predicate describes a receiver's overlap policy.
+-/
+/-- Part of the fragment's range is stored, and part is still missing. -/
+def Fragment.PartialOverlap (incoming : Fragment) (earlier : List Fragment) : Prop :=
+  (∃ pos, incoming.start ≤ pos ∧ pos < incoming.finish ∧
+    ∃ old ∈ earlier, old.start ≤ pos ∧ pos < old.finish) ∧
+  (∃ pos, incoming.start ≤ pos ∧ pos < incoming.finish ∧
+    ¬ ∃ old ∈ earlier, old.start ≤ pos ∧ pos < old.finish)
+
+/- RFC text (verbatim):
 RFC 791 3.2:
   If this is the first fragment (that is the fragment offset is
   zero)  this header is placed in the header buffer.  If this is the

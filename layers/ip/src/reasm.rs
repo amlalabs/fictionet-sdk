@@ -376,6 +376,26 @@ impl<M: Memory> Reassembly<M> {
         Placed::In
     }
 
+    /// Keeps a repeated IPv4 range and reports any partial overlap.
+    pub(crate) fn place_ipv4(
+        &mut self,
+        at: usize,
+        start: usize,
+        end: usize,
+        data: &[u8],
+    ) -> Placed {
+        if (end > start) && self.covers(at, start, end) {
+            return Placed::In;
+        }
+        self.place(at, start, data, Overlaps::Refused)
+    }
+
+    /// Checks whether every block of a nonempty fragment is already held.
+    fn covers(&self, at: usize, start: usize, end: usize) -> bool {
+        let blocks = self.base(at) + HEAD + self.data_max;
+        all_marked(&self.memory.as_ref()[blocks + start / 8..blocks + end.div_ceil(8)])
+    }
+
     /// Keeps `headers`, the headers of the fragment at offset zero, laid
     /// against slot `at`'s data.
     pub fn keep_headers(&mut self, at: usize, headers: &[u8]) {

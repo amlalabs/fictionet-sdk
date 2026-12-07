@@ -127,6 +127,7 @@ def ipHostChoices : Whole.Choices where
   perSecond := 1
   fragments6 := false
   dropDuplicates6 := true
+  dropPartialOverlap4 := true
   jumbograms6 := false
   tickMs := 100
 

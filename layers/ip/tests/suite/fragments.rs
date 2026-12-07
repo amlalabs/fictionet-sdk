@@ -237,16 +237,43 @@ fn ipv4_fragments_with_reserved_flag_reassemble_and_deliver() {
 }
 
 #[test]
-fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
+fn ipv4_partial_overlap_discards_the_datagram() {
     let mut l = ip();
     let data = counting(32);
-    l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])));
-    l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])));
-    l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])));
-    held(l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16]))));
-    let (_, d) = transport(l.held());
-    assert_eq!((d.packet.len(), d.start), (52, 20));
-    assert_eq!(&d.packet[20..], &data[..], "the offset-zero copy came last");
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &data[8..24])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16])))
+    ));
+    assert!(l.reasm.slots.iter().all(|slot| slot.phase == Phase::Free));
+
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])))
+    ));
+    assert!(l.held().is_none());
+}
+
+#[test]
+fn ipv4_duplicate_fragment_preserves_the_first_copy() {
+    let mut l = ip();
+    let data = counting(32);
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &[0xaa; 16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 1, true, 0, &[0xbb; 8])))
+    ));
+    held(l.arrive(0, v4in(&frag4(6, 10, 2, false, 0, &data[16..]))));
+    let (_, datagram) = transport(l.held());
+    assert_eq!((datagram.packet.len(), datagram.start), (52, 20));
+    assert_eq!(&datagram.packet[20..], &data);
     l.release(0, None);
 }
 

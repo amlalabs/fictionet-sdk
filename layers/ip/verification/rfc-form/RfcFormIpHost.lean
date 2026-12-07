@@ -293,6 +293,8 @@ structure Choices where
   /-- Whether exact duplicate IPv6 fragments are discarded as overlaps
   (RFC 5722 4, `IpProtoSpec.Ipv6Overlap true`). -/
   dropDuplicates6 : Bool := false
+  /-- Whether a partial IPv4 fragment overlap discards the datagram. -/
+  dropPartialOverlap4 : Bool := false
   /-- Whether the node accepts IPv6 jumbograms exceeding 2^32 - 1 octets
   (RFC 2675 2, optional). -/
   jumbograms6 : Bool := true
@@ -671,6 +673,7 @@ inductive Ev where
   sent (RFC 8201 4, 5.4). -/
   | outTooBig (now : Nat) (f : StackBoundary.Frame)
   | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
+  | discardOverlap4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)
       (out : Upward) (act : Icmp4Action) (owe : List StackBoundary.Frame)
@@ -984,12 +987,22 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
            (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+            (ch.dropPartialOverlap4 = true → ¬ g.PartialOverlap r.fragments) ∧
             r' = { r with fragments := r.fragments ++ [g],
                           last := if g.more then r.last else some g.finish,
                           zero := match r.zero with | some z0 => some z0 | none => z })) ∧
         (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
           q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+  | .discardOverlap4 now p link, q' =>
+      q.held = none ∧ ch.dropPartialOverlap4 = true ∧ Frag4Input cfg p link ch.timestampOption ∧
+        SourceRouteAllowed4 ch p ∧
+        let g := piece4 p
+        let k := Host.key4 p
+        Aligned g ∧
+        ∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+          g.PartialOverlap r.fragments ∧
+          q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ k)) }
   | .completeReasm4 k full link out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         Finished r n z ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
@@ -1194,7 +1207,7 @@ reassembly deadline was kept (`OnTimeLog`). -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
   let base := Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
-        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link =>
+        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link =>
             [.input (.ipv4 p link)]
         | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. =>
             [.input (.ipv6 p group)]
@@ -1233,7 +1246,8 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
       (fun
         | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
         | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
-        | .out now .. | .outTooBig now .. | .frag4 now .. | .completeReasmIcmp4 now ..
+        | .out now .. | .outTooBig now .. | .frag4 now .. | .discardOverlap4 now ..
+        | .completeReasmIcmp4 now ..
         | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now .. => some now

@@ -22,10 +22,6 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
-
 /-- The state `s1`, `q0` the events `pre` (an expired reassembly of the fragment's key) leave
 before the IPv4 fragment `p` arrives, and what its arrival then does, ending in `a` and `s'`. -/
 structure V4FragmentAfterPre
@@ -246,9 +242,7 @@ theorem v4_fragment_past_last_drops
     (t : ℕ)
     (link : fictionet_interface_packets.LinkCast)
     (p : Slice U8)
-    (h : fictionet_proto_ip.ipv4.Header)
-    (startU : UScalar UScalarTy.Usize)
-    (data : Slice U8) :
+    (h : fictionet_proto_ip.ipv4.Header) :
     let eff : U64 := if now > s_o.host.now then now else s_o.host.now;
     UScalar.val eff = t →
     ∀ (endU : UScalar UScalarTy.Usize),
@@ -283,10 +277,13 @@ theorem v4_fragment_past_last_drops
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
-    (∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
+    (¬ g.PartialOverlap q_base.fragments → ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
-    q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest →
+    (g.PartialOverlap q_base.fragments →
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) →
+    (q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest) →
     (∃ sv dv pr i, k = .v4 sv dv pr i) →
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff };
     (∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
@@ -297,51 +294,10 @@ theorem v4_fragment_past_last_drops
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
           IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest }) →
-    (v4.fragment mem s_o now link p = (do
-        let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
-        if b1 then
-          let i9 ← lift (h.tos &&& 3#u8)
-          let (b2, r2) ← reasm.Reassembly.mark_ecn mem r1 atIdx i9
-          if b2 then
-            let (_, r3) ← reasm.Reassembly.place mem r2 atIdx startU data reasm.Overlaps.Allowed
-            if startU = 0#usize then
-              let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
-              let s1 ← Slice.index_usize s_sl atIdx
-              if s1.head = 0#usize then
-                let s2 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
-                  { «end» := h.header_len }
-                let r4 ← reasm.Reassembly.keep_headers mem r3 atIdx s2
-                let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
-                let (slot, index_mut_back) ← Slice.index_mut_usize s3 atIdx
-                let i10 := Slice.len data
-                let i11 := Slice.len data
-                let qlen ← if i11 < 8#usize then ok (Slice.len data) else ok 8#usize
-                let (s4, index_mut_back1) ← core.array.Array.index_mut
-                  (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-                  slot.zero_quote { «end» := qlen }
-                let s5 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
-                  data { «end» := qlen }
-                let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-                let a := index_mut_back1 s6
-                let s7 := index_mut_back { slot with zero := i10, cast := link, zero_quote := a }
-                let t_sl := as_mut_back s7
-                let b3 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
-                if b3 then v4.reassembled mem { host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
-                else ok (.Done, { host := host_eff, reasm := { r4 with slots := t_sl } })
-              else
-                let b3 ← reasm.Reassembly.complete mem r3 atIdx
-                if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-                else ok (.Done, { host := host_eff, reasm := r3 })
-            else
-              let b3 ← reasm.Reassembly.complete mem r3 atIdx
-              if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-              else ok (.Done, { host := host_eff, reasm := r3 })
-          else
-            let r3 ← reasm.Reassembly.free mem r2 atIdx
-            ok (.Done, { host := host_eff, reasm := r3 })
-        else
-          let r2 ← reasm.Reassembly.free mem r1 atIdx
-          ok (.Done, { host := host_eff, reasm := r2 }))) →
+    (∀ next freed,
+        reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments = ok (false, next) →
+        reasm.Reassembly.free mem next atIdx = ok freed →
+        v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := freed })) →
     ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ReasmWf mem r1 →
     r1.count = r0.count →
@@ -377,8 +333,8 @@ theorem v4_fragment_past_last_drops
                   endU ≠ reasm.UNKNOWN)) →
     ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s' := by
   intro eff heff_val endU key s q hinv fin atIdx r0 ss0 bs0 hvl0 q_base hgath0
-    hmatch0 k g z0 qrRest hg_finish hg_more r_new q1 hstep1_drop hqr1_filter hk_v4 host_eff
-    hinv_free_drop hfrag_prefix r1 hwf1 hcnt1 hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0
+    hmatch0 k g z0 qrRest hg_finish hg_more r_new q1 hstep1_drop discard_overlap hqr1_filter hk_v4 host_eff
+    hinv_free_drop discardPastLast r1 hwf1 hcnt1 hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0
     hends hm1_iff hm0_iff
   have hss1_eq_all : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ssx →
       ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
@@ -440,26 +396,29 @@ theorem v4_fragment_past_last_drops
             final := by rw [hg_more]; exact hm
             mem := List.mem_append_left _ hf_mem
             past := by rw [hg_finish, hf_fin]; omega }⟩
-  have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r2 }) := by
-    rw [hfrag_prefix]; refine step_bind hends ?_; change (if false = true then _ else _) = _
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact step_bind hfree2 rfl
-  obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop
-  exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
-    run := hrun
-    limit_last := rfl
-    body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
-      step := hstep1x
-      after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
-        step := hdrop_lift _ hdrop_ev
-        below_nil := rfl
-        above_nil := rfl
-        up_nil := rfl
-        down_nil := rfl
-        time_ok := Or.inl rfl
-        inv := hinv2
-        sent4_eq := rfl
-        errors6_eq := rfl }⟩ }⟩) }⟩
+  have hrun := discardPastLast r1 r2 hends hfree2
+  by_cases overlap : g.PartialOverlap q_base.fragments
+  · exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
+      run := hrun
+      limit_last := rfl
+      body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
+        step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
+  · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
+    exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
+      run := hrun
+      limit_last := rfl
+      body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
+        step := hstep1x
+        after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+          step := hdrop_lift _ hdrop_ev
+          below_nil := rfl
+          above_nil := rfl
+          up_nil := rfl
+          down_nil := rfl
+          time_ok := Or.inl rfl
+          inv := hinv2
+          sent4_eq := rfl
+          errors6_eq := rfl }⟩ }⟩) }⟩
 
 /-- Every fragment of the reassembly after the new piece is placed is aligned, inside the
 data area, has an ECN value below 4, and a last fragment fixes the end. -/

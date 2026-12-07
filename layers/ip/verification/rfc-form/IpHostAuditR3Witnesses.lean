@@ -559,7 +559,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold piece4 frag4b frag4bHdr udp16Payload; decide +kernel
     have hf : (piece4 frag4b).finish = 16 := by
       unfold piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, ?_, ?_, by simp [testCh], ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab⟩, ?_⟩⟩
     · simp [q4aInit, hkeq]
     · decide +kernel
@@ -822,7 +822,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       unfold piece4 icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
     have hf : (piece4 icmp4Frag1).finish = 16 := by
       unfold piece4 Fragment.finish icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4ab, Or.inr ⟨rIcmp4a, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4ab, Or.inr ⟨rIcmp4a, ?_, ?_, by simp [testCh], ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg icmp4Frag0 .unicast, finished_rIcmp4ab⟩, ?_⟩⟩
     · simp [qIcmp4a, hkeq]
     · decide +kernel
@@ -1402,7 +1402,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold piece4 ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
     have hf : (piece4 ecnFrag1).finish = 16 := by
       unfold piece4 Fragment.finish ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn01, Or.inr ⟨rEcn0, ?_, ?_, ?_⟩,
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn01, Or.inr ⟨rEcn0, ?_, ?_, by simp [testCh], ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg ecnFrag0 .unicast, finished_rEcn01⟩, ?_⟩⟩
     · simp [qEcn0, hkeq]
     · decide +kernel
@@ -2952,7 +2952,7 @@ theorem hole_positive_frag4_held_and_releaseHeld :
   have hf : (piece4 frag4b).finish = 16 := by
     unfold piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel
   refine ⟨⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, by simp [q4aInit, hkeq],
-    by decide +kernel, by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
+    by decide +kernel, by simp [testCh], by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,
     ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, initState.pmtu4, by simp [q4abInit], hfin,

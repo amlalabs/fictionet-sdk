@@ -690,6 +690,17 @@ structure FragHeld4
   sent4_eq : q1.sent4 = q.sent4
   errors6_eq : q1.errors6 = q.errors6
 
+/-- A partial overlap discards the stored fragments and leaves nothing to hand up. -/
+structure FragDiscardedOverlap4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q'
+  inv : IpInv mem c e4 e6 g4 g6 s' q'
+  sent4_eq : q'.sent4 = q.sent4
+  errors6_eq : q'.errors6 = q.errors6
+
 /-- What the arrival of an IPv4 fragment does from the state `s`, `q` that remains once the reassembly of its key
 past its deadline has ended: it drops the fragment (`recv4` with no output), or takes it (`frag4`) with the
 datagram it may complete, or holds the completed datagram. -/
@@ -709,7 +720,9 @@ abbrev FragBody
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ q1, FragTaken4 mem c e4 e6 g4 g6 t link p q s' q1) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
-    ∃ q1, FragHeld4 mem c e4 e6 g4 g6 t link p q s' q1)
+    ∃ q1, FragHeld4 mem c e4 e6 g4 g6 t link p q s' q1) ∨
+  (a = .Done ∧ s'.host.now.val = t ∧
+    ∃ q', FragDiscardedOverlap4 mem c e4 e6 g4 g6 t link p q s' q')
 
 theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
     {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by

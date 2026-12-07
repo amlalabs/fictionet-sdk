@@ -208,6 +208,8 @@ public import FictionetLayerIp.Groups.v6_solicited_node
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.v4_source_routed_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_covers
+public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment
 public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public import FictionetLayerIp.Groups.cast6

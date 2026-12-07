@@ -36,3 +36,15 @@
 - **Kind** Departs.
 - **Why** The host uses the Linux default that rejects IPv4 source routes.
 - **Goes away** No.
+
+## A partial IPv4 fragment overlap discards the datagram
+
+- **Does** A fragment that overlaps stored octets and also supplies new
+  octets discards the incomplete datagram. An already covered range keeps
+  its stored bytes.
+- **RFC 791 section 3.2 and RFC 815 section 2** Describe IPv4 reassembly
+  with overlapping fragments.
+- **Kind** Adds a limit.
+- **Why** Follow Linux and avoid choosing between conflicting copies of
+  overlapping octets.
+- **Goes away** No.

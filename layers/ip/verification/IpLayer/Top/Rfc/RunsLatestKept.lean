@@ -99,7 +99,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
         simp only [List.mem_append, List.mem_singleton] at hmem
         rcases hmem with hmf | rfl
         · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
-        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, rfl⟩
+        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, _, rfl⟩
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev)
     | frag6 now p g pos fld =>
@@ -116,6 +116,11 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
+    | discardOverlap4 _ _ _ =>
+      obtain ⟨facts⟩ := step_discard_overlap4_facts hstep
+      intro entry present
+      rw [facts.state_eq] at present
+      exact le_trans (ih entry (List.mem_filter.mp present).1) hle_prev
     | completeReasm4 _ _ _ _ =>
       obtain ⟨hf⟩ := step_complete_reasm4_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev

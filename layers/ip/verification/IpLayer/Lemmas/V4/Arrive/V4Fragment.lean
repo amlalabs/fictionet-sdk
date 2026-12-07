@@ -1,4 +1,6 @@
+import IpLayer.Lemmas.V4.Reasm.FragmentPlacement
 import IpLayer.Lemmas.V4.Arrive.V4FragmentSlot
+import Library
 
 /-! # IP layer proofs: V4 Arrive (`v4.fragment`)
 
@@ -13,10 +15,6 @@ namespace IpLayerV4
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
-
-private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
 
 /-- Full specification of `v4.fragment` on an addressed IPv4 fragment (`¬ Whole4`). A fragment that cannot be
 kept is dropped before anything else happens. Otherwise `Ip::expire_key` first ends the reassembly of the
@@ -86,9 +84,9 @@ theorem v4_fragment_spec
   by_cases hbad_align : (h.more_fragments && (¬ bmul)) = true
   · have hrun : v4.fragment mem s now link p = ok (.Done, s) := by
       unfold v4.fragment
-      refine step_bind hot ?_; simp only [lift, bind_ok]
-      refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
-      refine step_bind hbmul_op ?_; simp only [hbad_align, ↓reduceIte]
+      rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+      rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+      rewrite [hbmul_op, bind_ok]; simp only [hbad_align, ↓reduceIte]
     have hna : ¬ Aligned (piece4 (wire p.val)) := by
       intro hal
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hbad_align
@@ -120,9 +118,9 @@ theorem v4_fragment_spec
   by_cases hgt_dm : Slice.len data > s.reasm.data_max
   · have hrun : v4.fragment mem s now link p = ok (.Done, s) := by
       unfold v4.fragment
-      refine step_bind hot ?_; simp only [lift, bind_ok]
-      refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
-      refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
+      rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+      rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+      rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
     have hfd : BeyondReassemblyData4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 (piece4 (wire p.val)).finish := by
       unfold BeyondReassemblyData4
       rw [hinv.reassemblyData4, hpiece_finish]
@@ -147,10 +145,10 @@ theorem v4_fragment_spec
   by_cases hgt_rem : startU > remU
   · have hrun : v4.fragment mem s now link p = ok (.Done, s) := by
       unfold v4.fragment
-      refine step_bind hot ?_; simp only [lift, bind_ok]
-      refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
-      refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
-      refine step_bind hrem_op ?_; simp only [hgt_rem, ↓reduceIte]
+      rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+      rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+      rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
+      rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
     have hfd : BeyondReassemblyData4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 (piece4 (wire p.val)).finish := by
       unfold BeyondReassemblyData4
       rw [hinv.reassemblyData4, hpiece_finish]
@@ -269,13 +267,13 @@ theorem v4_fragment_spec
   · obtain ⟨hr0_eq, hfull_case⟩ := hfull0 (by rw [hat_eq, hcnt0])
     have hrun : v4.fragment mem s_o now link p = ok (.Done, s) := by
       unfold v4.fragment
-      refine step_bind hot ?_; simp only [lift, bind_ok]
-      refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
-      refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
-      refine step_bind hrem_op ?_; simp only [hgt_rem, ↓reduceIte]
-      refine step_bind heff_ok ?_; refine step_bind hend_op ?_
-      refine step_bind hexp_op ?_
-      refine step_bind hslot_for ?_
+      rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+      rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+      rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
+      rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
+      rewrite [heff_ok, bind_ok]; rewrite [hend_op, bind_ok]
+      rewrite [hexp_op, bind_ok]
+      rewrite [hslot_for, bind_ok]
       change (if atIdx = r0.count then _ else _) = _
       simp only [hat_eq, ↓reduceIte, hr0_eq]
     have hfd : FragDrop4 (hostOf c e4 e6 g4 g6) q (wire p.val) := by
@@ -345,7 +343,42 @@ theorem v4_fragment_spec
           · exact (Prod.mk.inj hpair).2
         subst hq_eq
         exact Or.inl ⟨fun r_x hm => hnot_in r_x (by rwa [hkey_eq]), by simp [r_new, g, z0, heff_val]⟩
-    have hstep1 : (¬ ∃ n z', Finished r_new n z') →
+    have entry_without_overlap (disjoint : ¬ g.PartialOverlap q_base.fragments) :
+        ((∀ r0, (k, r0) ∉ q.reasm) ∧
+          r_new = { first := t, fragments := [g], last := if g.more then none else some g.finish,
+                    zero := z0, abandoned := false }) ∨
+        ∃ r0, (k, r0) ∈ q.reasm ∧ t < r0.first + timeout (hostOf c e4 e6 g4 g6) k ∧
+          (ipChoices.dropPartialOverlap4 = true → ¬ g.PartialOverlap r0.fragments) ∧
+          r_new = { r0 with fragments := r0.fragments ++ [g],
+                            last := if g.more then r0.last else some g.finish,
+                            zero := match r0.zero with | some z' => some z' | none => z0 } := by
+      rcases hstep1_r with fresh | ⟨old, mem, live, updated⟩
+      · exact Or.inl fresh
+      · have history : q_base.fragments = old.fragments :=
+          List.append_cancel_right (congrArg Reassembly.fragments updated)
+        exact Or.inr ⟨old, mem, live, fun _ => by rw [← history]; exact disjoint, updated⟩
+    have discard_overlap (overlap : g.PartialOverlap q_base.fragments) :
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+          (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest } := by
+      rcases hstep1_r with ⟨_, fresh⟩ | ⟨old, mem, live, updated⟩
+      · have empty : q_base.fragments = [] :=
+          List.append_cancel_right (congrArg Reassembly.fragments fresh)
+        obtain ⟨_, _, _, fragment, present, _, _⟩ := overlap.1
+        exact False.elim (by rw [empty] at present; exact List.not_mem_nil present)
+      · have history : q_base.fragments = old.fragments :=
+          List.append_cancel_right (congrArg Reassembly.fragments updated)
+        exact StepDiscardOverlap4Facts.step {
+          held_none := hinv.heldNone
+          enabled := rfl
+          input := ⟨hwf, hclean, haddr, hnwh⟩
+          source_route_allowed := allowed
+          aligned := haligned
+          reassembly := old
+          mem := mem
+          before_deadline := live
+          overlaps := by rw [← history]; exact overlap
+          state_eq := rfl }
+    have hstep1 (disjoint : ¬ g.PartialOverlap q_base.fragments) : (¬ ∃ n z', Finished r_new n z') →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 :=
       fun hunf_new => StepFrag4Facts.step (r' := r_new) {
         held_none := hinv.heldNone
@@ -354,9 +387,9 @@ theorem v4_fragment_spec
         addressed := haddr
         not_whole := hnwh
         aligned := haligned
-        entry := hstep1_r
+        entry := entry_without_overlap disjoint
         next_state := Or.inl ⟨hunf_new, rfl⟩ }
-    have hstep1_held : (∃ n z', Finished r_new n z') →
+    have hstep1_held (disjoint : ¬ g.PartialOverlap q_base.fragments) : (∃ n z', Finished r_new n z') →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) { q1 with held := some k } :=
       fun hfin => StepFrag4Facts.step (r' := r_new) {
         held_none := hinv.heldNone
@@ -365,15 +398,15 @@ theorem v4_fragment_spec
         addressed := haddr
         not_whole := hnwh
         aligned := haligned
-        entry := hstep1_r
+        entry := entry_without_overlap disjoint
         next_state := Or.inr ⟨hfin, rfl⟩ }
     -- The two events that drop the slot may follow either form of `frag4`: from `q1`, or from the held state.
-    have hstep1_drop : ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
+    have hstep1_drop (disjoint : ¬ g.PartialOverlap q_base.fragments) : ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q' := by
       by_cases hfin : ∃ n z', Finished r_new n z'
-      · exact ⟨{ q1 with held := some k }, hstep1_held hfin, fun q' hs => IpLayerRuns.step_dropReasm4_held hinv.heldNone hs⟩
-      · exact ⟨q1, hstep1 hfin, fun _ hs => hs⟩
+      · exact ⟨{ q1 with held := some k }, hstep1_held disjoint hfin, fun q' hs => IpLayerRuns.step_dropReasm4_held hinv.heldNone hs⟩
+      · exact ⟨q1, hstep1 disjoint hfin, fun _ hs => hs⟩
     have hpw_rest : qrRest.Pairwise (fun a b => a.1 ≠ b.1) := pairwise_filter hinv.reasm.pairwise k
     have hnot_in_rest : ∀ qx, (k, qx) ∉ qrRest := by
       intro qx hm; simp only [qrRest, List.mem_filter, decide_eq_true_eq] at hm; exact hm.2 rfl
@@ -417,39 +450,46 @@ theorem v4_fragment_spec
           let i9 ← lift (h.tos &&& 3#u8)
           let (b2, r2) ← reasm.Reassembly.mark_ecn mem r1 atIdx i9
           if b2 then
-            let (_, r3) ← reasm.Reassembly.place mem r2 atIdx startU data reasm.Overlaps.Allowed
-            if startU = 0#usize then
-              let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
-              let s1 ← Slice.index_usize s_sl atIdx
-              if s1.head = 0#usize then
-                let s2 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
-                  { «end» := h.header_len }
-                let r4 ← reasm.Reassembly.keep_headers mem r3 atIdx s2
-                let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
-                let (slot, index_mut_back) ← Slice.index_mut_usize s3 atIdx
-                let i10 := Slice.len data
-                let i11 := Slice.len data
-                let qlen ← if i11 < 8#usize then ok (Slice.len data) else ok 8#usize
-                let (s4, index_mut_back1) ← core.array.Array.index_mut
-                  (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-                  slot.zero_quote { «end» := qlen }
-                let s5 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
-                  data { «end» := qlen }
-                let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-                let a := index_mut_back1 s6
-                let s7 := index_mut_back { slot with zero := i10, cast := link, zero_quote := a }
-                let t_sl := as_mut_back s7
-                let b3 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
-                if b3 then v4.reassembled mem { host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
-                else ok (.Done, { host := host_eff, reasm := { r4 with slots := t_sl } })
+            let (placed, r3) ← reasm.Reassembly.place_ipv4 mem r2 atIdx startU endU data
+            let overlap ← match placed with
+              | .In => ok false
+              | .Overlap => ok true
+            if overlap then
+              let r4 ← reasm.Reassembly.free mem r3 atIdx
+              ok (.Done, { host := host_eff, reasm := r4 })
+            else
+              if startU = 0#usize then
+                let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
+                let s1 ← Slice.index_usize s_sl atIdx
+                if s1.head = 0#usize then
+                  let s2 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
+                    { «end» := h.header_len }
+                  let r4 ← reasm.Reassembly.keep_headers mem r3 atIdx s2
+                  let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
+                  let (slot, index_mut_back) ← Slice.index_mut_usize s3 atIdx
+                  let i10 := Slice.len data
+                  let i11 := Slice.len data
+                  let qlen ← if i11 < 8#usize then ok (Slice.len data) else ok 8#usize
+                  let (s4, index_mut_back1) ← core.array.Array.index_mut
+                    (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
+                    slot.zero_quote { «end» := qlen }
+                  let s5 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+                    data { «end» := qlen }
+                  let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
+                  let a := index_mut_back1 s6
+                  let s7 := index_mut_back { slot with zero := i10, cast := link, zero_quote := a }
+                  let t_sl := as_mut_back s7
+                  let b3 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
+                  if b3 then v4.reassembled mem { host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
+                  else ok (.Done, { host := host_eff, reasm := { r4 with slots := t_sl } })
+                else
+                  let b3 ← reasm.Reassembly.complete mem r3 atIdx
+                  if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
+                  else ok (.Done, { host := host_eff, reasm := r3 })
               else
                 let b3 ← reasm.Reassembly.complete mem r3 atIdx
                 if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
                 else ok (.Done, { host := host_eff, reasm := r3 })
-            else
-              let b3 ← reasm.Reassembly.complete mem r3 atIdx
-              if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-              else ok (.Done, { host := host_eff, reasm := r3 })
           else
             let r3 ← reasm.Reassembly.free mem r2 atIdx
             ok (.Done, { host := host_eff, reasm := r3 })
@@ -457,13 +497,13 @@ theorem v4_fragment_spec
           let r2 ← reasm.Reassembly.free mem r1 atIdx
           ok (.Done, { host := host_eff, reasm := r2 })) := by
       unfold v4.fragment
-      refine step_bind hot ?_; simp only [lift, bind_ok]
-      refine step_bind hstart_op ?_; refine step_bind hdata_op ?_
-      refine step_bind hbmul_op ?_; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
-      refine step_bind hrem_op ?_; simp only [hgt_rem, ↓reduceIte]
-      refine step_bind heff_ok ?_; refine step_bind hend_op ?_
-      refine step_bind hexp_op ?_
-      refine step_bind hslot_for ?_
+      rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+      rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+      rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
+      rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
+      rewrite [heff_ok, bind_ok]; rewrite [hend_op, bind_ok]
+      rewrite [hexp_op, bind_ok]
+      rewrite [hslot_for, bind_ok]
       change (if atIdx = r0.count then _ else _) = _
       simp only [hat_eq, ↓reduceIte]; rfl
     -- Step 1: `ends`
@@ -498,12 +538,16 @@ theorem v4_fragment_spec
     have hzero0 := hG0.zero_kept
     cases b1 with
     | false =>
-      exact v4_fragment_past_last_drops mem c e4 e6 g4 g6 s_o q_o now t link p h startU data
+      exact v4_fragment_past_last_drops mem c e4 e6 g4 g6 s_o q_o now t link p h
         heff_val endU s q hinv fin atIdx r0 ss0 bs0 hvl0 q_base hgath0 hmatch0
-        hg_finish hg_more hstep1_drop hqr1_filter hk_v4 hinv_free_drop hfrag_prefix r1 hwf1 hcnt1
+        hg_finish hg_more hstep1_drop discard_overlap hqr1_filter hk_v4 hinv_free_drop
+        (fun next freed ends freedRun => by
+          rw [hfrag_prefix]; rewrite [ends, bind_ok]
+          change (if false = true then _ else _) = _
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [freedRun, bind_ok]) r1 hwf1 hcnt1
         hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0 hends hm1_iff hm0_iff
     | true =>
-      -- `ends` succeeded! Establish slot 1 properties:
       have hss1_val_set : ∃ newTot : Usize,
           ss1.val = ss0.val.set atIdx.val { ss0.val[atIdx.val]'hvl0 with total := newTot } ∧
           ((newTot = reasm.UNKNOWN ∧ r_new.last = none) ∨ (newTot ≠ reasm.UNKNOWN ∧ r_new.last = some newTot.val)) ∧
@@ -523,7 +567,6 @@ theorem v4_fragment_spec
       have hvl1 : atIdx.val < ss1.val.length := by simp only [Slice.length] at hss1_len; omega
       have hsl1_eq : ss1.val[atIdx.val]'hvl1 = { ss0.val[atIdx.val]'hvl0 with total := newTot } := by
         simp only [hss1_set, List.getElem_set_self]
-      -- Step 2: `mark_ecn`
       let ecnU : U8 := h.tos &&& 3#u8
       have hecnU_val : ecnU.val = h.tos.val % 4 := by
         simp only [ecnU, UScalar.val_and, show (3#u8).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
@@ -551,14 +594,14 @@ theorem v4_fragment_spec
         rw [hecn'_val, hsl1_eq]; dsimp only
         rw [hecn0, hecnU_val, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 4)]
         simp only [r_new, List.map_append, List.map_singleton, foldl_or_append_singleton, hg_ecn]
+      have hss2_eq_all : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok ssx →
+          ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
+            ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega) := by
+        intro ssx hssx; rw [hss2, Result.ok.injEq] at hssx; subst hssx
+        refine ⟨hss2_len.trans hss1_len, fun i hi hne => ?_⟩
+        simp only [hss2_set, hss1_set, List.getElem_set_ne (Ne.symm hne)]
       cases b2 with
       | false =>
-        have hss2_eq_all : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok ssx →
-            ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
-              ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega) := by
-          intro ssx hssx; rw [hss2, Result.ok.injEq] at hssx; subst hssx
-          refine ⟨hss2_len.trans hss1_len, fun i hi hne => ?_⟩
-          simp only [hss2_set, hss1_set, List.getElem_set_ne (Ne.symm hne)]
         obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 hwf2 (hcnt2.trans hcnt1) (hdm2.trans hdm1)
           (hhold2.trans hhold1) (hmem2.trans hmem1) hss2_eq_all
         have hmix : 0 ∈ r_new.fragments.map Fragment.ecn ∧ 3 ∈ r_new.fragments.map Fragment.ecn := by
@@ -577,89 +620,99 @@ theorem v4_fragment_spec
             (key_v4 := hk_v4) (reason := ⟨.conflictingEcn hno_ecn⟩)
             (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp)
         have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r3 }) := by
-          rw [hfrag_prefix]; refine step_bind hends ?_; change (if true = true then _ else _) = _
+          rw [hfrag_prefix]; rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
           simp only [↓reduceIte, lift, bind_ok]
-          refine step_bind hmark ?_; change (if false = true then _ else _) = _
+          rewrite [hmark, bind_ok]; change (if false = true then _ else _) = _
           simp only [Bool.false_eq_true, ↓reduceIte]
-          exact step_bind hfree3 rfl
-        obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop
-        exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
-          run := hrun
-          limit_last := rfl
-          body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
-            step := hstep1x
-            after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
-              step := hdrop_lift _ hdrop_ev
-              below_nil := rfl
-              above_nil := rfl
-              up_nil := rfl
-              down_nil := rfl
-              time_ok := Or.inl rfl
-              inv := hinv3
-              sent4_eq := rfl
-              errors6_eq := rfl }⟩ }⟩) }⟩
+          rw [hfree3, bind_ok]
+        by_cases overlap : g.PartialOverlap q_base.fragments
+        · exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
+            run := hrun
+            limit_last := rfl
+            body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
+              step := discard_overlap overlap, inv := hinv3, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
+        · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
+          exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
+            run := hrun
+            limit_last := rfl
+            body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
+              step := hstep1x
+              after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+                step := hdrop_lift _ hdrop_ev
+                below_nil := rfl
+                above_nil := rfl
+                up_nil := rfl
+                down_nil := rfl
+                time_ok := Or.inl rfl
+                inv := hinv3
+                sent4_eq := rfl
+                errors6_eq := rfl }⟩ }⟩) }⟩
       | true =>
         have hecn'_nmix : (ecn'.val &&& 9) ≠ 9 := hb2_iff.mp rfl
-        -- Step 3: `place` with `Overlaps.Allowed` (ALWAYS returns `.In`!)
         have hgath2 : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok ssx →
             ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase = .Gathering := by
           intro ssx hssx h0; rw [hss2, Result.ok.injEq] at hssx; subst hssx; rw [hsl2_eq]; exact hgath0
         have htot_fit2 : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok ssx →
             ∀ (h : atIdx.val < ssx.val.length),
-              (ssx.val[atIdx.val]'h).total = reasm.UNKNOWN ∨ startU.val + data.length ≤ (ssx.val[atIdx.val]'h).total.val := by
-          intro ssx hssx h0; rw [hss2, Result.ok.injEq] at hssx; subst hssx; rw [hsl2_eq]; dsimp only
-          rw [← hend_eq]; exact hend_le_tot1
+              (ssx.val[atIdx.val]'h).total = reasm.UNKNOWN ∨ endU.val ≤ (ssx.val[atIdx.val]'h).total.val := by
+          intro ssx hssx h0; rw [hss2, Result.ok.injEq] at hssx; subst hssx; rw [hsl2_eq]; exact hend_le_tot1
+        have hfit0 : g.finish ≤ r0.data_max.val := by rw [hg_finish, hend_eq, hdm0]; exact hfit_dm
+        have halign0 := hrinv0.wf.dataMaxAligned
+        have hwithin : ∀ n, q_base.last = some n → g.finish ≤ n := by
+          intro n hn
+          rcases htot0 with ⟨_, empty⟩ | ⟨known, total⟩
+          · rw [empty] at hn; cases hn
+          rw [hn] at total
+          cases total
+          rw [hg_finish]
+          cases hm : h.more_fragments with
+          | true => exact ((hm1_iff hm).1.mp rfl).resolve_left known
+          | false => rw [((hm0_iff hm).1.mp rfl).1.resolve_left known]
         obtain ⟨placed, r3, hplace_post⟩ :=
-          reasm_place_spec mem r2 atIdx startU data .Allowed hwf2 (by rw [hcnt2, hcnt1]; exact hat_lt0)
-            (by rw [hdm2, hdm1, hdm0]; exact hfit_dm) hgath2 htot_fit2
-        have hplace := hplace_post.ok_eq
-        have hwf3 := hplace_post.wf
-        have hcnt3 := hplace_post.count_eq
-        have hdm3 := hplace_post.data_max_eq
-        have hhold3 := hplace_post.holding_eq
-        have hearl3 := hplace_post.earliest_eq
-        have hdl0_pl := hplace_post.on_empty
-        have hdlpos_pl := hplace_post.on_data
+          place_ipv4_spec mem r2 atIdx startU endU data bs0 hwf2
+            (by rw [hcnt2, hcnt1]; exact hat_lt0) hend_eq
+            (by rw [hdm2, hdm1, ← hg_finish]; exact hfit0) hbs2 hgath2 htot_fit2
+        have hstart8 : startU.val % 8 = 0 := by omega
+        by_cases rejected : placed = .Overlap
+        · have branch := hplace_post.branch
+          rw [rejected] at branch
+          obtain ⟨overlap, same⟩ := fragment_placement_overlap branch (hdm2.trans hdm1) hend_eq
+            hg_start hg_finish hfit0 halign0 hstart8 hwithin hG0 hss2 hbs2
+          obtain ⟨r4, hfree4, hinv4⟩ := hinv_free_drop r2 hwf2 (hcnt2.trans hcnt1) (hdm2.trans hdm1)
+            (hhold2.trans hhold1) (hmem2.trans hmem1) hss2_eq_all
+          have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r4 }) := by
+            rw [hfrag_prefix]; rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
+            simp only [↓reduceIte, lift, bind_ok]
+            rewrite [hmark, bind_ok]; change (if true = true then _ else _) = _
+            simp only [↓reduceIte]
+            have run := hplace_post.run
+            rw [rejected, same] at run
+            rewrite [run, bind_ok]
+            refine Library.bind_eq_ok.mpr ⟨true, rfl, ?_⟩
+            simp only [↓reduceIte]
+            rw [hfree4, bind_ok]
+          exact fin ⟨.Done, { host := host_eff, reasm := r4 }, {
+            run := hrun, limit_last := rfl
+            body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
+              step := discard_overlap overlap, inv := hinv4, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
+        have hp : placed = .In := by
+          cases placed with
+          | In => rfl
+          | Overlap => exact (rejected rfl).elim
+        have hplace := hplace_post.run
+        have hbranch := hplace_post.branch
+        have ⟨hwf3, hcnt3, hdm3, hhold3, hearl3⟩ :
+            ReasmWf mem r3 ∧ r3.count = r2.count ∧ r3.data_max = r2.data_max ∧
+              r3.holding = r2.holding ∧ r3.earliest = r2.earliest := by
+          cases hbranch with
+          | repeated => exact ⟨hwf2, rfl, rfl, rfl, rfl⟩
+          | tried _ post => exact ⟨post.wf, post.count_eq, post.data_max_eq, post.holding_eq, post.earliest_eq⟩
         obtain ⟨ss3, bs3, hsl3⟩ := hwf3.memSlices
         have hss3 := hsl3.slots_ref
         have hbs3 := hsl3.memory_ref
-        have hcnt3_le := hsl3.count_le
-        have hblen3 := hsl3.memory_fit
-        have hstart8 : startU.val % 8 = 0 := by omega
-        obtain ⟨hpl_in, hss3l, hbs3l, hss3_s, hbs3_hd0, hbs3_dt0, hbs3_bk0, hbs3_ot0⟩ :
-            placed = .In ∧ ss3.length = ss2.length ∧ bs3.length = bs0.length ∧
-            (∀ (h : atIdx.val < ss2.val.length), ∃ newReach : Usize,
-              newReach.val = max (ss2.val[atIdx.val]'h).reach.val (startU.val + data.length) ∧
-              ss3.val = ss2.val.set atIdx.val { ss2.val[atIdx.val]'h with reach := newReach }) ∧
-            (∀ p, slotBase r2.data_max.val atIdx.val ≤ p → p < slotBase r2.data_max.val atIdx.val + 128 →
-              bs3.val[p]? = bs0.val[p]?) ∧
-            (∀ pos < r2.data_max.val,
-              bs3.val[slotBase r2.data_max.val atIdx.val + 128 + pos]? =
-                if startU.val ≤ pos ∧ pos < startU.val + data.length then data.val[pos - startU.val]?
-                else bs0.val[slotBase r2.data_max.val atIdx.val + 128 + pos]?) ∧
-            (∀ b < r2.data_max.val / 8,
-              bs3.val[slotBlocksOff r2.data_max.val atIdx.val + b]? =
-                if startU.val / 8 ≤ b ∧ b < ceilDiv8 (startU.val + data.length) then some 1#u8
-                else bs0.val[slotBlocksOff r2.data_max.val atIdx.val + b]?) ∧
-            (∀ j, j ≠ atIdx.val → ∀ p, slotBase r2.data_max.val j ≤ p →
-              p < slotBase r2.data_max.val (j + 1) → bs3.val[p]? = bs0.val[p]?) := by
-          by_cases hdl0 : data.length = 0
-          · obtain ⟨hpl, hmem_eq, hss_rel⟩ := hdl0_pl hdl0
-            have hbs3_eq : bs3 = bs0 := by
-              rw [hmem_eq, hmem2, hmem1, hbs0, Result.ok.injEq] at hbs3; exact hbs3.symm
-            obtain ⟨hlen_ss, hss_rel2⟩ := hss_rel ss2 ss3 hss2 hss3
-            refine ⟨hpl, hlen_ss, by rw [hbs3_eq], fun h => ?_, fun p _ _ => by rw [hbs3_eq],
-              fun pos _ => ?_, fun b _ => ?_, fun j _ p _ _ => by rw [hbs3_eq]⟩
-            · obtain ⟨nr, hnr, hset⟩ := hss_rel2 h
-              exact ⟨nr, by rw [hdl0, Nat.add_zero]; exact hnr, hset⟩
-            · simp only [hbs3_eq, show ¬ (startU.val ≤ pos ∧ pos < startU.val + data.length) by omega, ↓reduceIte]
-            · simp only [hbs3_eq, show ¬ (startU.val / 8 ≤ b ∧ b < ceilDiv8 (startU.val + data.length)) by unfold ceilDiv8; omega, ↓reduceIte]
-          · obtain ⟨hov_iff, _, hin_p⟩ := hdlpos_pl (by omega) ss2 bs0 ss3 bs3 hss2 (by rw [hmem2, hmem1]; exact hbs0) hss3 hbs3
-            have hpl_in : placed = .In := by
-              cases hp : placed with
-              | In => rfl
-              | Overlap => exact absurd (hov_iff.mp hp).1 (by intro hc; cases hc)
-            exact ⟨hpl_in, hin_p hpl_in⟩
+        obtain ⟨writes, hno_overlap, hkept, hss3l, hbs3l, hss3_s, hbs3_hd0, hbs3_dt0, hbs3_bk0, hbs3_ot0⟩ :=
+          fragment_placement_in hbranch hp (hdm2.trans hdm1) hend_eq hg_start hg_finish hfit0 halign0
+            hstart8 hwithin hG0 (fun h => by rw [hsl2_eq, hreach0]) hss2 hbs2 hss3 hbs3
         obtain ⟨newReach, hnr_val0, hss3_set0⟩ := hss3_s hvl2
         have hss3_len : ss3.length = ss0.length := hss3l.trans (hss2_len.trans hss1_len)
         have hbs3_len : bs3.length = bs0.length := hbs3l
@@ -672,7 +725,7 @@ theorem v4_fragment_spec
             bs3.val[pos]? = bs0.val[pos]? := by simpa [hdm2, hdm1] using hbs3_hd0
         have hbs3_dt : ∀ pos < r0.data_max.val,
             bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? =
-              if startU.val ≤ pos ∧ pos < endU.val then data.val[pos - startU.val]?
+              if writes = true ∧ startU.val ≤ pos ∧ pos < endU.val then data.val[pos - startU.val]?
               else bs0.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? := fun pos hpos => by
           simpa [hdm2, hdm1, hend_eq] using hbs3_dt0 pos (by rw [hdm2, hdm1]; exact hpos)
         have hbs3_bk : ∀ b < r0.data_max.val / 8,
@@ -737,19 +790,20 @@ theorem v4_fragment_spec
           rintro pos ⟨f0, hf0, hlo0, hhi0⟩
           have hpos_lt : pos < r0.data_max.val := by have := (hfrags_new f0 hf0).2.2.1; omega
           rw [hbs3_dt pos hpos_lt]
-          by_cases hin : startU.val ≤ pos ∧ pos < endU.val
-          · simp only [hin.1, hin.2, and_self, ↓reduceIte]
+          by_cases hin : writes = true ∧ startU.val ≤ pos ∧ pos < endU.val
+          · simp only [hin]
             have hidx_d : pos - startU.val < data.val.length := by show pos - startU.val < data.length; omega
             refine ⟨g, List.mem_append_right _ List.mem_cons_self, data.val[pos - startU.val]'hidx_d,
               List.getElem?_eq_getElem hidx_d, ?_⟩
             unfold Fragment.byteAt
-            simp only [hg_start, hin.1, ↓reduceIte, hg_bytes, wire, List.getElem?_map, List.getElem?_eq_getElem hidx_d, Option.map_some]
+            simp only [hg_start, hin.right.left, ↓reduceIte, hg_bytes, wire, List.getElem?_map,
+              List.getElem?_eq_getElem hidx_d, Option.map_some]
           · simp only [hin, ↓reduceIte]
             have hex_old : ∃ f ∈ q_base.fragments, f.start ≤ pos ∧ pos < f.finish := by
               simp only [r_new, List.mem_append, List.mem_singleton] at hf0
               rcases hf0 with hmo | rfl
               · exact ⟨f0, hmo, hlo0, hhi0⟩
-              · rw [hg_start] at hlo0; rw [hg_finish] at hhi0; exact absurd ⟨hlo0, hhi0⟩ hin
+              · rw [hg_start] at hlo0; rw [hg_finish] at hhi0; exact hkept (Bool.eq_false_iff.mpr (fun hw => hin ⟨hw, hlo0, hhi0⟩)) pos hlo0 hhi0
             obtain ⟨f', hf', u, hu, hfb⟩ := hdat0 pos hex_old
             exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
         -- Helper: build `ReasmInv` when `r_cur` has slots `ss_c = ss0.set atIdx sl_c` (same phase/deadline as `ss0[atIdx]`)
@@ -834,11 +888,14 @@ theorem v4_fragment_spec
           have hres' := hfinish.outcome
           have hrun_full : v4.fragment mem s_o now link p = ok (a', s') := by
             rw [hfrag_prefix]
-            refine step_bind hends ?_; change (if true = true then _ else _) = _
+            rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
             simp only [↓reduceIte, lift, bind_ok]
-            refine step_bind hmark ?_; change (if true = true then _ else _) = _
+            rewrite [hmark, bind_ok]; change (if true = true then _ else _) = _
             simp only [↓reduceIte]
-            refine step_bind hplace ?_; change (if startU = 0#usize then _ else _) = _
+            rewrite [hplace, bind_ok]
+            rw [hp]
+            refine Library.bind_eq_ok.mpr ⟨false, rfl, ?_⟩
+            simp only [Bool.false_eq_true, ↓reduceIte]
             simp only [hstart0, ↓reduceIte]
             exact hstep_z a' s' (fun r_fin => do
               let b3 ← reasm.Reassembly.complete mem r_fin atIdx
@@ -848,10 +905,10 @@ theorem v4_fragment_spec
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
           · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩
             · exact Or.inr (Or.inl ⟨rfl, hnow', q1, {
-                step := hstep1 hunf'
+                step := hstep1 hno_overlap hunf'
                 after := Or.inl ⟨hinv', hs4', he6'⟩ }⟩)
             · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, {
-                step := hstep1_held hfin
+                step := hstep1_held hno_overlap hfin
                 after := Or.inr ⟨ev2, q2, hquiet⟩ }⟩)
           · obtain ⟨hhd⟩ := hfh.data
             have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
@@ -859,11 +916,11 @@ theorem v4_fragment_spec
               have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
             have hr_eq : hhd.r = r_new :=
               pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-            exact Or.inr (Or.inr ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
-              step := hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
+            exact Or.inr (Or.inr (Or.inl ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
+              step := hstep1_held hno_overlap ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
               data := ⟨hhd⟩
               sent4_eq := hfh.sent4_eq
-              errors6_eq := hfh.errors6_eq }⟩)
+              errors6_eq := hfh.errors6_eq }⟩))
         · -- Either `startU ≠ 0#usize` OR `ss0[atIdx].head ≠ 0#usize`: `r_new.zero = q_base.zero`!
           have hrnew_z : r_new.zero = q_base.zero := by
             cases hz_o : q_base.zero with
@@ -901,11 +958,14 @@ theorem v4_fragment_spec
           have hres' := hfinish.outcome
           have hrun_full : v4.fragment mem s_o now link p = ok (a', s') := by
             rw [hfrag_prefix]
-            refine step_bind hends ?_; change (if true = true then _ else _) = _
+            rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
             simp only [↓reduceIte, lift, bind_ok]
-            refine step_bind hmark ?_; change (if true = true then _ else _) = _
+            rewrite [hmark, bind_ok]; change (if true = true then _ else _) = _
             simp only [↓reduceIte]
-            refine step_bind hplace ?_; change (if startU = 0#usize then _ else _) = _
+            rewrite [hplace, bind_ok]
+            rw [hp]
+            refine Library.bind_eq_ok.mpr ⟨false, rfl, ?_⟩
+            simp only [Bool.false_eq_true, ↓reduceIte]
             by_cases hs0 : startU = 0#usize
             · have hhd_ne : (ss0.val[atIdx.val]'hvl0).head ≠ 0#usize := fun hh => hfirst0 ⟨hs0, hh⟩
               have hsl3_idx : Slice.index_usize ss3 atIdx = ok (ss3.val[atIdx.val]'hvl3) := by
@@ -913,17 +973,17 @@ theorem v4_fragment_spec
                 rw [hx, hxv]
               have hsl3_hdne : (ss3.val[atIdx.val]'hvl3).head ≠ 0#usize := by rw [hsl3_eq]; exact hhd_ne
               simp only [hs0, ↓reduceIte]
-              refine step_bind hss3 ?_; refine step_bind hsl3_idx ?_
+              rewrite [hss3, bind_ok]; rewrite [hsl3_idx, bind_ok]
               simp only [hsl3_hdne, ↓reduceIte]; exact hfin_op
             · simp only [hs0, ↓reduceIte]; exact hfin_op
           refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
           · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩
             · exact Or.inr (Or.inl ⟨rfl, hnow', q1, {
-                step := hstep1 hunf'
+                step := hstep1 hno_overlap hunf'
                 after := Or.inl ⟨hinv', hs4', he6'⟩ }⟩)
             · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, {
-                step := hstep1_held hfin
+                step := hstep1_held hno_overlap hfin
                 after := Or.inr ⟨ev2, q2, hquiet⟩ }⟩)
           · obtain ⟨hhd⟩ := hfh.data
             have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
@@ -931,10 +991,10 @@ theorem v4_fragment_spec
               have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
             have hr_eq : hhd.r = r_new :=
               pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-            exact Or.inr (Or.inr ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
-              step := hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
+            exact Or.inr (Or.inr (Or.inl ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
+              step := hstep1_held hno_overlap ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
               data := ⟨hhd⟩
               sent4_eq := hfh.sent4_eq
-              errors6_eq := hfh.errors6_eq }⟩)
+              errors6_eq := hfh.errors6_eq }⟩))
 
 end IpLayerV4

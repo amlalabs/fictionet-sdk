@@ -9,7 +9,7 @@ use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
-use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
+use crate::reasm::{Key, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
@@ -810,7 +810,10 @@ fn fragment<'a, M: Memory>(
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
+    if matches!(ip.reasm.place_ipv4(at, start, end, data), Placed::Overlap) {
+        ip.reasm.free(at);
+        return Arrival::Done;
+    }
     if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..h.header_len]);
         let slot = &mut ip.reasm.slots.as_mut()[at];

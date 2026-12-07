@@ -87,7 +87,7 @@ theorem runs_snoc_inv {l : List Whole.Ev} {e : Whole.Ev} {q' : Whole.State}
 
 /-- The events that change what the reassembly table holds or what is held. -/
 def TouchesReasm : Whole.Ev → Prop
-  | .frag4 .. | .completeReasm4 .. | .completeReasmIcmp4 .. | .dropReasm4 .. | .expireReasm4 ..
+  | .frag4 .. | .discardOverlap4 .. | .completeReasm4 .. | .completeReasmIcmp4 .. | .dropReasm4 .. | .expireReasm4 ..
   | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 .. | .completeReasmReject6 ..
   | .dropReasm6 .. | .releaseHeld .. | .expireReasm6 .. => True
   | _ => False
@@ -145,6 +145,7 @@ theorem runs_pmtu6Slots_frame {start last : Whole.State} {events : List Whole.Ev
 
 /-- The key a removal event ends. -/
 def removes : Whole.Ev → Option Key
+  | .discardOverlap4 _ p _ => some (Host.key4 p)
   | .completeReasm4 k _ _ _ => some k
   | .completeReasmIcmp4 _ k _ _ _ _ _ => some k
   | .dropReasm4 k => some k
@@ -323,8 +324,8 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
       have hr2 := hv2.entry
       have hq2 := hv2.next_state
       have hr : r1 = r2 := by
-        rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, e1⟩ <;>
-          rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, e2⟩
+        rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, _, e1⟩ <;>
+          rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, _, e2⟩
         · rw [e1, e2]
         · exact absurd (by rw [hreasm]; exact hm2) (hn1 r')
         · exact absurd (by rw [← hreasm]; exact hm1) (hn2 r)
@@ -490,7 +491,7 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
       have hq := hf.next_state
       rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
       · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
-        rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, rfl⟩
+        rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, _, rfl⟩
         · exact Or.inl rfl
         · exact Or.inr ⟨r0, hm0, ht0, rfl⟩
     · have hnow : now = t := by
