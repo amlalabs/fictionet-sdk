@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,11 +61,11 @@ theorem map_send_call_error (e : user.CallError) (te : fictionet_interface_strea
       (e = .ConnectionClosing → why = .connectionClosing) ∧
       (e = .InsufficientResources → why = .insufficientResources) := by
   rcases hvalid with rfl | rfl | rfl
-  · simp [tcp_error_of] at hte; subst hte
+  · simp [TcpEffect.tcp_error_of_eq] at hte; subst hte
     exact ⟨.remoteSocketUnspecified, trivial, fun _ => rfl, (fun h => by cases h), (fun h => by cases h)⟩
-  · simp [tcp_error_of] at hte; subst hte
+  · simp [TcpEffect.tcp_error_of_eq] at hte; subst hte
     exact ⟨.connectionClosing, trivial, (fun h => by cases h), fun _ => rfl, (fun h => by cases h)⟩
-  · simp [tcp_error_of] at hte; subst hte
+  · simp [TcpEffect.tcp_error_of_eq] at hte; subst hte
     exact ⟨.insufficientResources, trivial, (fun h => by cases h), (fun h => by cases h), fun _ => rfl⟩
 
 theorem urgentEndOffset_snoc_send {Message : Type} (tr : List (Entry Message))

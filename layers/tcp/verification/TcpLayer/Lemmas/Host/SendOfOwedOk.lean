@@ -16,6 +16,14 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import DatagramsInterface.Effect.DatagramAddresses
+import TcpLayer.Effect.Tcp.AddressesOf
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.SendOfOwed
+import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.SynIgnored
+import TcpLayer.Effect.Tcp.SynIgnoredAt
+import TcpLayer.Effect.Tcp.SynSourceUnspecified
+import TcpLayer.Effect.Tcp.SynsOf
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -132,12 +140,12 @@ theorem group_v6 (x : U128) :
 /-- `addresses_of` builds the two addresses of the network. -/
 theorem addresses_of_v4 (s d : U32) :
     addresses_of (.V4 s d) = ok (.V4 (core.num.U32.to_be_bytes s), .V4 (core.num.U32.to_be_bytes d)) := by
-  simp [addresses_of, fictionet_core.addresses.Address.v4, lift]
+  simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, lift]
 
 theorem addresses_of_v6 (s d : U128) :
     addresses_of (.V6 s d) =
       ok (.V6 (core.num.U128.to_be_bytes s), .V6 (core.num.U128.to_be_bytes d)) := by
-  simp [addresses_of, fictionet_core.addresses.Address.v6, lift]
+  simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v6, lift]
 
 theorem unspecified_source_eq (n : fictionet_proto_tcp.segment.Network) :
     syn_source_unspecified n = ok (TcpProtoSpec.unspecifiedSource (sourceAddress n)) := by
@@ -164,7 +172,7 @@ theorem unspecified_source_eq (n : fictionet_proto_tcp.segment.Network) :
     · intro zero
       exact UScalar.eq_of_val_eq (shiftedVal.trans zero)
   | V6 src dst =>
-    unfold syn_source_unspecified
+    simp only [TcpEffect.syn_source_unspecified_eq]
     simp only [TcpProtoSpec.unspecifiedSource, ok.injEq]
     rw [Bool.eq_iff_iff]
     simp only [beq_iff_eq, decide_eq_true_eq]
@@ -220,18 +228,18 @@ private theorem destination_group_eq
   | V4 src =>
     cases destination with
     | V4 dst =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst n
       have octets : dst = core.num.U32.to_be_bytes (core.num.U32.from_be_bytes dst) :=
         AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _).symm
       conv_lhs => rw [octets]
       exact group_v4 _
-    | V6 _ => simp [network_of] at network
+    | V6 _ => simp [TcpEffect.network_of_eq] at network
   | V6 src =>
     cases destination with
-    | V4 _ => simp [network_of] at network
+    | V4 _ => simp [TcpEffect.network_of_eq] at network
     | V6 dst =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst n
       have octets : dst = core.num.U128.to_be_bytes (core.num.U128.from_be_bytes dst) :=
         AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _).symm
@@ -261,7 +269,7 @@ theorem syns_of_eq (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
         | .Unicast => false
         | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
       then Syns.Ignored else Syns.Taken) := by
-  unfold syns_of
+  simp only [TcpEffect.syns_of_eq]
   cases d.link <;> by_cases h1 : d.directed_broadcast <;> by_cases h2 : d.source_directed_broadcast <;>
     by_cases h3 : d.source_anycast <;> simp [h1, h2, h3]
 
@@ -279,7 +287,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
     ∃ syns, syns_of d = ok syns ∧
       syn_ignored f syns n = ok (TcpProtoSpec.discardsSyn (arrivalOf d n seg)) := by
   refine ⟨_, syns_of_eq d, ?_⟩
-  unfold syn_ignored syn_ignored_at
+  simp only [TcpEffect.syn_ignored_eq, TcpEffect.syn_ignored_at_eq]
   rw [TcpLayerArrive.has_syn, bind_ok]
   simp only [TcpProtoSpec.discardsSyn, hf]
   cases hs : (TcpProtoSpec.Flags.ofNat f.val).syn
@@ -346,7 +354,7 @@ theorem transport_network_readback {α : Type}
     simp only [Bool.false_eq_true, ↓reduceIte]
     have source := DatagramsEffect.four_of_run src_run
     have destination := DatagramsEffect.four_of_run dst_run
-    simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+    simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
     subst n
     simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints,
       source, destination, lift, bind_ok, uncurry_apply_pair]
@@ -368,7 +376,7 @@ theorem transport_network_readback {α : Type}
     simp only [↓reduceIte]
     have source := DatagramsEffect.sixteen_of_run src_run
     have destination := DatagramsEffect.sixteen_of_run dst_run
-    simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+    simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
     subst n
     simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints,
       source, destination, lift, bind_ok, uncurry_apply_pair]
@@ -478,9 +486,9 @@ theorem send_of_owed_ok (o : Owed) (len : Usize) :
   obtain ⟨p, hp⟩ := length_ok len
   cases h : o.ends.network with
   | V4 s d =>
-    exact ⟨_, by unfold send_of_owed send_of_with; simp only [h, addresses_of_v4, hp, bind_ok]; rfl⟩
+    exact ⟨_, by simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]; simp only [h, addresses_of_v4, hp, bind_ok]; rfl⟩
   | V6 s d =>
-    exact ⟨_, by unfold send_of_owed send_of_with; simp only [h, addresses_of_v6, hp, bind_ok]; rfl⟩
+    exact ⟨_, by simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]; simp only [h, addresses_of_v6, hp, bind_ok]; rfl⟩
 
 end room
 

@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.SendOfOwed
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,7 +157,7 @@ theorem send_of_owed_fields (o : Owed) (len : Usize) (hlen : len.val ≤ 4294967
     rq.hop_limit = o.hop_limit ∧
     rq.dont_fragment = true ∧
     rq.payload.val = len.val := by
-  unfold send_of_owed send_of_with at h
+  simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq] at h
   have hlen_ok : ∃ len32 : U32,
       fictionet_interface_datagrams.length len = ok len32 ∧ len32.val = len.val := by
     unfold fictionet_interface_datagrams.length

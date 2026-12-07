@@ -24,6 +24,10 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.AddressesOf
+import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.SeatSynIss
+import TcpLayer.Effect.Tcp.TsOffset
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -49,10 +53,10 @@ theorem addresses_of_spec (net : fictionet_proto_tcp.segment.Network) :
     addresses_of net = ok pairAddr := by
   cases net with
   | V4 s d =>
-    unfold addresses_of fictionet_core.addresses.Address.v4 tcpCoreAddrOf
+    simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, tcpCoreAddrOf]
     simp [lift]
   | V6 s d =>
-    unfold addresses_of fictionet_core.addresses.Address.v6 tcpCoreAddrOf
+    simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v6, tcpCoreAddrOf]
     simp [lift]
 
 theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
@@ -117,7 +121,7 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
                 (UInt16.ofNat ends.remote_port.val) := by
   rcases ends with ⟨net, lp, rp⟩
   dsimp only
-  unfold ts_offset
+  simp only [TcpEffect.ts_offset_eq]
   set netSpec : Network := match net with
     | .V4 s d => .ipv4 s.bv d.bv
     | .V6 s d => .ipv6 s.bv d.bv
@@ -194,7 +198,7 @@ theorem seat_syn_iss_spec {B E : Type}
                   (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
           else row.incarnation.send_cold } := by
   dsimp only
-  unfold seat_syn_iss
+  simp only [TcpEffect.seat_syn_iss_eq]
   obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.incarnation.ends now
   rw [hiss, bind_ok]
   have hiss1_step : ∃ iss1 : U32,
@@ -387,7 +391,7 @@ theorem plan_row_denied_shape {B E : Type}
         match out with
         | none => ok (0#u8, { current with now := clock }, built)
         | some out => ok (1#u8, { current with now := clock }, out)) := by
-    unfold plan_row
+    simp only [TcpEffect.plan_row_eq]
     rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
     dsimp only
     rcases continued with ⟨noText, rfl⟩ | ⟨hasText, idle, rto, idleRun, rtoRun, continued⟩
@@ -460,7 +464,7 @@ theorem plan_row_result_with_iss {B E : Type}
     · rename_i later
       obtain rfl := ok_inj selected
       exact Nat.le_of_not_gt later
-  unfold plan_row at run
+  simp only [TcpEffect.plan_row_eq] at run
   obtain ⟨syn, first, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
   have ⟨selectedTimer, selectedIss⟩ :

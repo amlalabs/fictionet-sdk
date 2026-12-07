@@ -28,6 +28,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.PlanRow
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -64,7 +65,7 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
   intro ⟨hack_f, hsyn_f⟩
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
   have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
-  unfold plan_row at hplan
+  simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨syn, hsyn_call, hplan⟩ := bind_ok_inv hplan
   obtain ⟨selected, hsel_call, hplan⟩ := bind_ok_inv hplan
   have hst_sel : selected.incarnation.state = .SynSent := by
@@ -316,7 +317,7 @@ private theorem prepare_syn_no_syn_ack
                 mem.coreconvertAsMutSelf_RunsSliceRunInst a sx.key b_in eff1 = ok (res_in, b, b_out) →
               b.incarnation.state = .SynSent → a.incarnation.state = .SynSent := by
             intro a b res_in b_in b_out hnonzero hpr hbs
-            unfold plan_row at hpr
+            simp only [TcpEffect.plan_row_eq] at hpr
             obtain ⟨syn, _, hpr⟩ := bind_ok_inv hpr
             obtain ⟨sel, hsel_r, hpr⟩ := bind_ok_inv hpr
             have hsel_st : sel.incarnation.state = a.incarnation.state := by

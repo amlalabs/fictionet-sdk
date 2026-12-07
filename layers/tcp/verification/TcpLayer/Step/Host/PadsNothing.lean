@@ -16,6 +16,8 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.SendOf
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -75,8 +77,8 @@ theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
     ∃ r, send_of n len = ok r := by
   obtain ⟨p, hp⟩ := length_ok len
   cases n with
-  | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
-  | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
+  | V4 s d => exact ⟨_, by simp only [TcpEffect.send_of_eq, TcpEffect.send_of_with_eq]; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
+  | V6 s d => exact ⟨_, by simp only [TcpEffect.send_of_eq, TcpEffect.send_of_with_eq]; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
 
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately

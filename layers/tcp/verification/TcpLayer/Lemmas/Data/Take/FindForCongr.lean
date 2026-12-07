@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.EndsOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,7 +161,7 @@ theorem decode_received_ok_bounds (net : fictionet_proto_tcp.segment.Network) (b
 
 theorem ends_of_spec (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∃ e : conn.Ends, ends_of net sp dp = ok e ∧ e.local_port = dp ∧ e.remote_port = sp := by
-  unfold ends_of
+  simp only [TcpEffect.ends_of_eq]
   cases net <;> exact ⟨_, rfl, rfl, rfl⟩
 
 theorem conn_tx_tos_spec {B E : Type}

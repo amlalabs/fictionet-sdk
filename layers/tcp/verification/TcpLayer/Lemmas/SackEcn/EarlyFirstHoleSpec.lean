@@ -18,6 +18,7 @@ import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Assemble.PruneBelow
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.FirstHole
+import TcpLayer.Effect.Tcp.CeOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -435,8 +436,7 @@ theorem ce_of_spec
          (d.packet.val[1]!).val % 4 = 3) := by
   cases network with
   | V4 _ _ =>
-    unfold ce_of at h
-    dsimp only at h
+    simp only [TcpEffect.ce_of_eq] at h
     split at h
     · rename_i hlt
       have hltv : d.packet.val.length < 2 := hlt
@@ -464,8 +464,7 @@ theorem ce_of_spec
         rw [u8_and3_val, hb1eq]
         exact hmod
   | V6 _ _ =>
-    unfold ce_of at h
-    dsimp only at h
+    simp only [TcpEffect.ce_of_eq] at h
     split at h
     · rename_i hlt
       have hltv : d.packet.val.length < 2 := hlt

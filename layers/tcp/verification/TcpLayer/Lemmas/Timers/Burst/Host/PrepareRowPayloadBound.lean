@@ -48,6 +48,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -402,7 +403,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
         (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
           PreparedRowReady iR iM eR eM row3 b5 len) :=
     ⟨fun again => (oneNotAgain (code.symm.trans again)).elim, fun _ => ready⟩
-  unfold plan_row at hplan
+  simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, hrow1, hplan⟩ := bind_ok_inv hplan
   have hseat1 : SynSeated row1 := by

@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   have step :
       arrive_row_with bR bM eR eM row clocked.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.ResetAck ack, listener) := by
-    unfold arrive_row_with
+    simp only [TcpEffect.arrive_row_with_eq]
     have current : (if eff > row.now then ok eff else ok row.now) = ok eff := by
       split
       · rfl

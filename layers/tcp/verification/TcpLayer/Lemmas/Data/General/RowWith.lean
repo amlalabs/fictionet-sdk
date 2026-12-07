@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 /-! # `arrive_row_with` on a synchronized row (`TcpLayerTopDataGeneralRowWith`)
 
@@ -66,7 +67,7 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
     (hends : ends_of net sp dp = ok ends) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
       arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ends ce now := by
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
     by_cases h : now > row.now <;> simp only [h, ↓reduceIte]
@@ -97,7 +98,7 @@ theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std
             ok (reply, expired))
       else arrive.Conn.arrive_open_with bR bM eR eM ready decoded seg bytes ends ce now) := by
   dsimp only
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have clock : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
     split <;> rfl

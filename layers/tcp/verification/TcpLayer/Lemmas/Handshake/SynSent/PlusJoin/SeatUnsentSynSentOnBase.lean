@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.SlotInv
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -331,7 +332,7 @@ theorem seat_unsent_synSent_on_base
         rw [TcpLayerTopHandshakeSynSentTake.syn_unsent_synSent_spec _ _ _ _ stepped state]
         simp [stepped, hisn]
       have hstInc : stepped.incarnation.state = .SynSent := state
-      unfold arrive_row_with
+      simp only [TcpEffect.arrive_row_with_eq]
       rw [hnowStep]
       simp only [hng, ↓reduceIte, bind_ok]
       rw [hwakeFalse, bind_ok]
@@ -491,7 +492,7 @@ theorem seat_unsent_synSent_on_base
         have hm : stepped.send.max = stepped.send.iss := maxIss
         simp [stepped, hisn, hm]
       have hstInc : stepped.incarnation.state = .SynSent := state
-      unfold arrive_row_with
+      simp only [TcpEffect.arrive_row_with_eq]
       rw [hnowStep]
       simp only [hng, ↓reduceIte, bind_ok]
       rw [hwakeFalse, bind_ok]

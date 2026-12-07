@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,7 +133,7 @@ private theorem plan_row_result_live {B E : Type}
     · rename_i later
       obtain rfl := ok_inj selected
       exact Nat.le_of_not_gt later
-  unfold plan_row at run
+  simp only [TcpEffect.plan_row_eq] at run
   obtain ⟨b, hb, run⟩ := bind_ok_inv run
   obtain ⟨selected, hsel, run⟩ := bind_ok_inv run
   have selectedSeated : SynSeated selected := by

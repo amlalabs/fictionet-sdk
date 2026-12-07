@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: host-step `*_spec` lemmas
 
@@ -120,7 +121,7 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
   cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
   subst hnow hst
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have hng : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
   simp only [hng, ↓reduceIte, bind_ok]
   rw [hwake, bind_ok]

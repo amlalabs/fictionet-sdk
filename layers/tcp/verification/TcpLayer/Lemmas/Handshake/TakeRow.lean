@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -344,7 +345,7 @@ theorem take_general_after_tick_listen_ignore
       decoded.fields.source_port decoded.fields.destination_port ce clock =
       listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock := by
-    unfold arrive_row_with
+    simp only [TcpEffect.arrive_row_with_eq]
     have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
       split
       · rfl

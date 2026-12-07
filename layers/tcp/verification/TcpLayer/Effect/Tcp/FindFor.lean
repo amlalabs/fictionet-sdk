@@ -1,6 +1,9 @@
 import FictionetLayerTcp
 import Library
 import StorageLaws
+import TcpLayer.Effect.Tcp.BoundToPeer
+import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.MatchesPeerEarly
 
 /-! # `Tcp::find_for`, the one place proofs read it
 
@@ -37,9 +40,9 @@ theorem matches_peer_ok {B E : Type} (row : conn.Conn B E)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∃ m, matches_peer row net sp dp = ok m := by
   obtain ⟨b, hb⟩ : ∃ b, bound_to_peer row.bound net = ok b := by
-    unfold bound_to_peer
+    simp only [TcpEffect.bound_to_peer_eq]
     cases row.bound <;> cases net <;> exact ⟨_, rfl⟩
-  unfold matches_peer matches_peer_early
+  simp only [TcpEffect.matches_peer_eq, TcpEffect.matches_peer_early_eq]
   cases row.incarnation.state <;> simp [hb] <;> (repeat' split) <;> simp
 
 /-- Slot `j` of the table `t` answers `m` for a segment from `net` with

@@ -22,6 +22,9 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.SeatSynIss
+import TcpLayer.Effect.Tcp.TickIfNotDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,7 +70,7 @@ theorem plan_row_burst_and_mss {B E : Type}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
     (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
     rowBurstLe clk row row' ∧ rowMssBudget row' = rowMssBudget row := by
-  unfold plan_row at h
+  simp only [TcpEffect.plan_row_eq] at h
   obtain ⟨bsyn, hbsyn, h⟩ := bind_ok_inv h
   obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
   have h1 : rowBurstLe clk row row1 ∧ rowMssBudget row1 = rowMssBudget row := by
@@ -93,7 +96,7 @@ theorem plan_row_burst_and_mss {B E : Type}
           · have hm : row.incarnation.send.max = row.incarnation.send.iss := by simpa using ok_inj hbsyn
             simp [hm]
           all_goals exact absurd (ok_inj hbsyn) (by decide)
-      unfold seat_syn_iss at hrow1
+      simp only [TcpEffect.seat_syn_iss_eq] at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨_, hrow1, stamp⟩ := bind_ok_inv hrow1
@@ -371,7 +374,7 @@ theorem tick_if_not_deferred_deferred {B E : Type}
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   have hne_u8 : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED != 0#u8) = true := by
     rw [bne_iff_ne]; intro h0; apply hdef; rw [← hval, h0]; rfl
-  unfold tick_if_not_deferred at h
+  simp only [TcpEffect.tick_if_not_deferred_eq] at h
   simp only [lift, bind_ok, hne_u8, ↓reduceIte] at h
   obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)
   exact ⟨hres.symm, hrow.symm⟩
@@ -390,7 +393,7 @@ theorem tick_if_not_deferred_ticked {B E : Type}
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   have hzero_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
     UScalar.eq_of_val_eq (by simpa [hval] using hnodef)
-  unfold tick_if_not_deferred at h
+  simp only [TcpEffect.tick_if_not_deferred_eq] at h
   simp only [lift, bind_ok, hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨row1, htick, h⟩ := bind_ok_inv h
   obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)

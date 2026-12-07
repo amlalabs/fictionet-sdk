@@ -23,6 +23,7 @@ import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.After
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -223,7 +224,7 @@ theorem take_owed_spec {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [UScalar.max]
     omega
   obtain ⟨a, ha⟩ : ∃ a, after s.owed_start (Slice.len (lw.view s.owed)) = ok a := by
-    unfold after
+    simp only [TcpEffect.after_eq]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) h1)
     rw [hi, bind_ok]
     split <;> exact ⟨_, rfl⟩

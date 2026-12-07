@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -461,14 +462,14 @@ theorem finish_synSent_due_closed_plus
           | V4 a =>
             cases dst with
             | V4 b =>
-              simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
+              simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
               subst hnet; simp only [endsToPair, hen, hel, her, tcpToAddr]
-            | V6 _ => simp [network_of] at hnet
+            | V6 _ => simp [TcpEffect.network_of_eq] at hnet
           | V6 a =>
             cases dst with
-            | V4 _ => simp [network_of] at hnet
+            | V4 _ => simp [TcpEffect.network_of_eq] at hnet
             | V6 b =>
-              simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
+              simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
               subst hnet; simp only [endsToPair, hen, hel, her, tcpToAddr]
         have hnet_arr : HostForm.network arr.pair = some (netSwap (netOf net)) := by
           rw [hpair_eq]; exact pairNet _ _

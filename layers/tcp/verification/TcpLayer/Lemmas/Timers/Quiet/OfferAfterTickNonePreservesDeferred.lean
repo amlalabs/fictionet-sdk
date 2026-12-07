@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -329,7 +330,7 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
           mem.coreconvertAsMutSelf_RunsSliceRunInst selected = ok rto ∧ rto < idle := by
   have zero : (0#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
   have one : (1#u8 : U8) ≠ PLAN_AGAIN := by rewrite [PLAN_AGAIN_eq]; decide
-  unfold plan_row at run
+  simp only [TcpEffect.plan_row_eq] at run
   obtain ⟨seat, unsent, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
   have selectedFrame : (selected = row ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -463,7 +464,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
     PlanRowRetains mem row3 row res := by
-  unfold plan_row at hplan
+  simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
   have hcmp : PlanRowRetains mem row_p row res := by

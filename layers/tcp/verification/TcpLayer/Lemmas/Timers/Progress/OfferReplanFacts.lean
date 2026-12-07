@@ -29,6 +29,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,7 +375,7 @@ theorem plan_row_nothing_spec (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usi
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row key built now = ok (0#u8, { row with owes := false }, built) := by
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-  unfold plan_row
+  simp only [TcpEffect.plan_row_eq]
   simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, nothing]
 
 theorem plan_nothing_no_ack (row : conn.Conn Bf Rn)
@@ -590,7 +591,7 @@ theorem plan_row_fresh
     · have notEarlier : ¬ row.now.val < now.val := by assumption
       rw [show row.now = now by apply UScalar.eq_of_val_eq; omega]
   change output.Conn.plan _ _ _ _ row = ok (output.Planned.Segment plan) at planned
-  unfold plan_row
+  simp only [TcpEffect.plan_row_eq]
   simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, planned]
   by_cases hasText : plan.text > 0#u64
   case' pos =>

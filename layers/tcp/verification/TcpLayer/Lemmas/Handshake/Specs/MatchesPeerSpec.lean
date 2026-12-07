@@ -15,6 +15,16 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Tcp.AddressesOf
+import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.BoundTo
+import TcpLayer.Effect.Tcp.BoundToPeer
+import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.MatchesPeerEarly
+import TcpLayer.Effect.Tcp.MatchesRow
+import TcpLayer.Effect.Tcp.SameEnds
+import TcpLayer.Effect.Tcp.TcpStateOf
+import TcpLayer.Effect.Tcp.TcpStatusOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +76,7 @@ theorem mod_add_ne {cap st k len : Nat} (hst : st < cap)
 
 theorem same_ends_spec (a b : conn.Ends) :
     ∃ res, same_ends a b = ok res ∧ (res = true ↔ a = b) := by
-  unfold same_ends
+  simp only [TcpEffect.same_ends_eq]
   by_cases hp : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = true
   · simp only [hp, ↓reduceIte]
     have hp' : a.local_port ≠ b.local_port ∨ a.remote_port ≠ b.remote_port := by
@@ -108,12 +118,12 @@ theorem bound_to_peer_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.
   | Any => exact ⟨true, rfl, by simp⟩
   | V4 a =>
     cases net with
-    | V4 _ d => exact ⟨decide (a = d), by simp [bound_to_peer], by simp⟩
-    | V6 _ _ => exact ⟨false, by simp [bound_to_peer], by simp⟩
+    | V4 _ d => exact ⟨decide (a = d), by simp [TcpEffect.bound_to_peer_eq], by simp⟩
+    | V6 _ _ => exact ⟨false, by simp [TcpEffect.bound_to_peer_eq], by simp⟩
   | V6 a =>
     cases net with
-    | V4 _ _ => exact ⟨false, by simp [bound_to_peer], by simp⟩
-    | V6 _ d => exact ⟨decide (a = d), by simp [bound_to_peer], by simp⟩
+    | V4 _ _ => exact ⟨false, by simp [TcpEffect.bound_to_peer_eq], by simp⟩
+    | V6 _ d => exact ⟨decide (a = d), by simp [TcpEffect.bound_to_peer_eq], by simp⟩
 
 /-- Exact predicate for `matches_peer row net sp dp = ok .Connection`. -/
 def MatchesPeerConn {B E : Type} (row : conn.Conn B E)
@@ -142,15 +152,15 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
     ∃ m, matches_peer row net sp dp = ok m ∧
       (m = Match.Connection ↔ MatchesPeerConn row net sp dp) ∧
       (m = Match.Listener ↔ MatchesPeerListen row net dp) := by
-  unfold matches_peer
+  simp only [TcpEffect.matches_peer_eq]
   cases hst : row.incarnation.state with
   | Closed =>
-    refine ⟨Match.No, by simp [matches_peer_early], ?_, ?_⟩
+    refine ⟨Match.No, by simp [TcpEffect.matches_peer_early_eq], ?_, ?_⟩
     · simp [MatchesPeerConn, HasFourTuple, hst]
     · simp [MatchesPeerListen, hst]
   | Listen =>
     obtain ⟨b1, hb1, hb1_iff⟩ := bound_to_peer_spec row.bound net
-    simp only [bind_ok, ↓reduceIte, matches_peer_early, hb1]
+    simp only [bind_ok, ↓reduceIte, TcpEffect.matches_peer_early_eq, hb1]
     by_cases hcond : ((row.incarnation.ends.local_port = dp) && b1) = true
     · have hcond' : row.incarnation.ends.local_port = dp ∧ b1 = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
@@ -166,7 +176,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
         apply hcond
         simp [hp, hb1_iff.mpr hbd]
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    simp only [bind_ok, ↓reduceIte, matches_peer_early, Bool.false_eq_true]
+    simp only [bind_ok, ↓reduceIte, TcpEffect.matches_peer_early_eq, Bool.false_eq_true]
     by_cases hp : ((row.incarnation.ends.local_port != dp) || (row.incarnation.ends.remote_port != sp)) = true
     · have hp' : row.incarnation.ends.local_port ≠ dp ∨ row.incarnation.ends.remote_port ≠ sp := by
         simpa [Bool.or_eq_true, bne_iff_ne] using hp
@@ -220,13 +230,13 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
 theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
       (m = Match.Connection ↔ HasFourTuple row.incarnation.state ∧ row.incarnation.ends = ends) := by
-  unfold matches_row
+  simp only [TcpEffect.matches_row_eq]
   cases hst : row.incarnation.state with
   | Closed =>
     exact ⟨Match.No, by simp, by simp [HasFourTuple, hst]⟩
   | Listen =>
     obtain ⟨b1, hb1⟩ : ∃ b1, bound_to row.bound ends.network = ok b1 := by
-      unfold bound_to
+      simp only [TcpEffect.bound_to_eq]
       cases row.bound <;> cases ends.network <;> exact ⟨_, rfl⟩
     cases hcond : (decide (row.incarnation.ends.local_port = ends.local_port) && b1) with
     | true =>
@@ -332,7 +342,7 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
         obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
           (by rw [usize_max_eq]; simp; omega))
         have hafter : ∃ a1, after at_ size = ok a1 ∧ a1.val < size.val := by
-          unfold after; rw [hn1, bind_ok]
+          simp only [TcpEffect.after_eq]; rw [hn1, bind_ok]
           by_cases hlt' : n1 < size
           · exact ⟨n1, by simp [hlt'], hlt'⟩
           · exact ⟨0#usize, by simp [hlt'], by simpa using hsize_pos⟩
@@ -394,14 +404,14 @@ theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
   obtain ⟨rm, hrm⟩ := hroom
   have haddr : ∃ la ra, addresses_of row.incarnation.ends.network = ok (la, ra) := by
     cases row.incarnation.ends.network <;>
-      simp [addresses_of, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
+      simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
   obtain ⟨la, ra, haddr⟩ := haddr
-  unfold tcp_status_of
+  simp only [TcpEffect.tcp_status_of_eq]
   cases hst : row.incarnation.state with
-  | Closed => exact ⟨none, by simp [tcp_state_of, hst], fun _ => rfl, fun h => absurd rfl h⟩
+  | Closed => exact ⟨none, by simp [TcpEffect.tcp_state_of_eq, hst], fun _ => rfl, fun h => absurd rfl h⟩
   | _ =>
     cases hfin : row.incarnation.send.fin <;>
-      simp only [tcp_state_of, hst, hfin, bind_ok, haddr, hrm, uncurry_apply_pair] <;>
+      simp only [TcpEffect.tcp_state_of_eq, hst, hfin, bind_ok, haddr, hrm, uncurry_apply_pair] <;>
       exact ⟨_, rfl, (fun h => by cases h), (fun _ => ⟨_, rfl, _, rfl, rfl⟩)⟩
 
 theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}

@@ -117,6 +117,15 @@ import TcpLayer.Effect.Ring.Commit
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Tcp.AddressesOf
+import TcpLayer.Effect.Tcp.Isn
+import TcpLayer.Effect.Tcp.Listen
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.SeatSynIss
+import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.SynsOf
+import TcpLayer.Effect.Tcp.TsOffset
 
 /-! # RFC acceptance: the TCP layer
 
@@ -1156,7 +1165,7 @@ theorem listen_ack_reply :
       dummyDecoded.options.mss dummyDecoded.options.window_scale dummyDecoded.options.sack_permitted
       ackSegR row.ends 0#u64 =
       ok (.Reset 0#u32, listenRow) := by
-  unfold fictionet_layer_tcp.listen
+  simp only [TcpEffect.listen_eq]
   rw [TcpLayerArrive.has_rst, bind_ok]
   have h1 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).rst = false := by decide
   rw [h1]
@@ -1447,7 +1456,7 @@ theorem take_empty_dropped :
   simpa [Tcp.take, clock, sl] using general
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
-  simp [syns_of, plainDatagram]
+  simp [TcpEffect.syns_of_eq, plainDatagram]
 
 theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
@@ -2686,8 +2695,8 @@ theorem set_tos_row_wit :
 
 theorem send_of_with_wit (tos : U8) (hl : Option U8) :
     ∃ ip, send_of_with v4 20#usize tos hl = ok ip := by
-  unfold send_of_with addresses_of fictionet_interface_datagrams.length
-    fictionet_core.addresses.Address.v4
+  simp only [TcpEffect.send_of_with_eq, TcpEffect.addresses_of_eq, fictionet_interface_datagrams.length,
+    fictionet_core.addresses.Address.v4]
   simp only [v4, lift, bind_ok]
   split <;> (simp only [bind_ok]; exact ⟨_, rfl⟩)
 
@@ -3015,7 +3024,7 @@ theorem pair_ring : ∀ places,
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any,
     .V4 (core.num.U32.to_be_bytes 1#u32), .V4 (core.num.U32.to_be_bytes 3758096385#u32), groupEnds,
-    by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to], 0#u64, row,
+    by simp [TcpEffect.network_of_eq, groupEnds, lift, AddressOctets.u32_from_to], 0#u64, row,
     by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
   (mutant Tcp.host_open_passive := fun mem s at_ port b => do
     let o ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows 1#usize
@@ -3028,7 +3037,7 @@ theorem pair_ring : ∀ places,
   (refutes := fun claim => by
     obtain ⟨g, s', h, -⟩ := (claim pairMem pairHost 2#usize rfl 0#usize 80#u16 .Any
       (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
-      (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 closedSliceRow
+      (by simp [TcpEffect.network_of_eq, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 closedSliceRow
       (by simp [pairMem, pairRows, pairHost])).1
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
@@ -3565,11 +3574,11 @@ theorem prf_v4_ok (key : Array U8 32#usize) (msg : Slice U8) (hlen : msg.length 
 
 theorem isn_v4_ok (key : Array U8 32#usize) :
     ∃ v, isn key row.incarnation.ends 0#u64 = ok v := by
-  unfold isn
+  simp only [TcpEffect.isn_eq]
   have haddr : addresses_of row.incarnation.ends.network =
       ok (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32),
           fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) := by
-    unfold addresses_of fictionet_core.addresses.Address.v4
+    simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4]
     simp [row, v4, lift]
   rw [haddr, bind_ok]
   simp only [row, uncurry_apply_pair, lift, bind_ok]
@@ -3581,11 +3590,11 @@ theorem isn_v4_ok (key : Array U8 32#usize) :
 
 theorem ts_offset_v4_ok (key : Array U8 32#usize) :
     ∃ v, ts_offset key row.incarnation.ends = ok v := by
-  unfold ts_offset
+  simp only [TcpEffect.ts_offset_eq]
   have haddr : addresses_of row.incarnation.ends.network =
       ok (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32),
           fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) := by
-    unfold addresses_of fictionet_core.addresses.Address.v4
+    simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4]
     simp [row, v4, lift]
   rw [haddr, bind_ok]
   simp only [row, uncurry_apply_pair]
@@ -3612,10 +3621,10 @@ theorem plan_row_reopen_wit :
     ∃ okFlag row' built',
       plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) emptyBuilt 0#u64 =
         ok (okFlag, row', built') := by
-  unfold plan_row
+  simp only [TcpEffect.plan_row_eq]
   rw [syn_unsent_reopen_wit, bind_ok]
   simp only [↓reduceIte]
-  unfold seat_syn_iss
+  simp only [TcpEffect.seat_syn_iss_eq]
   obtain ⟨iss, hiss⟩ := isn_v4_ok (Array.repeat 32#usize 0#u8)
   have hiss' : isn (Array.repeat 32#usize 0#u8) reopenRow.incarnation.ends 0#u64 = ok iss := hiss
   rw [hiss', bind_ok]

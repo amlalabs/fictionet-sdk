@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.MatchesRow
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -290,7 +292,7 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem same_ends_iff (a b : conn.Ends) :
     same_ends a b = ok (decide (endsPair a = endsPair b)) := by
-  unfold same_ends
+  simp only [TcpEffect.same_ends_eq]
   by_cases hp : a.local_port = b.local_port ∧ a.remote_port = b.remote_port
   · obtain ⟨h1, h2⟩ := hp
     have hb : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = false := by
@@ -387,7 +389,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
         endsPair row.incarnation.ends = endsPair ends) ∧
       (m = .Listener ↔
         row.incarnation.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
-  unfold matches_row
+  simp only [TcpEffect.matches_row_eq]
   cases hs : row.incarnation.state with
   | Listen =>
     have hbd_spec : ∃ b1, bound_to row.bound ends.network = ok b1 ∧

@@ -27,6 +27,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -212,9 +213,9 @@ theorem matchesPeerListen_iff_takes {B E : Type} (row : conn.Conn B E)
   cases srcA with
   | V4 a =>
     cases dstA with
-    | V6 _ => simp [network_of] at hnet_of
+    | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V4 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
       subst hnet_of
       constructor
       · rintro ⟨hst, hlp, hbd⟩
@@ -238,9 +239,9 @@ theorem matchesPeerListen_iff_takes {B E : Type} (row : conn.Conn B E)
           simp [tcpToAddr] at h1
   | V6 a =>
     cases dstA with
-    | V4 _ => simp [network_of] at hnet_of
+    | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V6 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
       subst hnet_of
       constructor
       · rintro ⟨hst, hlp, hbd⟩

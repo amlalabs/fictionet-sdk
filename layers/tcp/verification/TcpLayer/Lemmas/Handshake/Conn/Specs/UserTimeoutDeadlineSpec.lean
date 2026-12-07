@@ -25,6 +25,10 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Tcp.Listen
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
+import TcpLayer.Effect.Tcp.QuotedEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -370,36 +374,10 @@ theorem seat_iss_spec {B E : Type}
 
 /-! ## `quoted_ends`, `listen`, and `Tcp.flush_row_reset` -/
 
-private theorem quoted_ends_loop_spec (orig : Slice U8) (h40 : 40 ≤ orig.length) :
-    ∀ (k : Nat) (s d : Std.Array U8 16#usize) (at' : Usize), 16 - at'.val ≤ k →
-      ∃ res, quoted_ends_loop orig s d at' = ok res
-  | 0, s, d, at', hk => by
-    unfold quoted_ends_loop
-    have hge : ¬ at' < 16#usize := fun h => by have : at'.val < 16 := h; omega
-    simp only [hge, ↓reduceIte]
-    exact ⟨(s, d), rfl⟩
-  | k + 1, s, d, at', hk => by
-    unfold quoted_ends_loop
-    have hm := usize_max_ge_40
-    by_cases hlt : at' < 16#usize
-    · simp only [hlt, ↓reduceIte]
-      have hat : at'.val < 16 := hlt
-      obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := 8#usize) (y := at') (by rw [usize_max_eq]; simp; omega))
-      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec orig i (by simp at hiv; omega))
-      obtain ⟨a, ha, -⟩ := ok_of_spec (Std.Array.update_spec s at' i1 (by simpa using hat))
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := 24#usize) (y := at') (by rw [usize_max_eq]; simp; omega))
-      obtain ⟨i3, hi3, -⟩ := ok_of_spec (Slice.index_usize_spec orig i2 (by simp at hi2v; omega))
-      obtain ⟨a1, ha1, -⟩ := ok_of_spec (Std.Array.update_spec d at' i3 (by simpa using hat))
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
-      simp only [hi, hi1, ha, hi2, hi3, ha1, hat1, bind_ok]
-      exact quoted_ends_loop_spec orig h40 k a a1 at1 (by simp at hat1v; omega)
-    · simp only [hlt, ↓reduceIte]
-      exact ⟨(s, d), rfl⟩
-
 theorem quoted_ends_spec (orig : Slice U8) :
     ∃ o, quoted_ends orig = ok o ∧
       ∀ src dst, o = some (src, dst) → ∃ net, network_of src dst = ok (some net) := by
-  unfold quoted_ends
+  simp only [TcpEffect.quoted_ends_eq]
   by_cases hemp : orig.length = 0
   · have hb : core.slice.Slice.is_empty orig = ok true := by
       unfold core.slice.Slice.is_empty
@@ -425,12 +403,12 @@ theorem quoted_ends_spec (orig : Slice U8) :
         have hge : 40 ≤ orig.length := by
           have : ¬ (Slice.len orig).val < 40 := h40
           rw [Slice.len_val] at this; omega
-        obtain ⟨⟨s1, d1⟩, hloop⟩ := quoted_ends_loop_spec orig hge 16 _ _ 0#usize (by simp)
+        obtain ⟨⟨s1, d1⟩, hloop⟩ := TcpLayerQuotedEnds.quoted_ends_loop_total orig hge _ _ 0#usize
         rw [hloop, bind_ok]
         exact ⟨some (.V6 s1, .V6 d1), rfl, fun _ _ h => by
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V6 (core.num.U128.from_be_bytes s1) (core.num.U128.from_be_bytes d1),
-            by simp [network_of, lift]⟩⟩
+            by simp [TcpEffect.network_of_eq, lift]⟩⟩
     · simp only [h6, ↓reduceIte]
       by_cases h20 : Slice.len orig < 20#usize
       · simp only [h20, ↓reduceIte]; exact ⟨none, rfl, fun _ _ h => by cases h⟩
@@ -452,7 +430,7 @@ theorem quoted_ends_spec (orig : Slice U8) :
         exact ⟨some (.V4 a4, .V4 b4), rfl, fun _ _ h => by
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V4 (core.num.U32.from_be_bytes a4) (core.num.U32.from_be_bytes b4),
-            by simp [network_of, lift]⟩⟩
+            by simp [TcpEffect.network_of_eq, lift]⟩⟩
 
 theorem listen_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -480,10 +458,10 @@ theorem listen_spec {B E : Type}
   have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
   refine ⟨?_, ?_, ?_, ?_⟩
-  · intro hrst; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst]
-  · intro hrst hack; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
-  · intro hrst hack hsyn; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
-  · intro hrst hack hsyn; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
+  · intro hrst; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst]
+  · intro hrst hack; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
+  · intro hrst hack hsyn; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
+  · intro hrst hack hsyn; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
 
 variable {M Bf Rn Rw Ow : Type}
 

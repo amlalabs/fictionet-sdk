@@ -19,6 +19,8 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.TxIpFields
 
 /-! # TcpLayerTopTimersRowEmitResidual: the TOS and ECT bits prepare_row writes -/
 
@@ -98,7 +100,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
         have hrow1_eq : row1 = row := Option.some.inj (ok_inj (ho1.symm.trans hslot_row))
         subst row1
         have hrq : rq.tos = reqTos := by
-          unfold send_of_with at hsend
+          simp only [TcpEffect.send_of_with_eq] at hsend
           obtain ⟨⟨_, _⟩, _, hsend⟩ := bind_ok_inv hsend
           simp only [uncurry_apply_pair] at hsend
           obtain ⟨_, _, hsend⟩ := bind_ok_inv hsend
@@ -115,7 +117,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
             obtain ⟨⟨_, _⟩, htxf, hbo⟩ := bind_ok_inv hbo
             obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            unfold tx_ip_fields at htxf
+            simp only [TcpEffect.tx_ip_fields_eq] at htxf
             obtain ⟨i_tos, hitos, htxf⟩ := bind_ok_inv htxf
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htxf)
             exact ⟨i_tos, rfl, hitos⟩

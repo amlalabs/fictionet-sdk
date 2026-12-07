@@ -23,6 +23,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.CeOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,7 +41,7 @@ open TcpLayerScoreboard (ok_of_spec ok_inj bind_ok_inv)
 theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ b, ce_of network d = ok b := by
-  unfold ce_of
+  simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize
   · simp only [hlt, ↓reduceIte]; exact ⟨false, rfl⟩
   · simp only [hlt, ↓reduceIte]

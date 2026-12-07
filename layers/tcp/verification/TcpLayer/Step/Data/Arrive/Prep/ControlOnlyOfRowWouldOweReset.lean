@@ -29,6 +29,8 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Tcp.FindFor
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.MatchesPeer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,12 +63,12 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
     (hopen : IsOpenDataState row.state) :
     ∃ m, matches_peer row net sp dp = ok m ∧
       (m = Match.Connection ↔ row.ends = ends) ∧ m ≠ Match.Listener := by
-  unfold matches_peer
+  simp only [TcpEffect.matches_peer_eq]
   have hlp_e : ends.local_port = dp := by
-    unfold ends_of at hends
+    simp only [TcpEffect.ends_of_eq] at hends
     cases net <;> simp only [bind_ok] at hends <;> cases ok_inj hends <;> rfl
   have hrp_e : ends.remote_port = sp := by
-    unfold ends_of at hends
+    simp only [TcpEffect.ends_of_eq] at hends
     cases net <;> simp only [bind_ok] at hends <;> cases ok_inj hends <;> rfl
   cases hst : row.incarnation.state <;>
     try (simp [IsOpenDataState, show row.state = _ from hst] at hopen)
@@ -85,7 +87,7 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
       | V4 rs rd =>
         cases hne : net with
         | V4 ns nd =>
-          simp only [hne, ends_of] at hends; obtain rfl := ok_inj hends
+          simp only [hne, TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
           dsimp only
           by_cases haddr : (decide (rs = nd) && decide (rd = ns)) = true
           · simp only [haddr, ↓reduceIte]
@@ -101,17 +103,17 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
             rw [hre] at hn; cases hn
             simp at haddr
         | V6 ns nd =>
-          simp only [hne, ends_of] at hends; obtain rfl := ok_inj hends
+          simp only [hne, TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
           refine ⟨.No, rfl, ⟨(fun h => by cases h), fun heq => ?_⟩, (fun h => by cases h)⟩
           have hn := congrArg conn.Ends.network heq; rw [hre] at hn; cases hn
       | V6 rs rd =>
         cases hne : net with
         | V4 ns nd =>
-          simp only [hne, ends_of] at hends; obtain rfl := ok_inj hends
+          simp only [hne, TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
           refine ⟨.No, rfl, ⟨(fun h => by cases h), fun heq => ?_⟩, (fun h => by cases h)⟩
           have hn := congrArg conn.Ends.network heq; rw [hre] at hn; cases hn
         | V6 ns nd =>
-          simp only [hne, ends_of] at hends; obtain rfl := ok_inj hends
+          simp only [hne, TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
           dsimp only
           by_cases haddr : (decide (rs = nd) && decide (rd = ns)) = true
           · simp only [haddr, ↓reduceIte]
@@ -184,7 +186,7 @@ private theorem pseudo_const_flip (net : fictionet_proto_tcp.segment.Network) (s
       fictionet_proto_tcp.segment.pseudo_const net := by
   cases net with
   | V4 s d =>
-    unfold ends_of at hends; obtain rfl := ok_inj hends
+    simp only [TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
     unfold fictionet_proto_tcp.segment.pseudo_const
     simp only [lift, bind_ok]
     have hs : (UScalar.cast UScalarTy.U64 s).val < 4294967296 := by
@@ -198,7 +200,7 @@ private theorem pseudo_const_flip (net : fictionet_proto_tcp.segment.Network) (s
     have hab : a = b := UScalar.eq_of_val_eq (by omega)
     rw [ha, hb, hab]
   | V6 s d =>
-    unfold ends_of at hends; obtain rfl := ok_inj hends
+    simp only [TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
     unfold fictionet_proto_tcp.segment.pseudo_const
     dsimp only
     obtain ⟨qs, hqs, -, hqsl⟩ := ok_of_spec (TcpSegmentRfc.quads_spec s)

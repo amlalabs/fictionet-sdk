@@ -41,6 +41,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -627,7 +628,7 @@ theorem take_general_tw_no_reopen_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s.key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port ce now1 =
       ok (arrive.Reply.None, c') := by
-    unfold arrive_row_with
+    simp only [TcpEffect.arrive_row_with_eq]
     have hi_eq : (if now1 > row1.now then ok now1 else ok row1.now) = ok now1 := by
       rw [hst1.pres.now]; simp
     have state : row1b.incarnation.state = .TimeWait := hst1b.pres.state

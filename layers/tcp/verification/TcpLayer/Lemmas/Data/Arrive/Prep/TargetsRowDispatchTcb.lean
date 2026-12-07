@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.CeOf
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +123,7 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
       DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
-      by simp [network_of, lift], ?_, ?_, Or.inr ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
+      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inr ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
     · simp only [hdiv6, decide_true, ↓reduceIte]
       have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
@@ -143,7 +145,7 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
       DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
-      by simp [network_of, lift], ?_, ?_, Or.inl ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
+      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inl ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
     · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
       have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
@@ -172,7 +174,7 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
         (((p.getD 1 0#u8).val % 4) == 3)
     ce_of network d = ok ceRead := by
   intro p ceRead
-  unfold ce_of
+  simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize
   · have hlt' : p.length < 2 := by simpa [p, Slice.len_val, Slice.length] using hlt
     simp only [hlt, ↓reduceIte, ceRead, hlt']

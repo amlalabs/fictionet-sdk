@@ -27,6 +27,7 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Tcp.CeOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,7 @@ theorem ce_of_eq_dgCeBit {src dst : fictionet_core.addresses.Address}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective haddr0)
   rw [hnet] at hnet0
   obtain rfl := Option.some.inj (Result.ok_injective hnet0)
-  unfold ce_of dgCeBit
+  simp only [TcpEffect.ce_of_eq, dgCeBit]
   by_cases hlt : Slice.len dg.packet < 2#usize
   · have hltv : dg.packet.val.length < 2 := by
       have : (Slice.len dg.packet).val < 2 := hlt

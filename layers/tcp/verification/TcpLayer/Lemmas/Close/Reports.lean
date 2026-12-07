@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Effect.Tcp.TcpReportOf
 
 /-! # Phase 3 (close): row reports as `take_report`, `rowPendingReports`, and `pendingReports`
 
@@ -71,7 +72,7 @@ private theorem take_report_pending_aux
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
     cases hr : c.reports.r1 <;>
-    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, TcpEffect.tcp_report_of_eq,
       rowPendingReports, tcpReportOf] <;>
     (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf, ha])
 
@@ -91,7 +92,7 @@ private theorem take_report_pending_aux_zero
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
     cases hr : c.reports.r1 <;>
-    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, TcpEffect.tcp_report_of_eq,
       rowPendingReports, tcpReportOf] <;>
     (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
 

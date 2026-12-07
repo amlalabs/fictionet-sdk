@@ -19,6 +19,8 @@ import TcpLayer.Step.Host.PadsNothing
 import TcpLayer.Effect.Alive.IdleOn
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.CeOf
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -315,7 +317,7 @@ theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
 theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ b, ce_of network d = ok b := by
-  unfold ce_of
+  simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize
   · simp only [hlt, ↓reduceIte]; exact ⟨false, rfl⟩
   · simp only [hlt, ↓reduceIte]
@@ -342,28 +344,7 @@ theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
 theorem quoted_ends_loop_ok (orig : Slice U8) (h40 : 40 ≤ orig.length) :
     ∀ (k : Nat) (s d : Std.Array U8 16#usize) (at' : Usize), 16 - at'.val ≤ k →
       ∃ res, quoted_ends_loop orig s d at' = ok res
-  | 0, s, d, at', hk => by
-    unfold quoted_ends_loop
-    have hge : ¬ at' < 16#usize := by intro h; have : at'.val < 16 := h; omega
-    simp only [hge, ↓reduceIte]
-    exact ⟨(s, d), rfl⟩
-  | k + 1, s, d, at', hk => by
-    unfold quoted_ends_loop
-    have hm := usize_max_ge_40
-    by_cases hlt : at' < 16#usize
-    · simp only [hlt, ↓reduceIte]
-      have hat : at'.val < 16 := hlt
-      obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := 8#usize) (y := at') (by rw [usize_max_eq]; simp; omega))
-      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec orig i (by simp at hiv; omega))
-      obtain ⟨a, ha, -⟩ := ok_of_spec (Std.Array.update_spec s at' i1 (by simpa using hat))
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := 24#usize) (y := at') (by rw [usize_max_eq]; simp; omega))
-      obtain ⟨i3, hi3, -⟩ := ok_of_spec (Slice.index_usize_spec orig i2 (by simp at hi2v; omega))
-      obtain ⟨a1, ha1, -⟩ := ok_of_spec (Std.Array.update_spec d at' i3 (by simpa using hat))
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
-      simp only [hi, hi1, ha, hi2, hi3, ha1, hat1, bind_ok]
-      exact quoted_ends_loop_ok orig h40 k a a1 at1 (by simp at hat1v; omega)
-    · simp only [hlt, ↓reduceIte]
-      exact ⟨(s, d), rfl⟩
+  | _, s, d, at', _ => TcpLayerQuotedEnds.quoted_ends_loop_total orig h40 s d at'
 
 /-! ### All-closed rows invariants -/
 

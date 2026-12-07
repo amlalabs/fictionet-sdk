@@ -31,6 +31,10 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.SendOfOwed
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -78,7 +82,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
     obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
       DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
-      by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
     · simp only [hdiv6, decide_true, ↓reduceIte]
       have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
@@ -100,7 +104,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
     obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
       DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
-      by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
     · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
       have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
@@ -322,7 +326,7 @@ private theorem send_of_owed_facts (o : Owed) :
               payload := p32
               receiver_limit := none
               initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], hp32_val⟩
-    · unfold send_of_owed send_of_with
+    · simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]
       simp only [hnet, TcpLayerHost.addresses_of_v4, hlen, bind_ok, uncurry]
     · simp [localAddrOf, AddressOctets.u32_from_to]
     · simp [remoteAddrOf, AddressOctets.u32_from_to]
@@ -337,7 +341,7 @@ private theorem send_of_owed_facts (o : Owed) :
               payload := p32
               receiver_limit := none
               initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], hp32_val⟩
-    · unfold send_of_owed send_of_with
+    · simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]
       simp only [hnet, TcpLayerHost.addresses_of_v6, hlen, bind_ok, uncurry]
     · simp [localAddrOf, AddressOctets.u128_from_to]
     · simp [remoteAddrOf, AddressOctets.u128_from_to]
@@ -1013,16 +1017,16 @@ theorem tcp_meets_rfc {Secret : Type}
                     decoded.fields.destination_port = ok ends := by
                   cases net <;> exact ⟨_, rfl⟩
                 have hends_net : netOf ends.network = netSwap (netOf net) := by
-                  cases net <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> rfl
+                  cases net <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> rfl
                 have hends_dest : arr.destination = localAddrOf ends.network := by
                   rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;>
-                    unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> rfl
+                    simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> rfl
                 have hends_src : arr.source = remoteAddrOf ends.network := by
                   rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;>
-                    unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> rfl
+                    simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> rfl
                 have hends_ports : UInt16.ofNat ends.local_port.val = seg.header.dstPort ∧
                     UInt16.ofNat ends.remote_port.val = seg.header.srcPort := by
-                  cases net <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
+                  cases net <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;>
                     simp [hseg_hdr]
                 obtain ⟨rep, hrep_fn, hrf_rst, hrf_ack, hrf_noack⟩ :=
                   TcpLayerDispatch.reset_for_spec sg seg hseg_seq hseg_flags hseg_text htext_lt

@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.Scoreboard
 import DatagramsInterface.Effect.ErroredQuoted
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.BoundOf
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,7 +60,7 @@ theorem tcp_error_of_spec (e : user.CallError) :
     ∃ te, tcp_error_of e = ok te ∧
       (e ≠ .PortInUse → ∃ err, tcpErrorMatches te err) ∧
       (e = .PortInUse → te = .PortInUse) := by
-  unfold tcp_error_of
+  simp only [TcpEffect.tcp_error_of_eq]
   cases e with
   | ConnectionDoesNotExist =>
     exact ⟨.ConnectionDoesNotExist, rfl, fun _ => ⟨.connectionDoesNotExist, trivial⟩, fun h => by cases h⟩
@@ -82,7 +84,7 @@ theorem bound_of_spec (b : fictionet_interface_streams.tcp.TcpBound) :
       | .V4 a, .V4 a' => a = a'
       | .V6 a, .V6 a' => a = a'
       | _, _ => False := by
-  unfold bound_of
+  simp only [TcpEffect.bound_of_eq]
   cases b with
   | Any => exact ⟨.Any, rfl, trivial⟩
   | V4 _ => exact ⟨_, rfl, rfl⟩

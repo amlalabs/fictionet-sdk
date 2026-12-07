@@ -40,6 +40,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -178,7 +179,7 @@ theorem plan_row_fin_span {B E : Type}
       rw [hpl]
       exact ⟨fun hb0 => by simpa [hsend, hbuf] using hf0 hb0,
         fun hp0 => by simpa [hsend, hbuf] using hs0 hp0, hnsa⟩
-  unfold plan_row at hrun
+  simp only [TcpEffect.plan_row_eq] at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun

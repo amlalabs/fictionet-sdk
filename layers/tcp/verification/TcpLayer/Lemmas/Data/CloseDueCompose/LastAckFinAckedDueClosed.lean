@@ -96,6 +96,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.MatchesPeer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -357,7 +358,7 @@ theorem lastAck_fin_acked_due_closed
         obtain ⟨-, -, -, hr1b⟩ := hslot1b
         obtain ⟨-, -, -, hr1⟩ := hslot1
         refine Or.inr ⟨row0, row, hr1b, hr1, ?_⟩
-        unfold matches_peer
+        simp only [TcpEffect.matches_peer_eq]
         rw [show row0.incarnation.state = row.incarnation.state from hstate0,
           show row0.incarnation.ends = row.incarnation.ends from hends0]
         cases h : row.incarnation.state <;> simp [h] at hlaR ⊢

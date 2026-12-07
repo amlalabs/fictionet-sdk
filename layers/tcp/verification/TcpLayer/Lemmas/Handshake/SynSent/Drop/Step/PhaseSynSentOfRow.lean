@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -345,7 +346,7 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
   cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
   subst hnow hst
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have notLater : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
   simp only [notLater, ↓reduceIte, bind_ok]
   rw [hwake, bind_ok]

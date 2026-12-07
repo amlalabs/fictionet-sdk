@@ -17,6 +17,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -282,7 +283,7 @@ abbrev holdFinLoop {B E : Type}
 
 theorem same_ends_iff (a b : conn.Ends) :
     ∃ r : Bool, same_ends a b = ok r ∧ (r = true ↔ a = b) := by
-  unfold same_ends
+  simp only [TcpEffect.same_ends_eq]
   cases a with
   | mk na lpa rpa =>
     cases b with

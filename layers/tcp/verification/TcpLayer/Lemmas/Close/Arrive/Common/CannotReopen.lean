@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -725,7 +726,7 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce now =
     arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ends ce now := by
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have clock : (if now > row.now then ok now else ok row.now) = ok now := by
     rw [time]; simp
   rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]

@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.MatchesPeerEarly
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -247,13 +249,13 @@ private theorem matches_peer_conn_ends {B E : Type} {row : conn.Conn B E}
     (hm : matches_peer row net sp dp = ok Match.Connection) :
     row.ends.local_port = dp ∧ row.ends.remote_port = sp ∧
     NetMatches row.ends.network net := by
-  unfold matches_peer at hm
+  simp only [TcpEffect.matches_peer_eq] at hm
   cases hst : row.state <;> simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
-  · unfold matches_peer_early at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
-  · unfold matches_peer_early at hm; simp only [bind_ok, ↓reduceIte] at hm
+  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
+  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, ↓reduceIte] at hm
     obtain ⟨b1, -, hm⟩ := bind_ok_inv hm
     split at hm <;> cases ok_inj hm
-  · unfold matches_peer_early at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
+  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
     exact matchFourTuple_conn hm
   all_goals exact matchFourTuple_conn hm
 
@@ -261,11 +263,11 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
     (hm : matches_peer row net sp dp = ok Match.Listener) :
     row.state = conn.State.Listen := by
-  unfold matches_peer at hm
+  simp only [TcpEffect.matches_peer_eq] at hm
   cases hst : row.state <;> simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
-  · unfold matches_peer_early at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
+  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
   · rfl
-  · unfold matches_peer_early at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
+  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
     exact False.elim (matchFourTuple_ne_listener hm)
   all_goals exact False.elim (matchFourTuple_ne_listener hm)
 

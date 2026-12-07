@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.After
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -645,7 +646,7 @@ theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
   have ha_ex : ∃ a : Usize,
       after s.owed_start (Slice.len ((owedLaw laws).view s.owed)) = ok a ∧
       a.val = (s.owed_start.val + 1) % cap ∧ a.val < cap := by
-    unfold after
+    simp only [TcpEffect.after_eq]
     rw [hi, bind_ok]
     by_cases hlt : i < Slice.len ((owedLaw laws).view s.owed)
     · have hltv : i.val < cap := by rw [← hlen_places]; exact hlt

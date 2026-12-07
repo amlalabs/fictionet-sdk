@@ -17,6 +17,9 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Ring.CopyIntoFree
+import TcpLayer.Effect.Tcp.Be32
+import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +243,7 @@ theorem be32_facts (bytes : Slice U8) (at' : Usize) (k : Nat) (hk : at'.val = k)
       bytes.val[k + 2]!, bytes.val[k + 3]!]).sum % 65535 = w.val % 65535 := by
   subst hk
   have hb_eq : be32 bytes at' = fictionet_proto_tcp.segment.be32 bytes at' := by
-    unfold be32 fictionet_proto_tcp.segment.be32; rfl
+    simp only [TcpEffect.be32_eq, fictionet_proto_tcp.segment.be32]
   rw [hb_eq] at h
   have hlt : at'.val + 4 ≤ bytes.length := by
     unfold fictionet_proto_tcp.segment.be32 at h
@@ -288,7 +291,7 @@ theorem pseudo_const_flip (net : fictionet_proto_tcp.segment.Network) (sp dp : U
       fictionet_proto_tcp.segment.pseudo_const net := by
   cases net with
   | V4 s d =>
-    unfold ends_of at hends; obtain rfl := ok_inj hends
+    simp only [TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
     unfold fictionet_proto_tcp.segment.pseudo_const
     simp only [lift, bind_ok]
     have hs : (UScalar.cast UScalarTy.U64 s).val < 4294967296 := by
@@ -302,7 +305,7 @@ theorem pseudo_const_flip (net : fictionet_proto_tcp.segment.Network) (sp dp : U
     have hab : a = b := UScalar.eq_of_val_eq (by omega)
     rw [ha, hb, hab]
   | V6 s d =>
-    unfold ends_of at hends; obtain rfl := ok_inj hends
+    simp only [TcpEffect.ends_of_eq] at hends; obtain rfl := ok_inj hends
     unfold fictionet_proto_tcp.segment.pseudo_const
     dsimp only
     obtain ⟨qs, hqs, -, hqsl⟩ := ok_of_spec (TcpSegmentRfc.quads_spec s)
@@ -317,7 +320,7 @@ theorem max_segment_len_flip (net : fictionet_proto_tcp.segment.Network) (sp dp 
     (ends : conn.Ends) (hends : ends_of net sp dp = ok ends) :
     fictionet_proto_tcp.segment.max_segment_len ends.network =
       fictionet_proto_tcp.segment.max_segment_len net := by
-  cases net <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> rfl
+  cases net <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> rfl
 
 theorem holds_value_iff_checksumOk (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
@@ -538,7 +541,7 @@ theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
 theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
   rcases a with ⟨na, la, ra⟩
   rcases b with ⟨nb, lb, rb⟩
-  unfold same_ends at h
+  simp only [TcpEffect.same_ends_eq] at h
   split at h
   · simp at h
   rename_i hports

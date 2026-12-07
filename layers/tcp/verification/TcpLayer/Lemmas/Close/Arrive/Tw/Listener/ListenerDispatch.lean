@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,15 +109,15 @@ theorem ends_pair {net : fictionet_proto_tcp.segment.Network}
   | V4 a =>
     cases dst with
     | V4 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst net
       simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
-    | V6 _ => simp [network_of] at network
+    | V6 _ => simp [TcpEffect.network_of_eq] at network
   | V6 a =>
     cases dst with
-    | V4 _ => simp [network_of] at network
+    | V4 _ => simp [TcpEffect.network_of_eq] at network
     | V6 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst net
       simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
 
@@ -135,7 +137,7 @@ theorem listener_row_reads {B E : Type}
       decoded.fields.source_port decoded.fields.destination_port ce clock =
       listen bR bM eR eM { row with now := clock } key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock := by
-  unfold arrive_row_with
+  simp only [TcpEffect.arrive_row_with_eq]
   have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
     split
     · rfl

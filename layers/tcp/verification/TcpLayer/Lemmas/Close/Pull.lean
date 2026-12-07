@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Effect.Tcp.TcpReportOf
 
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
@@ -143,7 +144,7 @@ theorem loopOut_cons (t t1 t' : Rw) (b b' : Bool) (count at_ at1 : Usize)
       hr', hpend, hfirst, htake, hct, hrows, hb, hp⟩
 
 theorem tcp_report_of_ok (rep : conn.Report) : ∃ tr', tcp_report_of rep = ok tr' := by
-  cases rep <;> simp [tcp_report_of]
+  cases rep <;> simp [TcpEffect.tcp_report_of_eq]
 
 /-- `Tcp::pull_report`'s walk, from slot `at` (at most `count`, the rows'
 count): it ends, and its outcome is `LoopOut`. -/

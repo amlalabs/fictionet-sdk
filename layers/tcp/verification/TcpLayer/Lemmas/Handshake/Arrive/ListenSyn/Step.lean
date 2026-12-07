@@ -36,6 +36,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -327,7 +328,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff =
         ok (.None, row_ts) := by
-    unfold arrive_row_with
+    simp only [TcpEffect.arrive_row_with_eq]
     have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
     simp only [hng, ↓reduceIte, bind_ok]
     have hwk1 : seq.reached row1.timers.wake eff = ok false := hwk_rch

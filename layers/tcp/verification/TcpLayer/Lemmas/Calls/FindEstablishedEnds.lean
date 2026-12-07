@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.MatchesRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -170,7 +171,7 @@ private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
           have hr0_eq : r0 = row := by
             rw [hidx] at hrs; simp only [Option.join_some] at hrs; exact Option.some.inj hrs.symm
           subst hr0_eq
-          unfold matches_row at hm
+          simp only [TcpEffect.matches_row_eq] at hm
           change r0.incarnation.state = .Established at hst
           rw [hst] at hm
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm

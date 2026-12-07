@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.TxIpFields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -249,7 +251,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
             obtain ⟨⟨_, _⟩, htxf, hbo⟩ := bind_ok_inv hbo
             obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            unfold tx_ip_fields at htxf
+            simp only [TcpEffect.tx_ip_fields_eq] at htxf
             obtain ⟨i_tos, hitos, htxf⟩ := bind_ok_inv htxf
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htxf)
             exact ⟨i_tos, rfl, rfl, hitos⟩
@@ -516,7 +518,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
   set seg := TcpProtoSpec.WireRoundTrip.sent (rowNet row.ends.network) s0
   have hencs' : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val) := hencs
   -- Unpack `send_of_with` (`hsend`) to match `tcpReading.down`.
-  unfold send_of_with at hsend
+  simp only [TcpEffect.send_of_with_eq] at hsend
   obtain ⟨⟨src_ip, dst_ip⟩, haddr, hsend⟩ := bind_ok_inv hsend
   obtain ⟨plen, hplen, hsend⟩ := bind_ok_inv hsend
   have hreq_eq := (ok_inj hsend).symm

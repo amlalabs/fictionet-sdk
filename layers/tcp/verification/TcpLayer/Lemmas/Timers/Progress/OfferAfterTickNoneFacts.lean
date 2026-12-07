@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -517,7 +518,7 @@ theorem offer_tail_held_spec
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
         ok (0#u8, heldRow, s.built) := by
-    unfold plan_row
+    simp only [TcpEffect.plan_row_eq]
     rw [syn, bind_ok, selected, bind_ok, planned, bind_ok, holding, bind_ok]
   have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
     rw [← owes, ← noReset]

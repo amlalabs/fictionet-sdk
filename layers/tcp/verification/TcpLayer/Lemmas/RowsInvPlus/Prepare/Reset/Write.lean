@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.After
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -422,7 +423,7 @@ theorem take_owed_fields_readback (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M
   have ha_ex : ∃ a : Usize,
       after s.owed_start (Slice.len ((owedLaw laws).view s.owed)) = ok a ∧
       a.val = (s.owed_start.val + 1) % cap ∧ a.val < cap := by
-    unfold after
+    simp only [TcpEffect.after_eq]
     rw [hi, bind_ok]
     by_cases hlt : i < Slice.len ((owedLaw laws).view s.owed)
     · have hltv : i.val < cap := by rw [← hlen_places]; exact hlt

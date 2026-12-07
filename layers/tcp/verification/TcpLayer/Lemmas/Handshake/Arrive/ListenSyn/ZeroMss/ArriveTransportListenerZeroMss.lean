@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,15 +230,15 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     | V4 a =>
       cases dst with
       | V4 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
         subst net
         simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
-      | V6 _ => simp [network_of] at network
+      | V6 _ => simp [TcpEffect.network_of_eq] at network
     | V6 a =>
       cases dst with
-      | V4 _ => simp [network_of] at network
+      | V4 _ => simp [TcpEffect.network_of_eq] at network
       | V6 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
         subst net
         simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
   obtain ⟨reply, wireReply, encoded, itemMatches, sp, dp, sq, ak, replyFlags, _, _⟩ :=

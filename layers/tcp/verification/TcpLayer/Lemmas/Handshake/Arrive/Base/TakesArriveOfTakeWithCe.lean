@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Be32
+import TcpLayer.Effect.Tcp.SynIgnored
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,8 +198,7 @@ private theorem be32_layer_spec (bytes : Slice U8) (at' : Usize) (hlt : at'.val 
         (bytes.val[at'.val + 2]'(by omega)).val * 256 +
         (bytes.val[at'.val + 3]'(by omega)).val := by
   have heq : be32 bytes at' = fictionet_proto_tcp.segment.be32 bytes at' := by
-    unfold be32 fictionet_proto_tcp.segment.be32
-    rfl
+    simp only [TcpEffect.be32_eq, fictionet_proto_tcp.segment.be32]
   rw [heq]
   have hlt' : at'.val + 4 ≤ bytes.length := hlt
   obtain ⟨w, hw, hwv⟩ := ok_of_spec (TcpSegmentRfc.be32_spec bytes at' hlt')
@@ -387,7 +388,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hseg_hdr, gfl]
   -- Extract `SYN` bit from `syn_ignored = ok true` so `Tcp.take` falls through to `take_general`
   have hsyn_bit : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true := by
-    unfold syn_ignored at hign
+    simp only [TcpEffect.syn_ignored_eq] at hign
     rw [TcpLayerArrive.has_syn, bind_ok] at hign
     cases hs : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn with
     | true => rfl

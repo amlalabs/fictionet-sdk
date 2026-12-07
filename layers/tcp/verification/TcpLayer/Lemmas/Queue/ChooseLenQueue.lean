@@ -12,6 +12,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Tcp.After
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,7 @@ theorem update_len {α : Type} {v v' : Slice α} {i : Usize} {x : α}
 
 theorem after_lt {a size r : Usize} (h : after a size = ok r) (hs : a.val < size.val) :
     r.val < size.val := by
-  unfold after at h
+  simp only [TcpEffect.after_eq] at h
   obtain ⟨i, _, h⟩ := bind_ok_inv h
   split at h
   · rename_i hlt

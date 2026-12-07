@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Tcp.Listen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -157,7 +158,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨mss, ws, stamps, permitted, sackLength, sack⟩ := optionsRead
   have hrep : TcpSegmentRfc.Rep d.options arr.segment.options := ⟨mss, ws, stamps, permitted, sackLength, sack⟩
   obtain ⟨hmss, hts⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
-  unfold fictionet_layer_tcp.listen at h
+  simp only [TcpEffect.listen_eq] at h
   rw [has_rst, bind_ok, ← hf] at h
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hr

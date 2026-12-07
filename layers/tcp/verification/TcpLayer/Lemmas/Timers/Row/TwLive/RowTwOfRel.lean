@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.TwLive
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,7 +95,7 @@ theorem plan_row_keep {B E : Type}
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
     (hflags : flags ≠ 0#u8) :
     TwKeep after row := by
-  unfold plan_row at run
+  simp only [TcpEffect.plan_row_eq] at run
   obtain ⟨b, hb, run⟩ := bind_ok_inv run
   obtain ⟨selected, hsel, run⟩ := bind_ok_inv run
   have selectedKeep : TwKeep selected row := by

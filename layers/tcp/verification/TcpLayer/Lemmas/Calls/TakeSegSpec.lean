@@ -27,6 +27,13 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.MatchesPeerEarly
+import TcpLayer.Effect.Tcp.MatchesRow
+import TcpLayer.Effect.Tcp.SameEnds
+import TcpLayer.Effect.Tcp.SendOfOwed
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -465,7 +472,7 @@ theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
     (hends : ends_of network sp dp = ok ends) :
     matches_peer row network sp dp = matches_row row ends := by
   have hb_eq : bound_to_peer row.bound network = bound_to row.bound ends.network := by
-    cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
+    cases network <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;>
       cases row.bound <;> rfl
   have hs_eq : (if (row.ends.local_port != dp) || (row.ends.remote_port != sp) then ok Match.No else
       match (generalizing := false) row.ends.network with
@@ -476,14 +483,14 @@ theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
         | .V4 _ _ => ok Match.No
         | .V6 p u => if (l = u) && (r = p) then ok Match.Connection else ok Match.No) =
       (same_ends row.ends ends >>= fun b2 => if b2 then ok Match.Connection else ok Match.No) := by
-    cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
-      unfold same_ends <;> cases row.ends.network <;>
+    cases network <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;>
+      simp only [TcpEffect.same_ends_eq] <;> cases row.ends.network <;>
       simp only [bind_ok] <;>
       by_cases h1 : row.ends.local_port = dp <;> by_cases h2 : row.ends.remote_port = sp <;>
       simp [h1, h2]
   have hdp : ends.local_port = dp := by
-    cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> rfl
-  unfold matches_peer matches_peer_early matches_row
+    cases network <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> rfl
+  simp only [TcpEffect.matches_peer_eq, TcpEffect.matches_peer_early_eq, TcpEffect.matches_row_eq]
   cases row.incarnation.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hb_eq, hdp]
   all_goals exact hs_eq
 
@@ -933,7 +940,7 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
   have hpair_eq : ∀ (x : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address),
       x = endsPair ends → x = inPair(network, seg0) := fun x hx => by
     rw [hx]
-    cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
+    cases network <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;>
       simp [seg0, hsrc, hdst]
   rcases hdisp with ⟨h1, r, hr, ⟨ha, hb, hd⟩ | ⟨ha, hd⟩⟩
   · refine Or.inl ⟨h1, r, hr, Or.inl ⟨ha, hb, ?_⟩⟩
@@ -1143,7 +1150,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [pseudo_const_flip network sp dp ends hends] at hpc
         rw [max_segment_len_flip network sp dp ends hends] at htxmax
         have hends_ports : ends.local_port = dp ∧ ends.remote_port = sp := by
-          cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;> exact ⟨rfl, rfl⟩
+          cases network <;> simp only [TcpEffect.ends_of_eq] at hends <;> obtain rfl := ok_inj hends <;> exact ⟨rfl, rfl⟩
         rw [hends_ports.1, hends_ports.2] at htxsum
         have hhdr_do : (do
             let i19 ← row.tx_base_sum + UScalar.cast UScalarTy.U64 (Slice.len bytes)
@@ -1335,7 +1342,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
     obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
     have hproto : ip.protocol = 6#u8 := by
-      unfold send_of_owed send_of_with at hip
+      simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq] at hip
       obtain ⟨p, hp⟩ := TcpLayerHost.length_ok fictionet_proto_tcp.segment.FIXED_LEN
       cases hn : o.ends.network with
       | V4 _ _ =>

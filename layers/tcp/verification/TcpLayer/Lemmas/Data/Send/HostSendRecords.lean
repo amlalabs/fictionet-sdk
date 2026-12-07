@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Data.Send.HostSendRefused
 import TcpLayer.Lemmas.Data.Send.HostSendTaken
 import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -168,7 +169,7 @@ theorem host_send_records
         obtain ⟨te, hte_eq, hans_eq⟩ := hres_err e rfl
         subst hans_eq
         have hwhy : ∃ why : CallError, tcpErrorMatches te why := by
-          cases e <;> simp [tcp_error_of] at hte_eq <;> subst hte_eq <;>
+          cases e <;> simp [TcpEffect.tcp_error_of_eq] at hte_eq <;> subst hte_eq <;>
             first | exact ⟨.connectionDoesNotExist, trivial⟩
                   | exact ⟨.connectionClosing, trivial⟩
                   | exact ⟨.connectionAlreadyExists, trivial⟩

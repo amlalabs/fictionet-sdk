@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Tcp.TsOffset
 
 /-! # TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it -/
 
@@ -48,7 +49,7 @@ theorem ts_offset_spec (key : Std.Array U8 32#usize) (ends : conn.Ends) :
          | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv)
         (UInt16.ofNat ends.local_port.val)
         (UInt16.ofNat ends.remote_port.val)) % 4294967296 := by
-  unfold ts_offset
+  simp only [TcpEffect.ts_offset_eq]
   have hu16 : ∀ p : U16, (UScalar.mk (UInt16.ofNat p.val).toBitVec : U16) = p := fun p => by
     apply UScalar.eq_of_val_eq
     have hp : p.val < 65536 := by scalar_tac

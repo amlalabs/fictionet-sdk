@@ -41,6 +41,7 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.MatchesPeer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -366,7 +367,7 @@ theorem matches_peer_open_congr {B E : Type} (r1 r2 : conn.Conn B E)
     (he : r1.incarnation.ends = r2.incarnation.ends)
     (hopen : IsOpenDataState r2.incarnation.state) :
     matches_peer r1 net sp dp = matches_peer r2 net sp dp := by
-  unfold matches_peer
+  simp only [TcpEffect.matches_peer_eq]
   rw [hs, he]
   cases h : r2.incarnation.state <;>
     simp only [IsOpenDataState, h, bind_ok, Bool.false_eq_true, ↓reduceIte] at hopen ⊢

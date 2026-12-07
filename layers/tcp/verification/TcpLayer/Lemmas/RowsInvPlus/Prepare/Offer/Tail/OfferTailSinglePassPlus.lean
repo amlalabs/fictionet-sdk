@@ -70,6 +70,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Tcp.PlanRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -275,7 +276,7 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
             ok (0#u8, seatedNow, s.built) := by
-        unfold plan_row
+        simp only [TcpEffect.plan_row_eq]
         simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
           hSeatedNowEq, hob, seatedNow]
       let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
@@ -328,7 +329,7 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
             ok (1#u8, seatedNow, built) := by
-        unfold plan_row
+        simp only [TcpEffect.plan_row_eq]
         simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
           hSeatedNowEq, hob, seatedNow]
       let after : Tcp M Bf Rn Rw Ow :=
@@ -474,7 +475,7 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
             ok (0#u8, nextRow, s.built) := by
-        unfold plan_row
+        simp only [TcpEffect.plan_row_eq]
         rw [hSynFalse, bind_ok, ite_eq_right (by decide), bind_ok,
           show output.Conn.plan _ _ _ _ row = ok .Held from hp, bind_ok]
         rw [nextClock] at hHold
@@ -578,7 +579,7 @@ theorem offer_tail_single_pass_plus
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
                     ok (PLAN_AGAIN, row2, s.built) := by
-                unfold plan_row
+                simp only [TcpEffect.plan_row_eq]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
                 rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
                 simp only [hPos, ↓reduceIte, hidle, hrto, hgt, hRest, bind_ok, uncurry_apply_pair]
@@ -724,7 +725,7 @@ theorem offer_tail_single_pass_plus
               apply finishNowBump
               intro ob hob
               cases ob <;> (
-                unfold plan_row
+                simp only [TcpEffect.plan_row_eq]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
                 rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
                 rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩
@@ -1043,7 +1044,7 @@ theorem offer_tail_single_pass_plus
             apply finishNowBump
             intro ob hob
             cases ob <;> (
-              unfold plan_row
+              simp only [TcpEffect.plan_row_eq]
               simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
               rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
               rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, _, _, _, _, _⟩
@@ -1055,7 +1056,7 @@ theorem offer_tail_single_pass_plus
         · apply finishNowBump
           intro ob hob
           cases ob <;> (
-            unfold plan_row
+            simp only [TcpEffect.plan_row_eq]
             simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
             rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
             rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩

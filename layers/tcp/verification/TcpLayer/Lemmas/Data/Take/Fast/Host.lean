@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
+import TcpLayer.Effect.Tcp.SynIgnored
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -179,7 +180,7 @@ theorem take_general_open_run
   have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk
   have hign : syn_ignored seg.flags sy net = ok false := by
-    unfold syn_ignored
+    simp only [TcpEffect.syn_ignored_eq]
     rw [hsyn, bind_ok]; rfl
   -- `arrive_row_with` hands the segment to `arrive_open`
   obtain ⟨ends, hends, -, -⟩ := TcpLayerTopDataTake.ends_of_spec net d.fields.source_port

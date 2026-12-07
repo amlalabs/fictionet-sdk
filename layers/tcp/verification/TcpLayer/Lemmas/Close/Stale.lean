@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 /-! # Phase 3 (close): CLOSE and ABORT on a name that holds no connection
 
@@ -288,13 +289,13 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       by_cases hf : r.send.fin = conn.Fin.None
       · have hres := (hnofin hf hsta).1
         obtain ⟨te, hte, hans⟩ := herr _ hres
-        simp only [tcp_error_of, Result.ok.injEq] at hte
+        simp only [TcpEffect.tcp_error_of_eq, Result.ok.injEq] at hte
         subst hte hans
         exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .close
           .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
       · have hres := (hfin hf).1
         obtain ⟨te, hte, hans⟩ := herr _ hres
-        simp only [tcp_error_of, Result.ok.injEq] at hte
+        simp only [TcpEffect.tcp_error_of_eq, Result.ok.injEq] at hte
         subst hte hans
         exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .close
           .connectionClosing (fun _ => rfl) (Or.inr ⟨_, .connectionClosing, trivial, rfl⟩)
@@ -351,7 +352,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       have hstep := step_rowset hrel hle hrow hset hr1 hX.1 (hX.2 (Nat.le_trans
         (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) hb'
       obtain ⟨te, hte, hans⟩ := herr _ hres
-      simp only [tcp_error_of, Result.ok.injEq] at hte
+      simp only [TcpEffect.tcp_error_of_eq, Result.ok.injEq] at hte
       subst hte hans
       exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)

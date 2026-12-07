@@ -22,6 +22,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Assemble.RunsAdd
 import TcpLayer.Effect.Assemble.RunsAddAt
+import TcpLayer.Effect.Tcp.Be32
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -134,7 +135,7 @@ theorem arrive_time_wait_again_ne_spec {B E : Type}
 
 theorem be32_spec (bytes : Slice U8) (at_ : Usize) (hfit : at_.val + 4 ≤ bytes.length) :
     ∃ w : U32, be32 bytes at_ = ok w := by
-  unfold be32
+  simp only [TcpEffect.be32_eq]
   have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
   have hlen_le : bytes.length ≤ Usize.max := by
     have := (Slice.len bytes).hBounds

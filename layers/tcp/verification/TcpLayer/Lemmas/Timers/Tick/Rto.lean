@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.TickIfNotDeferred
 
 /-! # Phase 4 `output.Conn.tick` specification (`TcpLayerTopTimersTickRto`)
 
@@ -608,7 +609,7 @@ theorem tick_if_not_deferred_spec {B E : Type}
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   constructor
   · intro hne
-    unfold tick_if_not_deferred
+    simp only [TcpEffect.tick_if_not_deferred_eq]
     simp only [lift, bind_ok]
     have hne_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED ≠ 0#u8 := by
       intro h; apply hne; rw [← hval, h]; rfl
@@ -616,7 +617,7 @@ theorem tick_if_not_deferred_spec {B E : Type}
   · intro hzero
     obtain ⟨row1, htick_eq⟩ := htick hzero
     refine ⟨row1, htick_eq, ?_⟩
-    unfold tick_if_not_deferred
+    simp only [TcpEffect.tick_if_not_deferred_eq]
     simp only [lift, bind_ok]
     have hzero_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
       UScalar.eq_of_val_eq (by simpa [hval] using hzero)

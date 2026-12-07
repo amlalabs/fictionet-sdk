@@ -32,6 +32,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,15 +79,15 @@ theorem netOf_source_of_network {src dst : fictionet_core.addresses.Address}
   | V4 a =>
     cases dst with
     | V4 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at h
       subst net
       rfl
-    | V6 _ => simp [network_of] at h
+    | V6 _ => simp [TcpEffect.network_of_eq] at h
   | V6 a =>
     cases dst with
-    | V4 _ => simp [network_of] at h
+    | V4 _ => simp [TcpEffect.network_of_eq] at h
     | V6 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at h
       subst net
       rfl
 
@@ -494,9 +495,9 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
   cases srcA with
   | V4 a =>
     cases dstA with
-    | V6 _ => simp [network_of] at hnet_of
+    | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V4 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
       subst hnet_of
       constructor
       · rintro ⟨hft, hlp, hrp, hnet_m⟩
@@ -521,9 +522,9 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
         | V6 l r => simp [endsToPair, hrn, tcpToAddr] at hloc
   | V6 a =>
     cases dstA with
-    | V4 _ => simp [network_of] at hnet_of
+    | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V6 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
       subst hnet_of
       constructor
       · rintro ⟨hft, hlp, hrp, hnet_m⟩

@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.TxIpFields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -508,7 +510,7 @@ theorem prepare_selected_row
   obtain ⟨tos, ipFields⟩ : ∃ tos, tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built.plan = ok (tos, row.hop_limit) := by
-    unfold tx_ip_fields conn.Conn.tx_tos
+    simp only [TcpEffect.tx_ip_fields_eq, conn.Conn.tx_tos]
     cases mode : row.incarnation.agreed.ecn with
     | Off => simp only [bind_ok, mode, Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl⟩
     | On =>
@@ -520,7 +522,7 @@ theorem prepare_selected_row
   obtain ⟨payload, length⟩ := TcpLayerHost.length_ok len
   obtain ⟨request, send⟩ :
       ∃ request, send_of_with row.ends.network len requestTos requestHop = ok request := by
-    unfold send_of_with
+    simp only [TcpEffect.send_of_with_eq]
     cases row.ends.network <;>
       (simp only [TcpLayerTopTimersEmitRow.addresses_of_spec, bind_ok, length]
        exact ⟨_, rfl⟩)

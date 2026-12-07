@@ -45,6 +45,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -367,14 +369,14 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       | V4 a =>
         cases dstA with
         | V4 b =>
-          simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+          simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
           subst hnet_of; simp only [endsToPair, hen, hel, her, tcpToAddr]
-        | V6 _ => simp [network_of] at hnet_of
+        | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
       | V6 a =>
         cases dstA with
-        | V4 _ => simp [network_of] at hnet_of
+        | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
         | V6 b =>
-          simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+          simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
           subst hnet_of; simp only [endsToPair, hen, hel, her, tcpToAddr]
     have hnet_arr : HostForm.network arr.pair = some (netSwap (netOf net)) := by
       rw [hpair_eq]; exact hnet_pair _ _
@@ -696,7 +698,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff =
         ok (rep, row') := by
     intro rep row' hl_ok
-    unfold arrive_row_with
+    simp only [TcpEffect.arrive_row_with_eq]
     have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
     simp only [hng, ↓reduceIte, bind_ok]
     have hwk1 : seq.reached row1.timers.wake eff = ok false := hwk_rch
@@ -871,14 +873,14 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         | V4 a =>
           cases dstA with
           | V4 b =>
-            simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+            simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
             subst hnet_of; simp only [endsToPair, hen, hel, her, tcpToAddr]
-          | V6 _ => simp [network_of] at hnet_of
+          | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
         | V6 a =>
           cases dstA with
-          | V4 _ => simp [network_of] at hnet_of
+          | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
           | V6 b =>
-            simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+            simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
             subst hnet_of; simp only [endsToPair, hen, hel, her, tcpToAddr]
       have hnet_arr : HostForm.network arr.pair = some (netSwap (netOf net)) := by
         rw [hpair_eq]; exact hnet_pair _ _

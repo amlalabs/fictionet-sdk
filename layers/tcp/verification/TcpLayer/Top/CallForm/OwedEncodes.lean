@@ -19,6 +19,12 @@ import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.MatchesPeerEarly
+import TcpLayer.Effect.Tcp.MatchesRow
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.QuotedEnds
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -166,7 +172,7 @@ theorem received_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
 theorem quoted_ends_ok (orig : Slice U8) :
     ∃ o, quoted_ends orig = ok o ∧
       ∀ src dst, o = some (src, dst) → ∃ net, network_of src dst = ok (some net) := by
-  unfold quoted_ends
+  simp only [TcpEffect.quoted_ends_eq]
   by_cases hemp : orig.length = 0
   · have hb : core.slice.Slice.is_empty orig = ok true := by
       unfold core.slice.Slice.is_empty
@@ -199,7 +205,7 @@ theorem quoted_ends_ok (orig : Slice U8) :
         exact ⟨some (.V6 s1, .V6 d1), rfl, fun _ _ h => by
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V6 (core.num.U128.from_be_bytes s1) (core.num.U128.from_be_bytes d1),
-            by simp [network_of, lift]⟩⟩
+            by simp [TcpEffect.network_of_eq, lift]⟩⟩
     · simp only [h6, ↓reduceIte]
       by_cases h20 : Slice.len orig < 20#usize
       · simp only [h20, ↓reduceIte]; exact ⟨none, rfl, fun _ _ h => by cases h⟩
@@ -221,7 +227,7 @@ theorem quoted_ends_ok (orig : Slice U8) :
         exact ⟨some (.V4 a4, .V4 b4), rfl, fun _ _ h => by
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V4 (core.num.U32.from_be_bytes a4) (core.num.U32.from_be_bytes b4),
-            by simp [network_of, lift]⟩⟩
+            by simp [TcpEffect.network_of_eq, lift]⟩⟩
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -237,7 +243,7 @@ theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
   | none => exact Or.inl ⟨ho, rfl⟩
   | some row =>
     have hst := (hcl.2 j row hj ho).1
-    exact Or.inr ⟨row, ho, by unfold matches_peer matches_peer_early; simp [hst]⟩
+    exact Or.inr ⟨row, ho, by simp only [TcpEffect.matches_peer_eq, TcpEffect.matches_peer_early_eq]; simp [hst]⟩
 
 theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -267,7 +273,7 @@ theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only
         have hst := (hcl.2 at' row hat ho).1
         have hmr : matches_row row ends = ok .No := by
-          unfold matches_row; simp [hst]
+          simp only [TcpEffect.matches_row_eq]; simp [hst]
         rw [hmr, bind_ok]
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
         exact connection_loop_closed hRows t n hcl ends k at1 (by simp at hat1v; omega)
@@ -652,7 +658,7 @@ theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
   have hafter : ∃ a1, after s.owed_start (Slice.len (lw.view s.owed)) = ok a1 ∧
       a1.val = (s.owed_start.val + 1) % cap ∧ a1.val < cap := by
-    unfold after
+    simp only [TcpEffect.after_eq]
     rw [hnext, bind_ok]
     by_cases hlt : next < Slice.len (lw.view s.owed)
     · simp only [hlt, ↓reduceIte]

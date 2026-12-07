@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -170,7 +171,7 @@ theorem send_of_with_tos_hop {net : fictionet_proto_tcp.segment.Network}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit}
     (h : send_of_with net len tos hop = ok rq) :
     rq.tos = tos ∧ rq.hop_limit = hop := by
-  unfold send_of_with at h
+  simp only [TcpEffect.send_of_with_eq] at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

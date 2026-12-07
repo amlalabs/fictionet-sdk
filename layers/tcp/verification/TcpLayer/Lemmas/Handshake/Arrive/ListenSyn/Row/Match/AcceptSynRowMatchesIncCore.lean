@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.NetworkOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -192,28 +193,28 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     | V4 a =>
       cases dstA with
       | V4 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; simp [HostForm.network, net', netSwap, netOf, tcpToAddr]
-      | V6 _ => simp [network_of] at hnet_of
+      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V6 a =>
       cases dstA with
-      | V4 _ => simp [network_of] at hnet_of
+      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
       | V6 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; simp [HostForm.network, net', netSwap, netOf, tcpToAddr]
   have hmore_loc : more.localAddress = net'.localAddress := by
     cases srcA with
     | V4 a =>
       cases dstA with
       | V4 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; rfl
-      | V6 _ => simp [network_of] at hnet_of
+      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V6 a =>
       cases dstA with
-      | V4 _ => simp [network_of] at hnet_of
+      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
       | V6 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; rfl
   have hreop_f : inc.start.isReopened = false := by
     rcases hstart with fresh | listen
@@ -281,14 +282,14 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     | V4 a =>
       cases dstA with
       | V4 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; simp [endsToPair, hhen, hhel, hher, tcpToAddr, swapNet]
-      | V6 _ => simp [network_of] at hnet_of
+      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
     | V6 a =>
       cases dstA with
-      | V4 _ => simp [network_of] at hnet_of
+      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
       | V6 b =>
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
         subst hnet_of; simp [endsToPair, hhen, hhel, hher, tcpToAddr, swapNet]
   have hopen_any : (entries inc.log).any Entry.openCall = true := by
     have h1 := hlis_tr

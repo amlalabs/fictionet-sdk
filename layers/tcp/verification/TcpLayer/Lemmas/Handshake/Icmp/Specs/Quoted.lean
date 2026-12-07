@@ -19,6 +19,9 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.Errored
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
+import TcpLayer.Effect.Tcp.QuotedEnds
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: quoted_ends_spec, the icmpQuotedPair and quotedSeq bridge and the quote's disposition -/
 
@@ -40,77 +43,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeIcmpSpecs
 
 /-! ## `quoted_ends_spec` and `icmpQuotedPair` / `quotedSeq` bridge -/
-
-private theorem quoted_ends_loop_spec (orig : Slice U8) (h40 : 40 ≤ orig.val.length)
-    (s d : Std.Array U8 16#usize) (at_ : Usize) (hle : at_.val ≤ 16)
-    (hs : ∀ j, j < at_.val → s.val[j]? = orig.val[8 + j]?)
-    (hd : ∀ j, j < at_.val → d.val[j]? = orig.val[24 + j]?) :
-    ∃ s' d' : Std.Array U8 16#usize,
-      quoted_ends_loop orig s d at_ = ok (s', d') ∧
-      (∀ j, j < 16 → s'.val[j]? = orig.val[8 + j]?) ∧
-      (∀ j, j < 16 → d'.val[j]? = orig.val[24 + j]?) := by
-  have hwf : ∀ rem (at_ : Usize) (s d : Std.Array U8 16#usize),
-      rem = 16 - at_.val → at_.val ≤ 16 →
-      (∀ j, j < at_.val → s.val[j]? = orig.val[8 + j]?) →
-      (∀ j, j < at_.val → d.val[j]? = orig.val[24 + j]?) →
-      ∃ s' d' : Std.Array U8 16#usize,
-        quoted_ends_loop orig s d at_ = ok (s', d') ∧
-        (∀ j, j < 16 → s'.val[j]? = orig.val[8 + j]?) ∧
-        (∀ j, j < 16 → d'.val[j]? = orig.val[24 + j]?) := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro at_ s d hrem hle hs hd
-      have h16 : at_.val = 16 := by omega
-      unfold quoted_ends_loop
-      have hnot : ¬ (at_ < 16#usize) := by
-        intro h; have : at_.val < (16#usize).val := h; simp at this; omega
-      simp only [hnot, ↓reduceIte]
-      exact ⟨s, d, rfl, fun j hj => hs j (by omega), fun j hj => hd j (by omega)⟩
-    | succ r ih =>
-      intro at_ s d hrem hle hs hd
-      have hlt : at_ < 16#usize := by
-        change at_.val < (16#usize).val; simp; omega
-      have hlt_v : at_.val < 16 := by omega
-      have hmax40 := usize_max_ge_40
-      have hmax_eq := usize_max_eq
-      unfold quoted_ends_loop
-      simp only [hlt, ↓reduceIte]
-      obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := 8#usize) (y := at_) (by rw [hmax_eq]; simp; omega))
-      rw [hi, bind_ok]
-      have hiv' : i.val = 8 + at_.val := by simpa using hiv
-      obtain ⟨b1, hb1, hb1v⟩ := ok_of_spec (Slice.index_usize_spec orig i (by simp [Slice.length]; omega))
-      rw [hb1, bind_ok]
-      obtain ⟨a, ha, hav⟩ := ok_of_spec (Array.update_spec s at_ b1 (by simp; omega))
-      rw [ha, bind_ok]
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := 24#usize) (y := at_) (by rw [hmax_eq]; simp; omega))
-      rw [hi2, bind_ok]
-      have hi2v' : i2.val = 24 + at_.val := by simpa using hi2v
-      obtain ⟨b2, hb2, hb2v⟩ := ok_of_spec (Slice.index_usize_spec orig i2 (by simp [Slice.length]; omega))
-      rw [hb2, bind_ok]
-      obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Array.update_spec d at_ b2 (by simp; omega))
-      rw [ha1, bind_ok]
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by rw [hmax_eq]; simp; omega))
-      rw [hat1, bind_ok]
-      have hat1v' : at1.val = at_.val + 1 := by simpa using hat1v
-      apply ih at1 a a1 (by omega) (by omega)
-      · intro j hj
-        by_cases hje : j = at_.val
-        · subst hje
-          have hs_len : s.val.length = 16 := by simp
-          simp only [hav, Array.set_val_eq, List.getElem?_set_self (by omega : at_.val < s.val.length), hb1v,
-            List.getElem?_eq_getElem (by omega : 8 + at_.val < orig.val.length), hiv']
-        · simp only [hav, Array.set_val_eq, List.getElem?_set_ne (Ne.symm hje)]
-          exact hs j (by omega)
-      · intro j hj
-        by_cases hje : j = at_.val
-        · subst hje
-          have hd_len : d.val.length = 16 := by simp
-          simp only [ha1v, Array.set_val_eq, List.getElem?_set_self (by omega : at_.val < d.val.length), hb2v,
-            List.getElem?_eq_getElem (by omega : 24 + at_.val < orig.val.length), hi2v']
-        · simp only [ha1v, Array.set_val_eq, List.getElem?_set_ne (Ne.symm hje)]
-          exact hd j (by omega)
-  exact hwf (16 - at_.val) at_ s d rfl hle hs hd
 
 private theorem beNat_map_tcpOcts (l : List U8) :
     Wire.beNat ((tcpOcts l).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) =
@@ -176,7 +108,7 @@ theorem quoted_ends_spec (orig : Slice U8) :
           40 ≤ orig.val.length ∧
           AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 8).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 s.bv) ∧
           AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 24).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 d.bv)) := by
-  unfold quoted_ends core.slice.Slice.is_empty
+  simp only [TcpEffect.quoted_ends_eq, core.slice.Slice.is_empty]
   by_cases hemp : orig.length = 0
   · simp only [hemp, decide_true, ↓reduceIte, bind_ok]
     refine ⟨none, rfl, (fun _ => ?_), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
@@ -212,18 +144,20 @@ theorem quoted_ends_spec (orig : Slice U8) :
         have h40_v : 40 ≤ orig.val.length := by
           have : ¬ (Slice.len orig).val < (40#usize).val := h40
           rw [Slice.len_val, Slice.length] at this; simp at this; omega
-        obtain ⟨s1, d1, hloop, hs1, hd1⟩ := quoted_ends_loop_spec orig h40_v
-          (Array.repeat 16#usize 0#u8) (Array.repeat 16#usize 0#u8) 0#usize (by simp)
-          (fun _ h => by simp at h) (fun _ h => by simp at h)
+        obtain ⟨s1, d1, hloop, source, destination⟩ :=
+          TcpLayerQuotedEnds.quoted_ends_loop_readback orig h40_v
+            (Array.repeat 16#usize 0#u8) (Array.repeat 16#usize 0#u8) 0#usize
+        have hs1 := source (fun j hj => by have : j < 0 := hj; omega)
+        have hd1 := destination (fun j hj => by have : j < 0 := hj; omega)
         rw [hloop, bind_ok]
         refine ⟨some (.V6 s1, .V6 d1), rfl, (fun h => by cases h), ?_, (fun src dst net ho hnet => ?_)⟩
         · rintro _ _ h
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V6 (core.num.U128.from_be_bytes s1) (core.num.U128.from_be_bytes d1),
-            by simp [network_of, lift, bind_ok],
+            by simp [TcpEffect.network_of_eq, lift, bind_ok],
             decide_eq_true (hv6eq.mp hv6)⟩
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ho)
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
         subst hnet
         have hs_eq : s1.val = (orig.val.drop 8).take 16 := by
           apply List.ext_getElem?
@@ -281,10 +215,10 @@ theorem quoted_ends_spec (orig : Slice U8) :
         · rintro _ _ h
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
           exact ⟨.V4 (core.num.U32.from_be_bytes s4) (core.num.U32.from_be_bytes d4),
-            by simp [network_of, lift, bind_ok],
+            by simp [TcpEffect.network_of_eq, lift, bind_ok],
             decide_eq_false (fun h => hv6 (hv6eq.mpr h))⟩
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ho)
-        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
+        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
         subst hnet
         have hs_eq : s4.val = (orig.val.drop 12).take 4 := by
           apply List.ext_getElem?

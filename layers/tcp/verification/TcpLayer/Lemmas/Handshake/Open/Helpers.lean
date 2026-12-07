@@ -30,6 +30,8 @@ import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Tcp.BoundOf
+import TcpLayer.Effect.Tcp.NetworkOf
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -132,7 +134,7 @@ theorem endsToPair_inj {e1 e2 : conn.Ends} (h : endsToPair e1 = endsToPair e2) :
 
 theorem boundToAddr_of_bound_of {b : fictionet_interface_streams.tcp.TcpBound} {cb : conn.Bound}
     (h : bound_of b = ok cb) : boundToAddr cb = tcpBoundAddr b := by
-  cases b <;> simp only [bound_of, ok.injEq] at h <;> subst h <;> rfl
+  cases b <;> simp only [TcpEffect.bound_of_eq, ok.injEq] at h <;> subst h <;> rfl
 
 theorem network_of_facts {la ra : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} (lp rp : U16)
@@ -146,21 +148,21 @@ theorem network_of_facts {la ra : fictionet_core.addresses.Address}
   | V4 a =>
     cases ra with
     | V4 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at h
       subst h
       exact ⟨rfl, rfl, rfl, rfl⟩
-    | V6 _ => simp [network_of] at h
+    | V6 _ => simp [TcpEffect.network_of_eq] at h
   | V6 a =>
     cases ra with
-    | V4 _ => simp [network_of] at h
+    | V4 _ => simp [TcpEffect.network_of_eq] at h
     | V6 b =>
-      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at h
       subst h
       exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem network_of_spec (la ra : fictionet_core.addresses.Address) :
     ∃ o, network_of la ra = ok o := by
-  cases la <;> cases ra <;> simp [network_of, lift, bind_ok]
+  cases la <;> cases ra <;> simp [TcpEffect.network_of_eq, lift, bind_ok]
 
 def passiveDummyPair (lp : U16) : conn.Bound → Lookup.Pair AddressesRoutes.Address
   | .Any => ⟨⟨.v4 0#32, UInt16.ofNat lp.val⟩, ⟨.v4 0#32, 0⟩⟩

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanTextAfterSynCursor
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.PlanRow
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -92,7 +93,7 @@ theorem plan_row_flag_facts {B E : Type}
         hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn,
         hf.synRecv_fin_empty, hf.fin_sent_fresh, hf.synSent_next_iss, hf.psh_of_text⟩,
         heldBelow_now_mono clk hclk hheld⟩
-  unfold plan_row at hrun
+  simp only [TcpEffect.plan_row_eq] at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun

@@ -27,6 +27,9 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Icmp.Reading
+import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.SeatSynIss
+import TcpLayer.Effect.Tcp.SendOfWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1021,7 +1024,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with settings.tos := tos &&& 252#u8 }
     rw [hmask] at h_tos
     rw [← ok_inj h_tos]
-  · unfold send_of_with at h_send
+  · simp only [TcpEffect.send_of_with_eq] at h_send
     obtain ⟨⟨src, dst⟩, _, h_send⟩ := bind_ok_inv h_send
     obtain ⟨plen, _, h_send⟩ := bind_ok_inv h_send
     have hip := ok_inj h_send
@@ -2050,11 +2053,11 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       1 ≤ row.reopen.prev_max.val →
       (TcpProtoSpec.sndState a old).nxt = UInt32.ofNat row.reopen.prev_max.val →
       TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.incarnation.send.iss.val)) := by
-  unfold plan_row at h_plan
+  simp only [TcpEffect.plan_row_eq] at h_plan
   rw [h_unsent, bind_ok] at h_plan
   obtain ⟨row1, hrow1_blk, h_plan⟩ := bind_ok_inv h_plan
   simp only [↓reduceIte] at hrow1_blk
-  unfold seat_syn_iss at hrow1_blk
+  simp only [TcpEffect.seat_syn_iss_eq] at hrow1_blk
   simp only [h_ftw] at hrow1_blk
   obtain ⟨iss, _, hrow1_blk⟩ := bind_ok_inv hrow1_blk
   obtain ⟨iss1, hiss1_blk, hrow1⟩ := bind_ok_inv hrow1_blk

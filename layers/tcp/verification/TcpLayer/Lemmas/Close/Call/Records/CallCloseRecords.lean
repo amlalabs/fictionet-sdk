@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,7 +138,7 @@ theorem call_close_records
         rw [hb, show r1.reports = r.reports by rw [hr1_eq]]; exact reports_owed_keep hrel hrow
       have hstep := step_rowset hrel hle hrow hset hr1_eq hX.1 hXle hb'
       obtain ⟨te, hte, hans⟩ := herr_ans _ hres_err
-      simp only [tcp_error_of, Result.ok.injEq] at hte
+      simp only [TcpEffect.tcp_error_of_eq, Result.ok.injEq] at hte
       subst hte hans
       exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .close
         .connectionClosing (fun _ => rfl) (Or.inr ⟨_, .connectionClosing, trivial, rfl⟩)

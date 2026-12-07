@@ -34,6 +34,8 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.SeatSynIss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -388,7 +390,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       (eff.val < seq.FAR.val → eff.val < row3.incarnation.timers.wake.val) ∧
       (row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by
   obtain ⟨hack1, hwake1, hrto1, hmss1, _, hweq1⟩ := hq
-  unfold plan_row at hplan
+  simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
   have hrp_f : row_p.incarnation.state = row1.incarnation.state ∧ row_p.now = row1.now ∧ row_p.incarnation.timers = row1.incarnation.timers ∧
@@ -414,7 +416,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
           · exact Or.inr rfl
           all_goals cases ok_inj hbsyn
         · cases ok_inj hbsyn
-      unfold seat_syn_iss at hrow_p
+      simp only [TcpEffect.seat_syn_iss_eq] at hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
       obtain ⟨_, seating, stamp⟩ := bind_ok_inv hrow_p

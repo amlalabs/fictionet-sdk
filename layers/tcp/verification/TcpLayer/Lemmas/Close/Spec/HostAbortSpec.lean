@@ -16,6 +16,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -519,7 +520,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
             refine ⟨(fun h => by rw [hdue] at h; cases h), fun _ =>
               ⟨.Ok u, r1, hc, hset, rfl, fun _ => rfl, fun _ h => by cases h⟩⟩
         | Err e =>
-          obtain ⟨te, hte⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> simp [tcp_error_of]
+          obtain ⟨te, hte⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> simp [TcpEffect.tcp_error_of_eq]
           refine ⟨.Refused te, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
             ?_, ?_, ?_⟩
           · by_cases hn : r.now.val < now.val
@@ -576,10 +577,10 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           by_cases hn : r.now.val < now.val
           · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
             rw [← hr0_eq] at htw' htick_eq
-            simp [hgv, hn, htw', htick_eq, hab1, r1, tcp_error_of]
+            simp [hgv, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
           · have hr0_eq : r = r0 := by simp [r0, hn]
             rw [← hr0_eq] at htw' htick_eq
-            simp [hgv, hn, htw', htick_eq, hab1, r1, tcp_error_of]
+            simp [hgv, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
         · intro h; cases h
         · intro r' h hne; cases h; exact absurd hg hne
         · intro r' h _
