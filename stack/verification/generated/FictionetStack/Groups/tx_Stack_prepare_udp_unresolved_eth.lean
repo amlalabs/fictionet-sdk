@@ -10,7 +10,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
-public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
@@ -141,14 +141,14 @@ def tx.Stack.prepare_udp_eth_unit
         tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp1 now
       ok (tx.UdpEthStep.Retry, self, udp2)
     else
-      let o ←
-        fictionet_layer_link.Link.destination
+      let (o, l) ←
+        fictionet_layer_link.Link.destination_for_send
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           self.link hdr.requested.next_hop
       match o with
       | none =>
         tx.Stack.prepare_udp_unresolved_eth fictionet_layer_udpmemoryMemoryInst
-          self udp now hdr.requested
+          { self with link := l } udp now hdr.requested
       | some mac =>
         let hdr_len ← fictionet_layer_link.HEADER + hdr.len
         let total ← hdr_len + unit.len
@@ -162,7 +162,7 @@ def tx.Stack.prepare_udp_eth_unit
               mac,
               ip_request := unit.requested,
               link_request := hdr.requested
-            }, self, udp)
+            }, { self with link := l }, udp)
         else
           ok (tx.UdpEthStep.Emit
             {
@@ -172,7 +172,7 @@ def tx.Stack.prepare_udp_eth_unit
               mac,
               ip_request := unit.requested,
               link_request := hdr.requested
-            }, self, udp)
+            }, { self with link := l }, udp)
   | fictionet_core.layer.Sending.Later =>
     let i ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want

@@ -2563,6 +2563,10 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               exact harpf.waiting
             case nbArpCooldown =>
               exact harpf.cooldown
+            case nbUsedBound =>
+              rw [hs'_keep.neighbours, hs'_keep.neighbours_used]; exact inv.nb_used_bound
+            case nbHintValid =>
+              rw [hs'_keep.neighbours, hs'_keep.neighbours_used, hs'_keep.neighbour_hint]; exact inv.nb_hint_valid
             case owedStartLt =>
               exact hs'_ost
             case owedLenLe =>

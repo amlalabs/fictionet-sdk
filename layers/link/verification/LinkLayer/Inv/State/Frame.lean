@@ -120,6 +120,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         nb_arp_attempts := h (.arp .nbArpAttempts)
         nb_arp_waiting := h (.arp .nbArpWaiting)
         nb_arp_cooldown := h (.arp .nbArpCooldown)
+        nb_used_bound := h (.arp .nbUsedBound)
+        nb_hint_valid := h (.arp .nbHintValid)
         owed_start_lt := h (.owed .owedStartLt)
         owed_len_le := h (.owed .owedLenLe)
         owed_arp_rel := h (.owed .owedArpRel)

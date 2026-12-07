@@ -887,6 +887,28 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved
+    case nbUsedBound =>
+      refine ⟨inv.nb_used_bound.1, fun j hge hlt8 n hn => ?_⟩
+      have hne_idx : index ≠ j := by
+        intro eq
+        subst eq
+        have hempty := (inv.nb_used_bound.2 index hge hlt8 row run.entry).1
+        rw [run.due.1] at hempty
+        cases hempty
+      rw [run.neighbours, List.getElem?_set_ne hne_idx] at hn
+      exact inv.nb_used_bound.2 j hge hlt8 n hn
+    case nbHintValid =>
+      intro hnz
+      obtain ⟨hat_lt, n, hget, hres, hna, hnl, hnu⟩ := inv.nb_hint_valid hnz
+      have hne_idx : index ≠ before.neighbour_hint.at.val := by
+        intro eq
+        rw [← eq, run.entry, Option.some.injEq] at hget
+        subst hget
+        rw [run.due.1] at hres
+        cases hres
+      refine ⟨hat_lt, n, ?_, hres, hna, hnl, hnu⟩
+      rw [run.neighbours, List.getElem?_set_ne hne_idx]
+      exact hget
     case owedUpLenLe => exact bound
     case owedUpEq => rw [← start]; exact queued
     · intro i j hi hj different n m nRead mRead nKept mKept

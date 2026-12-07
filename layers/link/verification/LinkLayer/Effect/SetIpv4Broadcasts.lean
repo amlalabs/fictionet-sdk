@@ -1,14 +1,15 @@
 import FictionetLayerLink
 import Library
+import LinkLayer.Effect.ForgetNeighbourHint
+import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Lemmas.StationSend
 
 /-! # `Link::set_ipv4_broadcasts`, the one place proofs read it
 
-Effect relation characterizing the broadcast-copy loop, neighbour-clearing loop,
-and `next_arp` recomputation performed by `Link.set_ipv4_broadcasts`. Calls to
-`Link.neighbours_len`, `Link.broadcast4`, and `Link.next_arp` appear directly
-as callee premises without unfolding them. Also includes capacity and
-shortening-tail theorems for `Link.set_ipv4_broadcasts`. -/
+Effect relation characterizing the broadcast-copy loop, neighbour-clearing loop
+(including `forget_neighbour_hint`), trailing-empty `trim_neighbours`, and
+`next_arp` recomputation performed by `Link.set_ipv4_broadcasts`. Also
+includes capacity and shortening-tail theorems for `Link.set_ipv4_broadcasts`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -76,57 +77,69 @@ theorem set_ipv4_broadcasts_loop0_spec (cap : Usize) (broadcasts places : Slice 
         have : at_.val < finalAt.val := by rw [hfin, hs1Len]; scalar_tac
         omega)]
 
+/-- Pack a `Link` into the 24-tuple returned by `Link.set_ipv4_broadcasts_loop1`. -/
+private def packLink {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D6 Ow OU) :=
+  (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts,
+    s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint,
+    s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up,
+    s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due)
+
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
 inductive SetIpv4BroadcastsLoopRun
     {M A N O N6 R6 D6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (self : Link M A N O N6 R6 D6 Ow OU) (bcastArena : A) (bcastLen : Usize) :
-    N → Usize → N → Prop
-  | done {nb : N} {at_ len : Usize} :
-      Link.neighbours_len mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb } =
-        ok len →
-      ¬ (at_ < len) →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb at_ nb
-  | clear {nb nbFinal : N} {at_ atNext len : Usize}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU) :
+    Link M A N O N6 R6 D6 Ow OU → Usize → Link M A N O N6 R6 D6 Ow OU → Prop
+  | done {cur : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize} :
+      ¬ (at_ < cur.neighbours_used) →
+      SetIpv4BroadcastsLoopRun mem cur at_ cur
+  | clear {cur mid final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
       {s sMut sUpd : Slice Neighbour} {back : Slice Neighbour → N} {entry : Neighbour} :
-      Link.neighbours_len mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb } =
-        ok len →
-      at_ < len →
-      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref nb = ok s →
+      at_ < cur.neighbours_used →
+      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast4 mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb }
-        entry.address = ok true →
-      mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut nb = ok (sMut, back) →
+      Link.broadcast4 mem cur entry.address = ok true →
+      Link.forget_neighbour_hint mem cur at_ = ok mid →
+      mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut mid.neighbours = ok (sMut, back) →
       Slice.update sMut at_ NO_NEIGHBOUR = ok sUpd →
       at_ + 1#usize = ok atNext →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen (back sUpd) atNext nbFinal →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb at_ nbFinal
-  | keep {nb nbFinal : N} {at_ atNext len : Usize}
+      SetIpv4BroadcastsLoopRun mem { mid with neighbours := back sUpd } atNext final →
+      SetIpv4BroadcastsLoopRun mem cur at_ final
+  | keep {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
       {s : Slice Neighbour} {entry : Neighbour} :
-      Link.neighbours_len mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb } =
-        ok len →
-      at_ < len →
-      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref nb = ok s →
+      at_ < cur.neighbours_used →
+      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast4 mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb }
-        entry.address = ok false →
+      Link.broadcast4 mem cur entry.address = ok false →
       at_ + 1#usize = ok atNext →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb atNext nbFinal →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb at_ nbFinal
+      SetIpv4BroadcastsLoopRun mem cur atNext final →
+      SetIpv4BroadcastsLoopRun mem cur at_ final
+
+theorem SetIpv4BroadcastsLoopRun.broadcasts_eq
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
+    {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
+    (r : SetIpv4BroadcastsLoopRun mem cur at_ final) :
+    final.ipv4_broadcasts = cur.ipv4_broadcasts ∧
+    final.broadcasts_capacity = cur.broadcasts_capacity ∧
+    final.broadcasts_len = cur.broadcasts_len := by
+  induction r with
+  | done _ => exact ⟨rfl, rfl, rfl⟩
+  | clear _ _ _ _ hforget _ _ _ _ ih =>
+    rw [forget_neighbour_hint_eq, ok.injEq] at hforget
+    subst hforget
+    exact ih
+  | keep _ _ _ _ _ _ ih => exact ih
 
 /-- Witness data produced by `Link::set_ipv4_broadcasts`. -/
-structure SetIpv4BroadcastsWitness (A N : Type _) where
+structure SetIpv4BroadcastsWitness
+    {M A N O N6 R6 D6 Ow OU : Type _} where
   places : Slice U32
   placesBack : Slice U32 → A
   places1 : Slice U32
   broadcastsLen : Usize
-  neighbours : N
+  afterLoop : Link M A N O N6 R6 D6 Ow OU
+  afterTrim : Link M A N O N6 R6 D6 Ow OU
   arpDue : U64
 
 /-- Pure effect relation of `Link::set_ipv4_broadcasts`. -/
@@ -134,107 +147,97 @@ structure SetIpv4BroadcastsRun
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (link : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Slice U32)
-    (out : Link M A N O N6 R6 D6 Ow OU) (w : SetIpv4BroadcastsWitness A N) : Prop where
+    (out : Link M A N O N6 R6 D6 Ow OU)
+    (w : @SetIpv4BroadcastsWitness M A N O N6 R6 D6 Ow OU) : Prop where
   bcastMut : mem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut link.ipv4_broadcasts =
     ok (w.places, w.placesBack)
   copyRun : Link.set_ipv4_broadcasts_loop0 link.broadcasts_capacity broadcasts w.places 0#usize =
     ok (w.places1, w.broadcastsLen)
-  loopRun : SetIpv4BroadcastsLoopRun mem link (w.placesBack w.places1) w.broadcastsLen
-    link.neighbours 0#usize w.neighbours
-  nextArpCall : Link.next_arp mem
-    { link with
-      ipv4_broadcasts := w.placesBack w.places1,
-      broadcasts_len := w.broadcastsLen,
-      neighbours := w.neighbours } = ok w.arpDue
-  outEq : out =
-    { link with
-      ipv4_broadcasts := w.placesBack w.places1,
-      broadcasts_len := w.broadcastsLen,
-      neighbours := w.neighbours,
-      arp_due := w.arpDue }
+  loopRun : SetIpv4BroadcastsLoopRun mem
+    { link with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen }
+    0#usize w.afterLoop
+  trimCall : Link.trim_neighbours mem w.afterLoop = ok w.afterTrim
+  nextArpCall : Link.next_arp mem w.afterTrim = ok w.arpDue
+  outEq : out = { w.afterTrim with arp_due := w.arpDue }
 
 private theorem loop1_of_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (self : Link M A N O N6 R6 D6 Ow OU) (bcastArena : A) (bcastLen : Usize)
-    {nb nbFinal : N} {at_ : Usize}
-    (r : SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb at_ nbFinal) :
-    Link.set_ipv4_broadcasts_loop1 mem self.medium self.receive_limit self.address self.addresses
-      self.addresses_len bcastArena self.broadcasts_capacity bcastLen nb self.keep_ms
-      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len self.owed_up
-      self.owed_up_start self.owed_up_len self.upward_notices self.now self.due self.arp_due at_ =
-      ok nbFinal := by
+    {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
+    (r : SetIpv4BroadcastsLoopRun mem cur at_ final) :
+    Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.address cur.addresses
+      cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
+      cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
+      cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
+      cur.upward_notices cur.now cur.due cur.arp_due at_ =
+      ok (packLink final) := by
   induction r with
-  | done hlen hge =>
+  | done hge =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
-    cases self
-    simp only [hlen, Std.bind_ok, hge, ↓reduceIte]
-  | clear hlen hlt href hidx hbcast hmut hupd hadd _ ih =>
+    simp only [hge, ↓reduceIte, packLink]
+  | clear hlt href hidx hbcast hforget hmut hupd hadd _ ih =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
-    cases self
-    simp only [hlen, Std.bind_ok, hlt, ↓reduceIte, href, hidx, hbcast, hmut, hupd, hadd,
-      Std.uncurry_apply_pair]
+    cases cur
+    simp only [hlt, ↓reduceIte, href, hidx, hbcast, hforget, hmut, hupd, hadd,
+      Std.bind_ok, Std.uncurry_apply_pair]
     exact ih
-  | keep hlen hlt href hidx hbcast hadd _ ih =>
+  | keep hlt href hidx hbcast hadd _ ih =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
-    cases self
-    simp only [hlen, Std.bind_ok, hlt, ↓reduceIte, href, hidx, hbcast, Bool.false_eq_true, hadd]
+    cases cur
+    simp only [hlt, ↓reduceIte, href, hidx, hbcast, Bool.false_eq_true, hadd, Std.bind_ok]
     exact ih
 
 private theorem loop1_to_run_aux
     {M A N O N6 R6 D6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (self : Link M A N O N6 R6 D6 Ow OU) (bcastArena : A) (bcastLen : Usize) :
-    ∀ (fuel : Nat) (nb nbFinal : N) (at_ : Usize),
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU) :
+    ∀ (fuel : Nat) (cur final : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize),
       Usize.max - at_.val ≤ fuel →
-      Link.set_ipv4_broadcasts_loop1 mem self.medium self.receive_limit self.address self.addresses
-        self.addresses_len bcastArena self.broadcasts_capacity bcastLen nb self.keep_ms
-        self.unreachable_ms self.nd self.owed self.owed_start self.owed_len self.owed_up
-        self.owed_up_start self.owed_up_len self.upward_notices self.now self.due self.arp_due at_ =
-        ok nbFinal →
-      SetIpv4BroadcastsLoopRun mem self bcastArena bcastLen nb at_ nbFinal := by
+      Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.address cur.addresses
+        cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
+        cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
+        cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
+        cur.upward_notices cur.now cur.due cur.arp_due at_ =
+        ok (packLink final) →
+      SetIpv4BroadcastsLoopRun mem cur at_ final := by
   intro fuel
   induction fuel with
   | zero =>
-    intro nb nbFinal at_ hfuel h
+    intro cur final at_ hfuel h
     conv_lhs at h => rw [Link.set_ipv4_broadcasts_loop1]
-    obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-    have hlen' : Link.neighbours_len mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb } =
-        ok len := by
-      cases self; exact hlen
-    have hnot : ¬ (at_ < len) := by
+    have hnot : ¬ (at_ < cur.neighbours_used) := by
       intro hlt
-      have h1 : at_.val < len.val := hlt
-      have h2 : len.val ≤ Usize.max := by scalar_tac
+      have h1 : at_.val < cur.neighbours_used.val := hlt
+      have h2 : cur.neighbours_used.val ≤ Usize.max := by scalar_tac
       omega
     simp only [hnot, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact .done hlen' hnot
+    have hEq : cur = final := by
+      cases cur; cases final
+      simp only [packLink, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl
+    subst hEq
+    exact .done hnot
   | succ k ih =>
-    intro nb nbFinal at_ hfuel h
+    intro cur final at_ hfuel h
     conv_lhs at h => rw [Link.set_ipv4_broadcasts_loop1]
-    obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-    have hlen' : Link.neighbours_len mem
-        { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb } =
-        ok len := by
-      cases self; exact hlen
-    by_cases hlt : at_ < len
+    by_cases hlt : at_ < cur.neighbours_used
     · simp only [hlt, ↓reduceIte] at h
       obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
       obtain ⟨entry, hidx, h⟩ := Library.bind_ok_inv h
       obtain ⟨b, hbcast, h⟩ := Library.bind_ok_inv h
-      have hbcast' : Link.broadcast4 mem
-          { self with ipv4_broadcasts := bcastArena, broadcasts_len := bcastLen, neighbours := nb }
-          entry.address = ok b := by
-        cases self; exact hbcast
+      have hbcast' : Link.broadcast4 mem cur entry.address = ok b := by
+        cases cur; exact hbcast
       have hfit : at_.val + 1 ≤ Usize.max := by
-        have h1 : at_.val < len.val := hlt
-        have h2 : len.val ≤ Usize.max := by scalar_tac
+        have h1 : at_.val < cur.neighbours_used.val := hlt
+        have h2 : cur.neighbours_used.val ≤ Usize.max := by scalar_tac
         omega
       cases b with
       | true =>
         simp only [↓reduceIte] at h
+        obtain ⟨mid, hforget, h⟩ := Library.bind_ok_inv h
+        have hforget' : Link.forget_neighbour_hint mem cur at_ = ok mid := by
+          cases cur; exact hforget
         obtain ⟨⟨sMut, back⟩, hmut, h⟩ := Library.bind_ok_inv h
         obtain ⟨sUpd, hupd, h⟩ := Library.bind_ok_inv h
         obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
@@ -242,8 +245,8 @@ private theorem loop1_to_run_aux
         rw [hv, ok.injEq] at hadd
         subst hadd
         have h1 : (1#usize : Usize).val = 1 := rfl
-        exact .clear hlen' hlt href hidx hbcast' hmut hupd hv
-          (ih (back sUpd) nbFinal v (by omega) h)
+        exact .clear hlt href hidx hbcast' hforget' hmut hupd hv
+          (ih { mid with neighbours := back sUpd } final v (by omega) h)
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
@@ -251,11 +254,16 @@ private theorem loop1_to_run_aux
         rw [hv, ok.injEq] at hadd
         subst hadd
         have h1 : (1#usize : Usize).val = 1 := rfl
-        exact .keep hlen' hlt href hidx hbcast' hv
-          (ih nb nbFinal v (by omega) h)
+        exact .keep hlt href hidx hbcast' hv (ih cur final v (by omega) h)
     · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h
-      exact .done hlen' hlt
+      have hEq : cur = final := by
+        cases cur; cases final
+        simp only [packLink, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl
+      subst hEq
+      exact .done hlt
 
 theorem set_ipv4_broadcasts_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
@@ -267,15 +275,27 @@ theorem set_ipv4_broadcasts_to_run
   unfold Link.set_ipv4_broadcasts at h
   obtain ⟨⟨places, back⟩, hmut, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨places1, len⟩, hcopy, h⟩ := Library.bind_ok_inv h
-  obtain ⟨nb, hloop, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨m, rl, a, addrs, alen, bc, bcap, blen, nb, nbu, nbh, km, um, nd_, ow, ows, owl,
+    owu, owus, owul, upn, now_, due_, arpd⟩, hloop, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair] at h
+  let afterLoop : Link M A N O N6 R6 D6 Ow OU :=
+    { medium := m, receive_limit := rl, address := a, addresses := addrs, addresses_len := alen,
+      ipv4_broadcasts := bc, broadcasts_capacity := bcap, broadcasts_len := blen,
+      neighbours := nb, neighbours_used := nbu, neighbour_hint := nbh, keep_ms := km,
+      unreachable_ms := um, nd := nd_, owed := ow, owed_start := ows, owed_len := owl,
+      owed_up := owu, owed_up_start := owus, owed_up_len := owul, upward_notices := upn,
+      now := now_, due := due_, arp_due := arpd }
+  obtain ⟨afterTrim, htrim, h⟩ := Library.bind_ok_inv h
   obtain ⟨arpDue, harp, h⟩ := Library.bind_ok_inv h
   obtain rfl := Result.ok_injective h
   exact ⟨{ places := places, placesBack := back, places1 := places1, broadcastsLen := len,
-           neighbours := nb, arpDue := arpDue }, {
+           afterLoop := afterLoop, afterTrim := afterTrim, arpDue := arpDue }, {
     bcastMut := hmut
     copyRun := hcopy
-    loopRun := loop1_to_run_aux mem self (back places1) len Usize.max self.neighbours nb 0#usize
+    loopRun := loop1_to_run_aux mem Usize.max
+      { self with ipv4_broadcasts := back places1, broadcasts_len := len } afterLoop 0#usize
       (by omega) hloop
+    trimCall := htrim
     nextArpCall := harp
     outEq := rfl
   }⟩
@@ -284,7 +304,7 @@ theorem set_ipv4_broadcasts_of_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Slice U32)
-    (out : Link M A N O N6 R6 D6 Ow OU) {w : SetIpv4BroadcastsWitness A N}
+    (out : Link M A N O N6 R6 D6 Ow OU) {w : @SetIpv4BroadcastsWitness M A N O N6 R6 D6 Ow OU}
     (r : SetIpv4BroadcastsRun mem self broadcasts out w) :
     Link.set_ipv4_broadcasts mem self broadcasts = ok out := by
   unfold Link.set_ipv4_broadcasts
@@ -292,8 +312,8 @@ theorem set_ipv4_broadcasts_of_run
   simp only [Std.uncurry_apply_pair]
   rw [r.copyRun, Std.bind_ok]
   simp only [Std.uncurry_apply_pair]
-  rw [loop1_of_run mem self (w.placesBack w.places1) w.broadcastsLen r.loopRun, Std.bind_ok,
-    r.nextArpCall, Std.bind_ok, r.outEq]
+  rw [loop1_of_run mem r.loopRun, Std.bind_ok]
+  simp only [packLink, Std.uncurry_apply_pair, r.trimCall, Std.bind_ok, r.nextArpCall, r.outEq]
 
 /-- Characterization of `Link::set_ipv4_broadcasts` in terms of `SetIpv4BroadcastsRun`. -/
 theorem set_ipv4_broadcasts_effect
@@ -340,8 +360,17 @@ theorem set_ipv4_broadcasts_prefix_and_tail
     exact this
   have hp1 : w.places1 = p1 := (Prod.mk.inj hpair).1.symm
   have hlenEq : w.broadcastsLen = len1 := (Prod.mk.inj hpair).2.symm
-  have houtBcast : out.ipv4_broadcasts = w.placesBack p1 := by rw [hw.outEq, hp1]
-  have houtLen : out.broadcasts_len = len1 := by rw [hw.outEq, hlenEq]
+  have hloopBc := hw.loopRun.broadcasts_eq
+  have htrimBc : w.afterTrim.ipv4_broadcasts = w.afterLoop.ipv4_broadcasts ∧
+      w.afterTrim.broadcasts_len = w.afterLoop.broadcasts_len := by
+    have htr := (trim_neighbours_effect mem w.afterLoop w.afterTrim).mp hw.trimCall
+    generalize w.afterTrim = afterTrim at htr
+    cases htr
+    exact ⟨rfl, rfl⟩
+  have houtBcast : out.ipv4_broadcasts = w.placesBack p1 := by
+    rw [hw.outEq, htrimBc.1, hloopBc.1, hp1]
+  have houtLen : out.broadcasts_len = len1 := by
+    rw [hw.outEq, htrimBc.2, hloopBc.2.2, hlenEq]
   have href : mem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref out.ipv4_broadcasts = ok p1 := by
     rw [houtBcast]
     exact readback self.ipv4_broadcasts w.places p1 w.placesBack hw.bcastMut hlen1

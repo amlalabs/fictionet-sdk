@@ -562,16 +562,17 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
       (Array.index_usize_spec a 15#usize (by simp [ha]))
     let macArr := Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]
     refine ⟨some macArr, ?_, ?_, fun h => absurd hff h⟩
-    · unfold Link.destination
-      simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte, hb12, hb13, hb14, hb15, macArr]
+    · unfold Link.destination Link.destination_slot
+      simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte, hb12, hb13, hb14, hb15, macArr,
+        Std.uncurry_apply_pair]
     · intro _
       refine ⟨macArr, rfl, ?_⟩
       simpa [macArr, hb12_eq, hb13_eq, hb14_eq, hb15_eq] using multicastMac_from_be_bytes a
   · have hb0_ne : b0 ≠ 255#u8 := by rw [hb0_eq]; exact hff
     obtain ⟨om, hom, -, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
     have hrun : Link.destination Mem s (.V6 a) = ok om := by
-      unfold Link.destination
-      simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hom]
+      unfold Link.destination Link.destination_slot
+      simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hom, Std.uncurry_apply_pair]
     refine ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
 theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :

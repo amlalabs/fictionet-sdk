@@ -11,6 +11,7 @@ public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.elapsed
@@ -100,17 +101,17 @@ def discovery.Link.ready_ns_loop
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i1 : Std.Usize) (t1 : Clause0_Addresses)
-  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.U64)
-  (i5 : Std.U64) (t3 : Clause0_Own) (i6 : Std.Usize) (t4 : Clause0_Neighbours6)
-  (t5 : Clause0_Routers6) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
-  (i10 : Std.U8) (i11 : Std.U32) (i12 : Std.U8) (l : nd.Loopback)
-  (i13 : Std.U8) (i14 : Std.U64)
+  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.Usize)
+  (nh : NeighbourHint) (i5 : Std.U64) (i6 : Std.U64) (t3 : Clause0_Own)
+  (i7 : Std.Usize) (t4 : Clause0_Neighbours6) (t5 : Clause0_Routers6)
+  (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U8) (i12 : Std.U32)
+  (i13 : Std.U8) (l : nd.Loopback) (i14 : Std.U8) (i15 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i15 : Std.U64) (t6 : Clause0_Destinations6) (e : nd.Enabled) (i16 : Std.U64)
-  (i17 : Std.U64) (w : When) (w1 : When) (i18 : Std.Usize) (t7 : Clause0_Owed)
-  (i19 : Std.Usize) (i20 : Std.Usize) (t8 : Clause0_OwedUp) (i21 : Std.Usize)
-  (i22 : Std.Usize) (i23 : Std.Usize) (i24 : Std.U64) (i25 : Std.U64)
-  (i26 : Std.U64) (now : Std.U64) (count : Std.Usize)
+  (i16 : Std.U64) (t6 : Clause0_Destinations6) (e : nd.Enabled) (i17 : Std.U64)
+  (i18 : Std.U64) (w : When) (w1 : When) (i19 : Std.Usize) (t7 : Clause0_Owed)
+  (i20 : Std.Usize) (i21 : Std.Usize) (t8 : Clause0_OwedUp) (i22 : Std.Usize)
+  (i23 : Std.Usize) (i24 : Std.Usize) (i25 : Std.U64) (i26 : Std.U64)
+  (i27 : Std.U64) (now : Std.U64) (count : Std.Usize)
   (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.Usize
   := do
@@ -134,51 +135,53 @@ def discovery.Link.ready_ns_loop
           broadcasts_capacity := i2,
           broadcasts_len := i3,
           neighbours := t2,
-          keep_ms := i4,
-          unreachable_ms := i5,
+          neighbours_used := i4,
+          neighbour_hint := nh,
+          keep_ms := i5,
+          unreachable_ms := i6,
           nd :=
             {
               own := t3,
-              own_len := i6,
+              own_len := i7,
               cache := t4,
               routers := t5,
-              base_reachable_ms := i7,
-              reachable_ms := i8,
-              retrans_ms := i9,
-              cur_hop_limit := i10,
-              link_mtu := i11,
-              dad_transmits := i12,
+              base_reachable_ms := i8,
+              reachable_ms := i9,
+              retrans_ms := i10,
+              cur_hop_limit := i11,
+              link_mtu := i12,
+              dad_transmits := i13,
               loopback := l,
-              solicitations := i13,
-              solicit_at := i14,
+              solicitations := i14,
+              solicit_at := i15,
               random := s,
-              generation := i15,
+              generation := i16,
               dests := t6,
               enabled := e,
-              enabled_at := i16,
-              rs_delay := i17,
+              enabled_at := i17,
+              rs_delay := i18,
               last_rs := w,
               ns_unheld := w1,
-              dest_next := i18
+              dest_next := i19
             },
           owed := t7,
-          owed_start := i19,
-          owed_len := i20,
+          owed_start := i20,
+          owed_len := i21,
           owed_up := t8,
-          owed_up_start := i21,
-          owed_up_len := i22,
-          upward_notices := i23,
-          now := i24,
-          due := i25,
-          arp_due := i26
+          owed_up_start := i22,
+          owed_up_len := i23,
+          upward_notices := i24,
+          now := i25,
+          due := i26,
+          arp_due := i27
         } n.ns_spaced_from now
     if ((n.address != 0#u128) && (¬ b)) && b1
     then ok place
     else
       let place1 ← place + 1#usize
       discovery.Link.ready_ns_loop memoryMemoryInst m i a t i1 t1 i2 i3 t2 i4
-        i5 t3 i6 t4 t5 i7 i8 i9 i10 i11 i12 l i13 i14 s i15 t6 e i16 i17 w w1
-        i18 t7 i19 i20 t8 i21 i22 i23 i24 i25 i26 now count cache place1
+        nh i5 i6 t3 i7 t4 t5 i8 i9 i10 i11 i12 i13 l i14 i15 s i16 t6 e i17 i18
+        w w1 i19 t7 i20 i21 t8 i22 i23 i24 i25 i26 i27 now count cache place1
   else ok count
 partial_fixpoint
 
@@ -207,16 +210,17 @@ def discovery.Link.ready_ns
     discovery.Link.ready_ns_loop memoryMemoryInst self.medium
       self.receive_limit self.address self.addresses self.addresses_len
       self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
-      self.neighbours self.keep_ms self.unreachable_ms self.nd.own
-      self.nd.own_len self.nd.cache self.nd.routers self.nd.base_reachable_ms
-      self.nd.reachable_ms self.nd.retrans_ms self.nd.cur_hop_limit
-      self.nd.link_mtu self.nd.dad_transmits self.nd.loopback
-      self.nd.solicitations self.nd.solicit_at self.nd.random
-      self.nd.generation self.nd.dests self.nd.enabled self.nd.enabled_at
-      self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld self.nd.dest_next
-      self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
-      self.owed_up_len self.upward_notices self.now self.due self.arp_due now
-      count cache 0#usize
+      self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
+      self.unreachable_ms self.nd.own self.nd.own_len self.nd.cache
+      self.nd.routers self.nd.base_reachable_ms self.nd.reachable_ms
+      self.nd.retrans_ms self.nd.cur_hop_limit self.nd.link_mtu
+      self.nd.dad_transmits self.nd.loopback self.nd.solicitations
+      self.nd.solicit_at self.nd.random self.nd.generation self.nd.dests
+      self.nd.enabled self.nd.enabled_at self.nd.rs_delay self.nd.last_rs
+      self.nd.ns_unheld self.nd.dest_next self.owed self.owed_start
+      self.owed_len self.owed_up self.owed_up_start self.owed_up_len
+      self.upward_notices self.now self.due self.arp_due now count cache
+      0#usize
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_dad]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/

@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Resolve4
+import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -30,7 +31,11 @@ attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 /-- What `resolve4_spec` gives about `s'`. -/
 structure Resolve4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (addr : U32) (s' : ArrayLink) : Prop where
   run : fictionet_layer_link.Link.resolve4 Mem s s.now addr = ok s'
-  frame : s' = { s with neighbours := s'.neighbours, arp_due := s'.arp_due }
+  frame : s' = { s with
+    neighbours := s'.neighbours
+    neighbours_used := s'.neighbours_used
+    neighbour_hint := s'.neighbour_hint
+    arp_due := s'.arp_due }
   inv : StateInv c s' q
   scheduled : (s.addresses_len.val > 0 →
       fictionet_layer_link.Link.arp_group4 Mem s addr = ok false →
@@ -82,7 +87,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     · have hpos : s.addresses_len.val > 0 := by
         have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
         omega
-      obtain ⟨idx, place_of_spec_post⟩ := place_of_spec s addr
+      obtain ⟨idx, place_of_spec_post⟩ := place_of_spec s addr inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
       have hidx := place_of_spec_post.run
       have hidx_le := place_of_spec_post.idx_le
       have hidx_ok := place_of_spec_post.found
@@ -116,7 +121,11 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
               (pending_arp_count_lt_of_available_slot (List.mem_of_getElem? hn_get)
                 (by cases hk : n.kept <;> simp_all [isPendingArp])) noCredit
-            have same : s = { s with neighbours := s.neighbours, arp_due := s.arp_due } := by
+            have same : s = { s with
+                neighbours := s.neighbours
+                neighbours_used := s.neighbours_used
+                neighbour_hint := s.neighbour_hint
+                arp_due := s.arp_due } := by
               cases s
               rfl
             have settled : pendingAt idx 8#usize before = false := by
@@ -125,6 +134,25 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             exact ⟨s, { run := (ofRun s (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx
               (.own hidx_ne heldFalse) (.noCredit (mem_nb_ref s.neighbours) beforeRead settled noCredit))),
                         frame := same, inv := inv, scheduled := fun _ _ _ _ => Or.inl work }⟩
+          obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
+          have h1v : (1#usize : Usize).val = 1 := rfl
+          have hu1_eq : used1.val = idx.val + 1 := by omega
+          have hgu_le : (grownUsed s.neighbours_used used1).val ≤ 8 := by
+            have := inv.nb_used_bound.1
+            unfold grownUsed; split <;> omega
+          have hgu_ge_old : s.neighbours_used.val ≤ (grownUsed s.neighbours_used used1).val := by
+            unfold grownUsed; split
+            · rename_i hgt; have : s.neighbours_used.val < used1.val := hgt; omega
+            · exact le_refl _
+          have hgu_gt_idx : idx.val < (grownUsed s.neighbours_used used1).val := by
+            unfold grownUsed; split
+            · omega
+            · rename_i hle; have : ¬ (s.neighbours_used.val < used1.val) := hle; omega
+          let mid0 : ArrayLink := { s with neighbours_used := grownUsed s.neighbours_used used1 }
+          let mid1 : ArrayLink := { mid0 with neighbour_hint := forgottenHint s.neighbour_hint idx }
+          have hforget : Link.forget_neighbour_hint Mem mid0 idx = ok mid1 :=
+            forget_neighbour_hint_eq Mem mid0 idx
           obtain ⟨⟨n1, back_nb⟩, hmut, hn1v, hback_nb⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
           have hn1_eq : n1 = n := by
@@ -134,7 +162,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           subst hn1_eq
           let nextCount := if n1.kept = .Unresolved then n1.sent else 0#u8
           let n_new : Neighbour := { n1 with kept := .Unresolved, want := .Yes, sent := nextCount, origin := .Ours }
-          let s1 : ArrayLink := { s with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
+          let s1 : ArrayLink := { mid1 with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
           have hs1_nb : s1.neighbours.val = s.neighbours.val.set idx.val n_new := by
             have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by
               rw [hback_nb, slice_set_val, Array.val_to_slice]
@@ -146,12 +174,18 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have hdue_eq := ask_at_spec_post.due_eq
           have hdue_lt := ask_at_spec_post.due_lt
           have hs'_nb : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by rw [hs'_f]; exact hs1_nb
+          have hs'_f0 : s' = { s with
+              neighbours := s'.neighbours
+              neighbours_used := s'.neighbours_used
+              neighbour_hint := s'.neighbour_hint
+              arp_due := s'.arp_due } := by
+            rw [hs'_f]
           have hrdy_eq : rdy.val = whenReady n_new.asked 1000 := by
             apply hrdyv n_new
             rw [hs1_nb, List.getElem?_set_self (by rw [hnb8]; exact hidx_lt)]
           have hinv' : StateInv c s' q :=
-            (LinkStateFrame.inv_frame inv [.neighbours, .arpDue] []
-              (by frame_same [hs'_f, hs'_nb, hs'_now, hs'_keep])
+            (LinkStateFrame.inv_frame inv [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] []
+              (by frame_same [hs'_f0, hs'_nb])
               (by frame_same)
               (by
                 state_frame_rest
@@ -271,8 +305,34 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     (fun empty => by cases empty) address expiry live
                   rw [hn_get] at read
                   obtain rfl := Option.some.inj read
-                  exact False.elim (hne empty)))
-          have hs'_eq : s' = { s with neighbours := s'.neighbours, arp_due := s'.arp_due } := by
+                  exact False.elim (hne empty)
+                case nbUsedBound =>
+                  have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
+                  rw [hu_eq]
+                  refine ⟨hgu_le, fun j hj_ge hj8 m hm => ?_⟩
+                  rw [hs'_nb, List.getElem?_set_ne (by omega)] at hm
+                  exact inv.nb_used_bound.2 j (by omega) hj8 m hm
+                case nbHintValid =>
+                  intro hnz
+                  have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
+                  have hh_eq : s'.neighbour_hint = forgottenHint s.neighbour_hint idx := by rw [hs'_f]
+                  rw [hh_eq] at hnz ⊢
+                  unfold forgottenHint at hnz ⊢
+                  by_cases hsame : s.neighbour_hint.at = idx
+                  · rw [ite_eq_left hsame] at hnz
+                    exact absurd rfl hnz
+                  · rw [ite_eq_right hsame] at hnz ⊢
+                    obtain ⟨hlt_u, m, hget_m, hres_m, hma, hml, hmu⟩ := inv.nb_hint_valid hnz
+                    have hne_val : idx.val ≠ s.neighbour_hint.at.val := fun heq =>
+                      hsame (UScalar.eq_of_val_eq heq.symm)
+                    refine ⟨by rw [hu_eq]; omega, m, ?_, hres_m, hma, hml, hmu⟩
+                    rw [hs'_nb, List.getElem?_set_ne hne_val]
+                    exact hget_m))
+          have hs'_eq : s' = { s with
+              neighbours := s'.neighbours
+              neighbours_used := s'.neighbours_used
+              neighbour_hint := s'.neighbour_hint
+              arp_due := s'.arp_due } := by
             rw [hs'_f]
           refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
           · have beforeRead' : Slice.index_usize s.neighbours.to_slice idx = ok n1 := by
@@ -296,7 +356,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   | false => exact False.elim (blocked ⟨by rw [hk]; decide, credit⟩)
                 rw [pend]; exact .credit granted
             exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.own hidx_ne heldFalse)
-              (.write (mem_nb_ref s.neighbours) beforeRead' creditP (by rw [mem_nb_mut, array_as_mut_eq]) hmut
+              (.write (mem_nb_ref s.neighbours) beforeRead' creditP hused1 hforget
+                (by rw [mem_nb_mut, array_as_mut_eq]) hmut
                 (by rw [row]; exact hrdy) (by rw [row]; exact hask)))
           rw [hs'_nb]
           have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set, hnb8]; exact hidx_lt) ∈ _ := List.getElem_mem _
@@ -456,18 +517,41 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               (List.mem_of_getElem? hold_get) notPending
             have work := denied_resolution_has_upward_work (ipv6 := false)
               inv.owed_up_len_le available credit
-            have same : s = { s with neighbours := s.neighbours, arp_due := s.arp_due } := by
+            have same : s = { s with
+                neighbours := s.neighbours
+                neighbours_used := s.neighbours_used
+                neighbour_hint := s.neighbour_hint
+                arp_due := s.arp_due } := by
               cases s
               rfl
             exact ⟨s, { run := (ofRun s (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx
               (.fresh hidx_eq hfp hfp8) (.noCredit (mem_nb_ref s.neighbours) beforeRead notPendingAt credit))),
                         frame := same, inv := inv, scheduled := fun _ _ _ _ => Or.inl work }⟩
+          obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := fp) (y := 1#usize) (by scalar_tac))
+          have h1v : (1#usize : Usize).val = 1 := rfl
+          have hu1_eq : used1.val = fp.val + 1 := by omega
+          have hgu_le : (grownUsed s.neighbours_used used1).val ≤ 8 := by
+            have := inv.nb_used_bound.1
+            unfold grownUsed; split <;> omega
+          have hgu_ge_old : s.neighbours_used.val ≤ (grownUsed s.neighbours_used used1).val := by
+            unfold grownUsed; split
+            · rename_i hgt; have : s.neighbours_used.val < used1.val := hgt; omega
+            · exact le_refl _
+          have hgu_gt_fp : fp.val < (grownUsed s.neighbours_used used1).val := by
+            unfold grownUsed; split
+            · omega
+            · rename_i hle; have : ¬ (s.neighbours_used.val < used1.val) := hle; omega
+          let mid0 : ArrayLink := { s with neighbours_used := grownUsed s.neighbours_used used1 }
+          let mid1 : ArrayLink := { mid0 with neighbour_hint := forgottenHint s.neighbour_hint fp }
+          have hforget : Link.forget_neighbour_hint Mem mid0 fp = ok mid1 :=
+            forget_neighbour_hint_eq Mem mid0 fp
           let fresh : Neighbour := { NO_NEIGHBOUR with address := addr }
           obtain ⟨⟨oldRow, back_nb⟩, hmut, _, hback_nb⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec s.neighbours.to_slice fp
               (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
           let n_new : Neighbour := { fresh with kept := .Unresolved, want := .Yes, origin := .Ours }
-          let s1 : ArrayLink := { s with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
+          let s1 : ArrayLink := { mid1 with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
           have hs1_nb : s1.neighbours.val = s.neighbours.val.set fp.val n_new := by
             have hbn : (back_nb n_new).val = s.neighbours.val.set fp.val n_new := by
               rw [hback_nb, slice_set_val, Array.val_to_slice]
@@ -479,6 +563,12 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have hdue_eq := ask_at_spec_post.due_eq
           have hdue_lt := ask_at_spec_post.due_lt
           have hs'_nb : s'.neighbours.val = s.neighbours.val.set fp.val n_new := by rw [hs'_f]; exact hs1_nb
+          have hs'_f0 : s' = { s with
+              neighbours := s'.neighbours
+              neighbours_used := s'.neighbours_used
+              neighbour_hint := s'.neighbour_hint
+              arp_due := s'.arp_due } := by
+            rw [hs'_f]
           have hrdy_eq : rdy.val = whenReady n_new.asked 1000 := by
             apply hrdyv n_new
             rw [hs1_nb, List.getElem?_set_self (by rw [hnb8]; exact hfp_lt)]
@@ -488,8 +578,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
             exact hidx_prev j (by omega) _ (List.getElem?_eq_getElem hj) hmk
           have hinv' : StateInv c s' q :=
-            (LinkStateFrame.inv_frame inv [.neighbours, .arpDue] []
-              (by frame_same [hs'_f, hs'_nb, hs'_now, hs'_keep])
+            (LinkStateFrame.inv_frame inv [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] []
+              (by frame_same [hs'_f0, hs'_nb])
               (by frame_same)
               (by
                 state_frame_rest
@@ -602,15 +692,41 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     (fun empty => by cases empty) address expiry live
                   rw [hold_get] at read
                   obtain rfl := Option.some.inj read
-                  exact emptyPast empty))
-          have hs'_eq : s' = { s with neighbours := s'.neighbours, arp_due := s'.arp_due } := by
+                  exact emptyPast empty
+                case nbUsedBound =>
+                  have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
+                  rw [hu_eq]
+                  refine ⟨hgu_le, fun j hj_ge hj8 m hm => ?_⟩
+                  rw [hs'_nb, List.getElem?_set_ne (by omega)] at hm
+                  exact inv.nb_used_bound.2 j (by omega) hj8 m hm
+                case nbHintValid =>
+                  intro hnz
+                  have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
+                  have hh_eq : s'.neighbour_hint = forgottenHint s.neighbour_hint fp := by rw [hs'_f]
+                  rw [hh_eq] at hnz ⊢
+                  unfold forgottenHint at hnz ⊢
+                  by_cases hsame : s.neighbour_hint.at = fp
+                  · rw [ite_eq_left hsame] at hnz
+                    exact absurd rfl hnz
+                  · rw [ite_eq_right hsame] at hnz ⊢
+                    obtain ⟨hlt_u, m, hget_m, hres_m, hma, hml, hmu⟩ := inv.nb_hint_valid hnz
+                    have hne_val : fp.val ≠ s.neighbour_hint.at.val := fun heq =>
+                      hsame (UScalar.eq_of_val_eq heq.symm)
+                    refine ⟨by rw [hu_eq]; omega, m, ?_, hres_m, hma, hml, hmu⟩
+                    rw [hs'_nb, List.getElem?_set_ne hne_val]
+                    exact hget_m))
+          have hs'_eq : s' = { s with
+              neighbours := s'.neighbours
+              neighbours_used := s'.neighbours_used
+              neighbour_hint := s'.neighbour_hint
+              arp_due := s'.arp_due } := by
             rw [hs'_f]
           refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
           · have row : lookupRow idx 8#usize (pendingAt idx 8#usize before) addr oldRow = n_new := by
               unfold lookupRow startRow; rw [ite_eq_left hidx_eq]
             exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.fresh hidx_eq hfp hfp8)
               (.write (mem_nb_ref s.neighbours) beforeRead (by rw [notPendingAt]; exact .credit credit)
-                (by rw [mem_nb_mut, array_as_mut_eq]) hmut (by rw [row]; exact hrdy) (by rw [row]; exact hask)))
+                hused1 hforget (by rw [mem_nb_mut, array_as_mut_eq]) hmut (by rw [row]; exact hrdy) (by rw [row]; exact hask)))
           rw [hs'_nb]
           have hmem' : (s.neighbours.val.set fp.val n_new)[fp.val]'(by rw [List.length_set, hnb8]; exact hfp_lt) ∈ _ := List.getElem_mem _
           rwa [List.getElem_set_self] at hmem'

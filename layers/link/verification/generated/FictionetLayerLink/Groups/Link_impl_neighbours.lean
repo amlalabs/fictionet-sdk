@@ -20,34 +20,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::place_of]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::neighbours]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[rust_loop]
-def Link.place_of_loop
-  (address : Std.U32) (neighbours : Slice Neighbour) («at» : Std.Usize) :
-  Result Std.Usize
-  := do
-  let i := Slice.len neighbours
-  if «at» < i
-  then
-    let n ← Slice.index_usize neighbours «at»
-    let b ←
-      match n.kept with
-      | Kept.Empty => ok false
-      | Kept.Unresolved => ok true
-      | Kept.Resolved => ok true
-    if b && (n.address = address)
-    then ok «at»
-    else let at1 ← «at» + 1#usize
-         Link.place_of_loop address neighbours at1
-  else ok (Slice.len neighbours)
-partial_fixpoint
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::place_of]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.place_of
+def Link.impl.neighbours
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
@@ -56,12 +32,10 @@ def Link.place_of
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (address : Std.U32) :
-  Result Std.Usize
+  Clause0_OwedUp) :
+  Result (Slice Neighbour)
   := do
-  let neighbours ←
-    memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
-      self.neighbours
-  Link.place_of_loop address neighbours 0#usize
+  memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+    self.neighbours
 
 end fictionet_layer_link

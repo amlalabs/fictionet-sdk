@@ -51,6 +51,8 @@ structure LinkNewFields
   broadcastsCapacityEq : link.broadcasts_capacity = broadcastsCapacity
   broadcastsLenEq : link.broadcasts_len = 0#usize
   neighboursEq : link.neighbours = neighbours
+  neighboursUsedEq : link.neighbours_used = 0#usize
+  neighbourHintEq : link.neighbour_hint = NeighbourHint.EMPTY
   keepMsEq : link.keep_ms = KEEP_MS
   unreachableMsEq : link.unreachable_ms = unreachable
   ndEq : link.nd = ndState
@@ -82,6 +84,8 @@ def newLink
     broadcasts_capacity := broadcastsCapacity
     broadcasts_len := 0#usize
     neighbours
+    neighbours_used := 0#usize
+    neighbour_hint := NeighbourHint.EMPTY
     keep_ms := KEEP_MS
     unreachable_ms := unreachable
     nd := ndState
@@ -232,6 +236,8 @@ theorem link_new_to_run
           broadcastsCapacityEq := rfl
           broadcastsLenEq := rfl
           neighboursEq := rfl
+          neighboursUsedEq := rfl
+          neighbourHintEq := rfl
           keepMsEq := rfl
           unreachableMsEq := rfl
           ndEq := rfl

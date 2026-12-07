@@ -46,6 +46,70 @@ fn link() -> Link<Arrays> {
     l
 }
 
+#[test]
+fn a_cached_arp_slot_is_checked_after_the_address_becomes_a_broadcast() {
+    let mut link = link();
+    let broadcast = 0x0a00_0003;
+    let replacement = 0x0a00_0004;
+    let second = [2, 0, 0, 0, 0, 3];
+    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Announced::No));
+    assert!(!link.learn(broadcast, second, 1, Insert::Yes, Announced::No));
+    assert_eq!(
+        link.destination_for_send(&Address::v4(broadcast)),
+        Some(second)
+    );
+
+    link.set_ipv4_broadcasts(&[broadcast]);
+    assert_eq!(
+        link.destination_for_send(&Address::v4(broadcast)),
+        Some(BROADCAST)
+    );
+    assert!(!link.learn(replacement, second, 1, Insert::Yes, Announced::No));
+    assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(PEER));
+    assert_eq!(
+        link.destination_for_send(&Address::v4(replacement)),
+        Some(second)
+    );
+}
+
+#[test]
+fn a_cached_arp_slot_follows_expiry_resolution_and_mutable_access() {
+    let mut link = link();
+    let other = 0x0a00_0004;
+    let second = [2, 0, 0, 0, 0, 3];
+    let updated = [2, 0, 0, 0, 0, 4];
+    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Announced::No));
+    assert!(!link.learn(other, second, 1, Insert::Yes, Announced::No));
+    assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(PEER));
+
+    link.advance(1 + KEEP_MS);
+    assert_eq!(link.destination_for_send(&Address::v4(YOU)), None);
+    link.resolve4(1 + KEEP_MS, YOU);
+    assert_eq!(link.destination(&Address::v4(YOU)), None);
+    assert!(!link.learn(YOU, updated, 1 + KEEP_MS, Insert::Yes, Announced::No));
+    assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(updated));
+
+    let slot = link.neighbours_len() - 1;
+    let manual = 0x0a00_0005;
+    let manual_mac = [2, 0, 0, 0, 0, 5];
+    link.neighbours_mut()[slot] = fictionet_layer_link::Neighbour {
+        kept: fictionet_layer_link::Kept::Resolved,
+        address: manual,
+        link: manual_mac,
+        until: 1 + 2 * KEEP_MS,
+        updated: 1 + KEEP_MS,
+        sent: 0,
+        want: fictionet_layer_link::Want::No,
+        asked: fictionet_layer_link::When::Never,
+        origin: fictionet_layer_link::Origin::Peer,
+    };
+    assert_eq!(
+        link.destination_for_send(&Address::v4(manual)),
+        Some(manual_mac)
+    );
+    assert_eq!(link.neighbours()[slot].address, manual);
+}
+
 fn frame(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut f = Vec::new();
     f.extend_from_slice(&to);
@@ -1058,7 +1122,7 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     let expires = failed + config.unreachable_ms;
     assert_eq!(link.freed_at(), expires);
     assert!(drain(&mut link, failed).is_empty());
-    let rows: &[fictionet_layer_link::Neighbour] = link.neighbours.as_ref();
+    let rows: &[fictionet_layer_link::Neighbour] = link.neighbours();
     assert_eq!(rows[0].until, expires);
 }
 

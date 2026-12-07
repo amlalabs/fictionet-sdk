@@ -291,6 +291,16 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
                 have zero : NO_NEIGHBOUR.until.val = 0 := by unfold NO_NEIGHBOUR; rfl
                 omega
+              nb_used_bound := by
+                refine ⟨by simp, ?_⟩
+                intro j _ _ n hn
+                change (arrayMutBack arenas.neighbours nb1).val[j]? = some n at hn
+                rw [hnbv] at hn
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? hn)
+                exact ⟨hno_nb_kept, by unfold NO_NEIGHBOUR; rfl⟩
+              nb_hint_valid := by
+                intro hnz
+                exact absurd (by unfold NeighbourHint.EMPTY; rfl) hnz
               owed_start_lt := by simp
               owed_len_le := by simp
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]

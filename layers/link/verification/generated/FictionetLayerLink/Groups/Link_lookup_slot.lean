@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,10 +22,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::lookup]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.lookup
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::lookup_slot]:
+    Source: 'layers/link/src/lib.rs' -/
+def Link.lookup_slot
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
@@ -35,7 +34,7 @@ def Link.lookup
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (now : Std.U64) :
-  Result (Option (Array Std.U8 6#usize))
+  Result (Option (Std.Usize × (Array Std.U8 6#usize)))
   := do
   let «at» ← Link.place_of memoryMemoryInst self address
   let b ← Link.held memoryMemoryInst self «at» now
@@ -45,7 +44,7 @@ def Link.lookup
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours
     let n ← Slice.index_usize s «at»
-    ok (some n.link)
+    ok (some («at», n.link))
   else ok none
 
 end fictionet_layer_link

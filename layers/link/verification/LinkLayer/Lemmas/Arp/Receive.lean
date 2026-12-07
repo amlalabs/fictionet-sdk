@@ -303,7 +303,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           · simp [hc]
         -- Step 1: `learn(..., Insert.No)`
         obtain ⟨merged, s1, learn_no_spec_post⟩ :=
-          learn_no_spec s sender sender_link (LinkEffect.arpAnnounced sender target) ordinary inv1.nb_nodup
+          learn_no_spec s sender sender_link (LinkEffect.arpAnnounced sender target) ordinary
+            inv1.nb_nodup inv1.nb_used_bound inv1.nb_hint_valid
         have hlearn1 := learn_no_spec_post.run
         have hs1_f := learn_no_spec_post.frame
         have hmerge_f := learn_no_spec_post.merge_false
@@ -408,7 +409,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               have ordinary2 : fictionet_layer_link.Link.arp_group4 Mem s2 sender = ok false :=
                 (arp_group4_matches_station s2 station hinv_s2.station_broadcasts sender).trans
                   (congrArg ok senderOrdinary)
-              obtain ⟨s3, hlearn2, hs3_f, hs3_cases⟩ := learn_yes_spec s2 sender sender_link (LinkEffect.arpAnnounced sender target) ordinary2 hnot_held2
+              obtain ⟨s3, hlearn2, hs3_f, hs3_used, hs3_hint, hs3_cases⟩ :=
+                learn_yes_spec s2 sender sender_link (LinkEffect.arpAnnounced sender target) ordinary2
+                  hnot_held2 hinv_s2.nb_nodup hinv_s2.nb_used_bound hinv_s2.nb_hint_valid
               have hadd : LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
               obtain ⟨owed3, owedStart3, owedLen3⟩ : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
@@ -475,7 +478,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               · -- No place for the sender: the cache stays as it was.
                 refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_⟩
                 exact
-                  (LinkStateFrame.inv_frame hinv_s2 [] [.arpTable]
+                  (LinkStateFrame.inv_frame hinv_s2 [.neighboursUsed, .neighbourHint] [.arpTable]
                     (by frame_same [hs3_f, hs2_now, hs3_nb, hs2_keep])
                     (by frame_same)
                     (by
@@ -507,7 +510,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
                             refine ⟨fun expiry prior => by rw [clock]; exact old expiry prior, ?_⟩
                             rw [clock, keep]
-                            exact table2Waiting row member unresolved (noSender row member room)))
+                            exact table2Waiting row member unresolved (noSender row member room)
+                      case nbUsedBound => exact hs3_used
+                      case nbHintValid => exact hs3_hint))
               · -- Inserted at slot `idx` in `s3.neighbours`
                 let n_ins : Neighbour :=
                   LinkEffect.learnedRow sender sender_link (LinkEffect.learnUntil s2.now s2.keep_ms) s2.now asked origin
@@ -524,7 +529,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     rw [askedNever] at ha; cases ha
                 refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_⟩
                 exact
-                  (LinkStateFrame.inv_frame hinv_s2 [.neighbours] [.arpTable]
+                  (LinkStateFrame.inv_frame hinv_s2 [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable]
                     (by frame_same [hs3_f, hs3_now, hs3_nb_val, hsha_eq, hs2_now, hs2_keep, hs3_keep])
                     (by frame_same)
                     (by
@@ -676,7 +681,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                           (fun empty => by cases empty) address expiry live
                         rw [hold_get] at read
                         obtain rfl := Option.some.inj read
-                        exact oldCooldown empty))
+                        exact oldCooldown empty
+                      case nbUsedBound => exact hs3_used
+                      case nbHintValid => exact hs3_hint))
           obtain ⟨s3, hs3_run, hs3_ow, hs3_st, hs3_len, hinv3⟩ := hs3_step
           by_cases hop1 : core.num.U16.from_be_bytes decoded.header.operation = 1#u16
           · have hpkt_op1 : pkt.op = 1 := by simp [pkt, hop1]

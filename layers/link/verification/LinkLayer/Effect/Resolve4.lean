@@ -1,4 +1,5 @@
 import LinkLayer.Effect.WhenReadyAt
+import LinkLayer.Effect.Learn
 import Library
 
 /-! # `Link::resolve4`, the one place proofs read it
@@ -65,18 +66,22 @@ when a new round has no credit. -/
 inductive Resolve4Tail (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (at_ count p : Usize) :
     Link M A N O N6 R6 D6 Ow OU → Prop
   | write {rows rowsMut : Slice Neighbour} {before n : Neighbour} {back : Slice Neighbour → N}
-      {put : Neighbour → Slice Neighbour} {ready : U64} {s' : Link M A N O N6 R6 D6 Ow OU}
+      {put : Neighbour → Slice Neighbour} {used1 : Usize} {ready : U64}
+      {s1 s' : Link M A N O N6 R6 D6 Ow OU}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows p = ok before)
       (credit : Resolve4Credit mem s (pendingAt at_ count before))
-      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+      (nextUsed : p + 1#usize = ok used1)
+      (forget : Link.forget_neighbour_hint mem
+        { s with neighbours_used := grownUsed s.neighbours_used used1 } p = ok s1)
+      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours =
         ok (rowsMut, back))
       (write : Slice.index_mut_usize rowsMut p = ok (n, put))
       (readyAt : Link.ready_at mem
-        { s with neighbours := back (put (lookupRow at_ count (pendingAt at_ count before) address n)) }
+        { s1 with neighbours := back (put (lookupRow at_ count (pendingAt at_ count before) address n)) }
         p = ok ready)
       (ask : Link.ask_at mem
-        { s with neighbours := back (put (lookupRow at_ count (pendingAt at_ count before) address n)) }
+        { s1 with neighbours := back (put (lookupRow at_ count (pendingAt at_ count before) address n)) }
         ready = ok s') :
       Resolve4Tail s address at_ count p s'
   | noCredit {rows : Slice Neighbour} {before : Neighbour}
@@ -153,12 +158,20 @@ private theorem start_eq (at_ count : Usize) (pending : Bool) (address : U32) (n
   · rfl
   · split <;> rfl
 
+private theorem grown_resolve_eq (cur used1 : Usize) :
+    (if used1 > cur then ok used1 else ok cur : Result Usize) = ok (grownUsed cur used1) := by
+  unfold grownUsed
+  split <;> rfl
+
 /-- The write the tail makes, as the translation writes it. -/
 private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
     {pending : Bool}
     (h : (do
+      let i ← p + 1#usize
+      let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+      let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
       let (s1, as_mut_back) ←
-        mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+        mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
       let n1 ←
         if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -166,38 +179,50 @@ private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {a
       let s2 := index_mut_back
         { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
       let t := as_mut_back s2
-      let ready ← Link.ready_at mem { s with neighbours := t } p
-      Link.ask_at mem { s with neighbours := t } ready) = ok s') :
-    ∃ (rowsMut : Slice Neighbour) (n : Neighbour) (back : Slice Neighbour → N)
-      (put : Neighbour → Slice Neighbour) (ready : U64),
-      mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+      let ready ← Link.ready_at mem { self1 with neighbours := t } p
+      Link.ask_at mem { self1 with neighbours := t } ready) = ok s') :
+    ∃ (used1 : Usize) (self1 : Link M A N O N6 R6 D6 Ow OU) (rowsMut : Slice Neighbour) (n : Neighbour)
+      (back : Slice Neighbour → N) (put : Neighbour → Slice Neighbour) (ready : U64),
+      p + 1#usize = ok used1 ∧
+      Link.forget_neighbour_hint mem { s with neighbours_used := grownUsed s.neighbours_used used1 } p =
+        ok self1 ∧
+      mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours =
         ok (rowsMut, back) ∧
       Slice.index_mut_usize rowsMut p = ok (n, put) ∧
-      Link.ready_at mem { s with neighbours := back (put (lookupRow at_ count pending address n)) } p =
+      Link.ready_at mem { self1 with neighbours := back (put (lookupRow at_ count pending address n)) } p =
         ok ready ∧
-      Link.ask_at mem { s with neighbours := back (put (lookupRow at_ count pending address n)) } ready =
+      Link.ask_at mem { self1 with neighbours := back (put (lookupRow at_ count pending address n)) } ready =
         ok s' := by
+  obtain ⟨used1, nextUsed, h⟩ := Library.bind_ok_inv h
+  rw [grown_resolve_eq, Std.bind_ok] at h
+  obtain ⟨self1, forget, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨rowsMut, back⟩, asMut, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
   obtain ⟨n1, start, h⟩ := Library.bind_ok_inv h
   rw [start_eq] at start
   cases Result.ok_injective start
   obtain ⟨ready, readyAt, h⟩ := Library.bind_ok_inv h
-  exact ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, h⟩
+  exact ⟨used1, self1, rowsMut, n, back, put, ready, nextUsed, forget, asMut, write, readyAt, h⟩
 
-private theorem of_write {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
+private theorem of_write {s s1 s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p used1 : Usize}
     {pending : Bool} {rowsMut : Slice Neighbour} {n : Neighbour} {back : Slice Neighbour → N}
     {put : Neighbour → Slice Neighbour} {ready : U64}
-    (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+    (nextUsed : p + 1#usize = ok used1)
+    (forget : Link.forget_neighbour_hint mem
+      { s with neighbours_used := grownUsed s.neighbours_used used1 } p = ok s1)
+    (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours =
       ok (rowsMut, back))
     (write : Slice.index_mut_usize rowsMut p = ok (n, put))
     (readyAt : Link.ready_at mem
-      { s with neighbours := back (put (lookupRow at_ count pending address n)) } p = ok ready)
+      { s1 with neighbours := back (put (lookupRow at_ count pending address n)) } p = ok ready)
     (ask : Link.ask_at mem
-      { s with neighbours := back (put (lookupRow at_ count pending address n)) } ready = ok s') :
+      { s1 with neighbours := back (put (lookupRow at_ count pending address n)) } ready = ok s') :
     (do
+      let i ← p + 1#usize
+      let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+      let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
       let (s1, as_mut_back) ←
-        mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+        mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
       let n1 ←
         if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -205,8 +230,9 @@ private theorem of_write {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {a
       let s2 := index_mut_back
         { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
       let t := as_mut_back s2
-      let ready ← Link.ready_at mem { s with neighbours := t } p
-      Link.ask_at mem { s with neighbours := t } ready) = ok s' := by
+      let ready ← Link.ready_at mem { self1 with neighbours := t } p
+      Link.ask_at mem { self1 with neighbours := t } ready) = ok s' := by
+  rw [nextUsed, Std.bind_ok, grown_resolve_eq, Std.bind_ok, forget, Std.bind_ok]
   refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
   refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
   refine Library.bind_eq_ok.mpr ⟨_, start_eq at_ count pending address n, ?_⟩
@@ -222,8 +248,11 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
       let before ← Slice.index_usize rows p
       let unresolved ← flagOf before
       if unresolved then do
+        let i ← p + 1#usize
+        let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+        let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
         let (s1, as_mut_back) ←
-          mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+          mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
         let n1 ←
           if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -231,13 +260,16 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let s2 := index_mut_back
           { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
         let t := as_mut_back s2
-        let ready ← Link.ready_at mem { s with neighbours := t } p
-        Link.ask_at mem { s with neighbours := t } ready
+        let ready ← Link.ready_at mem { self1 with neighbours := t } p
+        Link.ask_at mem { self1 with neighbours := t } ready
       else do
         let b3 ← Link.has_resolution_credit mem s false
         if b3 then do
+          let i ← p + 1#usize
+          let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+          let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
           let (s1, as_mut_back) ←
-            mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+            mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
           let n1 ←
             if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -245,8 +277,8 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let s2 := index_mut_back
             { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
           let t := as_mut_back s2
-          let ready ← Link.ready_at mem { s with neighbours := t } p
-          Link.ask_at mem { s with neighbours := t } ready
+          let ready ← Link.ready_at mem { self1 with neighbours := t } p
+          Link.ask_at mem { self1 with neighbours := t } ready
         else ok s) = ok s') :
     Resolve4Tail mem s address at_ count p s' := by
   obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
@@ -254,16 +286,18 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
   rw [flag_eq flagOf at_ count flag before, Std.bind_ok] at h
   by_cases pending : pendingAt at_ count before = true
   · rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) pending] at h
-    obtain ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, ask⟩ := write_of mem h
-    exact .write asRef read (by rw [pending]; exact .pending) asMut write readyAt ask
+    obtain ⟨used1, self1, rowsMut, n, back, put, ready, nextUsed, forget, asMut, write, readyAt, ask⟩ :=
+      write_of mem h
+    exact .write asRef read (by rw [pending]; exact .pending) nextUsed forget asMut write readyAt ask
   · rw [ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) pending] at h
     have settled : pendingAt at_ count before = false := by simpa using pending
     obtain ⟨hasCredit, credit, h⟩ := Library.bind_ok_inv h
     cases hasCredit with
     | true =>
       rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl] at h
-      obtain ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, ask⟩ := write_of mem h
-      exact .write asRef read (by rw [settled]; exact .credit credit) asMut write readyAt ask
+      obtain ⟨used1, self1, rowsMut, n, back, put, ready, nextUsed, forget, asMut, write, readyAt, ask⟩ :=
+        write_of mem h
+      exact .write asRef read (by rw [settled]; exact .credit credit) nextUsed forget asMut write readyAt ask
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at h
       cases Result.ok_injective h
@@ -278,8 +312,11 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
       let before ← Slice.index_usize rows p
       let unresolved ← flagOf before
       if unresolved then do
+        let i ← p + 1#usize
+        let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+        let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
         let (s1, as_mut_back) ←
-          mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+          mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
         let n1 ←
           if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -287,13 +324,16 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let s2 := index_mut_back
           { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
         let t := as_mut_back s2
-        let ready ← Link.ready_at mem { s with neighbours := t } p
-        Link.ask_at mem { s with neighbours := t } ready
+        let ready ← Link.ready_at mem { self1 with neighbours := t } p
+        Link.ask_at mem { self1 with neighbours := t } ready
       else do
         let b3 ← Link.has_resolution_credit mem s false
         if b3 then do
+          let i ← p + 1#usize
+          let i1 ← if i > s.neighbours_used then ok i else ok s.neighbours_used
+          let self1 ← Link.forget_neighbour_hint mem { s with neighbours_used := i1 } p
           let (s1, as_mut_back) ←
-            mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+            mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
           let n1 ←
             if at_ = count then ok { NO_NEIGHBOUR with address }
@@ -301,21 +341,21 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let s2 := index_mut_back
             { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
           let t := as_mut_back s2
-          let ready ← Link.ready_at mem { s with neighbours := t } p
-          Link.ask_at mem { s with neighbours := t } ready
+          let ready ← Link.ready_at mem { self1 with neighbours := t } p
+          Link.ask_at mem { self1 with neighbours := t } ready
         else ok s) = ok s' := by
   cases run with
-  | write asRef read credit asMut write readyAt ask =>
+  | write asRef read credit nextUsed forget asMut write readyAt ask =>
     rw [asRef, Std.bind_ok, read, Std.bind_ok, flag, Std.bind_ok]
     generalize pendingAt at_ count _ = p at credit readyAt ask ⊢
     cases credit with
     | pending =>
       rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl]
-      exact of_write mem asMut write readyAt ask
+      exact of_write mem nextUsed forget asMut write readyAt ask
     | credit credit =>
       rw [ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) Bool.false_ne_true, credit, Std.bind_ok,
         ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl]
-      exact of_write mem asMut write readyAt ask
+      exact of_write mem nextUsed forget asMut write readyAt ask
   | noCredit asRef read settled credit =>
     rw [asRef, Std.bind_ok, read, Std.bind_ok, flag, Std.bind_ok, settled,
       ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) Bool.false_ne_true,

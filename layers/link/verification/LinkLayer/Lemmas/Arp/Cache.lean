@@ -35,35 +35,90 @@ structure PlaceOfSpecPost (s : ArrayLink) (addr : U32) (idx : Aeneas.Std.Usize) 
   found : (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr)
   none_before : (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr)
 
-theorem place_of_spec (s : ArrayLink) (addr : U32) :
+theorem place_of_spec (s : ArrayLink) (addr : U32)
+    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+      ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
+        n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
+    (hused : s.neighbours_used.val ≤ 8 ∧
+      ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+        n.kept = .Empty ∧ n.until = 0#u64)
+    (hhint : s.neighbour_hint.until ≠ 0#u64 →
+      s.neighbour_hint.at.val < s.neighbours_used.val ∧
+      ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
+        n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
+        n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
     ∃ idx, PlaceOfSpecPost s addr idx := by
-  obtain ⟨idx, hidx, h1, h2, h3⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.place_of_loop_spec s.neighbours.to_slice addr 0#usize (by simp) (by simp))
   have hl : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
-  rw [hl] at h1 h2
-  refine ⟨idx, { run := ?_, idx_le := h1, found := fun hlt => ?_,
-                 none_before := fun j hj n hn hne heq => ?_ }⟩
-  · unfold fictionet_layer_link.Link.place_of
-    simp only [array_as_ref_eq, Std.bind_ok]
+  have hused_le : s.neighbours_used.val ≤ s.neighbours.to_slice.length := by rw [hl]; exact hused.1
+  have of_loop : ∀ (idx : Usize),
+      ((idx.val < s.neighbours_used.val ∧ LinkStationSend.addrAt s.neighbours.to_slice idx.val = some addr ∧
+        ∀ j, j < idx.val → LinkStationSend.addrAt s.neighbours.to_slice j ≠ some addr) ∨
+       (idx.val = s.neighbours.to_slice.length ∧
+        ∀ j, j < s.neighbours_used.val → LinkStationSend.addrAt s.neighbours.to_slice j ≠ some addr)) →
+      idx.val ≤ 8 ∧
+      (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr) ∧
+      (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr) := by
+    intro idx hpost
+    rcases hpost with ⟨hlt_u, hfound, hbefore⟩ | ⟨heq_len, hbefore⟩
+    · refine ⟨by omega, fun _ => ?_, fun j hj n hn hne heq => ?_⟩
+      · unfold LinkStationSend.addrAt at hfound
+        rw [Array.val_to_slice] at hfound
+        cases hget : s.neighbours.val[idx.val]? with
+        | none => simp [hget] at hfound
+        | some n =>
+          rw [hget] at hfound
+          cases hk : n.kept with
+          | Empty => simp [hk] at hfound
+          | Unresolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
+          | Resolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
+      · have hno := hbefore j hj
+        unfold LinkStationSend.addrAt at hno
+        rw [Array.val_to_slice, hn] at hno
+        cases hk : n.kept with
+        | Empty => exact hne hk
+        | Unresolved => simp [hk, heq] at hno
+        | Resolved => simp [hk, heq] at hno
+    · rw [hl] at heq_len
+      refine ⟨by omega, fun hlt => absurd heq_len (by omega), fun j hj n hn hne heq => ?_⟩
+      by_cases hju : j < s.neighbours_used.val
+      · have hno := hbefore j hju
+        unfold LinkStationSend.addrAt at hno
+        rw [Array.val_to_slice, hn] at hno
+        cases hk : n.kept with
+        | Empty => exact hne hk
+        | Unresolved => simp [hk, heq] at hno
+        | Resolved => simp [hk, heq] at hno
+      · exact hne (hused.2 j (by omega) (by omega) n hn).1
+  by_cases hnz : s.neighbour_hint.until ≠ 0#u64
+  · have hne : (s.neighbour_hint.until != 0#u64) = true := by simp [hnz]
+    by_cases ha : s.neighbour_hint.address = addr
+    · obtain ⟨hat_lt, n, hget, hres, hna, -, -⟩ := hhint hnz
+      have hat8 : s.neighbour_hint.at.val < 8 := by omega
+      refine ⟨s.neighbour_hint.at, {
+        run := ?_
+        idx_le := by omega
+        found := fun _ => ⟨n, hget, by rw [hres]; decide, hna.trans ha⟩
+        none_before := fun j hj m hm hne' heq => ?_ }⟩
+      · unfold fictionet_layer_link.Link.place_of
+        simp only [array_as_ref_eq, Std.bind_ok, hne, ↓reduceIte, ha]
+      · exact hnodup j s.neighbour_hint.at.val (by omega) hat8 (by omega) m n hm hget hne'
+          (by rw [hres]; decide) (heq.trans (hna.trans ha).symm)
+    · obtain ⟨idx, hidx, hpost⟩ := LinkStationSend.ok_of_spec
+        (LinkStationSend.place_of_loop0_spec s.neighbours_used s.neighbours.to_slice addr 0#usize hused_le (Nat.zero_le _) (by simp))
+      obtain ⟨h1, h2, h3⟩ := of_loop idx hpost
+      refine ⟨idx, { run := ?_, idx_le := h1, found := h2, none_before := h3 }⟩
+      unfold fictionet_layer_link.Link.place_of
+      simp only [array_as_ref_eq, Std.bind_ok, hne, ↓reduceIte, ha]
+      exact hidx
+  · have hzero : s.neighbour_hint.until = 0#u64 := Classical.not_not.mp hnz
+    have hne : (s.neighbour_hint.until != 0#u64) = false := by simp [hzero]
+    obtain ⟨idx, hidx, hpost⟩ := LinkStationSend.ok_of_spec
+      (LinkStationSend.place_of_loop1_spec s.neighbours_used s.neighbours.to_slice addr 0#usize hused_le (Nat.zero_le _) (by simp))
+    obtain ⟨h1, h2, h3⟩ := of_loop idx hpost
+    refine ⟨idx, { run := ?_, idx_le := h1, found := h2, none_before := h3 }⟩
+    unfold fictionet_layer_link.Link.place_of
+    simp only [array_as_ref_eq, Std.bind_ok, hne, Bool.false_eq_true, ↓reduceIte]
     exact hidx
-  · have ha := h2 hlt
-    unfold LinkStationSend.addrAt at ha
-    rw [Array.val_to_slice] at ha
-    cases hget : s.neighbours.val[idx.val]? with
-    | none => simp [hget] at ha
-    | some n =>
-      rw [hget] at ha
-      cases hk : n.kept with
-      | Empty => simp [hk] at ha
-      | Unresolved => simp [hk] at ha; exact ⟨n, rfl, by simp [hk], ha⟩
-      | Resolved => simp [hk] at ha; exact ⟨n, rfl, by simp [hk], ha⟩
-  · have hno := h3 j hj
-    unfold LinkStationSend.addrAt at hno
-    rw [Array.val_to_slice, hn] at hno
-    cases hk : n.kept with
-    | Empty => exact hne hk
-    | Unresolved => simp [hk, heq] at hno
-    | Resolved => simp [hk, heq] at hno
 
 theorem free_place_spec (s : ArrayLink) (now : U64) :
     type_of% (free_arp_place_read s now) :=
@@ -286,7 +341,7 @@ def arpRetryAt (n : Neighbour) : Nat := whenReady n.asked 1000
 /-- What `next_arp_loop_spec` gives about `res`. -/
 structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
   run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
-      s.broadcasts_capacity s.broadcasts_len s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
+      s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
       s.owed_up_len s.upward_notices s.now s.due s.arp_due 8#usize due at' = ok res
   le : res.val ≤ due.val
   before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
@@ -318,7 +373,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
     cases hk' : n.kept <;> cases hw' : n.want
     case Unresolved.Yes =>
       have hs_eta : (Link.mk s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
-          s.broadcasts_capacity s.broadcasts_len s.neighbours
+          s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint
           s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
           s.owed_up_len s.upward_notices s.now s.due s.arp_due : ArrayLink) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,

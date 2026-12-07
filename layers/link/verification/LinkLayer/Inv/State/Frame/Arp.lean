@@ -24,6 +24,7 @@ inductive ArpFld where
   | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
+  | nbUsedBound | nbHintValid
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -45,6 +46,8 @@ def ArpFld.reads : ArpFld → List Part
   | .nbArpAttempts => [.neighbours]
   | .nbArpWaiting => [.neighbours, .now, .keepMs]
   | .nbArpCooldown => [.now, .neighbours]
+  | .nbUsedBound => [.neighbours, .neighboursUsed]
+  | .nbHintValid => [.neighbours, .neighboursUsed, .neighbourHint]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def ArpFld.specReads : ArpFld → List SpecPart
@@ -65,6 +68,8 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .nbArpAttempts => [.arpAsked, .failed4]
   | .nbArpWaiting => [.arpTable, .failed4]
   | .nbArpCooldown => [.failed4]
+  | .nbUsedBound => []
+  | .nbHintValid => []
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def ArpFld.Touched (f : ArpFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -107,6 +112,14 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbArpCooldown => ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
         ((bytes4 address, expiry) ∈ q.failed4 ↔
           ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+  | .nbUsedBound => s.neighbours_used.val ≤ 8 ∧
+        ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+          n.kept = .Empty ∧ n.until = 0#u64
+  | .nbHintValid => s.neighbour_hint.until ≠ 0#u64 →
+        s.neighbour_hint.at.val < s.neighbours_used.val ∧
+        ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
+          n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
+          n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
 theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -131,6 +144,8 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | nbArpAttempts => exact h.nb_arp_attempts
   | nbArpWaiting => exact h.nb_arp_waiting
   | nbArpCooldown => exact h.nb_arp_cooldown
+  | nbUsedBound => exact h.nb_used_bound
+  | nbHintValid => exact h.nb_hint_valid
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -244,6 +259,19 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     have g0 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
     simp only [ArpFld.holds] at h ⊢
     simp only [e0, e1, g0]
+    exact h
+  | nbUsedBound =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.neighbours_used = s.neighbours_used := ha .neighboursUsed (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | nbHintValid =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.neighbours_used = s.neighbours_used := ha .neighboursUsed (by decide)
+    have e2 : s'.neighbour_hint = s.neighbour_hint := ha .neighbourHint (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, e2]
     exact h
 
 end LinkStateFrame

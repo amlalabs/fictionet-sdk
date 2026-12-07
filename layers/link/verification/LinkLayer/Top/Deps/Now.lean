@@ -620,18 +620,18 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
 
 abbrev LinkTuple38 :=
   Medium × Usize × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
-    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
+    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × nd.Loopback × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
 
 def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _) := r
   (now_v, rsFields n)
 
 def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _) := r
   (i20, (i9, i10, i13, i14, w))
 
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}
@@ -821,7 +821,7 @@ theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
@@ -857,7 +857,7 @@ theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 

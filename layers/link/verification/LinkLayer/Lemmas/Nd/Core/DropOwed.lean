@@ -80,7 +80,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-            s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due) ∧
@@ -210,7 +210,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-            s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due) ∧
@@ -1303,7 +1303,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, a, addrs, al, bc, bcc, bcl, nb, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
@@ -1924,6 +1924,10 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_waiting
         case nbArpCooldown =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_cooldown
+        case nbUsedBound =>
+          rw [hs'_keep.neighbours, hs'_keep.neighbours_used]; exact inv.nb_used_bound
+        case nbHintValid =>
+          rw [hs'_keep.neighbours, hs'_keep.neighbours_used, hs'_keep.neighbour_hint]; exact inv.nb_hint_valid
         case owedStartLt =>
           rw [hs'_keep_a.owed_start]; exact hs1a_ost
         case owedLenLe =>

@@ -264,8 +264,9 @@ pub struct Link<M: Memory> {
     broadcasts_capacity: usize,
     /// Active directed IPv4 broadcast count.
     broadcasts_len: usize,
-    /// The ARP cache.
-    pub neighbours: M::Neighbours,
+    neighbours: M::Neighbours,
+    neighbours_used: usize,
+    neighbour_hint: NeighbourHint,
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
     unreachable_ms: u64,
@@ -296,6 +297,27 @@ pub struct Link<M: Memory> {
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
     pub arp_due: u64,
+}
+
+struct NeighbourHint {
+    at: usize,
+    address: u32,
+    link: [u8; 6],
+    until: u64,
+}
+
+impl NeighbourHint {
+    const EMPTY: Self = Self {
+        at: 0,
+        address: 0,
+        link: [0; 6],
+        until: 0,
+    };
+}
+
+#[inline]
+const fn neighbour_matches(neighbour: Neighbour, address: u32) -> bool {
+    matches!(neighbour.kept, Kept::Unresolved | Kept::Resolved) & (neighbour.address == address)
 }
 
 /// Whether two origins are the same.
@@ -409,6 +431,8 @@ impl<M: Memory> Link<M> {
             broadcasts_capacity: config.addresses,
             broadcasts_len: 0,
             neighbours,
+            neighbours_used: 0,
+            neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
             nd: Nd::new(source, own, neighbours6, routers6, destinations6),
@@ -466,12 +490,14 @@ impl<M: Memory> Link<M> {
         }
         self.broadcasts_len = at;
         let mut at = 0;
-        while at < self.neighbours_len() {
+        while at < self.neighbours_used {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {
+                self.forget_neighbour_hint(at);
                 self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
             }
             at += 1;
         }
+        self.trim_neighbours();
         self.arp_due = self.next_arp();
     }
 
@@ -599,17 +625,60 @@ impl<M: Memory> Link<M> {
         self.neighbours.as_ref().len()
     }
 
+    /// The places in the IPv4 neighbor table.
+    #[must_use]
+    pub fn neighbours(&self) -> &[Neighbour] {
+        self.neighbours.as_ref()
+    }
+
+    /// Mutable access to the IPv4 neighbor table. All slots are considered
+    /// in use until the unused tail can be checked again.
+    pub fn neighbours_mut(&mut self) -> &mut [Neighbour] {
+        self.neighbours_used = self.neighbours_len();
+        self.neighbour_hint = NeighbourHint::EMPTY;
+        self.neighbours.as_mut()
+    }
+
+    const fn forget_neighbour_hint(&mut self, at: usize) {
+        if self.neighbour_hint.at == at {
+            self.neighbour_hint.until = 0;
+        }
+    }
+
+    fn remember_neighbour(&mut self, at: usize) {
+        let neighbour = self.neighbours.as_ref()[at];
+        self.neighbour_hint = NeighbourHint {
+            at,
+            address: neighbour.address,
+            link: neighbour.link,
+            until: neighbour.until,
+        };
+    }
+
+    fn trim_neighbours(&mut self) {
+        let neighbours = self.neighbours.as_ref();
+        while self.neighbours_used != 0 {
+            let last = &neighbours[self.neighbours_used - 1];
+            if !matches!(last.kept, Kept::Empty) || last.until != 0 {
+                break;
+            }
+            self.neighbours_used -= 1;
+        }
+    }
+
     /// Where the neighbour `address` is kept, resolved or not, or
     /// `neighbours_len()` when it is not.
     #[must_use]
     #[inline]
     pub fn place_of(&self, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
+        let hint = &self.neighbour_hint;
+        if hint.until != 0 && hint.address == address {
+            return hint.at;
+        }
         let mut at = 0;
-        while at < neighbours.len() {
-            let n = neighbours[at];
-            let kept = n.kept;
-            if matches!(kept, Kept::Unresolved | Kept::Resolved) & (n.address == address) {
+        while at < self.neighbours_used {
+            if neighbour_matches(neighbours[at], address) {
                 return at;
             }
             at += 1;
@@ -770,9 +839,30 @@ impl<M: Memory> Link<M> {
     #[must_use]
     #[inline]
     pub fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
+        if let Some(link) = self.cached_link(address, now) {
+            return Some(link);
+        }
+        match self.lookup_slot(address, now) {
+            Some((_, link)) => Some(link),
+            None => None,
+        }
+    }
+
+    #[inline]
+    const fn cached_link(&self, address: u32, now: u64) -> Option<[u8; 6]> {
+        let hint = &self.neighbour_hint;
+        if hint.address == address && now < hint.until {
+            Some(hint.link)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn lookup_slot(&self, address: u32, now: u64) -> Option<(usize, [u8; 6])> {
         let at = self.place_of(address);
         if self.held(at, now) {
-            Some(self.neighbours.as_ref()[at].link)
+            Some((at, self.neighbours.as_ref()[at].link))
         } else {
             None
         }
@@ -816,6 +906,7 @@ impl<M: Memory> Link<M> {
             n.link = link;
             n.until = until;
             n.updated = now;
+            self.remember_neighbour(at);
             return true;
         }
         if matches!(insert, Insert::No) {
@@ -833,6 +924,9 @@ impl<M: Memory> Link<M> {
         if at == count {
             return false;
         }
+        if at + 1 > self.neighbours_used {
+            self.neighbours_used = at + 1;
+        }
         self.neighbours.as_mut()[at] = Neighbour {
             kept: Kept::Resolved,
             address,
@@ -844,6 +938,7 @@ impl<M: Memory> Link<M> {
             asked,
             origin,
         };
+        self.remember_neighbour(at);
         false
     }
 
@@ -978,6 +1073,10 @@ impl<M: Memory> Link<M> {
         if !unresolved && !self.has_resolution_credit(false) {
             return;
         }
+        if at + 1 > self.neighbours_used {
+            self.neighbours_used = at + 1;
+        }
+        self.forget_neighbour_hint(at);
         let n = &mut self.neighbours.as_mut()[at];
         if fresh {
             *n = NO_NEIGHBOUR;
@@ -1133,26 +1232,61 @@ impl<M: Memory> Link<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
+        self.destination_slot(hop).0
+    }
+
+    /// The destination of a frame about to be sent. Remembers the IPv4
+    /// neighbor slot for subsequent frames.
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps link resolution fused with send preparation"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn destination_for_send(&mut self, hop: &Address) -> Option<[u8; 6]> {
+        let (destination, slot) = self.destination_slot(hop);
+        if slot != usize::MAX {
+            self.remember_neighbour(slot);
+        }
+        destination
+    }
+
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the cached address check in send preparation"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn destination_slot(&self, hop: &Address) -> (Option<[u8; 6]>, usize) {
         match *hop {
             Address::V4(a) => {
-                if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
-                    return Some(BROADCAST);
+                let address = u32::from_be_bytes(a);
+                if let Some(link) = self.cached_link(address, self.now) {
+                    return (Some(link), usize::MAX);
+                }
+                if address == u32::MAX {
+                    return (Some(BROADCAST), usize::MAX);
                 }
                 if a[0] >> 4 == 14 {
-                    return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);
+                    return (
+                        Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]),
+                        usize::MAX,
+                    );
                 }
-                let address = u32::from_be_bytes(a);
-                let destination = self.lookup(address, self.now);
-                if destination.is_none() && a[3] & 3 == 3 && self.broadcast4(address) {
-                    return Some(BROADCAST);
+                if let Some((at, link)) = self.lookup_slot(address, self.now) {
+                    return (Some(link), at);
                 }
-                destination
+                if a[3] & 3 == 3 && self.broadcast4(address) {
+                    return (Some(BROADCAST), usize::MAX);
+                }
+                (None, usize::MAX)
             }
             Address::V6(a) => {
-                if a[0] == 0xff {
-                    return Some([0x33, 0x33, a[12], a[13], a[14], a[15]]);
-                }
-                self.nd.resolved(u128::from_be_bytes(a))
+                let link = if a[0] == 0xff {
+                    Some([0x33, 0x33, a[12], a[13], a[14], a[15]])
+                } else {
+                    self.nd.resolved(u128::from_be_bytes(a))
+                };
+                (link, usize::MAX)
             }
         }
     }
@@ -1821,7 +1955,7 @@ impl<M: Memory> Layer for Link<M> {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let Some(to) = self.destination(&request.next_hop) else {
+        let Some(to) = self.destination_for_send(&request.next_hop) else {
             return;
         };
         self.wrap_resolved(now, request, to, out);

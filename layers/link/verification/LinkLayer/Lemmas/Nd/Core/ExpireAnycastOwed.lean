@@ -49,7 +49,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
       ∃ s' es q',
         discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
           (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-           s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+           s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.upward_notices,
            s'.now, s'.due, s'.arp_due) ∧
@@ -403,7 +403,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
         ∀ t0 : U64, out.anycast_at = .At t0 → st.now.val < t0.val + 1001) →
       discovery.Link.expire_anycast_owed_loop Mem st st.now 8#usize k = ok
         (st'.medium, st'.receive_limit, st'.address, st'.addresses, st'.addresses_len, st'.ipv4_broadcasts, st'.broadcasts_capacity, st'.broadcasts_len,
-         st'.neighbours, st'.keep_ms, st'.unreachable_ms, st'.nd, st'.owed, st'.owed_start,
+         st'.neighbours, st'.neighbours_used, st'.neighbour_hint, st'.keep_ms, st'.unreachable_ms, st'.nd, st'.owed, st'.owed_start,
          st'.owed_len, st'.owed_up, st'.owed_up_start, st'.owed_up_len,
          st'.upward_notices,
          st'.now, st'.due, st'.arp_due) →
@@ -414,7 +414,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
       have hge : ¬ (k < st.owed_len) := fun h => by have : k.val < st.owed_len.val := h; omega
       rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge, ok.injEq] at hloop
       cases st; cases st'; simp only [Prod.mk.injEq] at hloop
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
       rfl
     | succ m ih =>
       intro st st' qt invt k hk hm hpre hloop hleq
@@ -484,7 +484,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
                 x.owed_len.val - j.val ≤ n →
                 discovery.Link.expire_anycast_owed_loop Mem x st.now 8#usize j = ok
                   (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len,
-                   y.neighbours, y.keep_ms, y.unreachable_ms, y.nd, y.owed, y.owed_start,
+                   y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms, y.unreachable_ms, y.nd, y.owed, y.owed_start,
                    y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
                    y.upward_notices,
                    y.now, y.due, y.arp_due) →
@@ -495,7 +495,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
                 have hge : ¬ (j < x.owed_len) := fun h => by have : j.val < x.owed_len.val := h; omega
                 rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge, ok.injEq] at hl
                 cases x; cases y; simp only [Prod.mk.injEq] at hl
-                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hlen_eq, _⟩ := hl
+                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlen_eq, _⟩ := hl
                 rw [hlen_eq]
               | succ n ihn =>
                 intro x j y hxs hxl hj hnm hl
@@ -529,7 +529,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
                     exact ihn x j1 y hxs hxl (by omega) (by omega) hl
                 · rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hjlt, ok.injEq] at hl
                   cases x; cases y; simp only [Prod.mk.injEq] at hl
-                  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hlen_eq, _⟩ := hl
+                  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlen_eq, _⟩ := hl
                   rw [hlen_eq]
             have hle_st1 := hdec st1.owed_len.val st1 k st' hst1_st (by have := invt.owed_len_le; omega) (by omega) (by omega) hloop
             have : st'.owed_len.val = st.owed_len.val := congrArg UScalar.val hleq
@@ -560,7 +560,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
             exact ih invt k1 (by omega) (by omega) hpre1 hloop hleq
       · rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hlt, ok.injEq] at hloop
         cases st; cases st'; simp only [Prod.mk.injEq] at hloop
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
         rfl
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
@@ -580,7 +580,7 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
 structure PruneOwedLoop0WithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (k : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
       (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,
        s'.now, s'.due, s'.arp_due)

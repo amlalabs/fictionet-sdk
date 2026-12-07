@@ -513,6 +513,28 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           · change n0.kept = .Empty at empty
             rw [hku] at empty
             cases empty
+        case nbUsedBound =>
+          refine ⟨inv1.nb_used_bound.1, fun j hj_ge hj8 m hm => ?_⟩
+          rw [hs1_nb_val] at hm
+          by_cases hji : j = idx.val
+          · subst hji
+            have h0 := inv1.nb_used_bound.2 idx.val hj_ge hidx_lt n0 hn_get
+            rw [hku] at h0
+            cases h0.1
+          · rw [List.getElem?_set_ne (Ne.symm hji)] at hm
+            exact inv1.nb_used_bound.2 j hj_ge hj8 m hm
+        case nbHintValid =>
+          intro hnz
+          obtain ⟨hlt_u, m, hget_m, hres_m, hma, hml, hmu⟩ := inv1.nb_hint_valid hnz
+          refine ⟨hlt_u, m, ?_, hres_m, hma, hml, hmu⟩
+          have hne_i : idx.val ≠ s.neighbour_hint.at.val := by
+            intro heq
+            rw [← heq, hn_get] at hget_m
+            cases hget_m
+            rw [hku] at hres_m
+            cases hres_m
+          rw [hs1_nb_val, List.getElem?_set_ne hne_i]
+          exact hget_m
         case owedNdRel =>
           obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
           refine ⟨d, lv, h1, fun x hx => ?_,

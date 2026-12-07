@@ -17,7 +17,8 @@ public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_ours_loop
-public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_remember_neighbour
+public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Announced
@@ -93,7 +94,10 @@ def Link.learn
       else
         let s1 := index_mut_back { n with link, «until», updated := now }
         let t := as_mut_back s1
-        ok (true, { self with neighbours := t })
+        let self1 ←
+          Link.remember_neighbour memoryMemoryInst
+            { self with neighbours := t } «at»
+        ok (true, self1)
     else
       let b2 ←
         match insert with
@@ -119,6 +123,11 @@ def Link.learn
         if at1 = count
         then ok (false, self)
         else
+          let i ← at1 + 1#usize
+          let i1 ←
+            if i > self.neighbours_used
+            then ok i
+            else ok self.neighbours_used
           let (s, as_mut_back) ←
             memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
               self.neighbours
@@ -136,7 +145,10 @@ def Link.learn
                  origin
                } : Neighbour)
           let t := as_mut_back s1
-          ok (false, { self with neighbours := t })
+          let self1 ←
+            Link.remember_neighbour memoryMemoryInst
+              { self with neighbours := t, neighbours_used := i1 } at1
+          ok (false, self1)
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::arp]:
     Source: 'layers/link/src/lib.rs'

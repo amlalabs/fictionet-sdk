@@ -726,15 +726,39 @@ theorem wrap_v6_eth_spec
   have hs_eth : ({ s with medium := Medium.Ethernet } : ArrayLink) = s := by
     cases s; simp only at hmed; subst hmed; rfl
   obtain ⟨out', hwh, hwhv, hwh_len⟩ := write_header_spec out toMac s.address IPV6 hout_ge14
+  have hdst_send : Link.destination_for_send Mem s (.V6 a) = ok (some toMac, s) := by
+    have hslot : Link.destination_slot Mem s (.V6 a) = ok (some toMac, core.num.Usize.MAX) := by
+      unfold Link.destination at hdst
+      obtain ⟨⟨o, slot⟩, eslot, ho⟩ := Library.bind_ok_inv hdst
+      simp only [Std.uncurry_apply_pair, ok.injEq] at ho
+      subst ho
+      have hmax : slot = core.num.Usize.MAX := by
+        unfold Link.destination_slot at eslot
+        obtain ⟨b0, hb0, eslot⟩ := Library.bind_ok_inv eslot
+        by_cases hff : b0 = 255#u8
+        · rw [ite_eq_left hff] at eslot
+          obtain ⟨b12, _, eslot⟩ := Library.bind_ok_inv eslot
+          obtain ⟨b13, _, eslot⟩ := Library.bind_ok_inv eslot
+          obtain ⟨b14, _, eslot⟩ := Library.bind_ok_inv eslot
+          obtain ⟨b15, _, eslot⟩ := Library.bind_ok_inv eslot
+          exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+        · rw [ite_eq_right hff] at eslot
+          simp only [lift, Std.bind_ok] at eslot
+          obtain ⟨lk, _, eslot⟩ := Library.bind_ok_inv eslot
+          exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+      rw [hmax] at eslot
+      exact eslot
+    unfold Link.destination_for_send
+    rw [hslot, Std.bind_ok]
+    simp [Std.uncurry_apply_pair]
   have hrun : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') := by
-    have hwrap_branch : (do
-        let i ← lift (core.num.U128.from_be_bytes a)
-        let self2 ← Link.wrapping6 Mem s now i out
-        ok (self2, fictionet_core.addresses.Address.V6 a)) = ok (s1, .V6 a) := by
-      simp only [lift, Std.bind_ok, hwrap6]
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
+    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
     rw [hmed]
-    simp [call_time_eq, wrapping6_callNow, hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
+    simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, hdst_send,
+      Std.uncurry_apply_pair]
+    unfold Link.wrap_resolved
+    rw [hmed]
+    simp [call_time_eq, wrapping6_callNow, hs_eth, hhop, lift, hwrap6, ether_type, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by
     have hto6 : toMac.val.length = 6 := toMac.property
     have hsa6 : s.address.val.length = 6 := s.address.property

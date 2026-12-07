@@ -829,9 +829,19 @@ theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
     Link.arp_group4 Mem s (core.num.U32.from_be_bytes a) = ok false ∧
       Link.failed4 Mem s s.now (core.num.U32.from_be_bytes a) = ok false := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at later
+  have hused_le : s.neighbours_used.val ≤ s.neighbours.to_slice.length := by
+    simp only [Slice.length, Array.val_to_slice, s.neighbours.property]
+    exact inv.nb_used_bound.1
+  have hhint_ok : s.neighbour_hint.until ≠ 0#u64 →
+      ∃ n, s.neighbours.to_slice.val[s.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
+        n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧
+        n.until = s.neighbour_hint.until := by
+    intro hnz
+    obtain ⟨_, n, hget, hres, hna, hnl, hnu⟩ := inv.nb_hint_valid hnz
+    exact ⟨n, by simpa [Array.val_to_slice] using hget, hres, hna, hnl, hnu⟩
   obtain ⟨dest, read, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
-      s.ipv4_broadcasts.to_slice rfl a)
+      s.ipv4_broadcasts.to_slice rfl hused_le hhint_ok a)
   obtain ⟨failure, failureRead, _⟩ := resolution_failed4_read s a
   obtain ⟨noDestination, notFailed⟩ : Link.destination Mem s (.V4 a) = ok none ∧
       Link.resolution_failed Mem s (.V4 a) = ok false := by
@@ -846,7 +856,7 @@ theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
   cases Result.ok_injective read
   rw [notFailed] at failureRead
   cases Result.ok_injective failureRead
-  obtain ⟨-, -, group, -⟩ := destination_v4_none_group_spec s a inv.nb_nodup noDestination
+  obtain ⟨-, -, group, -⟩ := destination_v4_none_group_spec s a inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid noDestination
   have failedRead := notFailed
   unfold Link.resolution_failed at failedRead
   exact ⟨group, by simpa only [lift, Std.bind_ok] using failedRead⟩

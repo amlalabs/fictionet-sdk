@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.NeighbourHint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,6 +44,8 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   broadcasts_capacity : Std.Usize
   broadcasts_len : Std.Usize
   neighbours : Clause0_Neighbours
+  neighbours_used : Std.Usize
+  neighbour_hint : NeighbourHint
   keep_ms : Std.U64
   unreachable_ms : Std.U64
   nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own

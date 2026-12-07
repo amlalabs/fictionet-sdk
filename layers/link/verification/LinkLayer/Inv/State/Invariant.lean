@@ -532,6 +532,14 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_arp_cooldown : ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
     ((bytes4 address, expiry) ∈ q.failed4 ↔
       ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+  nb_used_bound : s.neighbours_used.val ≤ 8 ∧
+    ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+      n.kept = .Empty ∧ n.until = 0#u64
+  nb_hint_valid : s.neighbour_hint.until ≠ 0#u64 →
+    s.neighbour_hint.at.val < s.neighbours_used.val ∧
+    ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
+      n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
+      n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8

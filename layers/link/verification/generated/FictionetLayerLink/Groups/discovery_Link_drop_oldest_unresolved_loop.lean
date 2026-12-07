@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
@@ -37,21 +38,21 @@ def discovery.Link.drop_oldest_unresolved_loop
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i1 : Std.Usize) (t1 : Clause0_Addresses)
-  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.U64)
-  (i5 : Std.U64)
+  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.Usize)
+  (nh : NeighbourHint) (i5 : Std.U64) (i6 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i6 : Std.Usize) (i7 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i8 : Std.Usize) (i9 : Std.Usize) (i10 : Std.Usize)
-  (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (destination : Std.U128)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i7 : Std.Usize) (i8 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i9 : Std.Usize) (i10 : Std.Usize) (i11 : Std.Usize)
+  (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64) (destination : Std.U128)
   (size : Std.Usize) (k : Std.Usize) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  if k < i7
+  if k < i8
   then
-    let idx ← ring_at i6 k size
+    let idx ← ring_at i7 k size
     let s ← memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t3
     let item ← Slice.index_usize s idx
     let pending ←
@@ -78,25 +79,28 @@ def discovery.Link.drop_oldest_unresolved_loop
             broadcasts_capacity := i2,
             broadcasts_len := i3,
             neighbours := t2,
-            keep_ms := i4,
-            unreachable_ms := i5,
+            neighbours_used := i4,
+            neighbour_hint := nh,
+            keep_ms := i5,
+            unreachable_ms := i6,
             nd := n,
             owed := t3,
-            owed_start := i6,
-            owed_len := i7,
+            owed_start := i7,
+            owed_len := i8,
             owed_up := t4,
-            owed_up_start := i8,
-            owed_up_len := i9,
-            upward_notices := i10,
-            now := i11,
-            due := i12,
-            arp_due := i13
+            owed_up_start := i9,
+            owed_up_len := i10,
+            upward_notices := i11,
+            now := i12,
+            due := i13,
+            arp_due := i14
           } k
       ok self
     else
       let k1 ← k + 1#usize
       discovery.Link.drop_oldest_unresolved_loop memoryMemoryInst m i a t i1 t1
-        i2 i3 t2 i4 i5 n t3 i6 i7 t4 i8 i9 i10 i11 i12 i13 destination size k1
+        i2 i3 t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 destination
+        size k1
   else
     ok
       {
@@ -109,19 +113,21 @@ def discovery.Link.drop_oldest_unresolved_loop
         broadcasts_capacity := i2,
         broadcasts_len := i3,
         neighbours := t2,
-        keep_ms := i4,
-        unreachable_ms := i5,
+        neighbours_used := i4,
+        neighbour_hint := nh,
+        keep_ms := i5,
+        unreachable_ms := i6,
         nd := n,
         owed := t3,
-        owed_start := i6,
-        owed_len := i7,
+        owed_start := i7,
+        owed_len := i8,
         owed_up := t4,
-        owed_up_start := i8,
-        owed_up_len := i9,
-        upward_notices := i10,
-        now := i11,
-        due := i12,
-        arp_due := i13
+        owed_up_start := i9,
+        owed_up_len := i10,
+        upward_notices := i11,
+        now := i12,
+        due := i13,
+        arp_due := i14
       }
 partial_fixpoint
 
@@ -147,9 +153,9 @@ def discovery.Link.drop_oldest_unresolved
   discovery.Link.drop_oldest_unresolved_loop memoryMemoryInst self.medium
     self.receive_limit self.address self.addresses self.addresses_len
     self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
-    self.neighbours self.keep_ms self.unreachable_ms self.nd self.owed
-    self.owed_start self.owed_len self.owed_up self.owed_up_start
-    self.owed_up_len self.upward_notices self.now self.due self.arp_due
-    destination size 0#usize
+    self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
+    self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+    self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
+    self.now self.due self.arp_due destination size 0#usize
 
 end fictionet_layer_link

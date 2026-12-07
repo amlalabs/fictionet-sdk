@@ -268,8 +268,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hle_mtu := header_v4_now_le_mtu inv rq a hhop ho
       refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
       intro now out hout_ge hout_eq
-      obtain ⟨out', q_step, hwr, hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
-      rw [hq_eq] at hstep
+      obtain ⟨s', out', q_step, hwr, hs'_f, inv', hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
+      rw [hq_eq] at hstep inv'
       have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
         rw [Machines.Calls.pad_length, h60]
         change max 60 out'.length ≤ 1514
@@ -294,10 +294,19 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv inv (le_max_left _ _)
-          (by rw [inv.clock_eq]; exact le_max_left _ _) id
-      exact ⟨s, out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
-        ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hcap, hfresh⟩,
+        exact onTime_of_cleanAt hrun hrun_es inv inv' (le_max_left _ _)
+          (by rw [inv.clock_eq]; exact le_max_left _ _)
+          (fun hcl => cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
+            (by rw [hs'_f]) (by rw [hs'_f]))
+      have hsol' : SolicitAtInv s' := by
+        exact solicitAtInv_of_rsFields (by rw [hs'_f]) hsol
+      have hcap' : ResolutionCapacity s' := by
+        have h1 : s'.neighbours = s.neighbours := by rw [hs'_f]
+        have h2 : s'.nd = s.nd := by rw [hs'_f]
+        have h3 : s'.owed_up_len = s.owed_up_len := by rw [hs'_f]
+        exact hcap.frame h1 (congrArg nd.Nd.cache h2) (by rw [h3])
+      exact ⟨s', out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
+        ⟨q, runs_append hrun hrun_es, hkept', inv', hsol', hcap', hfresh⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
     · intro hlat now s' hwant hguard
       subst hlat
@@ -568,7 +577,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             | unaddressed dest failed unaddressed =>
               exact ⟨rfl, dest, Or.inr unaddressed⟩
           subst refusal
-          obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er
+          obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid er
           have octets := bytes4_from_be_bytes a
           obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
             inv.forget_unkept (core.num.U32.from_be_bytes a)
@@ -648,14 +657,28 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hw_rs : rsFields s1.nd = rsFields s.nd := by
           change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') at hwr
           unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved at hwr
-          rw [inv.medium, call_time_eq, Std.bind_ok] at hwr
-          have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
-            have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
+          rw [inv.medium] at hwr
           simp only [Std.bind_ok, hhop] at hwr
-          obtain ⟨od, -, hwr⟩ := bind_ok_elim hwr
+          obtain ⟨od, s_d, hdest, hwr⟩ := bind_pair_ok_elim hwr
+          have hsd_eq : s_d = { s with medium := .Ethernet, neighbour_hint := s_d.neighbour_hint } := by
+            unfold Link.destination_for_send at hdest
+            obtain ⟨_, slot, -, hdest⟩ := bind_pair_ok_elim hdest
+            split at hdest
+            · obtain ⟨self1, hrem, hdest⟩ := bind_ok_elim hdest
+              rw [ok.injEq, Prod.mk.injEq] at hdest
+              have hf := ((LinkEffect.remember_neighbour_effect Mem _ self1 slot).mp hrem).frame
+              rw [← hdest.2, hf]
+            · rw [ok.injEq, Prod.mk.injEq] at hdest
+              rw [← hdest.2]
           cases od with
-          | none => rw [ok.injEq, Prod.mk.injEq] at hwr; rw [← hwr.1]
+          | none =>
+            rw [ok.injEq, Prod.mk.injEq] at hwr
+            rw [← hwr.1, hsd_eq]
           | some _ =>
+            dsimp only at hwr
+            rw [call_time_eq, Std.bind_ok] at hwr
+            have hsd_med : s_d.medium = .Ethernet := by rw [hsd_eq]
+            rw [hsd_med] at hwr
             simp only [Std.bind_ok] at hwr
             obtain ⟨s2, _, hbr, hwr⟩ := bind_pair_ok_elim hwr
             obtain ⟨_, -, hbr⟩ := bind_ok_elim hbr
@@ -665,7 +688,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
             rw [ok.injEq, Prod.mk.injEq] at hwr
             rw [← hwr.1, ← hbr.1]
-            simpa [rsFields] using wrapping6_rs_eq hw6
+            have h1 := wrapping6_rs_eq hw6
+            have h2 : s_d.nd = s.nd := by rw [hsd_eq]
+            simpa [rsFields, h2] using h1
         exact solicitAtInv_of_rsFields hw_rs hsol
       have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
         rw [Machines.Calls.pad_length, h60]

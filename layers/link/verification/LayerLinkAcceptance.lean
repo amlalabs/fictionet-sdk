@@ -46,6 +46,8 @@ def x : ArrayLink :=
     broadcasts_capacity := 4#usize
     broadcasts_len := 0#usize
     neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
+    neighbours_used := 0#usize
+    neighbour_hint := NeighbourHint.EMPTY
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
     nd :=
@@ -110,7 +112,8 @@ def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
     ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
   (LinkEffect.header_effect Mem x toAll _).mpr (.v4 (by simp [toAll, LinkEffect.sendMtu, MTU]) rfl rfl
-    (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl) (LinkEffect.stale_v4 Mem x allOnes)))
+    (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
+      (LinkEffect.stale_v4 Mem x allOnes)))
 
 theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
@@ -121,19 +124,27 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
   obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
   simp [NO_NEIGHBOUR] at h0
 
+theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
+    ∃ n, xCache.val[x.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
+      n.address = x.neighbour_hint.address ∧ n.link = x.neighbour_hint.link ∧
+      n.until = x.neighbour_hint.until := by
+  intro hnz
+  exact absurd (by unfold x NeighbourHint.EMPTY; rfl) hnz
+
 #rfc_acceptance LinkStationSend.wrap_sends
   (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
     xBroadcasts, x_broadcasts_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
-    by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
+    by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, x_hint_ok, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
-    obtain ⟨out', written, -, -, -, -, frame⟩ :=
+    obtain ⟨s', out', written, -, -, -, -, -, frame⟩ :=
       claim Mem x xCache x_cache_view xBroadcasts x_broadcasts_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
-        (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache
-    simp only [ok.injEq, Prod.mk.injEq, true_and] at written
-    subst out'
+        (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache x_hint_ok
+    simp only [ok.injEq, Prod.mk.injEq] at written
+    obtain ⟨-, hOut⟩ := written
+    subst hOut
     obtain ⟨-, dst, src, -, -, encoded⟩ := frame
     obtain ⟨pad, -, wire⟩ := encoded.2.2
     let data := (buffer.val.drop 14).map Link.ofWire
@@ -156,7 +167,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 14545809913568617440)
+  (pin := 13330037549565637278)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where

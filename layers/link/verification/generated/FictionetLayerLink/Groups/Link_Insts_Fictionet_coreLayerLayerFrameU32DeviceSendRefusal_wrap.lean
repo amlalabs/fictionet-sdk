@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,13 +48,12 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
   if b
   then ok ({ self with medium := m }, out)
   else
-    let o ←
-      Link.destination memoryMemoryInst { self with medium := m }
+    let (o, self1) ←
+      Link.destination_for_send memoryMemoryInst { self with medium := m }
         request.next_hop
     match o with
-    | none => ok ({ self with medium := m }, out)
+    | none => ok (self1, out)
     | some «to» =>
-      Link.wrap_resolved memoryMemoryInst { self with medium := m } now request
-        «to» out
+      Link.wrap_resolved memoryMemoryInst self1 now request «to» out
 
 end fictionet_layer_link

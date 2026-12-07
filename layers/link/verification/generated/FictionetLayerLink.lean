@@ -44,6 +44,7 @@ public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
+public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.ring_at
@@ -163,6 +164,8 @@ public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
+public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
+public import FictionetLayerLink.Groups.neighbour_matches
 public import FictionetLayerLink.Groups.same_origin
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
@@ -189,6 +192,8 @@ public import FictionetLayerLink.Groups.Link_set_addresses_loop
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
+public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLink.Groups.Link_arp_group4
@@ -196,12 +201,16 @@ public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_withdraw4_loop
-public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_impl_neighbours
+public import FictionetLayerLink.Groups.Link_neighbours_mut
+public import FictionetLayerLink.Groups.Link_remember_neighbour
+public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_freed_at_loop
-public import FictionetLayerLink.Groups.Link_lookup
+public import FictionetLayerLink.Groups.Link_lookup_slot
+public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_failed4_loop
@@ -209,7 +218,7 @@ public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.Link_resolving
-public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.ether_type
 public import FictionetLayerLink.Groups.Link_wrapping6_loop

@@ -3,10 +3,12 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
-public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
+public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -59,41 +61,21 @@ def Link.set_ipv4_broadcasts_loop1
   (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i1 : Std.Usize) (t1 : Clause0_Addresses)
   (i2 : Std.Usize) («at» : Std.Usize) (t2 : Clause0_Neighbours)
-  (i3 : Std.U64) (i4 : Std.U64)
+  (i3 : Std.Usize) (nh : NeighbourHint) (i4 : Std.U64) (i5 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i5 : Std.Usize) (i6 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i7 : Std.Usize) (i8 : Std.Usize) (i9 : Std.Usize)
-  (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64) (at1 : Std.Usize) :
-  Result Clause0_Neighbours
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i6 : Std.Usize) (i7 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i8 : Std.Usize) (i9 : Std.Usize) (i10 : Std.Usize)
+  (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (at1 : Std.Usize) :
+  Result (Medium × Std.Usize × (Array Std.U8 6#usize) × Clause0_Addresses ×
+    Std.Usize × Clause0_Addresses × Std.Usize × Std.Usize ×
+    Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 × Std.U64 ×
+    (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
+    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
-  let i13 ←
-    Link.neighbours_len memoryMemoryInst
-      {
-        medium := m,
-        receive_limit := i,
-        address := a,
-        addresses := t,
-        addresses_len := i1,
-        ipv4_broadcasts := t1,
-        broadcasts_capacity := i2,
-        broadcasts_len := «at»,
-        neighbours := t2,
-        keep_ms := i3,
-        unreachable_ms := i4,
-        nd := n,
-        owed := t3,
-        owed_start := i5,
-        owed_len := i6,
-        owed_up := t4,
-        owed_up_start := i7,
-        owed_up_len := i8,
-        upward_notices := i9,
-        now := i10,
-        due := i11,
-        arp_due := i12
-      }
-  if at1 < i13
+  if at1 < i3
   then
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
@@ -111,35 +93,72 @@ def Link.set_ipv4_broadcasts_loop1
           broadcasts_capacity := i2,
           broadcasts_len := «at»,
           neighbours := t2,
-          keep_ms := i3,
-          unreachable_ms := i4,
+          neighbours_used := i3,
+          neighbour_hint := nh,
+          keep_ms := i4,
+          unreachable_ms := i5,
           nd := n,
           owed := t3,
-          owed_start := i5,
-          owed_len := i6,
+          owed_start := i6,
+          owed_len := i7,
           owed_up := t4,
-          owed_up_start := i7,
-          owed_up_len := i8,
-          upward_notices := i9,
-          now := i10,
-          due := i11,
-          arp_due := i12
+          owed_up_start := i8,
+          owed_up_len := i9,
+          upward_notices := i10,
+          now := i11,
+          due := i12,
+          arp_due := i13
         } n1.address
     if b
     then
+      let self ←
+        Link.forget_neighbour_hint memoryMemoryInst
+          {
+            medium := m,
+            receive_limit := i,
+            address := a,
+            addresses := t,
+            addresses_len := i1,
+            ipv4_broadcasts := t1,
+            broadcasts_capacity := i2,
+            broadcasts_len := «at»,
+            neighbours := t2,
+            neighbours_used := i3,
+            neighbour_hint := nh,
+            keep_ms := i4,
+            unreachable_ms := i5,
+            nd := n,
+            owed := t3,
+            owed_start := i6,
+            owed_len := i7,
+            owed_up := t4,
+            owed_up_start := i8,
+            owed_up_len := i9,
+            upward_notices := i10,
+            now := i11,
+            due := i12,
+            arp_due := i13
+          } at1
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-          t2
+          self.neighbours
       let s2 ← Slice.update s1 at1 NO_NEIGHBOUR
       let at2 ← at1 + 1#usize
       let t5 := as_mut_back s2
-      Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i a t i1 t1 i2 «at»
-        t5 i3 i4 n t3 i5 i6 t4 i7 i8 i9 i10 i11 i12 at2
+      Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
+        self.receive_limit self.address self.addresses self.addresses_len
+        self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len t5
+        self.neighbours_used self.neighbour_hint self.keep_ms
+        self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+        self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
+        self.now self.due self.arp_due at2
     else
       let at2 ← at1 + 1#usize
       Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i a t i1 t1 i2 «at»
-        t2 i3 i4 n t3 i5 i6 t4 i7 i8 i9 i10 i11 i12 at2
-  else ok t2
+        t2 i3 nh i4 i5 n t3 i6 i7 t4 i8 i9 i10 i11 i12 i13 at2
+  else
+    ok (m, i, a, t, i1, t1, i2, «at», t2, i3, nh, i4, i5, n, t3, i6, i7, t4,
+      i8, i9, i10, i11, i12, i13)
 partial_fixpoint
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::set_ipv4_broadcasts]:
@@ -166,28 +185,44 @@ def Link.set_ipv4_broadcasts
     Link.set_ipv4_broadcasts_loop0 self.broadcasts_capacity broadcasts places
       0#usize
   let t := as_mut_back places1
-  let t1 ←
+  let (m, i, a, t1, i1, t2, i2, i3, t3, i4, nh, i5, i6, n, t4, i7, i8, t5, i9,
+    i10, i11, i12, i13, i14) ←
     Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
       self.receive_limit self.address self.addresses self.addresses_len t
-      self.broadcasts_capacity «at» self.neighbours self.keep_ms
-      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
-      self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
-      self.now self.due self.arp_due 0#usize
-  let i ←
-    Link.next_arp memoryMemoryInst
+      self.broadcasts_capacity «at» self.neighbours self.neighbours_used
+      self.neighbour_hint self.keep_ms self.unreachable_ms self.nd self.owed
+      self.owed_start self.owed_len self.owed_up self.owed_up_start
+      self.owed_up_len self.upward_notices self.now self.due self.arp_due
+      0#usize
+  let self1 ←
+    Link.trim_neighbours memoryMemoryInst
       {
-        self
-          with
-          ipv4_broadcasts := t, broadcasts_len := «at», neighbours := t1
+        medium := m,
+        receive_limit := i,
+        address := a,
+        addresses := t1,
+        addresses_len := i1,
+        ipv4_broadcasts := t2,
+        broadcasts_capacity := i2,
+        broadcasts_len := i3,
+        neighbours := t3,
+        neighbours_used := i4,
+        neighbour_hint := nh,
+        keep_ms := i5,
+        unreachable_ms := i6,
+        nd := n,
+        owed := t4,
+        owed_start := i7,
+        owed_len := i8,
+        owed_up := t5,
+        owed_up_start := i9,
+        owed_up_len := i10,
+        upward_notices := i11,
+        now := i12,
+        due := i13,
+        arp_due := i14
       }
-  ok
-    {
-      self
-        with
-        ipv4_broadcasts := t,
-        broadcasts_len := «at»,
-        neighbours := t1,
-        arp_due := i
-    }
+  let i15 ← Link.next_arp memoryMemoryInst self1
+  ok { self1 with arp_due := i15 }
 
 end fictionet_layer_link

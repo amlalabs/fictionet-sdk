@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.Arp.HintCoherence
+import LinkLayer.Lemmas.Arp.HintCoherenceNd
 import LinkLayer.Top.Nd.Bridge
 
 /-! # The link layer's proofs

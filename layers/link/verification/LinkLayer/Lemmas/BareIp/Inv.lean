@@ -412,7 +412,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     discovery.Link.timers Mem s s.now = ok s := by
   have hl0 : ∀ (k : Nat) (i : Usize), i.val ≤ s.nd.own_len.val → s.nd.own_len.val - i.val = k →
       discovery.Link.timers_loop0 Mem s s.now i = ok
-        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.keep_ms,
+        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
          s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
          s.nd.dad_transmits, s.nd.loopback, s.nd.solicitations, s.nd.solicit_at,
@@ -441,7 +441,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact ih i1 (by omega) (by omega)
   have hl1 : ∀ (k : Nat) (i : Usize), i.val ≤ 8 → 8 - i.val = k →
       discovery.Link.timers_loop1 Mem s s.now i = ok
-        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.keep_ms,
+        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
          s.now, s.due, s.arp_due) := by
@@ -497,7 +497,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rwa [this] at hr
   have hs_re : ({
     medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
+    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
     nd := {
       own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache, routers := s.nd.routers,
       base_reachable_ms := s.nd.base_reachable_ms, reachable_ms := s.nd.reachable_ms,
@@ -512,10 +512,10 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
   have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; simp only at hsol_max; subst hsol_max; rfl
   have hs_due_re : { s with due := core.num.U64.MAX } = s := by
     have hd := inv.due_max; cases s; simp only at hd; subst hd; rfl
@@ -533,7 +533,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [hsol_ite, Std.bind_ok, hnd_re]
   have hre2 : ({
     medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
+    ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by

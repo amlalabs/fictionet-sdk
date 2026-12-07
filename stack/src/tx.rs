@@ -403,7 +403,7 @@ impl Stack {
             tcp.unsent(now, SendRefusal::TooLarge);
             return TcpEthStep::Retry;
         }
-        if let Some(mac) = self.link.destination(&ip_hdr.requested.next_hop) {
+        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
             let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
             let total = hdr_len + unit.len;
             let min_frame = fictionet_layer_link::MIN_FRAME;
@@ -573,7 +573,7 @@ impl Stack {
             drain_udp_pulls(udp, now);
             return UdpEthStep::Retry;
         }
-        if let Some(mac) = self.link.destination(&ip_hdr.requested.next_hop) {
+        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
             let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
             let total = hdr_len + unit.len;
             let min_frame = fictionet_layer_link::MIN_FRAME;

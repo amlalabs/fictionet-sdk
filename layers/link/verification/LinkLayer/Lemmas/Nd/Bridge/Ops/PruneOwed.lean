@@ -38,7 +38,7 @@ private theorem prune_owed_loop0_preserves_hasActiveOrTentative {c : _root_.Link
       ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
         (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-         s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+         s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
          s'.upward_notices,
          s'.now, s'.due, s'.arp_due) →
@@ -48,7 +48,7 @@ private theorem prune_owed_loop0_preserves_hasActiveOrTentative {c : _root_.Link
     intro s s' q inv k hk hm hloop hhat
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
     rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hloop
-    have : s = s' := by cases s; cases s'; simp only [Prod.mk.injEq] at hloop; rcases hloop with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : s = s' := by cases s; cases s'; simp only [Prod.mk.injEq] at hloop; rcases hloop with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this; exact hhat
   | succ m ih =>
     intro s s' q inv k hk hm hloop hhat
@@ -149,7 +149,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   have hs4_repack : ({
       medium := s3.medium, receive_limit := s3.receive_limit, address := s3.address, addresses := s3.addresses,
       addresses_len := s3.addresses_len, ipv4_broadcasts := s3.ipv4_broadcasts, broadcasts_capacity := s3.broadcasts_capacity, broadcasts_len := s3.broadcasts_len,
-      neighbours := s3.neighbours, keep_ms := s3.keep_ms, unreachable_ms := s3.unreachable_ms,
+      neighbours := s3.neighbours, neighbours_used := s3.neighbours_used, neighbour_hint := s3.neighbour_hint, keep_ms := s3.keep_ms, unreachable_ms := s3.unreachable_ms,
       nd := s3.nd, owed := s4.owed, owed_start := s3.owed_start, owed_len := s3.owed_len,
       owed_up := s3.owed_up, owed_up_start := s3.owed_up_start, owed_up_len := s3.owed_up_len,
       upward_notices := s3.upward_notices,
@@ -369,7 +369,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       (∃ nb0, x.nd.cache.val[k]? = some nb0 ∧ nb0.address = nb.address ∧ nb0.failed = false ∧
         (nb0.entry.reach = .Stale ∨ nb0.entry.reach = .Reachable)) →
       ∀ (y : ArrayLink), discovery.Link.timers_loop1 Mem x x.now pl =
-        ok (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
+        ok (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
             y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
             y.now, y.due, y.arp_due) →
@@ -380,7 +380,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       intro x _ pl hle hm hxk y hy
       have hnot : ¬ (pl < 8#usize) := fun h => by have : pl.val < 8 := h; omega
       rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot, ok.injEq] at hy
-      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
       subst this; exact hxk
     | succ m ih =>
       intro x hcp pl hle hm hxk y hy
@@ -523,7 +523,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   have hs2_repack : ({
       medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
       addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
+      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := {
         own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
@@ -545,7 +545,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   have hs1_eq_d' : ({
       medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
       addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
+      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := {
         own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
@@ -621,7 +621,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   have hloop : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →
@@ -658,7 +658,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   unfold discovery.Link.drop_owed_na_to at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, a, t, i, ab, bcc, bcl, t1, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
+  rcases r with ⟨m, rl, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -668,7 +668,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   have hloop : ∀ (m : Nat) (x y : ArrayLink) (link : Std.Array U8 6#usize) (sz k : Usize),
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.resolve_owed_na_loop Mem x now dst link sz k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →
@@ -730,7 +730,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   · simp only [hskip] at h
     obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, rl, a, t, i, ab, bcc, bcl, t1, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8⟩
+    rcases r with ⟨m, rl, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 

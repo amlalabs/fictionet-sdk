@@ -97,7 +97,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
     exact htable1_eq_of (fun ea member same => absurd same
       (hunheld (fun n hn hr hl e => hnot_held n hn e ⟨hr, hl⟩) ea member))
   show StateInv c s2 q1_tbl1
-  have hs2_f : s2 = { s with neighbours := s2.neighbours} := hs1_f
+  have hs2_f : s2 = { s with neighbours := s2.neighbours, neighbour_hint := s2.neighbour_hint } := hs1_f
   have hnb_len_eq : s2.neighbours.val.length = 8 := nb_len_8 s2
   cases hm_b : merged with
   | true =>
@@ -164,7 +164,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
         have hne_b : bytes4 (s.neighbours.val[j]).address ≠ bytes4 sender := fun e => haddr_ne (bytes4_inj e)
         simp [hne_b]
     exact
-      (LinkStateFrame.inv_frame inv1 [.neighbours] [.arpTable]
+      (LinkStateFrame.inv_frame inv1 [.neighbours, .neighbourHint] [.arpTable]
         (by frame_same [hs2_f, hs2_now, hs2_addrs.2, hs2_addrs.1, hs2_nb_val, hs2_keep, hsha_eq, hs2_eq_s1])
         (by frame_same [hq1_clk])
         (by
@@ -284,7 +284,38 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
               cases empty
             · change n.kept = .Empty at empty
               rw [hnr] at empty
-              cases empty))
+              cases empty
+          case nbUsedBound =>
+            have hused_eq : s2.neighbours_used = s.neighbours_used := by rw [hs2_f]
+            rw [hused_eq]
+            refine ⟨inv1.nb_used_bound.1, fun j hj_ge hj8 m hm => ?_⟩
+            rw [hs2_nb_val] at hm
+            by_cases hji : j = idx
+            · subst hji
+              have h0 := inv1.nb_used_bound.2 j hj_ge hidx8 n hn_get
+              rw [hnr] at h0
+              cases h0.1
+            · rw [List.getElem?_set_ne (Ne.symm hji)] at hm
+              exact inv1.nb_used_bound.2 j hj_ge hj8 m hm
+          case nbHintValid =>
+            intro _
+            have hused_eq : s2.neighbours_used = s.neighbours_used := by rw [hs2_f]
+            obtain ⟨hat_eq, haddr_eq, hlink_eq, hunt_eq⟩ := row.hint_updated lock
+            have hidx_lt_u : idx < s.neighbours_used.val := by
+              by_contra hge
+              have h0 := inv1.nb_used_bound.2 idx (by omega) hidx8 n hn_get
+              rw [hnr] at h0
+              cases h0.1
+            refine ⟨by rw [hused_eq, show s2.neighbour_hint = s1.neighbour_hint from rfl, hat_eq]; exact hidx_lt_u,
+              n_upd, ?_, hnr, ?_, ?_, ?_⟩
+            · rw [hs2_nb_val, show s2.neighbour_hint = s1.neighbour_hint from rfl, hat_eq,
+                List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)]
+            · dsimp only [n_upd]
+              rw [hnaddr, show s2.neighbour_hint = s1.neighbour_hint from rfl, haddr_eq]
+            · dsimp only [n_upd]
+              rw [show s2.neighbour_hint = s1.neighbour_hint from rfl, hlink_eq]
+            · dsimp only [n_upd]
+              rw [show s2.neighbour_hint = s1.neighbour_hint from rfl, hunt_eq]))
   | false =>
     have htable1_eq := htable1_unheld hm_b
     obtain ⟨hs1_eq, hnot_held⟩ := hmerge_f hm_b

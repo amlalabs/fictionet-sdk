@@ -20,7 +20,7 @@ namespace LinkRecord
 fields). -/
 inductive Part where
   | medium | receiveLimit | address | addresses | addressesLen | ipv4Broadcasts
-  | broadcastsCapacity | broadcastsLen | neighbours
+  | broadcastsCapacity | broadcastsLen | neighbours | neighboursUsed | neighbourHint
   | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
   | now | due | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
@@ -44,6 +44,8 @@ def Part.Same : Part → Link M A N O N6 R6 D6 W OU → Link M A N O N6 R6 D6 W 
   | .broadcastsCapacity, s, s' => s'.broadcasts_capacity = s.broadcasts_capacity
   | .broadcastsLen, s, s' => s'.broadcasts_len = s.broadcasts_len
   | .neighbours, s, s' => s'.neighbours = s.neighbours
+  | .neighboursUsed, s, s' => s'.neighbours_used = s.neighbours_used
+  | .neighbourHint, s, s' => s'.neighbour_hint = s.neighbour_hint
   | .keepMs, s, s' => s'.keep_ms = s.keep_ms
   | .unreachableMs, s, s' => s'.unreachable_ms = s.unreachable_ms
   | .owed, s, s' => s'.owed = s.owed

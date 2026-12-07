@@ -5,6 +5,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
@@ -40,11 +41,11 @@ def discovery.Link.drop_owed_na_loop
   Clause0_OwedUp) (address : Std.U128) (size : Std.Usize) (k : Std.Usize) :
   Result (Medium × Std.Usize × (Array Std.U8 6#usize) × Clause0_Addresses ×
     Std.Usize × Clause0_Addresses × Std.Usize × Std.Usize ×
-    Clause0_Neighbours × Std.U64 × Std.U64 × (nd.Nd M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) × Clause0_Owed ×
-    Std.Usize × Std.Usize × Clause0_OwedUp × Std.Usize × Std.Usize ×
-    Std.Usize × Std.U64 × Std.U64 × Std.U64)
+    Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 × Std.U64 ×
+    (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
+    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if k < self.owed_len
   then
@@ -74,8 +75,9 @@ def discovery.Link.drop_owed_na_loop
   else
     ok (self.medium, self.receive_limit, self.address, self.addresses,
       self.addresses_len, self.ipv4_broadcasts, self.broadcasts_capacity,
-      self.broadcasts_len, self.neighbours, self.keep_ms, self.unreachable_ms,
-      self.nd, self.owed, self.owed_start, self.owed_len, self.owed_up,
+      self.broadcasts_len, self.neighbours, self.neighbours_used,
+      self.neighbour_hint, self.keep_ms, self.unreachable_ms, self.nd,
+      self.owed, self.owed_start, self.owed_len, self.owed_up,
       self.owed_up_start, self.owed_up_len, self.upward_notices, self.now,
       self.due, self.arp_due)
 partial_fixpoint
@@ -99,8 +101,8 @@ def discovery.Link.drop_owed_na
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let size := Slice.len s
-  let (m, i, a, t, i1, t1, i2, i3, t2, i4, i5, n, t3, i6, i7, t4, i8, i9, i10,
-    i11, i12, i13) ←
+  let (m, i, a, t, i1, t1, i2, i3, t2, i4, nh, i5, i6, n, t3, i7, i8, t4, i9,
+    i10, i11, i12, i13, i14) ←
     discovery.Link.drop_owed_na_loop memoryMemoryInst self address size 0#usize
   ok
     {
@@ -113,19 +115,21 @@ def discovery.Link.drop_owed_na
       broadcasts_capacity := i2,
       broadcasts_len := i3,
       neighbours := t2,
-      keep_ms := i4,
-      unreachable_ms := i5,
+      neighbours_used := i4,
+      neighbour_hint := nh,
+      keep_ms := i5,
+      unreachable_ms := i6,
       nd := n,
       owed := t3,
-      owed_start := i6,
-      owed_len := i7,
+      owed_start := i7,
+      owed_len := i8,
       owed_up := t4,
-      owed_up_start := i8,
-      owed_up_len := i9,
-      upward_notices := i10,
-      now := i11,
-      due := i12,
-      arp_due := i13
+      owed_up_start := i9,
+      owed_up_len := i10,
+      upward_notices := i11,
+      now := i12,
+      due := i13,
+      arp_due := i14
     }
 
 end fictionet_layer_link

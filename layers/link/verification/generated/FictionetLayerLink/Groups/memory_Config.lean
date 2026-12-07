@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
+public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
@@ -137,6 +138,8 @@ def Link.new
           broadcasts_capacity := config.addresses,
           broadcasts_len := 0#usize,
           neighbours,
+          neighbours_used := 0#usize,
+          neighbour_hint := NeighbourHint.EMPTY,
           keep_ms := KEEP_MS,
           unreachable_ms := config.unreachable_ms,
           nd := n,

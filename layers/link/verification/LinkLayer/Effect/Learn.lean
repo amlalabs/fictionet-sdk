@@ -1,6 +1,7 @@
 import FictionetLayerLink
 import Library
 import CodecMeaning.Equality
+import LinkLayer.Effect.RememberNeighbour
 
 /-! # `Link::learn`, the one place proofs read it
 
@@ -41,6 +42,10 @@ def learnedRow (address : U32) (link : Std.Array U8 6#usize) (expiry now : U64) 
   { kept := Kept.Resolved, address, link, «until» := expiry, updated := now, sent := 0#u8,
     want := Want.No, asked, origin }
 
+/-- Updated `neighbours_used` after writing slot `at_` with `at_ + 1 = used1`. -/
+def grownUsed (cur used1 : Usize) : Usize :=
+  if used1 > cur then used1 else cur
+
 /-- Whether the lock keeps the held row `n` from taking `link` at `now`: the
 packet is not an announcement, `link` is another link address, and the row
 was updated less than `LOCK_MS` ago (call 7). The test `learn` computes. -/
@@ -72,9 +77,9 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
   | group (group : Link.arp_group4 mem s address = ok true) :
       LearnRun s address link now insert announced false s
   /-- The address is held and the lock does not hold: its link address,
-  timeout and update time updated. -/
+  timeout, update time, and hint updated. -/
   | merged {count at_ : Usize} {rows : Slice Neighbour} {back : Slice Neighbour → N}
-      {n : Neighbour} {put : Neighbour → Slice Neighbour}
+      {n : Neighbour} {put : Neighbour → Slice Neighbour} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
@@ -82,10 +87,12 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
       (write : Slice.index_mut_usize rows at_ = ok (n, put))
-      (unlocked : learnLocks announced n link now = false) :
-      LearnRun s address link now insert announced true
+      (unlocked : learnLocks announced n link now = false)
+      (remember : Link.remember_neighbour mem
         { s with
           neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
+        at_ = ok s') :
+      LearnRun s address link now insert announced true s'
   /-- The address is held and the lock holds: the row written back as it was. -/
   | locked {count at_ : Usize} {rows : Slice Neighbour} {back : Slice Neighbour → N}
       {n : Neighbour} {put : Neighbour → Slice Neighbour}
@@ -116,9 +123,10 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (kept : LearnBefore mem s at_ count before)
       (none : LearnPlace mem s now at_ count count) :
       LearnRun s address link now insert announced false s
-  /-- Not held, to be added, and a place: the triplet written there. -/
-  | added {count at_ at1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
-      {back : Slice Neighbour → N}
+  /-- Not held, to be added, and a place: the triplet written there, `neighbours_used`
+  raised if needed, and the hint updated. -/
+  | added {count at_ at1 used1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
+      {back : Slice Neighbour → N} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
@@ -127,11 +135,15 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (kept : LearnBefore mem s at_ count before)
       (taken : LearnPlace mem s now at_ count at1)
       (room : at1 ≠ count)
+      (nextUsed : at1 + 1#usize = ok used1)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
       (write : Slice.update rows at1
-        (learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2) = ok rows') :
-      LearnRun s address link now insert announced false { s with neighbours := back rows' }
+        (learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2) = ok rows')
+      (remember : Link.remember_neighbour mem
+        { s with neighbours := back rows', neighbours_used := grownUsed s.neighbours_used used1 }
+        at1 = ok s') :
+      LearnRun s address link now insert announced false s'
 
 private theorem before_of {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize} {before : When × Origin}
     (h : (if at_ < count then do
@@ -178,6 +190,11 @@ private theorem of_place {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {at_ coun
   | own has => rw [ite_eq_right has]
   | other lacks offered => rw [ite_eq_left lacks, offered]
 
+private theorem grown_eq (cur used1 : Usize) :
+    (if used1 > cur then ok used1 else ok cur : Result Usize) = ok (grownUsed cur used1) := by
+  unfold grownUsed
+  split <;> rfl
+
 private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
     (merged : Bool) (s' : Link M A N O N6 R6 D6 Ow OU)
@@ -203,8 +220,12 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
     have tail : (if learnLocks announced n link now = true then
           ok (true, { s with neighbours := back (put n) })
-        else ok (true, { s with
-          neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) })) =
+        else do
+          let self1 ← Link.remember_neighbour mem
+            { s with
+              neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
+            at_
+          ok (true, self1)) =
         ok (merged, s') := by
       cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] at h <;> exact h
     cases lock : learnLocks announced n link now with
@@ -214,8 +235,9 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
       exact .locked group len place held asMut write lock
     | false =>
       rw [lock, ite_eq_right Bool.false_ne_true] at tail
+      obtain ⟨self1, rem, tail⟩ := Library.bind_ok_inv tail
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective tail)
-      exact .merged group len place held asMut write lock
+      exact .merged group len place held asMut write lock rem
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
   cases insert with
@@ -233,10 +255,14 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     subst none
     exact .full group len place held rfl (before_of mem kept) (place_of' mem taken)
   · rw [ite_eq_right none] at h
+    obtain ⟨used1, nextUsed, h⟩ := Library.bind_ok_inv h
+    rw [grown_eq, Std.bind_ok] at h
     obtain ⟨⟨rows, back⟩, asMut, h⟩ := Library.bind_ok_inv h
     obtain ⟨rows', write, h⟩ := Library.bind_ok_inv h
+    obtain ⟨self1, rem, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none asMut write
+    exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none nextUsed
+      asMut write rem
 
 private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
@@ -246,7 +272,7 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   unfold Link.learn
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
-  | @merged count at_ rows back n put group len place held asMut write unlocked =>
+  | @merged count at_ rows back n put s' group len place held asMut write unlocked rem =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
@@ -254,11 +280,13 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
     have tail : (if learnLocks announced n link now = true then
           ok (true, { s with neighbours := back (put n) })
-        else ok (true, { s with
-          neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) })) =
-        ok (true, { s with
-          neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }) := by
-      rw [unlocked, ite_eq_right Bool.false_ne_true]
+        else do
+          let self1 ← Link.remember_neighbour mem
+            { s with
+              neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
+            at_
+          ok (true, self1)) = ok (true, s') := by
+      rw [unlocked, ite_eq_right Bool.false_ne_true, rem, Std.bind_ok]
     cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
   | @locked count at_ rows back n put group len place held asMut write lock =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
@@ -268,9 +296,12 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
     have tail : (if learnLocks announced n link now = true then
           ok (true, { s with neighbours := back (put n) })
-        else ok (true, { s with
-          neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) })) =
-        ok (true, { s with neighbours := back (put n) }) := by
+        else do
+          let self1 ← Link.remember_neighbour mem
+            { s with
+              neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
+            at_
+          ok (true, self1)) = ok (true, { s with neighbours := back (put n) }) := by
       rw [lock, ite_eq_left rfl]
     cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
   | refused group len place held refuse =>
@@ -289,7 +320,7 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
     rw [of_place mem none, Std.bind_ok, ite_eq_left rfl]
-  | @added count at_ at1 before rows rows' back group len place held add kept taken room asMut write =>
+  | @added count at_ at1 used1 before rows rows' back s' group len place held add kept taken room nextUsed asMut write rem =>
     obtain ⟨asked, origin⟩ := before
     subst add
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
@@ -298,9 +329,11 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
-    rw [of_place mem taken, Std.bind_ok, ite_eq_right room]
+    rw [of_place mem taken, Std.bind_ok, ite_eq_right room, nextUsed, Std.bind_ok, grown_eq,
+      Std.bind_ok]
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
-    exact Library.bind_eq_ok.mpr ⟨_, write, rfl⟩
+    refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
+    rw [rem, Std.bind_ok]
 
 theorem learn_effect (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
     (now : U64) (insert : Insert) (announced : Announced) (merged : Bool)
@@ -310,11 +343,21 @@ theorem learn_effect (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : S
   ⟨learn_to_run mem s address link now insert announced merged s',
    learn_of_run mem s address link now insert announced merged s'⟩
 
-/-- `learn` changes only the cache. -/
+/-- `learn` changes only the ARP cache and its usage/hint metadata. -/
 theorem LearnRun.frame {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (run : LearnRun mem s address link now insert announced merged s') :
-    s' = { s with neighbours := s'.neighbours } := by
-  cases run <;> rfl
+    s' = { s with
+      neighbours := s'.neighbours
+      neighbours_used := s'.neighbours_used
+      neighbour_hint := s'.neighbour_hint } := by
+  cases run with
+  | merged _ _ _ _ _ _ _ rem =>
+    have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
+    rw [hf]
+  | added _ _ _ _ _ _ _ _ _ _ _ rem =>
+    have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
+    rw [hf]
+  | _ => rfl
 
 end LinkEffect

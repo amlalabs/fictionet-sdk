@@ -2,6 +2,7 @@ import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Learn
+import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -195,10 +196,12 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     ResCapInv s' := by
   cases (LinkEffect.learn_effect Mem s addr link now ins ann b s').mp h with
   | group _ => exact hr
-  | @merged count at_ rows back n put group len place held asMut write _ =>
+  | @merged count at_ rows back n put s2 group len place held asMut write _ rem =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
     obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
+    have hrem := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp rem).frame
+    rw [hrem]
     exact ⟨hr.1.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), hr.2⟩
   | @locked count at_ rows back n put group len place held asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
@@ -208,11 +211,13 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     exact ⟨cap.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), nodup⟩
   | refused _ _ _ _ _ => exact hr
   | full _ _ _ _ _ _ _ => exact hr
-  | @added count at_ at1 before rows rows' back group len place held add kept taken room asMut
-      write =>
+  | @added count at_ at1 used1 before rows rows' back s2 group len place held add kept taken room
+      nextUsed asMut write rem =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
     obtain ⟨inside, hset⟩ := slice_update_ok_bounds s.neighbours at1 _ rows' write
+    have hrem := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp rem).frame
+    rw [hrem]
     obtain ⟨cap, nodup⟩ := hr
     exact ⟨cap.replace_arp (List.getElem?_eq_getElem inside) hset rfl
       (by simp [isPendingArp, LinkEffect.learnedRow]), nodup⟩
@@ -284,7 +289,10 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
   | @taken count at_ p s2 _ _ _ _ _ _ tail =>
     cases tail with
     | noCredit _ _ _ _ => exact cap
-    | @write rows rowsMut before n back put ready s3 asRef read credit asMut write readyAt ask =>
+    | @write rows rowsMut before n back put used1 ready s1 s3 asRef read credit nextUsed forget
+        asMut write readyAt ask =>
+      rw [LinkEffect.forget_neighbour_hint_eq, ok.injEq] at forget
+      subst forget
       rw [mem_nb_ref] at asRef
       cases Result.ok_injective asRef
       rw [mem_nb_mut, array_as_mut_eq] at asMut
@@ -301,9 +309,12 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
           · rw [ite_eq_left e] at hp; cases hp
           · rw [ite_eq_right e] at hp
             cases hk : before.kept <;> simp_all
-        have hcap1 : ResolutionCapacity { s with neighbours := (arrayMutBack s.neighbours
-            (put (LinkEffect.lookupRow at_ count true addr n))) } :=
-          cap.replace_arp hread_b (hback _) rfl (by simp [isPendingArp, hbk, LinkEffect.lookupRow])
+        have hcap1 : ResolutionCapacity { LinkEffect.forgottenHintLink
+            { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1 } p with
+            neighbours := (arrayMutBack s.neighbours
+              (put (LinkEffect.lookupRow at_ count true addr n))) } :=
+          cap.replace_arp hread_b (hback _) (by simp [LinkEffect.forgottenHintLink])
+            (by simp [LinkEffect.forgottenHintLink, isPendingArp, hbk, LinkEffect.lookupRow])
         exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
       | credit granted =>
         apply ResolutionCapacity.admitted hwidth granted keptOwed
@@ -338,9 +349,25 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
   simp only [uncurry_apply_pair] at h
   split_ifs at h
   · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap.frame rfl rfl (le_refl _)
-  · obtain ⟨od, -, h⟩ := result_bind_eq_ok h
+  · obtain ⟨⟨od, sd⟩, hdfs, h⟩ := result_bind_eq_ok h
+    simp only [uncurry_apply_pair] at h
+    have hsd : sd = { s with medium := m, neighbour_hint := sd.neighbour_hint } := by
+      unfold Link.destination_for_send at hdfs
+      obtain ⟨⟨_, slot⟩, -, hdfs⟩ := result_bind_eq_ok hdfs
+      simp only [uncurry_apply_pair] at hdfs
+      split_ifs at hdfs
+      · obtain ⟨sr, hrem, hdfs⟩ := result_bind_eq_ok hdfs
+        rw [ok.injEq, Prod.mk.injEq] at hdfs
+        have hf := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp hrem).frame
+        rw [← hdfs.2, hf]
+      · rw [ok.injEq, Prod.mk.injEq] at hdfs
+        rw [← hdfs.2]
+    have cap_d : ResolutionCapacity sd := by
+      rw [hsd]; exact cap.frame rfl rfl (le_refl _)
+    have hr_d : ResCapInv sd := by
+      rw [hsd]; exact hr
     cases od with
-    | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap.frame rfl rfl (le_refl _)
+    | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap_d
     | some _ =>
       dsimp only at h
       unfold Link.wrap_resolved at h
@@ -348,7 +375,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       obtain ⟨⟨m1, b1⟩, -, h⟩ := result_bind_eq_ok h
       simp only [uncurry_apply_pair] at h
       split_ifs at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap.frame rfl rfl (le_refl _)
+      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap_d.frame rfl rfl (le_refl _)
       · obtain ⟨⟨s1, _⟩, hs1, h⟩ := result_bind_eq_ok h
         simp only [uncurry_apply_pair] at h
         obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -356,7 +383,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
         rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
         cases hhop : rq.next_hop with
         | V4 _ =>
-          simp only [hhop, ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]; exact cap.frame rfl rfl (le_refl _)
+          simp only [hhop, ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]; exact cap_d.frame rfl rfl (le_refl _)
         | V6 a =>
           simp only [hhop] at hs1
           obtain ⟨hop, -, hs1⟩ := result_bind_eq_ok hs1
@@ -364,7 +391,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           rw [ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]
           unfold Link.wrapping6 at hw6
           rw [advance_spec, callNow_callNow, Std.bind_ok] at hw6
-          generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at hw6
+          generalize hnow1 : (if callNow now > sd.now then callNow now else sd.now) = now1 at hw6
           obtain ⟨dst, -, hw6⟩ := result_bind_eq_ok hw6
           unfold discovery.Link.sending6 at hw6
           obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
@@ -372,10 +399,10 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           obtain ⟨sa, hsa, hw6⟩ := result_bind_eq_ok hw6
           have hra : ResCapInv sa := by
             split_ifs at hsa
-            · obtain ⟨n1, hsd, hsa⟩ := result_bind_eq_ok hsa
+            · obtain ⟨n1, hsd', hsa⟩ := result_bind_eq_ok hsa
               rw [ok.injEq] at hsa; subst hsa
-              exact resCapInv_frame hr rfl (set_dest_cache hsd) (le_refl _)
-            · rw [ok.injEq] at hsa; subst hsa; exact resCapInv_frame hr rfl rfl (le_refl _)
+              exact resCapInv_frame hr_d rfl (set_dest_cache hsd') (le_refl _)
+            · rw [ok.injEq] at hsa; subst hsa; exact resCapInv_frame hr_d rfl rfl (le_refl _)
           obtain ⟨pl, hpl, hw6⟩ := result_bind_eq_ok hw6
           rw [cache_len_ok, Std.bind_ok] at hw6
           split_ifs at hw6

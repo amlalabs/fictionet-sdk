@@ -66,6 +66,12 @@ theorem Keeps.broadcasts_len (h : Keeps cs s s') (hp : Part.broadcastsLen ∉ cs
 theorem Keeps.neighbours (h : Keeps cs s s') (hp : Part.neighbours ∉ cs := by decide) :
     s'.neighbours = s.neighbours := h _ hp
 
+theorem Keeps.neighbours_used (h : Keeps cs s s') (hp : Part.neighboursUsed ∉ cs := by decide) :
+    s'.neighbours_used = s.neighbours_used := h _ hp
+
+theorem Keeps.neighbour_hint (h : Keeps cs s s') (hp : Part.neighbourHint ∉ cs := by decide) :
+    s'.neighbour_hint = s.neighbour_hint := h _ hp
+
 theorem Keeps.keep_ms (h : Keeps cs s s') (hp : Part.keepMs ∉ cs := by decide) :
     s'.keep_ms = s.keep_ms := h _ hp
 
