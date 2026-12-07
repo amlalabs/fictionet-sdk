@@ -11,6 +11,10 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Memory.BuffersFit
+import TcpLayer.Effect.Memory.Layout
+import TcpLayer.Effect.Memory.MaxHalf
+import TcpLayer.Effect.Memory.ResetRows
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,44 +83,15 @@ def defaultArenasEmpty :
       (Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed) :=
   { rows := none, owed := defaultOwedSlice }
 
-private theorem sat_mul_usize_exists (a b : Usize) :
-    ∃ p, memory.sat_mul_usize a b = ok p := by
-  unfold memory.sat_mul_usize
-  by_cases hz : ((a = 0#usize) || (b = 0#usize)) = true
-  · exact ⟨0#usize, by simp [hz]⟩
-  · simp only [hz, ↓reduceIte]
-    have hbpos : 0 < b.val := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz
-      have : b.val ≠ 0 := fun h0 => hz.2 (UScalar.eq_of_val_eq (by simpa using h0))
-      omega
-    obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := core.num.Usize.MAX) (y := b) (by omega)
-    rw [hq, bind_ok]
-    by_cases hgt : a > q
-    · exact ⟨core.num.Usize.MAX, by simp [hgt]⟩
-    · have hle : a.val * b.val ≤ UScalar.max .Usize := by
-        have haq : a.val ≤ q.val := by have : ¬ (q.val < a.val) := hgt; omega
-        have hqb : q.val * b.val ≤ core.num.Usize.MAX.val := by
-          rw [hqv]; exact Nat.div_mul_le_self _ _
-        have hab : a.val * b.val ≤ q.val * b.val := Nat.mul_le_mul_right b.val haq
-        have hmax : core.num.Usize.MAX.val = UScalar.max .Usize := by scalar_tac
-        omega
-      obtain ⟨p, hp, _⟩ := TcpLayerScoreboard.ok_of_spec (UScalar.mul_spec (x := a) (y := b) hle)
-      exact ⟨p, by simp [hgt, hp]⟩
-
 /-- Check B2 witness: `Tcp.new` accepts `defaultConfig` on a closed
 configuration with zero free variables, proved on the foundations. -/
 theorem tcp_starts_net_default :
     ∃ s, Tcp.new defaultMem defaultConfig defaultArenasEmpty defaultKey = ok (some s) := by
   unfold Tcp.new defaultConfig defaultArenasEmpty defaultMem
   have hmh : ∃ m : Usize, memory.MAX_HALF = ok m ∧ 8192 ≤ m.val := by
-    unfold memory.MAX_HALF
-    obtain ⟨m, hm, hmv⟩ := UScalar.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide)
-    refine ⟨m, hm, ?_⟩
-    have hmax : 8192 * 2 ≤ (core.num.Usize.MAX : Usize).val := by
-      simp [core.num.Usize.MAX]; scalar_tac
-    have h2 : (2#usize).val = 2 := by decide
-    rw [h2] at hmv
-    omega
+    refine ⟨TcpEffect.maxHalf, TcpEffect.max_half_eq, ?_⟩
+    rw [TcpEffect.maxHalf_val]
+    scalar_tac
   obtain ⟨m, hm, hmge⟩ := hmh
   rw [hm, bind_ok]
   have h8192 : (8192#usize).val = 8192 := by decide
@@ -129,13 +104,7 @@ theorem tcp_starts_net_default :
   have hlay : ∃ lay, memory.layout
       { connections := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize, runs := 8#usize, resets := 4#usize } = ok lay ∧
       lay.rows = 1#usize ∧ lay.owed = 4#usize := by
-    unfold memory.layout
-    obtain ⟨p1, hp1⟩ := sat_mul_usize_exists 1#usize (core.num.Usize.saturating_add 8192#usize 8192#usize)
-    obtain ⟨p2, hp2⟩ := sat_mul_usize_exists 1#usize 2#usize
-    obtain ⟨p3, hp3⟩ := sat_mul_usize_exists p2 8#usize
-    refine ⟨{ rows := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize,
-              runs := 8#usize, owed := 4#usize, buffer_bytes := p1, run_places := p3 }, ?_, rfl, rfl⟩
-    simp only [lift, bind_ok, hp1, hp2, hp3]
+    exact ⟨_, TcpEffect.layout_eq _, rfl, rfl⟩
   obtain ⟨lay, hlay, hlay_rows, hlay_owed⟩ := hlay
   rw [hlay, bind_ok, hlay_rows, hlay_owed]
   have hcnt : defaultRowsInst.count none = ok 1#usize := rfl
@@ -159,25 +128,23 @@ theorem tcp_starts_net_default :
       ⟨fun x => ok x⟩ ⟨fun x => ok (x, fun y => y)⟩
       ⟨fun x => ok x⟩ ⟨fun x => ok (x, fun y => y)⟩
       defaultRowsInst none lay = ok true := by
-    unfold memory.buffers_fit memory.buffers_fit_loop
-    have hc : defaultRowsInst.count none = ok 1#usize := rfl
-    have hr : defaultRowsInst.row none 0#usize = ok none := rfl
-    rw [hc, bind_ok]
-    simp only [show (0#usize < 1#usize) by decide, ↓reduceIte, hr, bind_ok, h01]
-    unfold memory.buffers_fit_loop
-    simp [show ¬ (1#usize < 1#usize) by decide]
+    refine TcpEffect.buffers_fit_effect.mpr
+      (.checked (count_read := rfl) (scan := .none (all := ?_)))
+    intro i _ below
+    have atZero : i = 0#usize := UScalar.eq_of_val_eq (by
+      have bound : (1#usize).val = 1 := by decide
+      omega)
+    subst i
+    exact .empty (read := rfl)
   have hrr : memory.reset_rows
       ⟨fun x => ok x⟩ ⟨fun x => ok (x, fun y => y)⟩
       ⟨fun x => ok x⟩ ⟨fun x => ok (x, fun y => y)⟩
       defaultRowsInst none = ok none := by
-    unfold memory.reset_rows memory.reset_rows_loop
-    have hc : defaultRowsInst.count none = ok 1#usize := rfl
-    have hrm : defaultRowsInst.row_mut none 0#usize = ok (none, fun o => o) := by
+    refine TcpEffect.reset_rows_effect.mpr (.reset (count_read := rfl) (fold := ?_))
+    have read : defaultRowsInst.row_mut none 0#usize = ok (none, fun o => o) := by
       simp [defaultRowsInst]
-    rw [hc, bind_ok]
-    simp only [show (0#usize < 1#usize) by decide, ↓reduceIte, hrm, bind_ok, h01]
-    unfold memory.reset_rows_loop
-    simp [show ¬ (1#usize < 1#usize) by decide]
+    exact .step (below := by decide) (st := .empty (read := read)) (inc := h01)
+      (rest := .done (past := by decide))
   rw [hbf, bind_ok]
   simp only [↓reduceIte, hrr, bind_ok]
   exact ⟨_, rfl⟩
