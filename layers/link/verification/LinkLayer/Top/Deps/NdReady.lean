@@ -194,22 +194,9 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
   · obtain ⟨s1, _, hed, h⟩ := bind_pair_ok_elim h
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     rw [← h.2.1]
-    unfold discovery.Link.emit_dad at hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, _, -, hed⟩ := bind_pair_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, _, -, hed⟩ := bind_pair_ok_elim hed
-    obtain ⟨_, _, -, hed⟩ := bind_pair_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    obtain ⟨_, -, hed⟩ := bind_ok_elim hed
-    rw [ok.injEq, Prod.mk.injEq] at hed; rw [← hed.1]; exact hsol
+    obtain ⟨_, _, _, _, _, _, _, frame⟩ := LinkLayerNdWire.emit_dad_own_update hed
+    rw [← frame]
+    exact hsol
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h

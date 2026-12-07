@@ -784,21 +784,9 @@ private theorem emit_ns_arp_unchanged {s s' : ArrayLink} {now : U64} {place : Us
 private theorem emit_dad_arp_unchanged {s s' : ArrayLink} {now : U64} {at_ : Usize}
     {out out' : Slice U8}
     (h : discovery.Link.emit_dad Mem s now at_ out = ok (s', out')) : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.emit_dad at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, frame⟩ := LinkLayerNdWire.emit_dad_own_update h
+  rw [← frame]
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem write_nd_ready_arp_unchanged {s s' : ArrayLink} {now : U64} {out out' : Slice U8} {b : Bool}
     (h : discovery.Link.write_nd_ready Mem s now out = ok (b, s', out')) :
