@@ -19,6 +19,10 @@
 //! never-reading clients cannot hold every connection (RFC 7766 section
 //! 6.2.3, RFC 1035 section 4.2.2).
 //!
+//! UDP replies are rate limited per source prefix as BIND's `rate-limit`
+//! does ([`fictionet_engine_dns::responder::rate`]): off by default, as in
+//! BIND; set [`DnsServer::rate`] to turn it on.
+//!
 //! No allocation: every buffer is the caller's.
 
 #![deny(
@@ -34,6 +38,7 @@
 )]
 
 use fictionet_engine_dns::Address as EngineAddress;
+use fictionet_engine_dns::responder::rate::{Account, RateLimit, Verdict};
 use fictionet_engine_dns::responder::stream::serve;
 use fictionet_engine_dns::responder::udp::udp_reply;
 use fictionet_engine_dns::responder::{Ask, Memory, Outcome, Server, Transport};
@@ -186,12 +191,15 @@ pub struct DnsServer<'b, M: Memory> {
     /// not on any part of one (RFC 7766 section 6.2.3: "servers SHOULD
     /// reset the idle timeout on the receipt of a full DNS message").
     pub idle_ms: u64,
+    /// Rate limiting of UDP replies per source prefix: none by default
+    /// (BIND's `responses-per-second` 0).
+    pub rate: RateLimit<&'b mut [Account]>,
 }
 
 impl<'b, M: Memory> DnsServer<'b, M> {
     /// The server for `responder` on `port`, answering on the UDP socket
     /// `udp` and the TCP sockets `tcp`, with the idle period
-    /// [`IDLE_MS_DEFAULT`].
+    /// [`IDLE_MS_DEFAULT`] and no rate limiting.
     pub const fn new(
         responder: Server<M>,
         port: u16,
@@ -204,6 +212,7 @@ impl<'b, M: Memory> DnsServer<'b, M> {
             udp,
             tcp,
             idle_ms: IDLE_MS_DEFAULT,
+            rate: RateLimit::unlimited(&mut []),
         }
     }
 
@@ -226,7 +235,7 @@ impl<'b, M: Memory> DnsServer<'b, M> {
     ) -> Polled {
         let now_ms = u64::try_from(now.total_millis()).unwrap_or(0);
         let mut replies = 0usize;
-        match self.poll_udp(addresses, sockets, buffers, ask) {
+        match self.poll_udp(now_ms, addresses, sockets, buffers, ask) {
             Polled::Done { replies: n } => replies = replies.saturating_add(n),
             missing @ Polled::Missing { .. } => return missing,
         }
@@ -241,9 +250,11 @@ impl<'b, M: Memory> DnsServer<'b, M> {
         Polled::Done { replies }
     }
 
-    /// Each datagram received: its reply sent to where it came from.
+    /// Each datagram received: its reply sent to where it came from, whole,
+    /// truncated or not at all as the rate limit at `now_ms` says.
     fn poll_udp(
         &mut self,
+        now_ms: u64,
         addresses: &[IpCidr],
         sockets: &mut SocketSet<'_>,
         buffers: &mut Buffers<'_>,
@@ -279,7 +290,23 @@ impl<'b, M: Memory> DnsServer<'b, M> {
                 Outcome::Missing { length } => return Polled::Missing { length },
                 Outcome::Dropped => {}
                 Outcome::Reply { length } => {
-                    if let Some(reply) = buffers.reply.get(..length) {
+                    let client = engine_endpoint(meta.endpoint.addr, meta.endpoint.port);
+                    let length = match self.rate.reply(&client, now_ms) {
+                        Verdict::Send => Some(length),
+                        Verdict::Drop => None,
+                        Verdict::Slip => {
+                            match self
+                                .responder
+                                .answer_truncated(datagram, buffers.reply, ask)
+                            {
+                                Outcome::Reply { length } => Some(length),
+                                Outcome::Dropped | Outcome::Missing { .. } => None,
+                            }
+                        }
+                    };
+                    if let Some(length) = length
+                        && let Some(reply) = buffers.reply.get(..length)
+                    {
                         match send_reply(socket, port, &meta, reply, own_slice) {
                             Sent::Out => replies = replies.saturating_add(1),
                             Sent::Never => {}
