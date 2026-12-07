@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import ReceiveBufferProofs
+import TcpLayer.Effect.Icmp.SentUnacknowledged
 
 /-! # `Conn::icmp_error_with_quote`, the one place proofs read it
 
@@ -94,17 +95,18 @@ private theorem outside_eq (self : conn.Conn B E)
     (outside : pos < self.incarnation.send.una ∨ self.incarnation.send.max ≤ pos) :
     icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
       ok (.Kept, self) := by
+  have notIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = false := by
+    rcases outside with below | atOrAbove
+    · have h1 : ¬ (pos ≥ self.incarnation.send.una) := not_le_of_gt below
+      simp [h1]
+    · have h2 : ¬ (pos < self.incarnation.send.max) := not_lt_of_ge atOrAbove
+      simp [h2]
   unfold icmp.Conn.icmp_error_with_quote
   rw [reading, bind_ok]
   cases said
   case Quench => exact (notQuench rfl).elim
   all_goals
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, position]
-    rcases outside with below | atOrAbove
-    · rw [ite_eq_left below]
-    · by_cases below : pos < self.incarnation.send.una
-      · rw [ite_eq_left below]
-      · rw [ite_eq_right below, ite_eq_left atOrAbove]
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, notIn]
 
 private theorem tooBig_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -115,11 +117,11 @@ private theorem tooBig_eq (self : conn.Conn B E)
     (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced) :
     icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
       ok (.Kept, reduced) := by
-  have notBelow : ¬ pos < self.incarnation.send.una := not_lt_of_ge inFlight.1
-  have notAfter : ¬ self.incarnation.send.max ≤ pos := not_le_of_gt inFlight.2
+  have isIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = true := by
+    simp [inFlight.1, inFlight.2]
   unfold icmp.Conn.icmp_error_with_quote
-  simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, position, notBelow, notAfter,
-    pathMtu]
+  simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position,
+    isIn, pathMtu]
 
 private theorem ordinary_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -129,16 +131,16 @@ private theorem ordinary_eq (self : conn.Conn B E)
     (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max) :
     icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
       ok (icmpDisposition self message v6 said) := by
-  have notBelow : ¬ pos < self.incarnation.send.una := not_lt_of_ge inFlight.1
-  have notAfter : ¬ self.incarnation.send.max ≤ pos := not_le_of_gt inFlight.2
+  have isIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = true := by
+    simp [inFlight.1, inFlight.2]
   unfold icmp.Conn.icmp_error_with_quote icmpDisposition
   rw [reading, bind_ok]
   rcases ordinary with rfl | rfl
   · cases hstate : self.incarnation.state <;> cases henabled : self.settings.reports <;>
       simp only [hstate, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        position, notBelow, notAfter]
+        sent_unacknowledged_eq, position, isIn]
   · cases henabled : self.settings.reports <;>
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, position, notBelow, notAfter]
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn]
 
 /-- `icmp_error_with_quote`, stated once: a run answers `res` exactly when
 `IcmpErrorWithQuoteRun` says so. -/
@@ -169,12 +171,15 @@ theorem icmp_error_with_quote_effect (self : conn.Conn B E)
       cases said with
       | Quench => exact (quench rfl).elim
       | TooBig mtu =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-        obtain ⟨pos, position, run⟩ := ReceiveBufferProofs.bind_ok_inv run
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq] at run
+        obtain ⟨b1, hb1, run⟩ := ReceiveBufferProofs.bind_ok_inv run
+        obtain ⟨pos, position, hb1⟩ := ReceiveBufferProofs.bind_ok_inv hb1
+        simp only [ok.injEq] at hb1
         by_cases inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max
-        · have notBelow : ¬ pos < self.incarnation.send.una := not_lt_of_ge inFlight.1
-          have notAfter : ¬ self.incarnation.send.max ≤ pos := not_le_of_gt inFlight.2
-          simp only [notBelow, notAfter, ↓reduceIte] at run
+        · have hb1T : b1 = true := by
+            rw [← hb1]; simp [inFlight.1, inFlight.2]
+          subst hb1T
+          simp only [↓reduceIte] at run
           obtain ⟨reduced, pathMtu, _⟩ := ReceiveBufferProofs.bind_ok_inv run
           rw [answer (tooBig_eq iR iM eR eM self message v6 quotedSeq total ihl reading position
             inFlight pathMtu)]
@@ -183,8 +188,9 @@ theorem icmp_error_with_quote_effect (self : conn.Conn B E)
             (fun e => by cases e) position (outsideOf pos inFlight))]
           exact .outside reading (fun e => by cases e) position (outsideOf pos inFlight)
       | Hard =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-        obtain ⟨pos, position, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq] at run
+        obtain ⟨b1, hb1, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+        obtain ⟨pos, position, _⟩ := ReceiveBufferProofs.bind_ok_inv hb1
         by_cases inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max
         · rw [answer (ordinary_eq iR iM eR eM self message v6 quotedSeq total ihl reading
             (Or.inl rfl) position inFlight)]
@@ -193,8 +199,9 @@ theorem icmp_error_with_quote_effect (self : conn.Conn B E)
             (fun e => by cases e) position (outsideOf pos inFlight))]
           exact .outside reading (fun e => by cases e) position (outsideOf pos inFlight)
       | Soft =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-        obtain ⟨pos, position, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq] at run
+        obtain ⟨b1, hb1, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+        obtain ⟨pos, position, _⟩ := ReceiveBufferProofs.bind_ok_inv hb1
         by_cases inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max
         · rw [answer (ordinary_eq iR iM eR eM self message v6 quotedSeq total ihl reading
             (Or.inr rfl) position inFlight)]

@@ -150,7 +150,7 @@ theorem report_discards_incomplete_tcp_quote
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hshort : (tcpErroredOf e).quoted.length < 8) :
-    Tcp.report mem s e = ok s ∧ icmpQuotedPair (tcpErroredOf e) = none := by
+    Tcp.report mem s e = ok { s with too_big := none } ∧ icmpQuotedPair (tcpErroredOf e) = none := by
   constructor
   · obtain ⟨bs, hbs, -, -, -⟩ := errored_bytes_spec e
     obtain ⟨quoted, hquoted, hq⟩ := errored_quoted_readback e

@@ -48,3 +48,24 @@
 - **Why** Follow Linux and avoid choosing between conflicting copies of
   overlapping octets.
 - **Goes away** No.
+
+## Path MTU lowers only on transport-validated feedback
+
+- **Does** IP does not lower an IPv4 or IPv6 path MTU estimate when an ICMP
+  Fragmentation Needed or ICMPv6 Packet Too Big arrives or when a held
+  reassembled error is released. The error is handed up to the quoted
+  transport, and IP lowers the path estimate only when a transport validates
+  the error as matching a packet it sent (TCP: the quoted sequence number lies
+  in the half-open sent-but-unacknowledged interval `[SND.UNA, SND.MAX)`;
+  UDP: an open socket matches the quoted datagram) and passes the report back
+  to `Ip::path_too_big`. IPv4 estimates remain bounded below by 68 octets,
+  IPv6 reports below 1280 octets are discarded, and feedback never increases
+  an existing path estimate.
+- **RFC 1191 sections 3 and 5, RFC 8201 section 4, RFC 5927 section 4.1**
+  Describe updating Path MTU estimates from Fragmentation Needed and Packet
+  Too Big messages and validating blind ICMP attacks at the transport layer.
+- **Kind** Departs.
+- **Why** Follow Linux (`tcp_v4_err`/`tcp_v6_err` before
+  `tcp_v4_mtu_reduced`, `__udp4_lib_err` before `ipv4_sk_update_pmtu`) so
+  forged or unmatched ICMP errors cannot lower a host's path MTU.
+- **Goes away** No.

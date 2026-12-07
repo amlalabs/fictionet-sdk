@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.TooBig
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -104,7 +105,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       TcpEffect.Tcp.takes_arrive_eq,
       hclk, bind_ok, uncurry_apply_pair, s1]
     rw [hrep, bind_ok]
-  have hnoop : Tcp.report mem s1 e = ok s1 →
+  have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →
       ((tcpErroredOf e).protocol = 6 →
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
           ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -112,11 +113,12 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
         (.Upward (.Error p e)) := by
     intro hrep unmatched
-    have harr := harr_of s1 hrep
+    let s1' : Tcp M Bf Rn Rw Ow := { s1 with too_big := none }
+    have harr := harr_of s1' hrep
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
-    obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
+    obtain ⟨hRel', hAt, hOT, hr', hrows', hnb', hdue'⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
       now eff ev hRel heff
       rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h0 => by simp [ev] at h0)
       (append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1 unmatched)
@@ -125,7 +127,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       (by simp [ev, CallsEv.up, ups])
       (by simp [ev, CallsEv.down, downs]) hreadsW hrows hnbW hdueW
     exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
-      ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h0 => by cases h0),
+      ⟨.Done, s1', harr, trivial, Or.inl ⟨[ev], ⟨hRel'.with_too_big none, rfl, hr', hrows'.with_too_big none, hnb'.with_too_big none, hdue'.with_too_big none⟩, hAt, hOT, (fun h0 => by cases h0),
         (fun _ h0 => by cases h0)⟩⟩
   by_cases hpr : e.protocol != 6#u8
   · refine hnoop (by simp only [TcpEffect.Tcp.report_eq]; simp only [hpr, ↓reduceIte]) ?_
@@ -217,15 +219,25 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
               obtain ⟨qtl, qihl, hqt_eq, quotedPathHeader⟩ :=
                 quoted_path_mtu_header orig v6 (by omega)
+              have hconn' : Tcp.connection mem { s1 with too_big := none } ends = ok o2 := by
+                simpa only [TcpEffect.Tcp.connection_eq] using hconn
               have hrep_prefix : Tcp.report mem s1 e =
                   (match o2 with
-                  | none => ok s1
+                  | none => ok { s1 with too_big := none }
                   | some at_ => do
                     let message ← fictionet_interface_datagrams.ErroredSharedASliceU8.message e
                     let (o3, row_mut_back) ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_
                     match o3 with
-                    | none => ok { s1 with rows := row_mut_back none }
+                    | none => ok { s1 with rows := row_mut_back none, too_big := none }
                     | some row => do
+                      let b1 ← fictionet_interface_datagrams.IcmpMessage.too_big message v6
+                      let b2 ← icmp.Conn.sent_unacknowledged
+                        mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                        mem.coreconvertAsRefSelf_RunsSliceRunInst
+                        mem.coreconvertAsMutSelf_RunsSliceRunInst
+                        row qseq
+                      let o4 ← if b1 && b2 then fictionet_interface_datagrams.ErroredSharedASliceU8.too_big e else ok none
                       let (effect, row1) ← icmp.Conn.icmp_error_with_quote
                         mem.coreconvertAsRefSelf_BufferSliceU8Inst
                         mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -243,8 +255,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             row1
                         else ok row1
                       if row2.reports.pending then
-                        ok { s1 with rows := row_mut_back (some row2), reports_owed := true }
-                      else ok { s1 with rows := row_mut_back (some row2) }) := by
+                        ok { s1 with rows := row_mut_back (some row2), reports_owed := true, too_big := o4 }
+                      else ok { s1 with rows := row_mut_back (some row2), too_big := o4 }) := by
                 simp only [TcpEffect.Tcp.report_eq]
                 simp only [lift, bind_ok] at hi7_eq hi13_eq hqseq_eq hqt_eq
                 obtain ⟨v1, h1, hi7_eq⟩ := TcpLayerScoreboard.bind_ok_inv hi7_eq
@@ -257,9 +269,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                 obtain rfl := ok_inj hqseq_eq
                 cases net <;>
                 · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
-                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b hconn hqt_eq ⊢
+                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b hconn' hqt_eq ⊢
                   simp only [hv6b, Bool.false_eq_true, ↓reduceIte, hqt_eq, bind_ok, uncurry_apply_pair,
-                    hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn]
+                    hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn']
                   cases o2 <;> rfl
               have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
                 rw [← hbs_read]
@@ -307,13 +319,32 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row msg v6 qseq qtl qihl huna_lt
+                let pos_tb := TcpEffect.liftSeq row.incarnation.send.una qseq
+                have hsu : icmp.Conn.sent_unacknowledged
+                    mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                    mem.coreconvertAsRefSelf_RunsSliceRunInst
+                    mem.coreconvertAsMutSelf_RunsSliceRunInst
+                    row qseq = ok ((pos_tb >= row.incarnation.send.una) && (pos_tb < row.incarnation.send.max)) := by
+                  rw [TcpEffect.sent_unacknowledged_eq, TcpEffect.lift_seq_eq, bind_ok]
+                obtain ⟨tb_full, htb_full⟩ := DatagramsEffect.errored_too_big_total e
+                let tb : Option fictionet_interface_datagrams.TooBig :=
+                  if DatagramsEffect.isTooBigMessage msg v6 && ((pos_tb >= row.incarnation.send.una) && (pos_tb < row.incarnation.send.max))
+                  then tb_full else none
+                have htb_step : (if DatagramsEffect.isTooBigMessage msg v6 && ((pos_tb >= row.incarnation.send.una) && (pos_tb < row.incarnation.send.max))
+                    then fictionet_interface_datagrams.ErroredSharedASliceU8.too_big e else ok none) = ok tb := by
+                  dsimp only [tb]
+                  split
+                  · exact htb_full
+                  · rfl
                 rw [hmsg, bind_ok, show s1.rows = s.rows from rfl, hrmut, bind_ok] at hrep_prefix
-                simp only [uncurry_apply_pair, hicmp, bind_ok] at hrep_prefix
+                simp only [uncurry_apply_pair, DatagramsEffect.icmp_message_too_big_eq, bind_ok,
+                  hsu, htb_step, hicmp] at hrep_prefix
                 rcases hcases with ⟨heffect, hrow1, hignored⟩ | hcases
                 · simp only [heffect, hrow1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hrep_prefix
                   let s' : Tcp M Bf Rn Rw Ow :=
-                    if row.reports.pending then { s1 with rows := row_mut_back (some row), reports_owed := true }
-                    else { s1 with rows := row_mut_back (some row) }
+                    if row.reports.pending then { s1 with rows := row_mut_back (some row), reports_owed := true, too_big := tb }
+                    else { s1 with rows := row_mut_back (some row), too_big := tb }
                   have hrep_ok : Tcp.report mem s1 e = ok s' := by
                     dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                   refine arrive_icmp_matched_quiet
@@ -354,7 +385,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         let closed : conn.Conn Bf Rn :=
                           { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
                             incarnation.cold_mask := mask }
-                        let writeback : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some closed) }
+                        let writeback : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some closed), too_big := tb }
                         let final : Tcp M Bf Rn Rw Ow :=
                           if closed.reports.pending then { writeback with reports_owed := true } else writeback
                         have reportRun : Tcp.report mem s1 e = ok final := by
@@ -436,7 +467,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
                             incarnation.cold_mask := mask }
                         let writeback : Tcp M Bf Rn Rw Ow :=
-                          { s1 with rows := row_mut_back (some listener) }
+                          { s1 with rows := row_mut_back (some listener), too_big := tb }
                         have reportRun : Tcp.report mem s1 e = ok
                             (if listener.reports.pending then { writeback with reports_owed := true }
                               else writeback) := by
@@ -587,16 +618,16 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         exact nq (by rcases ordinary with hs | hs <;> simp [hs])
                       have keptRun (r : conn.Conn Bf Rn) (shape : row1 = r) :
                           Tcp.report mem s1 e = ok (if r.reports.pending then
-                            { s1 with rows := row_mut_back (some r), reports_owed := true }
-                            else { s1 with rows := row_mut_back (some r) }) := by
+                            { s1 with rows := row_mut_back (some r), reports_owed := true, too_big := tb }
+                            else { s1 with rows := row_mut_back (some r), too_big := tb }) := by
                         simp only [heffect, shape, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hrep_prefix
                         cases hp : r.reports.pending <;>
                           simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                       cases settings : row.settings.reports
                       · let r : conn.Conn Bf Rn := { row with changed := true, incarnation.soft_error := some msg }
                         let s' : Tcp M Bf Rn Rw Ow := if r.reports.pending then
-                          { s1 with rows := row_mut_back (some r), reports_owed := true }
-                          else { s1 with rows := row_mut_back (some r) }
+                          { s1 with rows := row_mut_back (some r), reports_owed := true, too_big := tb }
+                          else { s1 with rows := row_mut_back (some r), too_big := tb }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [s']; split <;> rfl)
@@ -611,7 +642,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           fun j => by dsimp [s']; split <;> exact (hback_of r).2 j⟩
                       · let r : conn.Conn Bf Rn :=
                           { row with changed := true, reports := notice, incarnation.soft_error := some msg }
-                        let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true }
+                        let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true, too_big := tb }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         have hrep : Tcp.report mem s1 e = ok s' := keptRun r shape
                         refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel hreadsW hrows hnbW hdueW heff
@@ -642,8 +673,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
                       let final : Tcp M Bf Rn Rw Ow :=
                         if row.reports.pending then
-                          { s1 with rows := row_mut_back (some row1), reports_owed := true }
-                        else { s1 with rows := row_mut_back (some row1) }
+                          { s1 with rows := row_mut_back (some row1), reports_owed := true, too_big := tb }
+                        else { s1 with rows := row_mut_back (some row1), too_big := tb }
                       have reportRun : Tcp.report mem s1 e = ok final := by
                         simp only [effectKept, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
                           ↓reduceIte, nativeEffect.2.1] at hrep_prefix
@@ -729,7 +760,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       · exact arrive_icmp_too_big_records now eff p e hRel hreadsW hrows hnbW hdueW hrec heff
                           harr_of hproto6 at_ row reduced row1 row_mut_back hslot hft hqpair_row qseq hqseq_spec
                           msg hmsg hback_of mtu qtl qihl pos hlift huna_le hpos_lt hreading path capped
-                          legacyQuote selectedIPv4 reportRun selectedFamily originalComplete controlBounds below
+                          legacyQuote selectedIPv4 tb reportRun selectedFamily originalComplete controlBounds below
 
 #print axioms arrive_icmp_records
 

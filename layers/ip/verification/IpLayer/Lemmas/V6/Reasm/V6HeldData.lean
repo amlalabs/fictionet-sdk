@@ -60,20 +60,15 @@ structure V6HeldStoredData
       (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧
       ReadUp6 u (.upward (.transport pr rec6)) ∧
       (∀ pr' dg', u = .Upward (.Transport pr' dg') →
-        wire dg'.packet.val = wire unit.val ∧ dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max) ∧
-          V6ReleasedKeeps unit) ∨
+        wire dg'.packet.val = wire unit.val ∧ dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
     (∃ pos out pr x,
       Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
       ReadUp6 u (.upward out) ∧
-      (∀ (q : Whole.State) now st st' sent6 sent6Frag,
-        (match x with
-         | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
-             mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
-         | _ => st' = st) →
+      (∀ (q : Whole.State) now st sent6 sent6Frag,
         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-          (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
-      V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
+          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+      Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Stored : ReasmV6Stored protocol (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 

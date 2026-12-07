@@ -15,7 +15,6 @@ public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
@@ -180,32 +179,10 @@ def v4.icmp
           if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
           then ok (fictionet_core.layer.Arrival.Done, host2)
           else
-            let (host3, arrived1) ←
-              if kind = 3#u8
-              then
-                if code = 4#u8
-                then
-                  do
-                  let (c, b) ←
-                    match arrived.cast with
-                    | v4.Cast4.Ours => ok (v4.Cast4.Ours, true)
-                    | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
-                    | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
-                    | v4.Cast4.Not => ok (v4.Cast4.Not, false)
-                    | v4.Cast4.Acquiring => ok (v4.Cast4.Acquiring, false)
-                  let h1 ←
-                    if b
-                    then
-                      v4.fragmentation_needed memoryMemoryInst host2
-                        h.destination message
-                    else ok host2
-                  ok (h1, { arrived with cast := c })
-                else ok (host2, arrived)
-              else ok (host2, arrived)
-            let o1 ← v4.quoted memoryMemoryInst host3 h arrived1 d
+            let o1 ← v4.quoted memoryMemoryInst host2 h arrived d
             match o1 with
-            | none => ok (fictionet_core.layer.Arrival.Done, host3)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host3)
+            | none => ok (fictionet_core.layer.Arrival.Done, host2)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host2)
 
 /-- [fictionet_layer_ip::v4::deliver]:
     Source: 'layers/ip/src/v4.rs' -/

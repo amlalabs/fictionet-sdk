@@ -352,79 +352,11 @@ theorem v6_held_icmp_dispatch (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
       by_cases hk : k < 128#u8 <;> simp [hk]
     | _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
-/-- What `v6.released` does to a host when the transports are done with the
-reassembled `ICMPv6` message `x` in `unit`: the Path MTU entries become `t`,
-within their bounds; a Packet Too Big changes the PMTU records as
-`TooBigReceived6` allows at the host's clock (RFC 8201 4, 5.2), anything else
-leaves them. -/
-def V6Released (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (unit : Slice U8) (x : Icmp6Message) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State), IpInv0 mem c e4 e6 g4 g6 s q →
-    ∃ t : Pmtu6Snapshot P6,
-      v6.released mem s.host unit = ok { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } ∧
-      Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
-        q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val) ∧
-      (match x with
-       | .packetTooBig mtu' q0 => ∀ sent,
-           cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths s.host.now.val (Whole.key6 q0) mtu'.toNat sent
-             { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }
-       | _ => t.arena = s.host.pmtu6 ∧ t.learned = s.host.has_pmtu6 ∧
-           IpLayerPmtu.pmtuPaths t.val = q.paths.paths)
-
-/-- `v6.released` leaves every host as it is for `unit` (a datagram for a
-transport). -/
-def V6ReleasedKeeps (unit : Slice U8) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), v6.released mem host unit = ok host
-
 /-- The `ICMPv6` message at `pos` of the packet `p` has no error and reads as
 `x` (RFC 4443 2.3, 2.4). -/
 def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
   icmp6Meaning (slice p pos (limit6 p - pos)) = some x ∧
   ∀ e, ¬ Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p pos (limit6 p - pos)) e
-
-/-- `v6.released` on a unit whose `ICMPv6` message at `at_` reads as `om`: a
-Packet Too Big goes to `v6.too_big` with the host's clock, anything else
-leaves the host as it is. -/
-theorem v6_released_icmp_dispatch
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (unit : Slice U8)
-    (om : Option fictionet_proto_ip.icmp.Message)
-    (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
-    (htail : h.tail = .Upper v6.ICMP6 at_)
-    (hnot_gt32 : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX)
-    (hom : v6.message_of h at_ unit = ok om) :
-    v6.released mem host unit =
-      match (generalizing := false) om with
-      | some (.V6PacketTooBig mtu) => v6.too_big mem host host.now mtu unit at_ h.end
-      | _ => ok host := by
-  rcases h with ⟨end_, tail, field_, src_, dst_⟩
-  dsimp only at htail hnot_gt32; subst htail
-  unfold v6.released
-  conv_lhs =>
-    rw [hdec, bind_ok]; dsimp only
-    rw [show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl, bind_ok,
-      show (v6.ICMP6 != v6.ICMP6) = false by simp, v6_if_f (by simpa using hnot_gt32), hom, bind_ok]
-  cases om with
-  | none => rfl
-  | some msg => cases msg <;> rfl
-
-/-- `v6.released` leaves the host as it is for a unit whose upper layer is
-not `ICMPv6`. -/
-theorem v6_released_transport
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize) (unit : Slice U8)
-    (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
-    (htail : h.tail = .Upper pr at_) (hpr : pr ≠ v6.ICMP6) :
-    v6.released mem host unit = ok host := by
-  rcases h with ⟨end_, tail, field_, src_, dst_⟩
-  dsimp only at htail; subst htail
-  unfold v6.released
-  rw [hdec, bind_ok]; dsimp only
-  rw [show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl, bind_ok,
-    show (pr != v6.ICMP6) = true by simp [hpr]]
-  rfl
 
 private theorem reasm_walkOptions_soft_only (cfg : Ipv6Config) (isHbh : Bool) (hStart pl : Nat) :
     ∀ (n pos : Nat) (bs : Bytes), bs.length ≤ n →

@@ -143,6 +143,7 @@ public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
+public import FictionetLayerIp.Groups.v4_lower_path_loop
 public import FictionetLayerIp.Groups.Ip_set_acquiring4
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.v6_cut
@@ -160,11 +161,8 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.Ip_unreachable
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v6_refused
-public import FictionetLayerIp.Groups.v6_too_big
-public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v4_report
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
@@ -177,6 +175,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpShar
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_9e62381a1c223c84
 public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
+public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v4_specific
 public import FictionetLayerIp.Groups.v4_Arrived

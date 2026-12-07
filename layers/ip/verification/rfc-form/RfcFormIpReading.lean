@@ -130,6 +130,7 @@ def ipHostChoices : Whole.Choices where
   dropPartialOverlap4 := true
   jumbograms6 := false
   tickMs := 100
+  transportValidatedPmtu := true
 
 /-- A translated `IpSend` with payload octets, read as `rfc/ip`'s `Send`. -/
 def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) : Send where

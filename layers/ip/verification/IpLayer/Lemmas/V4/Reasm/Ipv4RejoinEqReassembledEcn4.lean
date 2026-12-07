@@ -311,9 +311,6 @@ def V4HeldData.releasedState
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) : Whole.State :=
-  { q with
-    reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none
-    pmtu4 := if v4Protocol (wire hd.unit.val) = 1 then
-      q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast) else q.pmtu4 }
+  { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
 
 end IpLayerV4

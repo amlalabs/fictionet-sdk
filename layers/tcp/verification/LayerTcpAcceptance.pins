@@ -294,7 +294,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.take_dispatch_rfc
-statement 1111216265
+statement 706802434
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 framework Pool PoolProofs.Lawful 18166132196017193502

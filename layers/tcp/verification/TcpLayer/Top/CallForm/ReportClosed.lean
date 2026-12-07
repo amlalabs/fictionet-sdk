@@ -169,7 +169,7 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    Tcp.report mem s e = ok s := by
+    Tcp.report mem s e = ok { s with too_big := none } := by
   simp only [TcpEffect.Tcp.report_eq]
   by_cases hproto : e.protocol != 6#u8
   · simp only [hproto, ↓reduceIte]
@@ -264,7 +264,7 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
              obtain ⟨s5, hs5, -⟩ := ok_of_spec
                (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b6) 8#i32 (by decide) (by decide))
              simp only [hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok]
-             have hconn : ∀ e_ends : conn.Ends, Tcp.connection mem s e_ends = ok none := fun e_ends => by
+             have hconn : ∀ e_ends : conn.Ends, Tcp.connection mem { s with too_big := none } e_ends = ok none := fun e_ends => by
                simp only [TcpEffect.Tcp.connection_eq]
                rw [hcl.1, bind_ok]
                exact connection_loop_closed hRows s.rows n hcl e_ends n.val 0#usize (by simp)

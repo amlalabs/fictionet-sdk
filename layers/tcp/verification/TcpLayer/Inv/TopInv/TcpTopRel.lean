@@ -580,4 +580,63 @@ theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
           r.2 ≤ row.send.max.val :=
   TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) (hrows.slot_wf i row hslot).sack_board
 
+/-- Replacing `s.too_big` leaves `ClockInv` unchanged. -/
+theorem ClockInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    (h : ClockInv mem laws receiveBytes key s l)
+    (tb : Option fictionet_interface_datagrams.TooBig) :
+    ClockInv mem laws receiveBytes key { s with too_big := tb } l := by
+  cases h; constructor <;> assumption
+
+/-- Replacing `s.too_big` leaves `HostQueueInv` unchanged. -/
+theorem HostQueueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    (h : HostQueueInv mem laws s l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    HostQueueInv mem laws { s with too_big := tb } l := by
+  cases h; constructor <;> assumption
+
+/-- Replacing `s.too_big` leaves `RowsBody` unchanged. -/
+theorem RowsBody.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsBody mem laws config key s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsBody mem laws config key { s with too_big := tb } cs l := by
+  cases h; constructor <;> assumption
+
+/-- Replacing `s.too_big` leaves `RowsInv` unchanged. -/
+theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsInv mem laws config key s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsInv mem laws config key { s with too_big := tb } cs l :=
+  { toRowsBody := h.toRowsBody.with_too_big tb, gen_mono := h.gen_mono }
+
+/-- Replacing `s.too_big` leaves `NotBeforeInv` unchanged. -/
+theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)}
+    (h : NotBeforeInv mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    NotBeforeInv mem laws { s with too_big := tb } cs l := by
+  cases h; constructor <;> assumption
+
+/-- Replacing `s.too_big` leaves `DueInv` unchanged. -/
+theorem DueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)}
+    (h : DueInv mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    DueInv mem laws { s with too_big := tb } cs l := by
+  cases h; constructor <;> assumption
+
+/-- Replacing `s.too_big` leaves `TcpTopRel` unchanged. -/
+theorem TcpTopInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hRel : TcpTopInv mem laws config key s l h)
+    (tb : Option fictionet_interface_datagrams.TooBig) :
+    TcpTopInv mem laws config key { s with too_big := tb } l h := by
+  obtain ⟨hk, hc, hq, ⟨cs, hr, hro, hnb, hdu⟩, hnwc, hnrc, hof⟩ := hRel
+  exact ⟨hk, hc.with_too_big tb, hq.with_too_big tb,
+    ⟨cs, hr, hro.with_too_big tb, hnb.with_too_big tb, hdu.with_too_big tb⟩, hnwc, hnrc, hof⟩
+
 end TcpLayerTopInv

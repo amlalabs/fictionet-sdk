@@ -1,19 +1,28 @@
 //! IPv6 Path MTU Discovery (RFC 8201): a path starts at the link's MTU, a
-//! Packet Too Big lowers it for its path and never raises it, one below
-//! 1280 octets is discarded, echo replies follow the path's PMTU, and an
-//! owed reply that outgrew its path is dropped. A Packet Too Big that came
-//! in fragments lowers its path whether or not a transport takes it.
+//! Packet Too Big a transport takes lowers it for its path and never raises
+//! it, one below 1280 octets is discarded, echo replies follow the path's
+//! PMTU, and an owed reply that outgrew its path is dropped. A Packet Too
+//! Big no transport takes changes no path.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Sending, Takes};
-use fictionet_interface_datagrams::IpSend;
+use fictionet_interface_datagrams::{IpSend, Up, Upward};
 use fictionet_interface_packets::{IpInput, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
     NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout, pmtu6_slot,
 };
 use fictionet_proto_ip::{icmp, ipv6};
+
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &fictionet_layer_ip::Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
 
 struct Heap;
 
@@ -154,6 +163,25 @@ fn arrive(ip: &mut Ip<Heap>, now: u64, p: &[u8]) -> bool {
     )
 }
 
+/// `p` arrives at `now`, and a transport takes what IP hands up as about
+/// a packet it sent: IP learns the path a Packet Too Big in it reports.
+fn taken(ip: &mut Ip<Heap>, now: u64, p: &[u8]) -> bool {
+    let arrival = ip.arrive(
+        now,
+        ToIp::Packet(IpInput::Ipv6 {
+            bytes: p,
+            multicast: false,
+        }),
+    );
+    let Arrival::Up(record) = arrival else {
+        return false;
+    };
+    if let Some(t) = report(&record) {
+        ip.path_too_big(now, t);
+    }
+    true
+}
+
 #[test]
 fn a_path_starts_at_the_link_mtu() {
     let ip = build();
@@ -166,7 +194,7 @@ fn a_path_starts_at_the_link_mtu() {
 #[test]
 fn packet_too_big_lowers_its_path_only() {
     let mut ip = build();
-    assert!(arrive(&mut ip, 10, &too_big(PEER6, 1400)));
+    assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(fits(&ip, PEER6, 1360));
     assert!(!fits(&ip, PEER6, 1361));
@@ -182,15 +210,15 @@ fn packet_too_big_lowers_its_path_only() {
 #[test]
 fn packet_too_big_never_raises_and_below_1280_is_discarded() {
     let mut ip = build();
-    assert!(arrive(&mut ip, 10, &too_big(PEER6, 1400)));
+    assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
     // RFC 8201 4: "A node must not increase its estimate of the Path MTU in
     // response to the contents of a Packet Too Big message."
-    assert!(arrive(&mut ip, 20, &too_big(PEER6, 1450)));
+    assert!(taken(&mut ip, 20, &too_big(PEER6, 1450)));
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     // RFC 8201 4: a report below the minimum link MTU is discarded.
-    assert!(!arrive(&mut ip, 30, &too_big(PEER6, 1000)));
+    assert!(!taken(&mut ip, 30, &too_big(PEER6, 1000)));
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
-    assert!(arrive(&mut ip, 40, &too_big(PEER6, 1280)));
+    assert!(taken(&mut ip, 40, &too_big(PEER6, 1280)));
     assert_eq!(ip.host.payload_max6(PEER6), 1240);
     assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 40);
 }
@@ -216,7 +244,7 @@ fn echo_replies_follow_the_path_mtu() {
     let mut out = vec![0u8; first.len];
     ip.emit(10, &mut out);
     assert!(ip.prepare(10).is_none());
-    assert!(arrive(&mut ip, 20, &too_big(PEER6, 1400)));
+    assert!(taken(&mut ip, 20, &too_big(PEER6, 1400)));
     let _ = arrive(&mut ip, 30, &echo_request(1400));
     assert!(
         ip.prepare(30).is_none(),
@@ -230,7 +258,7 @@ fn echo_replies_follow_the_path_mtu() {
 fn an_owed_reply_that_outgrew_its_path_is_dropped() {
     let mut ip = build();
     let _ = arrive(&mut ip, 10, &echo_request(1400));
-    assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
+    assert!(taken(&mut ip, 20, &too_big(PEER6, 1300)));
     assert!(ip.prepare(30).is_none());
     assert_eq!(ip.host.icmp.len, 0);
     // The drop happened at 30: the clock follows it.
@@ -238,19 +266,19 @@ fn an_owed_reply_that_outgrew_its_path_is_dropped() {
 }
 
 #[test]
-fn packet_too_big_quoting_no_transport_lowers_its_path() {
+fn packet_too_big_quoting_no_transport_changes_no_path() {
     let mut ip = build();
-    // RFC 8201 4: the estimate of the relevant path falls whatever upper
-    // layer the quoted packet carries, here ICMPv6, which no transport takes.
-    assert!(!arrive(&mut ip, 10, &too_big_quoting(PEER6, 1400, 58)));
-    assert_eq!(ip.host.payload_max6(PEER6), 1360);
+    // A Packet Too Big quoting ICMPv6 goes to no transport, so it changes
+    // no path.
+    assert!(!taken(&mut ip, 10, &too_big_quoting(PEER6, 1400, 58)));
+    assert_eq!(ip.host.payload_max6(PEER6), 1460);
 }
 
 #[test]
 fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
     let mut ip = build();
     let _ = arrive(&mut ip, 10, &echo_request(1400));
-    assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
+    assert!(taken(&mut ip, 20, &too_big(PEER6, 1300)));
     let _ = arrive(&mut ip, 30, &echo_request(1200));
     assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
     // The queue is full, but its head outgrew its path: it is dropped, and
@@ -301,15 +329,11 @@ fn hold_too_big(ip: &mut Ip<Heap>, now: u64, mtu: u32) {
 }
 
 #[test]
-fn a_held_packet_too_big_that_is_dropped_lowers_its_path() {
+fn a_held_packet_too_big_no_transport_took_changes_no_path() {
     let mut ip = build();
     hold_too_big(&mut ip, 20, 1400);
-    // Let go without being taken: the node still received the message
-    // (RFC 8201 4).
     ip.release(20, None);
-    assert_eq!(ip.host.payload_max6(PEER6), 1360);
-    assert!(!fits(&ip, PEER6, 1361));
-    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 20);
+    assert_eq!(ip.host.payload_max6(PEER6), 1460);
 }
 
 #[test]
@@ -317,7 +341,10 @@ fn a_held_packet_too_big_that_is_taken_lowers_its_path() {
     let mut ip = build();
     hold_too_big(&mut ip, 20, 1400);
     assert!(ip.held().is_some(), "an error for the transport it quotes");
+    let report = ip.held().and_then(|r| report(&r)).unwrap();
+    ip.path_too_big(20, report);
     ip.release(20, None);
+    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 20);
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(!fits(&ip, PEER6, 1361));
 }
@@ -357,13 +384,13 @@ fn path_mtu_buckets_use_the_selected_capacity() {
     let mut limits = Limits::new(1500, 1504);
     limits.path_mtu_entries = (2, 2);
     let mut ip = build_with(limits);
-    assert!(arrive(&mut ip, 10, &too_big(PEER6, 1400)));
+    assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
     assert!(fits(&ip, PEER6 + 1, 1460));
     assert!(fits(&ip, PEER6 + 2, 1360));
     assert!(!fits(&ip, PEER6 + 2, 1361));
 
     limits.path_mtu_entries = (0, 0);
     let mut without_cache = build_with(limits);
-    assert!(arrive(&mut without_cache, 10, &too_big(PEER6, 1400)));
+    assert!(taken(&mut without_cache, 10, &too_big(PEER6, 1400)));
     assert!(fits(&without_cache, PEER6, 1460));
 }

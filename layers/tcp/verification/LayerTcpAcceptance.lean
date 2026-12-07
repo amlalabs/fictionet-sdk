@@ -1228,6 +1228,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   built := emptyBuilt
   reports_owed := false
   advice_owed := false
+  too_big := none
   deferred_mask := 0#u8
   deferred_at := seq.FAR
   clock := 0#u64
@@ -1600,7 +1601,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 6384222164328336090)
+  (pin := 10315385019974066982)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -4096,6 +4097,7 @@ def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
     built := emptyBuilt,
     reports_owed := false,
     advice_owed := false,
+    too_big := none,
     deferred_mask := 0#u8,
     deferred_at := seq.FAR,
     clock := 0#u64 }

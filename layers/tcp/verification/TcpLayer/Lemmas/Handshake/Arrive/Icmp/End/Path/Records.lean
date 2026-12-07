@@ -681,6 +681,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced row1 : conn.Conn Bf Rn)
     (row_mut_back : Option (conn.Conn Bf Rn) → Rw)
+    (tb : Option fictionet_interface_datagrams.TooBig)
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -693,8 +694,8 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
       if row.reports.pending then
         { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
-          rows := row_mut_back (some row1), reports_owed := true }
-      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }))
+          rows := row_mut_back (some row1), reports_owed := true, too_big := tb }
+      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1), too_big := tb }))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
     (hproto6 : (tcpErroredOf e).protocol = 6)
@@ -737,7 +738,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
     htotal_read hihl_read hpmtu_run noCut
     (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
-      row_mut_back capped hback)
+      row_mut_back tb capped hback)
 
 #print axioms rowRecords_of_path_cut
 

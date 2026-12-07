@@ -9,7 +9,6 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_too_big
 public import FictionetLayerIp.Groups.v6_message_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -80,7 +79,7 @@ def v6.echo_whole
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
   :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
@@ -104,8 +103,7 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => ok host
     | fictionet_proto_ip.icmp.Message.V4InformationReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
-      v6.too_big memoryMemoryInst host now mtu d «at» h.end
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>

@@ -1,4 +1,4 @@
-import FictionetInterfaceDatagrams.Groups.IcmpMessage
+import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_message
 import DatagramsInterface.Effect.Octet
 
 /-! # `Errored.message`, the one place proofs read it

@@ -98,7 +98,7 @@ structure Answer4ResponseFields (cfg : HostConfig) (ch : Choices) (now : Nat) (s
         RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
     | .toTransport _ (.destinationUnreachable c nextMtu q) =>
         owe = [] ∧
-        if c.toNat = 4 then
+        if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
           TooBigReceived4 cfg st now (key4 q) ((nextMtu.map BitVec.toNat).getD 0)
             (FictionetSpec.Ip.v4TotalLength q) (FictionetSpec.Ip.v4HeaderLen q) st'
         else st' = st
@@ -140,7 +140,7 @@ theorem Answer4ResponseFields.spec {cfg : HostConfig} {ch : Choices} {now : Nat}
                 RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
             | .toTransport _ (.destinationUnreachable c nextMtu q) =>
                 owe = [] ∧
-                if c.toNat = 4 then
+                if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
                   TooBigReceived4 cfg st now (key4 q) ((nextMtu.map BitVec.toNat).getD 0)
                     (FictionetSpec.Ip.v4TotalLength q) (FictionetSpec.Ip.v4HeaderLen q) st'
                 else st' = st

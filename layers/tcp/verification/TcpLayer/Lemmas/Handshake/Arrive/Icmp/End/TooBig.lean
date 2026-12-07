@@ -150,11 +150,13 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
     (selectedIPv4 : (tcpErroredOf e).ipv6 = false → quotedNetworkIpv6 row.ends.network = false)
+    (tb : Option fictionet_interface_datagrams.TooBig)
     (hreport : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok
       (if row.reports.pending then
         { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
-          rows := row_mut_back (some row1), reports_owed := true }
-      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }))
+          rows := row_mut_back (some row1), reports_owed := true, too_big := tb }
+      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+        rows := row_mut_back (some row1), too_big := tb }))
     (selectedFamily : quotedNetworkIpv6 row.ends.network = (tcpErroredOf e).ipv6)
     (originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length)
     (controlBounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
@@ -175,8 +177,9 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   let final : Tcp M Bf Rn Rw Ow :=
     if row.reports.pending then
       { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
-        rows := row_mut_back (some row1), reports_owed := true }
-    else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }
+        rows := row_mut_back (some row1), reports_owed := true, too_big := tb }
+    else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+      rows := row_mut_back (some row1), too_big := tb }
   have reportRun : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok final := hreport
   have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
       TcpLayerTopRowPath.RowPathCong row1 inc := by
@@ -2001,7 +2004,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (fun recordId present => (TcpLayerTopFrameHost.names_after step recordId).mp present)
         (logSplit ▸ postRel) batchReads (logSplit ▸ postRows)
         (onTime recoverable)
-  · exact arrive_icmp_no_reduce_branch now eff p e at_ row reduced row1 row_mut_back
+  · exact arrive_icmp_no_reduce_branch now eff p e at_ row reduced row1 row_mut_back tb
       msg v6 mtu qseq pos qtl qihl hRel hreadsW hrows hnbW hdueW hrec heff
       (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
       selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt

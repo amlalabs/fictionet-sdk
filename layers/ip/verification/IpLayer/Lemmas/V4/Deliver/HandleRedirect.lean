@@ -615,256 +615,171 @@ theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
     simp [List.getElem?_take, List.getElem?_drop]
   rw [hread, Nat.mod_eq_of_lt (u32_lt x)]
 
-/-- Learning from an ICMPv4 report changes exactly the tagged path cache.
-The packet surrounding this message establishes whether the report is used. -/
-theorem fragmentation_needed_observed
+private theorem lower_path_unicast_eq
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (dst : U32) (t : fictionet_interface_datagrams.TooBig)
+    (total headerLen : U16)
+    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
+    (hq : t.quoted = (total, headerLen)) :
+    v4.lower_path mem h dst t =
+      (if (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = true then ok h
+       else do
+         let announced ← lift (UScalar.cast .U16 t.mtu)
+         if announced = 0#u16 then do
+           let i ← Host.payload_max4 mem h dst
+           let i1 ← lift (UScalar.cast .U32 v4.HEADER)
+           let estimate ← i + i1
+           let i2 ← lift (core.convert.num.FromU32U16.from total)
+           let corrected ←
+             if i2 ≥ estimate then ok (core.num.U16.saturating_sub total headerLen)
+             else ok total
+           v4.lower_path_loop mem h dst corrected
+             (Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16, 1492#u16, 1006#u16, 508#u16, 296#u16])
+             0#usize
+         else if announced < total then do
+           let i ← lift (core.cmp.impls.OrdU16.max announced 68#u16)
+           Host.lower_pmtu4 mem h dst i
+         else ok h) := by
+  unfold v4.lower_path
+  rw [unicast4_native dst, bind_ok, ite_eq_left (decide_eq_true huni), hq]
+  rfl
+
+/-- Lowering an IPv4 path estimate from a transport-validated `TooBig` report
+changes only the IPv4 path MTU table, matches `Pmtu4Cache.learn` for unicast
+destinations, preserves the 68-octet floor, and never raises an existing estimate. -/
+theorem lower_path_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (localAddr : U32)
-    (msg : Slice U8) (hlen : 8 ≤ msg.length) (link : Nat)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32)
+    (t : fictionet_interface_datagrams.TooBig) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
     (hpayload : h.payload_max.1.val = link - 20)
     (entries : Slice PathMtu4) (view : IpLayerPmtu.Pmtu4View mem h entries)
     (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
     ∃ (p : P4) (learned : Bool) (updated : Slice PathMtu4),
-      v4.fragmentation_needed mem h localAddr msg = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
+      v4.lower_path mem h dst t = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
       IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
       IpLayerPmtu.ipv4CacheOf updated h.path_mtu_entries.1.val =
-        (let q := (wire msg.val).drop 8
-         let dst := addr4 (destination4 q)
-         if (quotedProtocol4 q).isSome = true ∧ source4 q = natBytes 4 localAddr.val ∧
-             dst.toNat / 2 ^ 24 ≠ 0 ∧ dst.toNat / 2 ^ 24 ≠ 127 ∧ dst.toNat / 2 ^ 28 < 14
-         then (IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val).learn link dst
-           (be16 (wire msg.val) 6) (v4TotalLength q) (v4HeaderLen q)
+        (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+         then (IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val).learn link dst.bv
+           (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
          else IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val) ∧
       ∀ row ∈ updated.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
-  unfold v4.fragmentation_needed
-  obtain ⟨q, hq, eq, qlen⟩ := ok_of_spec (show
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
-        msg { start := 8#usize } ⦃ sl => sl.val = msg.val.drop 8 ∧ sl.length = msg.length - 8 ⦄ by
-    step as ⟨sl, eq, len⟩; exact ⟨eq, len⟩)
-  rw [hq, bind_ok]
-  let w := wire q.val
-  have w_eq : w = (wire msg.val).drop 8 := by rw [show w = wire q.val from rfl, eq, wire_drop]
-  have w_len : w.length = q.length := by simp [w, Slice.length]
-  have hbyte : ∀ i (hi : i < q.length),
-      byteAt w i = (q.val[i]'(by simpa [Slice.length] using hi)).val := by
-    intro i hi
-    exact byteAt_wire q.val i (by simpa [Slice.length] using hi)
-  dsimp only
-  rw [← w_eq]
-  obtain ⟨oq, run, read⟩ := ok_of_spec (Ipv4Rejoin.ipv4_quoted q)
-  rw [run, bind_ok]
-  cases oq with
-  | none =>
-    have absent : quotedProtocol4 w = none := by
-      unfold quotedProtocol4
-      apply ite_eq_right
-      intro ⟨long, version, ihl, fits⟩
-      change quotedProtocol w = none ∨ q.length < v4HeaderLen w at read
-      rcases read with hn | short
-      · rw [quotedProtocol, ite_eq_left ⟨long, version, ihl⟩] at hn
-        cases hn
-      · exact (Nat.not_lt_of_ge (by rw [← w_len]; exact fits)) short
-    exact ⟨h.pmtu4, h.has_pmtu4, entries, rfl, view, by simp [absent], floor⟩
-  | some original =>
-    change quotedProtocol w = some original.protocol.val ∧
-      original.header_len.val = v4HeaderLen w ∧ v4HeaderLen w ≤ q.length at read
-    have fields : 20 ≤ w.length ∧ v4Version w = 4 ∧ 5 ≤ v4Ihl w := by
-      unfold quotedProtocol at read
-      split at read
-      · assumption
-      · cases read.1
-    have parse : (quotedProtocol4 w).isSome = true := by
-      simp [quotedProtocol4, fields.1, show byteAt w 0 / 16 = 4 from fields.2.1, fields.2.2,
-        show v4Ihl w * 4 ≤ w.length by rw [w_len]; exact read.2.2]
-    have q20 : 20 ≤ q.length := by rw [← w_len]; exact fields.1
-    obtain ⟨s0, hs0, sv0⟩ := slice_idx_ok q 12#usize 12 rfl (by omega)
-    obtain ⟨s1, hs1, sv1⟩ := slice_idx_ok q 13#usize 13 rfl (by omega)
-    obtain ⟨s2, hs2, sv2⟩ := slice_idx_ok q 14#usize 14 rfl (by omega)
-    obtain ⟨s3, hs3, sv3⟩ := slice_idx_ok q 15#usize 15 rfl (by omega)
-    obtain ⟨d0, hd0, dv0⟩ := slice_idx_ok q 16#usize 16 rfl (by omega)
-    obtain ⟨d1, hd1, dv1⟩ := slice_idx_ok q 17#usize 17 rfl (by omega)
-    obtain ⟨d2, hd2, dv2⟩ := slice_idx_ok q 18#usize 18 rfl (by omega)
-    obtain ⟨d3, hd3, dv3⟩ := slice_idx_ok q 19#usize 19 rfl (by omega)
-    let source := core.num.U32.from_be_bytes (Array.make 4#usize [s0, s1, s2, s3])
-    let dst := core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3])
-    have srcValue : source.val = be32 w 12 :=
-      be32_from_octets w 12 s0 s1 s2 s3
-        ((hbyte 12 (by omega)).trans (congrArg UScalar.val sv0.symm))
-        ((hbyte 13 (by omega)).trans (congrArg UScalar.val sv1.symm))
-        ((hbyte 14 (by omega)).trans (congrArg UScalar.val sv2.symm))
-        ((hbyte 15 (by omega)).trans (congrArg UScalar.val sv3.symm))
-    have dstValue : dst.val = be32 w 16 :=
-      be32_from_octets w 16 d0 d1 d2 d3
-        ((hbyte 16 (by omega)).trans (congrArg UScalar.val dv0.symm))
-        ((hbyte 17 (by omega)).trans (congrArg UScalar.val dv1.symm))
-        ((hbyte 18 (by omega)).trans (congrArg UScalar.val dv2.symm))
-        ((hbyte 19 (by omega)).trans (congrArg UScalar.val dv3.symm))
-    have srcBytes : source4 w = natBytes 4 source.val :=
-      address_bytes w 12 source (by omega) srcValue
-    have dstBits : addr4 (destination4 w) = dst.bv := by
-      rw [show destination4 w = natBytes 4 dst.val from address_bytes w 16 dst (by omega) dstValue,
-        addr4_natBytes]
-    have srcEq : natBytes 4 source.val = natBytes 4 localAddr.val ↔ source = localAddr := by
-      constructor
-      · intro bytes
-        apply UScalar.eq_of_val_eq
-        have values := congrArg addr4 bytes
-        rw [addr4_natBytes, addr4_natBytes] at values
-        exact congrArg BitVec.toNat values
-      · rintro rfl; rfl
-    simp only [hs0, hs1, hs2, hs3, hd0, hd1, hd2, hd3, lift, bind_ok,
-      ← show source = core.num.U32.from_be_bytes (Array.make 4#usize [s0, s1, s2, s3]) from rfl,
-      ← show dst = core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3]) from rfl]
-    by_cases hs : source = localAddr
-    · simp only [hs, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      rw [unicast4_native dst, bind_ok]
-      have qualifies : ((quotedProtocol4 w).isSome = true ∧ source4 w = natBytes 4 localAddr.val ∧
-          (addr4 (destination4 w)).toNat / 2 ^ 24 ≠ 0 ∧
-          (addr4 (destination4 w)).toNat / 2 ^ 24 ≠ 127 ∧
-          (addr4 (destination4 w)).toNat / 2 ^ 28 < 14) ↔
-          (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) := by
-        rw [srcBytes, srcEq, dstBits, UScalar.bv_toNat]
-        simp [parse, hs]
-      by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-      · rw [ite_eq_left (decide_eq_true unicast), ite_eq_left (qualifies.mpr unicast), dstBits]
-        obtain ⟨t0, ht0, tv0⟩ := slice_idx_ok q 2#usize 2 rfl (by omega)
-        obtain ⟨t1, ht1, tv1⟩ := slice_idx_ok q 3#usize 3 rfl (by omega)
-        let total := core.num.U16.from_be_bytes (Array.make 2#usize [t0, t1])
-        have totalVal : total.val = v4TotalLength w :=
-          be16_from_octets w 2 t0 t1
-            ((hbyte 2 (by omega)).trans (congrArg UScalar.val tv0.symm))
-            ((hbyte 3 (by omega)).trans (congrArg UScalar.val tv1.symm))
-        simp only [ht0, ht1, bind_ok, ← show total = core.num.U16.from_be_bytes (Array.make 2#usize [t0, t1]) from rfl]
-        unfold Pmtu4Cache.learn
-        rw [← totalVal, ← read.2.1]
-        have fits : (core.convert.num.FromUsizeU16.from total).val = total.val :=
-          U16.cast_Usize_val_eq total
-        by_cases small : total.val ≤ 68 ∨ total.val ≤ original.header_len.val
-        · rcases small with base | head
-          · have stop : total ≤ 68#u16 := base
-            exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_left stop], view, by simp [base], floor⟩
-          · by_cases base : total.val ≤ 68
-            · have stop : total ≤ 68#u16 := base
-              exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_left stop], view, by simp [base], floor⟩
-            · have nbase : ¬ total ≤ 68#u16 := base
-              have stop : core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
-                change (core.convert.num.FromUsizeU16.from total).val ≤ _
-                rw [fits]; exact head
-              exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp [nbase, stop], view, by simp [head], floor⟩
-        · have nbase : ¬ total ≤ 68#u16 := fun v => small (Or.inl v)
-          have nhead : ¬ core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
-            change ¬ (core.convert.num.FromUsizeU16.from total).val ≤ _
-            rw [fits]; exact fun v => small (Or.inr v)
-          simp only [nbase, ↓reduceIte, nhead, ite_eq_right small]
-          obtain ⟨a0, ha0, av0⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
-          obtain ⟨a1, ha1, av1⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
-          let announced := core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1])
-          have announceVal : announced.val = be16 (wire msg.val) 6 :=
-            be16_from_octets _ 6 a0 a1
-              ((byteAt_wire msg.val 6 (by simpa [Slice.length] using (by omega : 6 < msg.length))).trans
-                (congrArg UScalar.val av0.symm))
-              ((byteAt_wire msg.val 7 (by simpa [Slice.length] using (by omega : 7 < msg.length))).trans
-                (congrArg UScalar.val av1.symm))
-          simp only [ha0, ha1, bind_ok, ← announceVal, ← show announced = core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1]) from rfl]
-          have floorSlot := IpLayerPmtu.pathSlot4_floor entries h.path_mtu_entries.1.val dst floor
-          by_cases legacy : announced = 0#u16
-          · have zero : announced.val = 0 := congrArg UScalar.val legacy
-            rw [ite_eq_left legacy, ite_eq_left zero]
-            obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h entries view dst
-            let cache := IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val
-            have linkLimit : payload.val + 20 = cache.limit link dst.bv := by
-              unfold cache
-              rw [IpLayerPmtu.ipv4CacheOf_limit, payloadVal, hpayload]
-              split
-              · rename_i hit
-                have := floorSlot hit.1
-                omega
-              · omega
-            have payloadBound : payload.val ≤ link - 20 := by
-              rw [payloadVal, hpayload]
-              split
-              · exact min_le_left _ _
-              · rfl
-            let hdr := UScalar.cast .U32 v4.HEADER
-            have hdrVal : hdr.val = 20 := by
-              simp [hdr, v4.HEADER, fictionet_proto_ip.ipv4.HEADER_MIN, UScalar.cast_val_eq]
-            obtain ⟨estimate, computed, computedVal⟩ := ok_of_spec
-              (UScalar.add_spec (x := payload) (y := hdr) (by scalar_tac))
-            have estimateVal : estimate.val = cache.limit link dst.bv := by
-              rw [computedVal, hdrVal, linkLimit]
-            have castTotal : (core.convert.num.FromU32U16.from total).val = total.val :=
-              U16.cast_U32_val_eq total
-            have comparison : estimate ≤ core.convert.num.FromU32U16.from total ↔
-                cache.limit link dst.bv ≤ total.val := by
-              change estimate.val ≤ _ ↔ _
-              rw [estimateVal, castTotal]
-            simp only [readPayload, bind_ok, show UScalar.cast .U32 v4.HEADER = hdr from rfl,
-              computed]
-            let corrected := if estimate ≤ core.convert.num.FromU32U16.from total
-              then core.num.U16.saturating_sub total (UScalar.cast .U16 original.header_len)
-              else total
-            have correction : corrected.val = if cache.limit link dst.bv ≤ total.val
-                then total.val - original.header_len.val else total.val := by
-              dsimp only [corrected]
-              by_cases large : cache.limit link dst.bv ≤ total.val
-              · rw [ite_eq_left (comparison.mpr large), ite_eq_left large]
-                have hdrSmall : original.header_len.val < 65536 := by
-                  rw [read.2.1]
-                  unfold v4HeaderLen v4Ihl
-                  omega
-                have hdrCast : (UScalar.cast .U16 original.header_len).val = original.header_len.val := by
-                  rw [UScalar.cast_val_eq]
-                  exact Nat.mod_eq_of_lt hdrSmall
-                change (max 0 (total.val - (UScalar.cast .U16 original.header_len).val)) % 65536 = _
-                rw [Nat.zero_max, hdrCast, Nat.mod_eq_of_lt (by have := u16_lt total; omega)]
-              · rw [ite_eq_right (fun v => large (comparison.mp v)), ite_eq_right large]
-            have correctRun :
-                (if estimate ≤ core.convert.num.FromU32U16.from total then
-                  ok (core.num.U16.saturating_sub total (UScalar.cast .U16 original.header_len))
-                else ok total) = ok corrected := by
-              unfold corrected
-              split <;> rfl
-            rw [correctRun, bind_ok]
-            obtain ⟨mtu, plateauRun, mtuVal, mtuFloor⟩ :=
-              IpLayerPmtu.fragmentation_needed_plateau mem h dst corrected
-            rw [plateauRun]
-            obtain ⟨out, updated, post⟩ :=
-              IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor entries view floor
-            have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
-              congrArg (fun a => a.path_mtu_entries.1) post.frame
-            refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
-            · exact post.frame ▸ post.view
-            · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
-          · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
-            rw [ite_eq_right legacy, ite_eq_right nzero]
-            by_cases lower : announced < total
-            · have lowerVal : announced.val < total.val := lower
-              rw [ite_eq_left lower, ite_eq_left lowerVal]
-              let mtu := core.cmp.impls.OrdU16.max announced 68#u16
-              have mtuVal : mtu.val = max 68 announced.val := by
-                unfold mtu core.cmp.impls.OrdU16.max
-                change (if 68#u16 < announced then announced else 68#u16).val = _
-                by_cases large : 68 < announced.val
-                · rw [ite_eq_left (show 68#u16 < announced from large), max_eq_right (Nat.le_of_lt large)]
-                · rw [ite_eq_right (show ¬ (68#u16 < announced) from large),
-                    max_eq_left (Nat.le_of_not_gt large)]
-                  rfl
-              obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
-                hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) entries view floor
-              have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
-                congrArg (fun a => a.path_mtu_entries.1) post.frame
-              refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
-              · exact post.frame ▸ post.view
-              · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
-            · exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_right lower], view,
-                by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], floor⟩
-      · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
-          fun h => unicast (of_decide_eq_true h)
-        exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_right no], view, by rw [ite_eq_right (fun v => unicast (qualifies.mp v))], floor⟩
-    · have bad : (source != localAddr) = true := bne_iff_ne.mpr hs
-      have wrong : source4 w ≠ natBytes 4 localAddr.val := by intro eq; exact hs (srcEq.mp (srcBytes.symm.trans eq))
-      exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [bad]; rfl, view, by simp only [wrong, false_and, and_false, ↓reduceIte], floor⟩
+  by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+  · rcases hq : t.quoted with ⟨total, headerLen⟩
+    rw [lower_path_unicast_eq mem h dst t total headerLen unicast hq, ite_eq_left unicast]
+    dsimp only
+    unfold Pmtu4Cache.learn
+    by_cases small : total.val ≤ 68 ∨ total.val ≤ headerLen.val
+    · have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = true := by
+        rcases small with h1 | h2
+        · have : total ≤ 68#u16 := h1
+          simp [this]
+        · have : total ≤ headerLen := h2
+          simp [this]
+      exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hcond, ↓reduceIte], view, by simp [small], floor⟩
+    · have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = false := by
+        have h1 : ¬ (total ≤ 68#u16) := fun v => small (Or.inl v)
+        have h2 : ¬ (total ≤ headerLen) := fun v => small (Or.inr v)
+        simp [h1, h2]
+      simp only [hcond, Bool.false_eq_true, ↓reduceIte, ite_eq_right small, lift, bind_ok]
+      let announced : U16 := UScalar.cast .U16 t.mtu
+      have announceVal : announced.val = t.mtu.val % 65536 := by
+        simp [announced, UScalar.cast_val_eq]
+      rw [← announceVal]
+      have floorSlot := IpLayerPmtu.pathSlot4_floor entries h.path_mtu_entries.1.val dst floor
+      by_cases legacy : announced = 0#u16
+      · have zero : announced.val = 0 := congrArg UScalar.val legacy
+        have hleg : UScalar.cast .U16 t.mtu = 0#u16 := legacy
+        simp only [hleg, ↓reduceIte, zero]
+        obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h entries view dst
+        let cache := IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val
+        have linkLimit : payload.val + 20 = cache.limit link dst.bv := by
+          unfold cache
+          rw [IpLayerPmtu.ipv4CacheOf_limit, payloadVal, hpayload]
+          split
+          · rename_i hit
+            have := floorSlot hit.1
+            omega
+          · omega
+        have payloadBound : payload.val ≤ link - 20 := by
+          rw [payloadVal, hpayload]
+          split
+          · exact min_le_left _ _
+          · rfl
+        let hdr := UScalar.cast .U32 v4.HEADER
+        have hdrVal : hdr.val = 20 := by
+          simp [hdr, v4.HEADER, fictionet_proto_ip.ipv4.HEADER_MIN, UScalar.cast_val_eq]
+        obtain ⟨estimate, computed, computedVal⟩ := ok_of_spec
+          (UScalar.add_spec (x := payload) (y := hdr) (by scalar_tac))
+        have estimateVal : estimate.val = cache.limit link dst.bv := by
+          rw [computedVal, hdrVal, linkLimit]
+        have castTotal : (core.convert.num.FromU32U16.from total).val = total.val :=
+          U16.cast_U32_val_eq total
+        have comparison : core.convert.num.FromU32U16.from total >= estimate ↔
+            cache.limit link dst.bv ≤ total.val := by
+          change estimate.val ≤ (core.convert.num.FromU32U16.from total).val ↔ _
+          rw [estimateVal, castTotal]
+        simp only [readPayload, bind_ok, show UScalar.cast .U32 v4.HEADER = hdr from rfl, computed]
+        let corrected := if core.convert.num.FromU32U16.from total >= estimate
+          then core.num.U16.saturating_sub total headerLen
+          else total
+        have correction : corrected.val = if cache.limit link dst.bv ≤ total.val
+            then total.val - headerLen.val else total.val := by
+          dsimp only [corrected]
+          by_cases large : cache.limit link dst.bv ≤ total.val
+          · rw [ite_eq_left (comparison.mpr large), ite_eq_left large]
+            change (max 0 (total.val - headerLen.val)) % 65536 = _
+            rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := u16_lt total; omega)]
+          · rw [ite_eq_right (fun v => large (comparison.mp v)), ite_eq_right large]
+        have correctRun :
+            (if core.convert.num.FromU32U16.from total >= estimate then
+              ok (core.num.U16.saturating_sub total headerLen)
+            else ok total) = ok corrected := by
+          unfold corrected
+          split <;> rfl
+        simp only [correctRun, bind_ok]
+        obtain ⟨mtu, plateauRun, mtuVal, mtuFloor⟩ :=
+          IpLayerPmtu.lower_path_plateau mem h dst corrected
+        rw [plateauRun]
+        obtain ⟨out, updated, post⟩ :=
+          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor entries view floor
+        have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
+          congrArg (fun a => a.path_mtu_entries.1) post.frame
+        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+        · exact post.frame ▸ post.view
+        · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
+      · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
+        have hleg : ¬ (UScalar.cast .U16 t.mtu = 0#u16) := legacy
+        simp only [hleg, ↓reduceIte, nzero]
+        by_cases lower : announced < total
+        · have lowerVal : announced.val < total.val := lower
+          have hlow : UScalar.cast .U16 t.mtu < total := lower
+          simp only [hlow, ↓reduceIte, lowerVal]
+          let mtu := core.cmp.impls.OrdU16.max announced 68#u16
+          have mtuVal : mtu.val = max 68 announced.val := by
+            unfold mtu core.cmp.impls.OrdU16.max
+            change (if 68#u16 < announced then announced else 68#u16).val = _
+            by_cases large : 68 < announced.val
+            · rw [ite_eq_left (show 68#u16 < announced from large), max_eq_right (Nat.le_of_lt large)]
+            · rw [ite_eq_right (show ¬ (68#u16 < announced) from large),
+                max_eq_left (Nat.le_of_not_gt large)]
+              rfl
+          obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
+            hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) entries view floor
+          have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
+            congrArg (fun a => a.path_mtu_entries.1) post.frame
+          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+          · exact post.frame ▸ post.view
+          · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
+        · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
+          exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
+            by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], floor⟩
+  · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
+      fun h => unicast (of_decide_eq_true h)
+    exact ⟨h.pmtu4, h.has_pmtu4, entries,
+      by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
+      view, by rw [ite_eq_right unicast], floor⟩
 
 theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig)
     (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :

@@ -10,13 +10,13 @@ namespace IpLayerPmtu
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-private theorem fragmentation_needed_plateau_from
+private theorem lower_path_plateau_from
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32) (corrected : U16)
     (plateaus : Std.Array U16 9#usize) (floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val) :
     ∀ (fuel : Nat) (index : Usize), 9 - index.val ≤ fuel →
       ∃ mtu : U16,
-        v4.fragmentation_needed_loop mem h dst corrected plateaus index =
+        v4.lower_path_loop mem h dst corrected plateaus index =
           Host.lower_pmtu4 mem h dst mtu ∧
         mtu.val = ((plateaus.val.drop index.val |>.map UScalar.val).find?
           (fun p => p < corrected.val)).getD 68 ∧ 68 ≤ mtu.val := by
@@ -29,7 +29,7 @@ private theorem fragmentation_needed_plateau_from
       change ¬ index.val < 9
       omega
     refine ⟨68#u16, ?_, ?_, by decide⟩
-    · unfold v4.fragmentation_needed_loop
+    · unfold v4.lower_path_loop
       simp [lift, show ¬ index.val < 9 from past]
     · rw [List.drop_eq_nil_of_le (by omega)]
       rfl
@@ -44,7 +44,7 @@ private theorem fragmentation_needed_plateau_from
         rw [List.drop_eq_getElem_cons hidx, hval]
       by_cases take : p < corrected
       · refine ⟨p, ?_, ?_, ?_⟩
-        · unfold v4.fragmentation_needed_loop
+        · unfold v4.lower_path_loop
           simp [lift, below, hp, show p.val < corrected.val from take]
         · have lt : p.val < corrected.val := take
           simp [drop, lt]
@@ -55,23 +55,23 @@ private theorem fragmentation_needed_plateau_from
         have hnext : next.val = index.val + 1 := hnv
         obtain ⟨mtu, run, value, bound⟩ := ih next (by omega)
         refine ⟨mtu, ?_, ?_, bound⟩
-        · unfold v4.fragmentation_needed_loop
+        · unfold v4.lower_path_loop
           simp [lift, below, hp, show ¬ p.val < corrected.val from take, hn, run]
         · have nlt : ¬ p.val < corrected.val := take
           simpa [drop, List.find?_cons, nlt, hnext] using value
     · refine ⟨68#u16, ?_, ?_, by decide⟩
-      · unfold v4.fragmentation_needed_loop
+      · unfold v4.lower_path_loop
         simp [lift, show ¬ index.val < 9 from live]
       · have nlt : ¬ index.val < 9 := live
         rw [List.drop_eq_nil_of_le (by omega)]
         rfl
 
 /-- Search the configured legacy MTU plateaus down to the IPv4 minimum. -/
-theorem fragmentation_needed_plateau
+theorem lower_path_plateau
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32) (corrected : U16) :
     ∃ mtu : U16,
-      v4.fragmentation_needed_loop mem h dst corrected
+      v4.lower_path_loop mem h dst corrected
         (Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
           1492#u16, 1006#u16, 508#u16, 296#u16]) 0#usize =
         Host.lower_pmtu4 mem h dst mtu ∧
@@ -89,7 +89,7 @@ theorem fragmentation_needed_plateau
     simp only [plateaus, Array.make_val, List.map_cons, List.map_nil]
     rfl
   obtain ⟨mtu, run, value, bound⟩ :=
-    fragmentation_needed_plateau_from mem h dst corrected plateaus floor 9 0#usize (by decide)
+    lower_path_plateau_from mem h dst corrected plateaus floor 9 0#usize (by decide)
   exact ⟨mtu, run, by simpa only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hvalues] using value, bound⟩
 
 /-- The IPv4 receive limit is based on the link, and the send limit uses the

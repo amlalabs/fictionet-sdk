@@ -22,7 +22,6 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold
@@ -303,25 +302,7 @@ def v4.reassembled
                   then
                     v4.handle_redirect memoryMemoryInst ip.host h1.source
                       message
-                  else
-                    if kind = 3#u8
-                    then
-                      if i3 = 4#u8
-                      then
-                        let b4 ←
-                          match cast with
-                          | v4.Cast4.Ours => ok true
-                          | v4.Cast4.Broadcast => ok false
-                          | v4.Cast4.Multicast => ok false
-                          | v4.Cast4.Not => ok false
-                          | v4.Cast4.Acquiring => ok false
-                        if b4
-                        then
-                          v4.fragmentation_needed memoryMemoryInst ip.host
-                            h1.destination message
-                        else ok ip.host
-                      else ok ip.host
-                    else ok ip.host
+                  else ok ip.host
               else ok ip.host
           else ok ip.host
       let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»

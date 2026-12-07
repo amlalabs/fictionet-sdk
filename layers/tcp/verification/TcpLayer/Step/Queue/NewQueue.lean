@@ -323,6 +323,9 @@ theorem report_queue (s s' : Tcp M Bf Rn Rw Ow)
                 cases o3 with
                 | none => fins
                 | some row =>
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
                   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                   simp only [uncurry] at h
                   obtain ⟨_, _, h⟩ := bind_ok_inv h

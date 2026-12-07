@@ -21,6 +21,15 @@ fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
 }
 
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
+
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
@@ -610,7 +619,13 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     notice.extend_from_slice(&sent[..28]);
     let checksum = internet(&notice);
     notice[2..4].copy_from_slice(&checksum.to_be_bytes());
-    let _ = arrive4(&mut ip, &v4(1, YOU, ME, &notice));
+    let error = v4(1, YOU, ME, &notice);
+    let Arrival::Up(record) = arrive4(&mut ip, &error) else {
+        panic!("up to TCP");
+    };
+    // TCP took it (Linux tcp_v4_err's sequence check).
+    let report = report(&record).unwrap();
+    ip.path_too_big(0, report);
     assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
     assert!(matches!(
         ip.header(&request),

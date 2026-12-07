@@ -716,10 +716,11 @@ theorem tcp_meets_rfc {Secret : Type}
         cases u with
         | Error proto e =>
           have hrep_e := report_closed hRows' sClk n hcl_clk e
+          let sClk' : Tcp M Bf Rn Rw Ow := { sClk with too_big := none }
           have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-              mem s now (.Upward (.Error proto e)) = ok (.Done, sClk) := by
+              mem s now (.Upward (.Error proto e)) = ok (.Done, sClk') := by
             simp only [TcpEffect.Tcp.takes_arrive_eq]
-            rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok]
+            rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok, sClk']
           let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unmatchedIcmp t (erroredN e)
           have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
             nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht_ge
@@ -738,8 +739,9 @@ theorem tcp_meets_rfc {Secret : Type}
               (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove, answer])
               (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
               (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
-          exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-            ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hk'⟩,
+          exact ⟨.Done, sClk', harr, trivial, Or.inl ⟨[ev],
+            ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk,
+              (by cases hqm_clk; constructor <;> assumption), hoq', hprs', hnd', hnc', hk'⟩,
             (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
             (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         | Transport proto dg =>

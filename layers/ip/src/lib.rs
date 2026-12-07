@@ -52,7 +52,7 @@ use fictionet_core::layer::{
     Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes, call_time,
 };
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
+    Datagram, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp};
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -1651,6 +1651,29 @@ impl<M: Memory> Ip<M> {
         );
     }
 
+    /// A transport took an ICMP error IP handed up as about a packet it
+    /// sent, and that error reported the path `t`: for TCP, one whose quoted
+    /// sequence number lies in SND.UNA up to SND.MAX (Linux `tcp_v4_err`,
+    /// `tcp_v6_err`); for UDP, one a socket of the host sent
+    /// (`__udp4_lib_err`, `__udp6_lib_err`). The path MTU is lowered then,
+    /// and only then (`tcp_v4_mtu_reduced`, `ipv4_sk_update_pmtu`,
+    /// `ip6_sk_update_pmtu`): an error no transport takes changes no path.
+    #[cold]
+    #[inline(never)]
+    pub fn path_too_big(&mut self, now: u64, t: TooBig) {
+        let now = self.host.tick(now);
+        match t.destination {
+            Address::V4(d) => v4::lower_path(&mut self.host, u32::from_be_bytes(d), t),
+            Address::V6(d) => {
+                // RFC 8201 section 4: one below the minimum link MTU is
+                // discarded.
+                if t.mtu as usize >= v6::MTU_MIN {
+                    self.host.too_big6(now, u128::from_be_bytes(d), t.mtu);
+                }
+            }
+        }
+    }
+
     /// Records whether an application is acquiring this interface's IPv4
     /// address on a link that addresses its frames.
     pub const fn set_acquiring4(&mut self, acquiring: bool) {
@@ -1949,11 +1972,6 @@ impl<M: Memory> Holds for Ip<M> {
                 match slot.key.version {
                     Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
                     Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
-                }
-            } else {
-                match slot.key.version {
-                    Version::V4 => v4::released(&mut self.host, slot.cast, unit),
-                    Version::V6 => v6::released(&mut self.host, unit),
                 }
             }
         }

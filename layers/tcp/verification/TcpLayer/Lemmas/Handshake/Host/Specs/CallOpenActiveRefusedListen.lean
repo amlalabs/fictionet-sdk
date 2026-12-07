@@ -115,7 +115,7 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
-    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff })
+    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff, too_big := none })
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
@@ -123,7 +123,7 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff, too_big := none }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
   have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s1) := by
@@ -131,12 +131,12 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
       TcpEffect.Tcp.takes_arrive_eq,
       hclk, bind_ok, uncurry_apply_pair]
     rw [hrep eff, bind_ok]
-  obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h) icmp
+  obtain ⟨hRel', hAt, hOT, hr', hrows', hnb', hdue'⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h) icmp
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
-  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel'.with_too_big none, rfl, hr', hrows'.with_too_big none, hnb'.with_too_big none, hdue'.with_too_big none⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
 

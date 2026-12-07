@@ -16,6 +16,7 @@ public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Stack_drain_link_up_loop
 public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.error_taken
 public import FictionetStack.Groups.is_complete_short_eth
 public import FictionetStack.Groups.Stack_deliver_held
 @[expose] public section

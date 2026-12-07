@@ -177,23 +177,10 @@ theorem v4_deliver_spec
            else
              if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8) then ok (fictionet_core.layer.Arrival.Done, host1)
              else do
-               let (host2, arrived) ←
-                 if kind = 3#u8 then
-                   if code = 4#u8 then do
-                     let (c4, local4) ← match cast with
-                       | .Ours => ok (v4.Cast4.Ours, true)
-                       | .Broadcast => ok (v4.Cast4.Broadcast, false)
-                       | .Multicast => ok (v4.Cast4.Multicast, false)
-                       | .Not => ok (v4.Cast4.Not, false)
-                       | .Acquiring => ok (v4.Cast4.Acquiring, false)
-                     let h2 ← if local4 then v4.fragmentation_needed mem host1 h.destination msg else ok host1
-                     ok (h2, ({ cast := c4, link := link } : v4.Arrived))
-                   else ok (host1, ({ cast := cast, link := link } : v4.Arrived))
-                 else ok (host1, ({ cast := cast, link := link } : v4.Arrived))
-               let o1 ← v4.quoted mem host2 h arrived p
+               let o1 ← v4.quoted mem host1 h { cast := cast, link := link } p
                match o1 with
-               | none => ok (fictionet_core.layer.Arrival.Done, host2)
-               | some e => ok (fictionet_core.layer.Arrival.Up e, host2)) := by
+               | none => ok (fictionet_core.layer.Arrival.Done, host1)
+               | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) := by
       unfold v4.deliver v4.icmp
       simp only [hicmp_n, hp1, ↓reduceIte, hot, bind_ok, hmsg_op, hcsum_op]
       by_cases hbad0 : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
@@ -221,25 +208,6 @@ theorem v4_deliver_spec
           change ¬ (msg.length < 8); omega
         have hcs0 : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
         simp [hlt8_f, hcs0] at hbad
-      have hnolearn : q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) = q.pmtu4 := by
-        unfold Pmtu4Cache.observeIcmp
-        dsimp only
-        split
-        · rename_i learn
-          have hlearn := Pmtu4Learns.of_cond learn
-          have valid : ChecksumVerifies (payload4 (wire p.val)) := hlearn.checksum_ok
-          have hquote := hlearn.quoted_protocol
-          have long : 20 ≤ ((payload4 (wire p.val)).drop 8).length := by
-            by_contra short
-            simp [quotedProtocol4] at hquote
-            exact short (by simpa only [List.length_drop] using hquote.1)
-          rw [List.length_drop, hmsg_wlen] at long
-          have notShort : ¬ (Slice.len msg < 8#usize) := by
-            change ¬ msg.length < 8
-            omega
-          have csumOk : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr valid)
-          simp [notShort, csumOk] at hbad
-        · rfl
       refine ⟨.Done, host1, {
         run := by rw [hdeliv_prefix, hbad]; simp only [↓reduceIte],
         not_refused := trivial,
@@ -256,7 +224,7 @@ theorem v4_deliver_spec
           step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
             icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := fun h => hnia h.left,
             answer := ⟨fun h => absurd h hnia, fun _ => ⟨rfl, rfl, rfl⟩⟩, rerouted := rerouted_refl _ _ _,
-            state_eq := by rw [hnolearn]; cases q; simp },
+            state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] },
           below := rfl,
           above := rfl,
           up := rfl,
@@ -290,8 +258,6 @@ theorem v4_deliver_spec
       have hlim1_eq : host1.limit.last = s.host.limit.last := by rw [hhost1_eq]
       by_cases hk8 : kind = 8#u8
       · have ht8 : byteAt (payload4 (wire p.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
-        have hnolearn (cache : Pmtu4Cache) := pmtu4_no_observe_of_type cache
-          (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) (by change byteAt (payload4 (wire p.val)) 0 ≠ 3; omega)
         have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
           refine RecvIcmp4QuotedFields.none_of fun hq => ?_
           have heq4 := hq.error_quote
@@ -433,7 +399,7 @@ theorem v4_deliver_spec
                   step := StepIcmp4Facts.step (paths := settled.state.paths) (owed' := settled.state.owed) {
                     icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := rerouted_refl _ _ _,
-                    state_eq := by rw [hnolearn] },
+                    state_eq := by simp [RfcFormIpReading.ipHostChoices] },
                   below := rfl,
                   above := rfl,
                   up := rfl,
@@ -469,7 +435,7 @@ theorem v4_deliver_spec
                 step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
                   icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := rerouted_refl _ _ _,
-                  state_eq := by rw [hnolearn] },
+                  state_eq := by simp [RfcFormIpReading.ipHostChoices] },
                 below := rfl,
                 above := rfl,
                 up := rfl,
@@ -508,7 +474,7 @@ theorem v4_deliver_spec
               step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
                 icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                 answer := hans, rerouted := rerouted_refl _ _ _,
-                state_eq := by rw [hnolearn]; cases q; simp },
+                state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] },
               below := rfl,
               above := rfl,
               up := rfl,
@@ -520,8 +486,6 @@ theorem v4_deliver_spec
               errors6 := rfl }⟩
       · by_cases hk5 : kind = 5#u8
         · have ht5 : byteAt (payload4 (wire p.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
-          have hnolearn (cache : Pmtu4Cache) := pmtu4_no_observe_of_type cache
-            (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) (by change byteAt (payload4 (wire p.val)) 0 ≠ 3; omega)
           have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
             refine RecvIcmp4QuotedFields.none_of fun hq => ?_
             have heq4 := hq.error_quote
@@ -621,7 +585,7 @@ theorem v4_deliver_spec
                   step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
                     icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := hrer,
-                    state_eq := by simp [hnolearn] },
+                    state_eq := by simp [RfcFormIpReading.ipHostChoices] },
                   below := rfl,
                   above := rfl,
                   up := rfl,
@@ -657,7 +621,7 @@ theorem v4_deliver_spec
                 step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
                   icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := hrer,
-                  state_eq := by simp [hnolearn] },
+                  state_eq := by simp [RfcFormIpReading.ipHostChoices] },
                 below := rfl,
                 above := rfl,
                 up := rfl,
@@ -679,107 +643,24 @@ theorem v4_deliver_spec
               rcases htk with h | h | h <;> simp [h]
             obtain ⟨act, hans⟩ := answer4_of_error_kind c e4 e6 g4 g6 t q.paths (wire p.val) (castOf link)
               d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk
-            let packet := wire p.val
-            let cfg := hostOf c e4 e6 g4 g6
-            let received := q.pmtu4.observeIcmp cfg packet (castOf link)
-            have dstBytes : destination4 packet = natBytes 4 h.destination.val := by
-              exact address_bytes packet 16 h.destination (by exact hwf.1) hdst
-            have localEq : cfg.local4 (destination4 packet) = true ↔ IsLocal4 e4 h.destination := by
-              rw [dstBytes]
-              exact local4_hostOf_iff c e4 e6 g4 g6 h.destination
-            have linkEq : castOf link ≠ .broadcast ↔ link ≠ .Broadcast := by
-              cases link <;> simp [castOf]
-            have typeEq : icmpType (payload4 packet) = 3 ↔ kind = 3#u8 := by
-              change byteAt (payload4 (wire p.val)) 0 = 3 ↔ _
-              rw [hbt0]
-              exact ⟨fun v => UScalar.eq_of_val_eq v, fun v => congrArg UScalar.val v⟩
-            have codeEq : icmpCode (payload4 packet) = 4 ↔ code = 4#u8 := by
-              change byteAt (payload4 (wire p.val)) 1 = 4 ↔ _
-              rw [hbt1]
-              exact ⟨fun v => UScalar.eq_of_val_eq v, fun v => congrArg UScalar.val v⟩
-            have mtuFloor : 68 ≤ cfg.mtu4 := by
-              change 68 ≤ c.mtu.val
-              have bound := hinv.cfgOk.mtu_ge
-              split at bound <;> omega
-            obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv1.pmtu4
-            obtain ⟨slots, flag, after, selected, view, learned, floor⟩ :
-              ∃ (slots : P4) (flag : Bool) (after : Slice PathMtu4),
-                (if kind = 3#u8 then
-                   if code = 4#u8 then do
-                     let (c4, local4) ← match cast with
-                       | .Ours => ok (v4.Cast4.Ours, true)
-                       | .Broadcast => ok (v4.Cast4.Broadcast, false)
-                       | .Multicast => ok (v4.Cast4.Multicast, false)
-                       | .Not => ok (v4.Cast4.Not, false)
-                       | .Acquiring => ok (v4.Cast4.Acquiring, false)
-                     let h2 ← if local4 then v4.fragmentation_needed mem host1 h.destination msg else ok host1
-                     ok (h2, ({ cast := c4, link := link } : v4.Arrived))
-                   else ok (host1, ({ cast := cast, link := link } : v4.Arrived))
-                 else ok (host1, ({ cast := cast, link := link } : v4.Arrived))) =
-                    ok ({ host1 with pmtu4 := slots, has_pmtu4 := flag }, ({ cast := cast, link := link } : v4.Arrived)) ∧
-                IpLayerPmtu.Pmtu4View mem { host1 with pmtu4 := slots, has_pmtu4 := flag } after ∧
-                IpLayerPmtu.ipv4CacheOf after host1.path_mtu_entries.1.val = received ∧
-                ∀ row ∈ after.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
-              by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ cast = .Ours
-              · obtain ⟨slots, flag, after, native, view, cache, floor⟩ :=
-                  fragmentation_needed_observed mem hinv1.memLaws host1 h.destination msg h8m cfg.mtu4 mtuFloor
-                    hinv.cfgOk.mtu_le hinv1.pmax.payload4 entries pmtuView pmtuFloor
-                refine ⟨slots, flag, after, ?_, view, ?_, floor⟩
-                · simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native]
-                  change (do
-                    let h2 ← if true = true then ok { host1 with pmtu4 := slots, has_pmtu4 := flag } else ok host1
-                    ok (h2, ({ cast := .Ours, link := link } : v4.Arrived))) = _
-                  simp
-                have lc := localEq.mpr (hours.mp enable.2.2).2.1
-                have lk := linkEq.mpr (hours.mp enable.2.2).2.2
-                have good : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := hcv
-                have msgRead : wire msg.val = payload4 packet := hmsg_w
-                rw [cache, msgRead, ← pmtuRead, ← dstBytes]
-                simp [received, Pmtu4Cache.observeIcmp, lc, lk, good, typeEq.mpr enable.1,
-                  codeEq.mpr enable.2.1]
-              · refine ⟨host1.pmtu4, host1.has_pmtu4, entries, ?_, pmtuView, ?_, pmtuFloor⟩
-                · by_cases k : kind = 3#u8
-                  · by_cases cc : code = 4#u8
-                    · have nc : cast ≠ .Ours := fun eq => enable ⟨k, cc, eq⟩
-                      cases cast <;> simp [k, cc] at nc ⊢
-                    · simp [k, cc]
-                  · simp [k]
-                · unfold received Pmtu4Cache.observeIcmp
-                  dsimp only
-                  split
-                  · rename_i qualifies
-                    have hlearn := Pmtu4Learns.of_cond qualifies
-                    exact False.elim (enable ⟨typeEq.mp hlearn.icmp_type,
-                      codeEq.mp hlearn.icmp_code,
-                      hours.mpr ⟨haddr, localEq.mp hlearn.local_recipient, linkEq.mp hlearn.not_broadcast⟩⟩)
-                  · exact pmtuRead.symm
-            let host2 := { host1 with pmtu4 := slots, has_pmtu4 := flag }
-            let q2 := { q with pmtu4 := received }
-            have hinv2 : IpInv mem c e4 e6 g4 g6 { s with host := host2 } q2 :=
-              IpInvFrame.inv_frame hinv1 [.pmtu4, .hasPmtu4] [.pmtu4]
-                  (by ip_frame_same)
-                  (by ip_frame_same)
-                  (by
-                    ip_frame_rest
-                    case pmtu4 => exact ⟨after, view, learned.symm, floor⟩)
             obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
-              (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host2 s4
-                (by change mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host1.v4 = _; rw [hhost1_eq]; exact hs4)
-                (by change host1.v4_len.val ≤ _; rw [hhost1_eq]; exact hs4le)
-                (by rw [show host2.v4_len = host1.v4_len from rfl, hhost1_eq]; exact hs4eq) h
-                { cast := cast, link := link } p packet rfl hwf hhl htl httl hdst
+              (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host1 s4
+                (by rw [hhost1_eq]; exact hs4)
+                (by rw [hhost1_eq]; exact hs4le)
+                (by rw [hhost1_eq]; exact hs4eq) h
+                { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hdst
                 h8 hcast_ne haddr hours hbc)
             cases ou with
             | none =>
-              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host2) := by
+              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
                 rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
                 rw [hkind_op, bind_ok, hcode_op, bind_ok]
-                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true, selected, bind_ok]
+                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
                 change (do
-                  let out ← v4.quoted mem host2 h { cast := cast, link := link } p
+                  let out ← v4.quoted mem host1 h { cast := cast, link := link } p
                   match out with
-                  | none => ok (fictionet_core.layer.Arrival.Done, host2)
-                  | some e => ok (fictionet_core.layer.Arrival.Up e, host2)) = _
+                  | none => ok (fictionet_core.layer.Arrival.Done, host1)
+                  | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) = _
                 simp only [hou, bind_tc_ok]
               have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
                 refine RecvIcmp4QuotedFields.none_of fun hq => ?_
@@ -789,7 +670,7 @@ theorem v4_deliver_spec
                 rw [heq4_some, Option.some.injEq] at heq4; rw [← heq4] at hqp0
                 have hpr1 : hq.protocol = 1 := hq_out hq.protocol hqp0
                 simp [hostOf, RfcFormIpReading.ipHostOf, hpr1] at hup0
-              refine ⟨.Done, host2, {
+              refine ⟨.Done, host1, {
                 run := hdeliv_ok,
                 not_refused := trivial,
                 settle := ⟨[], q, {
@@ -801,17 +682,17 @@ theorem v4_deliver_spec
                       none_dropped := (fun _ => rfl),
                       now_eq := (fun h => absurd rfl h) }⟩,
                   outcome := Or.inl ?_ }⟩ }⟩
-              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q2, {
+              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q, {
                   step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
                     icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                     answer := hans, rerouted := rerouted_refl _ _ _,
-                    state_eq := by simp [q2, received, cfg, packet] },
+                    state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] },
                   below := rfl,
                   above := rfl,
                   up := rfl,
                   down := rfl,
                   time := Or.inr ⟨rfl, hnow1_max⟩,
-                  inv := hinv2,
+                  inv := hinv1,
                   limit_last := hlim1_eq,
                   sent4 := rfl,
                   errors6 := rfl }⟩
@@ -821,15 +702,15 @@ theorem v4_deliver_spec
               have hpr_ne1 := hqu.not_icmp
               have hsp_e := hqu.spec_dest
               have hrup := hqu.read
-              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Up u, host2) := by
+              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Up u, host1) := by
                 rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
                 rw [hkind_op, bind_ok, hcode_op, bind_ok]
-                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true, selected, bind_ok]
+                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
                 change (do
-                  let out ← v4.quoted mem host2 h { cast := cast, link := link } p
+                  let out ← v4.quoted mem host1 h { cast := cast, link := link } p
                   match out with
-                  | none => ok (fictionet_core.layer.Arrival.Done, host2)
-                  | some e => ok (fictionet_core.layer.Arrival.Up e, host2)) = _
+                  | none => ok (fictionet_core.layer.Arrival.Done, host1)
+                  | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) = _
                 simp only [hou, bind_tc_ok]
               have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := by
                 refine ⟨hacc, hp1v, fun _ => ⟨hcv, h8, Or.inl ⟨?_, ?_⟩⟩⟩
@@ -842,7 +723,7 @@ theorem v4_deliver_spec
                   accepted := hia, upper := by simp [hostOf, RfcFormIpReading.ipHostOf, hpr_ne1],
                   quote := (payload4 (wire p.val)).drop 8, error_quote := heq4_some,
                   quoted_protocol := hqp, dest_spec := spec_e, spec_dest := hsp_e, error_eq := rfl }
-              refine ⟨.Up u, host2, {
+              refine ⟨.Up u, host1, {
                 run := hdeliv_ok,
                 not_refused := trivial,
                 settle := ⟨[], q, {
@@ -855,17 +736,17 @@ theorem v4_deliver_spec
                       now_eq := (fun h => absurd rfl h) }⟩,
                   outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link)
-                  (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q2, {
+                  (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q, {
                   step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
                     icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_err,
                     answer := hans, rerouted := rerouted_refl _ _ _,
-                    state_eq := by simp [q2, received, cfg, packet] },
+                    state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] },
                   below := rfl,
                   above := rfl,
                   up := ⟨_, rfl, hrup, fun _ _ heq => by rw [heq] at hrup; exact False.elim hrup⟩,
                   down := rfl,
                   time := Or.inr ⟨rfl, hnow1_max⟩,
-                  inv := hinv2,
+                  inv := hinv1,
                   limit_last := hlim1_eq,
                   sent4 := rfl,
                   errors6 := rfl }⟩
@@ -907,7 +788,7 @@ theorem v4_deliver_spec
                 step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
                   icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none,
                   answer := hans, rerouted := rerouted_refl _ _ _,
-                  state_eq := by rw [pmtu4_no_observe_of_type _ _ _ _ hne3v]; cases q; simp },
+                  state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] },
                 below := rfl,
                 above := rfl,
                 up := rfl,

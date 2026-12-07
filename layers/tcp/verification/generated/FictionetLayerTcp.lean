@@ -381,6 +381,7 @@ public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.icmp_plateau_below
+public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of

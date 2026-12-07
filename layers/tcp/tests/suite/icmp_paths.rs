@@ -617,3 +617,69 @@ fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() 
         a.rows[0].incarnation.timers.retransmit
     );
 }
+
+#[test]
+fn report_sets_too_big_only_for_in_window_fragmentation_needed() {
+    let (mut a, _b) = pair(false, 4096);
+    a.rows[0].send(&[9; 1000]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).expect("segment in flight");
+    let seq = seq_of(&out[..n]);
+    assert!(a.rows[0].sent_unacknowledged(seq));
+    assert!(!a.rows[0].sent_unacknowledged(seq.wrapping_add(1 << 30)));
+
+    let rest = 1000u32.to_be_bytes();
+    let forged = make_v4_icmp_bytes(
+        3,
+        4,
+        rest,
+        A4,
+        B4,
+        1040,
+        10000,
+        80,
+        seq.wrapping_add(1 << 30),
+    );
+    a.report(Errored {
+        packet: &forged,
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert!(a.too_big.is_none());
+
+    let valid = make_v4_icmp_bytes(3, 4, rest, A4, B4, 1040, 10000, 80, seq);
+    a.report(Errored {
+        packet: &valid,
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    let taken = a
+        .too_big
+        .expect("in-window Fragmentation Needed sets too_big");
+    assert_eq!(taken.destination, fictionet_core::Address::v4(B4));
+    assert_eq!(taken.mtu, 1000);
+    assert_eq!(taken.quoted, (1040, 20));
+
+    let other = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 1040, 10000, 80, seq);
+    a.report(Errored {
+        packet: &other,
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert!(a.too_big.is_none());
+}

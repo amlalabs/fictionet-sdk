@@ -205,7 +205,8 @@ theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#
 theorem path_reduction_uncapped_frame
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (eff : U64) (at_ : Usize)
     (row actual reduced : conn.Conn Bf Rn)
-    (put : Option (conn.Conn Bf Rn) → Rw) (actualRead : actual = reduced)
+    (put : Option (conn.Conn Bf Rn) → Rw) (tb : Option fictionet_interface_datagrams.TooBig)
+    (actualRead : actual = reduced)
     (frame :
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (put (some actual)) =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -214,8 +215,8 @@ theorem path_reduction_uncapped_frame
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     let clocked : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     let final : Tcp M Bf Rn Rw Ow :=
-      if row.reports.pending then { clocked with rows := put (some actual), reports_owed := true }
-      else { clocked with rows := put (some actual) }
+      if row.reports.pending then { clocked with rows := put (some actual), reports_owed := true, too_big := tb }
+      else { clocked with rows := put (some actual), too_big := tb }
     final.owed = s.owed ∧ final.owed_start = s.owed_start ∧ final.owed_len = s.owed_len ∧
       final.key = s.key ∧ final.turn = s.turn ∧ final.prepared = s.prepared ∧ final.built = s.built ∧
       (final.reports_owed = true ∨ final.reports_owed = s.reports_owed) ∧
@@ -234,11 +235,11 @@ theorem path_reduction_uncapped_frame
     rw [← actualRead]
     exact frame.2 j
   cases h : row.reports.pending
-  · have finalRead : final = { clocked with rows := put (some actual) } := by
+  · have finalRead : final = { clocked with rows := put (some actual), too_big := tb } := by
       simp only [final, h, Bool.false_eq_true, ↓reduceIte]
     rw [finalRead]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
-  · have finalRead : final = { clocked with rows := put (some actual), reports_owed := true } := by
+  · have finalRead : final = { clocked with rows := put (some actual), reports_owed := true, too_big := tb } := by
       simp only [final, h, ↓reduceIte]
     rw [finalRead]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩

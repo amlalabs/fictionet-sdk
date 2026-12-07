@@ -197,9 +197,9 @@ theorem held_too_big_release_lowers :
     Step ptbCfg testCh qPtbHeld (.releaseHeld 7 kPtb)
       { qPtbHeld with paths := ptbLowered, reasm := [], held := none } ∧
     ptbLowered.estimate ptbCfg (Whole.key6 quotedTcp6) = 1280 := by
-  refine ⟨⟨rfl, rPtb, 68, zPtb, ptbLowered, qPtbHeld.pmtu4, by simp [qPtbHeld], hfin, ?_, by simp only [HeldReleasedCache4, kPtb],
+  refine ⟨⟨rfl, rPtb, 68, zPtb, ptbLowered, qPtbHeld.pmtu4, by simp [qPtbHeld], hfin, ?_, by simp [testCh, HeldReleasedCache4, kPtb],
     by simp [qPtbHeld, kPtb]⟩, by unfold ptbLowered; decide +kernel⟩
-  simp only [HeldReleased, kPtb]
+  simp only [testCh, Bool.false_eq_true, ↓reduceIte, HeldReleased, kPtb]
   rw [show qPtbHeld.cfg6 ptbCfg = ptbCfg from rfl]
   refine ⟨ptb1280Msg, 0, hreasm, hecn, Or.inl ⟨1280#32, quotedTcp6, htoobig, ?_⟩⟩
   change TooBigReceived6 ptbCfg qPtbHeld.paths 7 (Whole.key6 quotedTcp6) (1280#32 : BitVec 32).toNat
@@ -239,7 +239,7 @@ theorem held_too_big_release_keeps_rejected :
   obtain ⟨rfl, rfl⟩ := hnz
   have hpaths : paths = qPtbHeld.paths := by
     have := congrArg State.paths hq'; simpa using this.symm
-  simp only [HeldReleased, kPtb] at hrel
+  simp only [testCh, Bool.false_eq_true, ↓reduceIte, HeldReleased, kPtb] at hrel
   obtain ⟨body, code, hbody, hcode, hcase⟩ := hrel
   have hbody_eq : body = ptb1280Msg := by
     rw [reassembles_two_eq _ _ 68 body hs0 (by rw [hb0, List.length_take, hmsg_len]; rfl) hs1

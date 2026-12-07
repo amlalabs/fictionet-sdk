@@ -71,6 +71,7 @@ theorem Tcp.new_eq
                   built := output.Built.NONE,
                   reports_owed := false,
                   advice_owed := false,
+                  too_big := none,
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
                   clock := 0#u64

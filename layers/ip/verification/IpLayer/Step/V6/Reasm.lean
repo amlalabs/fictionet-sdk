@@ -278,7 +278,7 @@ theorem reasm6_delivers_internal
   | none =>
     exfalso; exact (hheld_post hlim_le32).1 ⟨pr_u, pos_u, hacc_u, hne58, hne50, hne51, hup6⟩
   | some u =>
-    rcases hheld_post with ⟨pr_r, rec6, _, _, hru, htr_eq, _⟩ | ⟨pos58, _, _, _, hacc58, _⟩
+    rcases hheld_post with ⟨pr_r, rec6, _, _, hru, htr_eq⟩ | ⟨pos58, _, _, _, hacc58, _⟩
     · cases u with
       | ProbeDue _ _ => exact False.elim hru
       | Upward up =>

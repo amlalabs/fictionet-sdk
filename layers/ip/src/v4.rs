@@ -3,7 +3,7 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, TooBig, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
@@ -578,35 +578,32 @@ fn icmp<'a, M: Memory>(
     if (kind != 3) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
     }
-    if kind == 3 && code == 4 && matches!(arrived.cast, Cast4::Ours) {
-        fragmentation_needed(host, h.destination, message);
-    }
+    // A Fragmentation Needed changes the path only once the transport the
+    // quote names has taken it ([`Ip::path_too_big`]).
     match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
     }
 }
 
-/// Learn the path of the quoted packet when the ICMP recipient sent it.
-fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8]) {
-    let invoking = &message[8..];
-    let Some(original) = ipv4::quoted(invoking) else {
-        return;
-    };
-    let source = u32::from_be_bytes([invoking[12], invoking[13], invoking[14], invoking[15]]);
-    let destination = u32::from_be_bytes([invoking[16], invoking[17], invoking[18], invoking[19]]);
-    if source != local || !is_unicast4(destination) {
+/// The IPv4 path to `destination` that `t` reports, from a Fragmentation
+/// Needed a transport took (RFC 1191 sections 5 and 6): its Next-Hop MTU
+/// when less than the quoted datagram, or from a router that reports none,
+/// the plateau below the quoted datagram (RFC 1191 section 7). A path to
+/// no unicast address, or a quote with no data, changes nothing.
+pub fn lower_path<M: Memory>(host: &mut Host<M>, destination: u32, t: TooBig) {
+    if !is_unicast4(destination) {
         return;
     }
-    let total = u16::from_be_bytes([invoking[2], invoking[3]]);
-    if total <= 68 || usize::from(total) <= original.header_len {
+    let (total, header_len) = t.quoted;
+    if (total <= 68) | (total <= header_len) {
         return;
     }
-    let announced = u16::from_be_bytes([message[6], message[7]]);
+    let announced = t.mtu as u16;
     if announced == 0 {
         let estimate = host.payload_max4(destination) + HEADER as u32;
         let corrected = if u32::from(total) >= estimate {
-            total.saturating_sub(original.header_len as u16)
+            total.saturating_sub(header_len)
         } else {
             total
         };
@@ -877,8 +874,6 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                     echo(&mut ip.host, &h, request, unit);
                 } else if kind == 5 {
                     handle_redirect(&mut ip.host, h.source, message);
-                } else if kind == 3 && message[1] == 4 && matches!(cast, Cast4::Ours) {
-                    fragmentation_needed(&mut ip.host, h.destination, message);
                 }
             }
         }
@@ -918,21 +913,6 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
         return None;
     }
     quoted(host, &h, arrived, unit)
-}
-
-/// Learns from a held IPv4 notice when the completed datagram is released.
-pub fn released<M: Memory>(host: &mut Host<M>, link: LinkCast, unit: &[u8]) {
-    let Some(h) = taken(unit) else {
-        return;
-    };
-    if h.protocol != ICMP || !matches!(host.addressed4(h.source, h.destination, link), Cast4::Ours)
-    {
-        return;
-    }
-    let message = &unit[h.header_len..h.total_len];
-    if message.len() >= 8 && internet(message) == 0 && message[0] == 3 && message[1] == 4 {
-        fragmentation_needed(host, h.destination, message);
-    }
 }
 
 /// Selects an own IPv4 source address for an `ICMPv4` Time Exceeded reply back

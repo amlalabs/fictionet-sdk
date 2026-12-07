@@ -38,20 +38,15 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
           ReadUp6 u (.upward (.transport pr rec6)) ∧
           (∀ pr' dg', u = .Upward (.Transport pr' dg') →
             wire dg'.packet.val = (wire unit.val).take (limit6 (wire unit.val)) ∧
-            dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max) ∧
-          V6ReleasedKeeps unit) ∨
+            dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
         (∃ pos out pr x,
           Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
           RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
           ReadUp6 u (.upward out) ∧
-          (∀ (q : Whole.State) now st st' sent6 sent6Frag,
-            (match x with
-             | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
-                 mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
-             | _ => st' = st) →
+          (∀ (q : Whole.State) now st sent6 sent6Frag,
             Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-              (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
-          V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
+              (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+          Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
   cases dec with
   | Err refusal =>
@@ -221,7 +216,6 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 (∀ pr_q, deliveredQuotedProtocol6 (mm.drop 8) = some pr_q →
                   Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
                     (nodeAddresses (hostOf c e4 e6 g4 g6)) src6 dst6 mm x (.toUpperLayer pr_q x) false true) →
-                ((∃ pr_q, invokingProtocol (mm.drop 8) = some pr_q) → V6Released c e4 e6 g4 g6 unit x) →
                 v6.held cast unit = v6.quoted h at_ true unit →
                 ∃ ou, v6.held cast unit = ok ou ∧
                   match ou with
@@ -238,19 +232,14 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                       (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧ ReadUp6 u (.upward (.transport pr rec6)) ∧
                       (∀ pr' dg', u = .Upward (.Transport pr' dg') →
                         wire dg'.packet.val = (wire unit.val).take (limit6 (wire unit.val)) ∧
-                        dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max) ∧
-          V6ReleasedKeeps unit) ∨
+                        dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
                     (∃ pos out pr x, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
-                      (∀ (q : Whole.State) now st st' sent6 sent6Frag,
-                        (match x with
-                         | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
-                             mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
-                         | _ => st' = st) →
+                      (∀ (q : Whole.State) now st sent6 sent6Frag,
                         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-                          (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
-                      V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
-              intro x hx hxq hact hrel hheq
+                          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+                      Icmp6Reads (wire unit.val) pos x) := by
+              intro x hx hxq hact hheq
               obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim
               rw [← hheq] at hou_ok
               cases ou with
@@ -322,24 +311,13 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   ⟨at_.val, hacc58, hvalid_icmp, hup6, mm.drop 8, up_q, by rw [icmp6Message_eq_of_meaning mm x hx]; exact hxq,
                     hq40, hqv6, hcu0, eligible, some (destination6 (wire unit.val)), rfl, rfl⟩
                 refine ⟨some u, hou_ok, Or.inr ⟨at_.val, _, pr_q, x, hacc58, hrec, hread,
-                  fun q now st st' sent6 sent6Frag hst => ?_, hrel ⟨pr_q, hinv_s⟩, hx, hno_err⟩⟩
+                  fun q now st sent6 sent6Frag => ?_, hx, hno_err⟩⟩
                 refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact pr_q selected, ?_⟩,
                   fun ⟨e, he⟩ => absurd he (hno_err e)⟩
-                cases x with
-                | packetTooBig _ _ => exact ⟨rfl, rfl, hst⟩
-                | _ => exact ⟨rfl, rfl, hst⟩
+                cases x <;> exact ⟨rfl, rfl, by simp [ipChoices, RfcFormIpReading.ipHostChoices]⟩
             have hnd_lt128 : ∀ k, k < 128 → icmp6NdNoFragmentType k = false := by
               intro k hk; unfold icmp6NdNoFragmentType
               simp [show ¬ (133 ≤ k) by omega, show k ≠ 148 by omega]
-            have hrel_keep : ∀ x : Icmp6Message, icmp6Meaning mm = some x → (∀ mtu' q0, x ≠ .packetTooBig mtu' q0) →
-                V6ReleasedKeeps unit → V6Released c e4 e6 g4 g6 unit x := by
-              intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 mem s q hinv
-              obtain ⟨entries, view, count, table, bounds⟩ := hinv.pmtu
-              refine ⟨⟨s.host.pmtu6, s.host.has_pmtu6, entries.val.take q.pmtu6Slots⟩,
-                by rw [hkeep], ⟨entries, view, count, rfl, bounds⟩, ?_⟩
-              cases x with
-              | packetTooBig mtu' q0 => exact absurd rfl (hx mtu' q0)
-              | _ => exact ⟨rfl, rfl, table.symm⟩
             cases msg with
             | V6DestinationUnreachable code =>
               dsimp only at hmean_i hdisp
@@ -352,8 +330,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 unfold Icmp6AllowedAction Icmp6MessageAction
                 simp only [hnd_lt128 _ ht1, Bool.false_eq_true, and_false, ↓reduceIte]
                 exact ⟨hmean_i, by rw [show slice (wire unit.val) at_.val (limit6 (wire unit.val) - at_.val) = mm from rfl, hs]⟩)
-                (fun _ => hrel_keep _ hmean_i (by intro _ _ hc; cases hc)
-                  (fun mem host => v6_released_icmp_dispatch mem host h at_ unit _ hdec_ok htl hgt32 hom_ok)) hdisp
+                hdisp
             | V6TimeExceeded code =>
               dsimp only at hmean_i hdisp
               exact hq_helper _ hmean_i rfl (fun pr_q hs => by
@@ -365,8 +342,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 unfold Icmp6AllowedAction Icmp6MessageAction
                 simp only [hnd_lt128 _ ht3, Bool.false_eq_true, and_false, ↓reduceIte]
                 exact ⟨hmean_i, by rw [show slice (wire unit.val) at_.val (limit6 (wire unit.val) - at_.val) = mm from rfl, hs]⟩)
-                (fun _ => hrel_keep _ hmean_i (by intro _ _ hc; cases hc)
-                  (fun mem host => v6_released_icmp_dispatch mem host h at_ unit _ hdec_ok htl hgt32 hom_ok)) hdisp
+                hdisp
             | V6ParameterProblem code ptr =>
               dsimp only at hmean_i hdisp
               exact hq_helper _ hmean_i rfl (fun pr_q hs => by
@@ -378,8 +354,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 unfold Icmp6AllowedAction Icmp6MessageAction
                 simp only [hnd_lt128 _ ht4, Bool.false_eq_true, and_false, ↓reduceIte]
                 exact ⟨hmean_i, by rw [show slice (wire unit.val) at_.val (limit6 (wire unit.val) - at_.val) = mm from rfl, hs]⟩)
-                (fun _ => hrel_keep _ hmean_i (by intro _ _ hc; cases hc)
-                  (fun mem host => v6_released_icmp_dispatch mem host h at_ unit _ hdec_ok htl hgt32 hom_ok)) hdisp
+                hdisp
             | V6PacketTooBig mtu =>
               dsimp only at hmean_i hdisp
               have hmtu_u : (UScalar.cast .Usize mtu : Usize).val = mtu.val := U32.cast_Usize_val_eq mtu
@@ -408,22 +383,6 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   rw [v6_if_f hnot_lt]
                   simp only [hnd_lt128 _ ht2, Bool.false_eq_true, and_false, ↓reduceIte]
                   exact ⟨hmean_i, by rw [show slice (wire unit.val) at_.val (limit6 (wire unit.val) - at_.val) = mm from rfl, hs]⟩)
-                  (fun ⟨pr_q, hpr_q⟩ => fun mem s q hinv => by
-                    have hpl : unit.val.length = unit.length := rfl
-                    have hm_len : mm.length = h.end.val - at_.val := by
-                      simp only [mm, slice, List.length_take, List.length_drop, wire_length, hpl, ← hlim]; omega
-                    have hq0 : at_.val + 8 ≤ h.end.val → wire (unit.val.slice (at_.val + 8) h.end.val) = mm.drop 8 := by
-                      intro _
-                      simp only [mm, slice, List.slice, ← hlim]
-                      unfold wire
-                      rw [List.map_take, List.map_drop, List.drop_take, List.drop_drop]
-                      congr 1
-                    have hq0len : (mm.drop 8).length = h.end.val - at_.val - 8 := by rw [List.length_drop, hm_len]
-                    obtain ⟨t, htbp⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv s.host.now mtu unit
-                      at_ h.end hle_end hend_le (mm.drop 8) hq0 hq0len
-                    refine ⟨t, (v6_released_icmp_dispatch mem s.host h at_ unit _ hdec_ok htl hgt32 hom_ok).trans htbp.too_big_ok, htbp.cache, fun sent => ?_⟩
-                    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]
-                    exact htbp.received hge_v pr_q hpr_q sent)
                   (by rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_f hlt1280]))
             | V6Unknown k code =>
               dsimp only at hmean_i hdisp
@@ -443,8 +402,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   refine ⟨hmean_i, ?_⟩
                   simp only [ipChoices, RfcFormIpReading.ipHostChoices, Bool.false_eq_true, ↓reduceIte]
                   rw [show (slice (wire unit.val) at_.val (limit6 (wire unit.val) - at_.val)).drop 4 = mm.drop 4 from rfl, hdrop8, hs])
-                  (fun _ => hrel_keep _ hmean_i (by intro _ _ hc; cases hc)
-                  (fun mem host => v6_released_icmp_dispatch mem host h at_ unit _ hdec_ok htl hgt32 hom_ok)) (by rw [hdisp, v6_if_t hk])
+                  (by rw [hdisp, v6_if_t hk])
               · have hkv : ¬ k.val < 128 := by scalar_tac
                 rw [v6_if_f hkv] at hmean_i
                 have hrec_n : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) .none true := by
@@ -469,8 +427,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
               hlim hsrc_eq hdst_eq hno_mj hcw_ok haddr hacc hne58
           have hnot58 : ¬ ∃ pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos' := by
             rintro ⟨pos', hacc'⟩; have := hacc'.2.2; rw [hwf_eq] at this; injection this with hp _; exact hne58 hp
-          refine ⟨some u, ?_, Or.inl ⟨pr.val, rec6, htr.recv, hnot58, htr.read_up, fun pr' dg' heq => ?_,
-            fun mem host => v6_released_transport mem host h pr at_ unit hdec_ok htl h58⟩⟩
+          refine ⟨some u, ?_, Or.inl ⟨pr.val, rec6, htr.recv, hnot58, htr.read_up, fun pr' dg' heq => ?_⟩⟩
           · unfold v6.held
             rw [hdec_ok, bind_ok]; dsimp only; rw [htl]
             refine v6_step_bind (show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl) ?_

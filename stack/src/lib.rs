@@ -981,6 +981,27 @@ pub trait Upper {
     /// Notifies upper transports that a link-layer frame (such as an ARP reply
     /// or Neighbor Advertisement) may have resolved a previously deferred send.
     fn link_resolved(&mut self) {}
+
+    /// What a transport took of the ICMP error last handed to it: the path
+    /// a Fragmentation Needed or Packet Too Big about a packet it sent
+    /// reports (TCP: quoting a sequence number in SND.UNA up to SND.MAX;
+    /// UDP: from one of its sockets), so IP lowers the path MTU (Linux
+    /// `tcp_v4_err` before `tcp_v4_mtu_reduced`). Asking clears it. Upper
+    /// layers that take no such error answer `None`, and IP learns no path
+    /// from them.
+    fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
+        None
+    }
+}
+
+/// Whether `record` is an ICMP error for a transport.
+const fn is_error(record: &IpAbove<'_>) -> bool {
+    matches!(
+        record,
+        fictionet_interface_datagrams::Up::Upward(
+            fictionet_interface_datagrams::Upward::Error { .. }
+        )
+    )
 }
 
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
@@ -994,7 +1015,21 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
         },
         None => None,
     };
+    if refused.is_none() {
+        error_taken(ip, upper, now);
+    }
     ip.release(now, refused);
+}
+
+/// `upper` took a record IP handed up: if it was an ICMP error reporting a
+/// path that a transport took as about a packet it sent, IP learns that
+/// path. Asking clears what the transport said.
+#[cold]
+#[inline(never)]
+fn error_taken<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+    if let Some(t) = upper.too_big_taken() {
+        ip.path_too_big(now, t);
+    }
 }
 
 /// Delivers one IP packet from the link layer through `ip` and `upper`.
@@ -1011,8 +1046,11 @@ fn deliver_ip_packet<U: Upper>(
 ) -> Option<fictionet_interface_packets::Taken> {
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
+            let error = is_error(&handed);
             if let Some(why) = upper.arrive(now, handed) {
                 ip.refused(now, why);
+            } else if error {
+                error_taken(ip, upper, now);
             }
             None
         }

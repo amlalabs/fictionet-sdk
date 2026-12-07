@@ -402,3 +402,38 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
         assert_eq!(received, payload);
     }
 }
+
+/// RFC 5927 section 4.1, Linux `tcp_v4_err`: a Fragmentation Needed whose
+/// quoted TCP sequence number lies outside SND.UNA up to SND.MAX changes
+/// no path; one quoting a segment in flight lowers it.
+#[test]
+fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_path() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let mut peer = Host::new(IpCidr::new(remote, 24));
+    let mut server = tcp_socket();
+    server.listen(7000).unwrap();
+    let _server = peer.set.add(server);
+    let mut client = tcp_socket();
+    client
+        .connect(host.iface.context(), (remote, 7000), 8000)
+        .unwrap();
+    let client = host.set.add(client);
+    exchange_tcp(&mut host, &mut peer);
+    let socket = host.set.get_mut::<tcp::Socket<'_>>(client);
+    assert_eq!(socket.send_slice(&[7; 1000]).unwrap(), 1000);
+    host.poll();
+    let segment = host
+        .outbound
+        .borrow_mut()
+        .pop_front()
+        .expect("a segment in flight");
+    let mut forged = segment.clone();
+    let seq = u32::from_be_bytes([forged[24], forged[25], forged[26], forged[27]]);
+    forged[24..28].copy_from_slice(&seq.wrapping_add(1 << 30).to_be_bytes());
+    host.arrive(frag_needed(&forged, 1000));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1480);
+    host.arrive(frag_needed(&segment, 1000));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 980);
+}

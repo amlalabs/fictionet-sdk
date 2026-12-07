@@ -81,11 +81,6 @@ theorem reassembled_eq
                     let i12 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]))
                     v4.echo mem s.host h1 { identifier := i9, sequence := i12 } unit1
                   else if kind = 5#u8 then v4.handle_redirect mem s.host h1.source message
-                  else if kind = 3#u8 then
-                    if i6 = 4#u8 then do
-                      let isLocal ← castOurs cast
-                      if isLocal then v4.fragmentation_needed mem s.host h1.destination message else ok s.host
-                    else ok s.host
                   else ok s.host
                 else ok s.host
             else ok s.host

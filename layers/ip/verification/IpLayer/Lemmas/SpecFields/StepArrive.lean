@@ -106,7 +106,7 @@ structure StepIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
   answer : Answer4 cfg ch now q.paths p link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'
   state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
-                           pmtu4 := q.pmtu4.observeIcmp cfg p link }
+                           pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg p link }
 
 /-- `Step` on `.icmp4`, read by name. -/
 theorem step_icmp4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}

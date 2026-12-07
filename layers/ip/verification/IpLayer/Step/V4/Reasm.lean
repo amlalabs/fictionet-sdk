@@ -10,7 +10,7 @@ import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # IP layer proofs: V4 Reasm
 
-This file: `released_cache`, `released_step`, `completed_step`, `reasm4_delivers_internal`. -/
+This file: `released_step`, `completed_step`, `reasm4_delivers_internal`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerRedirect
@@ -22,177 +22,8 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-- What `v4.released` does with the held datagram of `hd`: its path MTU cache `slots` after the
-release observes the datagram when it is ICMP and is unchanged otherwise. -/
-structure ReleasedCache4
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (slots : P4) (flag : Bool) (entries : Slice PathMtu4) : Prop where
-  run : v4.released mem s.host hd.cast hd.unit = ok { s.host with pmtu4 := slots, has_pmtu4 := flag }
-  view : IpLayerPmtu.Pmtu4View mem { s.host with pmtu4 := slots, has_pmtu4 := flag } entries
-  cache : IpLayerPmtu.ipv4CacheOf entries s.host.path_mtu_entries.1.val =
-        (if v4Protocol (wire hd.unit.val) = 1 then
-          q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast)
-         else q.pmtu4)
-  /-- Every set path MTU is at least the IPv4 minimum of 68 octets. -/
-  floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
-  unchanged : v4Protocol (wire hd.unit.val) ≠ 1 → slots = s.host.pmtu4 ∧ flag = s.host.has_pmtu4
-
-/-- The held IPv4 release changes only the observed cache, and only for ICMP. -/
-theorem V4HeldData.released_cache
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hd : V4HeldData mem c e4 e6 g4 g6 s q) :
-    ∃ slots flag entries, ReleasedCache4 hd slots flag entries := by
-  let cfg := hostOf c e4 e6 g4 g6
-  let packet := wire hd.unit.val
-  let link := hd.cast
-  obtain ⟨accepted, valid⟩ : Accepted4 cfg packet (castOf link) ∧
-      (v4Protocol packet = 1 → IcmpAccepted4 cfg packet (castOf link)) := by
-    rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, _⟩ | ⟨isIcmp, h, _⟩
-    · exact ⟨received.1, fun hp => False.elim (notIcmp hp)⟩
-    · exact ⟨h.1, fun _ => h⟩
-  obtain ⟨entries, pmtuView, preCache, pmtuFloor⟩ := hd.hostInv.pmtu4
-  obtain ⟨ot, taken, spec⟩ := ok_of_spec (taken_spec hd.unit)
-  cases ot with
-  | none => exact False.elim (spec ⟨accepted.1, accepted.2.2.2⟩)
-  | some h =>
-    obtain ⟨wf, _, _, _, head, total, _, _, _, _, _, _, protocol, src, dst⟩ := spec
-    have hicmp : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
-    by_cases hp : v4Protocol packet = 1
-    · have hp' : h.protocol = v4.ICMP := by
-        apply UScalar.eq_of_val_eq
-        rw [protocol, hicmp]
-        exact hp
-      obtain ⟨as4, as4Read, as4Len, as4Eq⟩ := hd.hostInv.addr4
-      obtain ⟨ac, addressed, castEq⟩ := ok_of_spec
-        (addressed4_spec mem c e4 e6 g4 g6 hd.hostInv.cfgOk s.host as4 as4Read as4Len as4Eq
-          hd.hostInv.groups4Len hd.hostInv.groups4Take
-          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.anyIpOff) (by rw [hd.hostInv.cfgEq]) h.source h.destination hd.cast)
-      have matched := addressed4_iff_spec c e4 e6 g4 g6 hd.hostInv.cfgOk packet wf.1
-        h.source h.destination src dst link
-      rw [← castEq] at matched
-      have ours := matched.2.1
-      have dest := destination_bytes packet h.destination wf.1 dst
-      have localEq : cfg.local4 (destination4 packet) = true ↔ IsLocal4 e4 h.destination := by
-        rw [dest]
-        exact local4_hostOf_iff c e4 e6 g4 g6 h.destination
-      have linkEq : castOf link ≠ .broadcast ↔ link ≠ .Broadcast := by
-        cases link <;> simp [castOf]
-      by_cases hOurs : ac = .Ours
-      · have headTotal : h.header_len.val ≤ h.total_len.val := by rw [head, total]; exact wf.fields.header_le_total
-        have totalLength : h.total_len.val ≤ hd.unit.length := by
-          have bound := wf.fields.total_le_len
-          rw [wire_length] at bound; rw [total]; exact bound
-        obtain ⟨msg, msgRun, msgEq, msgLen⟩ := ok_of_spec (show
-            core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) hd.unit
-              { start := h.header_len, «end» := h.total_len } ⦃ m =>
-              m.val = hd.unit.val.slice h.header_len.val h.total_len.val ∧
-              m.length = h.total_len.val - h.header_len.val ⦄ by
-          step as ⟨m, eq, len⟩; exact ⟨eq, len⟩)
-        have wireMsg : wire msg.val = payload4 packet := by
-          change wire msg.val = payload4 (wire hd.unit.val)
-          rw [msgEq, head, total]; unfold payload4 slice v4HeaderLen
-          simp only [List.slice, wire_take, wire_drop]
-        obtain ⟨checksum, long, _⟩ := (valid hp).2.2 none
-        unfold control4 at checksum long
-        have checked : ChecksumVerifies (payload4 packet) := checksum
-        have checkedSum : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := checked
-        have longMsg : 8 ≤ msg.length := by rw [← wireMsg, wire_length] at long; exact long
-        have minMsg : Slice.len msg ≥ 8#usize := longMsg
-        obtain ⟨csum, readCsum, csumIff⟩ := ok_of_spec (IpCodecWire.checksum_verifies msg)
-        have csumZero : csum = 0#u16 := by
-          apply UScalar.eq_of_val_eq
-          exact csumIff.mpr (by change ChecksumVerifies (wire msg.val); rw [wireMsg]; exact checked)
-        obtain ⟨kind, readKind, kindEq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-        obtain ⟨code, readCode, codeEq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
-        have kindV : icmpType (payload4 packet) = kind.val := by
-          unfold icmpType; rw [← wireMsg, kindEq]; unfold byteAt wire
-          simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-        have codeV : icmpCode (payload4 packet) = code.val := by
-          unfold icmpCode; rw [← wireMsg, codeEq]; unfold byteAt wire
-          simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
-        have localHost := localEq.mpr (ours.mp hOurs).2.1
-        have localLink := linkEq.mpr (ours.mp hOurs).2.2
-        have mtuFloor : 68 ≤ cfg.mtu4 := by
-          change 68 ≤ c.mtu.val
-          have bound := hd.hostInv.cfgOk.mtu_ge
-          split at bound <;> omega
-        by_cases enable : kind = 3#u8 ∧ code = 4#u8
-        · obtain ⟨slots, flag, updated, run, view, read, floor⟩ :=
-            fragmentation_needed_observed mem hd.hostInv.memLaws s.host h.destination msg longMsg cfg.mtu4 mtuFloor
-              hd.hostInv.cfgOk.mtu_le hd.hostInv.pmax.payload4 entries pmtuView pmtuFloor
-          refine ⟨slots, flag, updated, {
-            run := ?_,
-            view := view,
-            cache := ?_,
-            floor := floor,
-            unchanged := fun no => False.elim (no hp) }⟩
-          · unfold v4.released
-            simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-              addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, enable.1,
-              readCode, enable.2, run]
-          · rw [ite_eq_left hp, read, wireMsg, ← preCache, ← dest]
-            have typeThree : icmpType (payload4 packet) = 3 := kindV.trans (congrArg UScalar.val enable.1)
-            have codeFour : icmpCode (payload4 packet) = 4 := codeV.trans (congrArg UScalar.val enable.2)
-            change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
-            simp [Pmtu4Cache.observeIcmp, localHost, localLink, checkedSum, typeThree, codeFour]
-        · refine ⟨s.host.pmtu4, s.host.has_pmtu4, entries, {
-          view := pmtuView,
-            run := ?_,
-            cache := ?_,
-            floor := pmtuFloor,
-            unchanged := fun _ => ⟨rfl, rfl⟩ }⟩
-          · unfold v4.released
-            by_cases k : kind = 3#u8
-            · have nc : code ≠ 4#u8 := fun hc => enable ⟨k, hc⟩
-              simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-                addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, k, readCode, nc]
-            · simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-                addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, k]
-          · rw [ite_eq_left hp]
-            change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
-            unfold Pmtu4Cache.observeIcmp
-            dsimp only
-            split
-            · rename_i qualifies
-              have learns := Pmtu4Learns.of_cond qualifies
-              exact False.elim (enable ⟨UScalar.eq_of_val_eq (kindV.symm.trans learns.icmp_type),
-                UScalar.eq_of_val_eq (codeV.symm.trans learns.icmp_code)⟩)
-            · exact preCache.symm
-      · refine ⟨s.host.pmtu4, s.host.has_pmtu4, entries, {
-          view := pmtuView,
-          run := ?_,
-          cache := ?_,
-          floor := pmtuFloor,
-          unchanged := fun _ => ⟨rfl, rfl⟩ }⟩
-        · unfold v4.released
-          simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-            addressed]
-          cases ac <;> first | exact (hOurs rfl).elim | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-        · rw [ite_eq_left hp]
-          change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
-          unfold Pmtu4Cache.observeIcmp
-          dsimp only
-          split
-          · rename_i qualifies
-            exact False.elim (hOurs (ours.mpr ⟨accepted.2.2.1, localEq.mp qualifies.1, linkEq.mp qualifies.2.1⟩))
-          · exact preCache.symm
-    · have hp' : h.protocol ≠ v4.ICMP := by
-        intro e; apply hp; rw [← protocol, e, hicmp]; rfl
-      refine ⟨s.host.pmtu4, s.host.has_pmtu4, entries, {
-        view := pmtuView,
-        run := ?_,
-        cache := by rw [ite_eq_right hp]; exact preCache.symm,
-        floor := pmtuFloor,
-        unchanged := fun _ => ⟨rfl, rfl⟩ }⟩
-      unfold v4.released
-      have notIcmp : (h.protocol != v4.ICMP) = true := bne_iff_ne.mpr hp'
-      simp only [taken, bind_ok, notIcmp, ↓reduceIte]
-
-/-- Letting the held datagram go observes its notice at release. -/
+/-- Letting the held datagram go leaves the IPv4 path MTU cache alone
+under `transportValidatedPmtu`. -/
 theorem V4HeldData.released_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -205,16 +36,8 @@ theorem V4HeldData.released_step
     { held_eq := hd.heldEq, r := hd.r, n := hd.n, z := hd.z, paths := q.paths,
       cache4 := hd.releasedState.pmtu4, mem := hd.memQ, finished := hd.finished, released := ?_,
       cache := ?_, state_eq := rfl }
-  · rw [hk]; rfl
-  · rw [hk, HeldReleasedCache4]
-    refine ⟨Rebuilt4.rebuilt (body := hd.body) (code := hd.code)
-      { reassembles := hd.reasmBody, ecn := hd.reasmEcn, full_eq := hd.fullEq }, hd.linkEq, ?_, ?_⟩
-    · intro eligible
-      simp [releasedState, eligible.2]
-    · intro ineligible
-      rcases hd.outcome with ⟨notIcmp, _⟩ | ⟨icmp, accepted, _⟩
-      · simp [releasedState, notIcmp]
-      · exact False.elim (ineligible ⟨accepted.1, icmp⟩)
+  · simp [RfcFormIpReading.ipHostChoices]
+  · simp [RfcFormIpReading.ipHostChoices, releasedState]
 
 /-- The step `ev` of the whole host that passing up the held datagram of `hd` refines, handing up
 `u` at `now`; `r` is the whole host. -/
@@ -256,7 +79,7 @@ theorem V4HeldData.completed_step
           key_v4 := hd.kV4, finished := hd.finished, fits := hd.fitLimit, reassembles := hd.reasmBody,
           ecn := hd.reasmEcn, full_eq := hd.fullEq, link_group := hd.linkEq, recv := received,
           not_accepted_icmp := (fun h => notIcmp h.1),
-          state_eq := (by simp [releasedState, hd.heldEq, notIcmp]) }
+          state_eq := (by simp [releasedState, hd.heldEq]) }
   · obtain ⟨act, response⟩ := answer now q.paths
     refine ⟨.completeReasmIcmp4 now hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [], .upward (.error pr e), {
       step := ?_,
@@ -272,7 +95,7 @@ theorem V4HeldData.completed_step
           ecn := hd.reasmEcn, full_eq := hd.fullEq, link_group := hd.linkEq, icmp_protocol := icmp,
           accepted := accepted.1, recv_icmp := received, paths := q.paths, owed' := q.owed,
           answer := response, rerouted := rerouted_refl _ _ _,
-          state_eq := (by simp [releasedState, hd.heldEq, icmp]) }
+          state_eq := (by simp [releasedState, hd.heldEq, RfcFormIpReading.ipHostChoices]) }
 
 /-- Internal RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm4_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/

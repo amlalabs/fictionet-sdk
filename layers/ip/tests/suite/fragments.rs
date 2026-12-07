@@ -22,6 +22,15 @@ fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
 }
 
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
+
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
@@ -369,26 +378,31 @@ fn ipv4_path_mtu_cache_replaces_a_colliding_destination() {
     let other = YOU + 1;
     let mut l = layer_with(limits);
     for (index, destination) in [YOU, other].into_iter().enumerate() {
-        let notice = fragmentation_needed_notice(1, destination);
-        assert!(done(l.arrive(
-            index as u64,
-            v4in(&frag4(1, 27, 0, false, 0, &notice))
-        )));
+        let notice = fragmentation_needed_notice(17, destination);
+        let packet = frag4(1, 27, 0, false, 0, &notice);
+        let Arrival::Up(record) = l.arrive(index as u64, v4in(&packet)) else {
+            panic!("an error for UDP");
+        };
+        let t = report(&record).expect("a Fragmentation Needed report");
+        l.path_too_big(index as u64, t);
         assert_eq!(l.max_sizes4(index as u64, (ME, destination, 0)).1, 580);
     }
     assert_eq!(l.max_sizes4(1, (ME, YOU, 0)).1, 1480);
 
     limits.path_mtu_entries.0 = 0;
     let mut without_cache = layer_with(limits);
-    let notice = fragmentation_needed_notice(1, YOU);
-    assert!(done(
-        without_cache.arrive(0, v4in(&frag4(1, 27, 0, false, 0, &notice)))
-    ));
+    let notice = fragmentation_needed_notice(17, YOU);
+    let packet = frag4(1, 27, 0, false, 0, &notice);
+    let Arrival::Up(record) = without_cache.arrive(0, v4in(&packet)) else {
+        panic!("an error for UDP");
+    };
+    let t = report(&record).expect("a Fragmentation Needed report");
+    without_cache.path_too_big(0, t);
     assert_eq!(without_cache.max_sizes4(0, (ME, YOU, 0)).1, 1480);
 }
 
 #[test]
-fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
+fn a_reassembled_fragmentation_needed_no_transport_takes_changes_no_path() {
     let mut l = ip();
     let query = (ME, YOU, 0);
     let before = l.max_sizes4(0, query);
@@ -403,30 +417,33 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
     assert!(done(
         l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..])))
     ));
-    assert_eq!(l.max_sizes4(1, query), (before.0, 580));
+    assert_eq!(l.max_sizes4(1, query), before);
 }
 
 #[test]
-fn released_fragmentation_needed_updates_the_ipv4_path() {
+fn a_held_fragmentation_needed_a_transport_took_updates_the_ipv4_path() {
     let query = (ME, YOU, 0);
     let notice = fragmentation_needed_notice(17, YOU);
-    for read in [false, true] {
-        let mut l = ip();
-        let before = l.max_sizes4(0, query);
-        assert!(done(
-            l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
-        ));
-        held(l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..]))));
-        assert_eq!(l.max_sizes4(1, query), before);
-        if read {
-            assert!(matches!(
-                l.held(),
-                Some(Up::Upward(Upward::Error { protocol: 17, .. }))
-            ));
-        }
-        l.release(1, None);
-        assert_eq!(l.max_sizes4(1, query), (before.0, 580));
-    }
+    let mut l = ip();
+    let before = l.max_sizes4(0, query);
+    assert!(done(
+        l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
+    ));
+    held(l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..]))));
+    assert_eq!(l.max_sizes4(1, query), before);
+    l.release(1, None);
+    assert_eq!(l.max_sizes4(1, query), before);
+
+    let mut l = ip();
+    assert!(done(
+        l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
+    ));
+    held(l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..]))));
+    assert_eq!(l.max_sizes4(1, query), before);
+    let report = l.held().and_then(|r| report(&r)).unwrap();
+    l.path_too_big(1, report);
+    l.release(1, None);
+    assert_eq!(l.max_sizes4(1, query), (before.0, 580));
 }
 
 #[test]
@@ -885,4 +902,16 @@ fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
     assert_eq!(out.len(), 1, "only the reply to the hop that resolves");
     let h = header4(&out[0]).unwrap();
     assert_eq!((h.destination, out[0][20]), (THIRD, 0));
+}
+
+#[test]
+fn a_fragmentation_needed_no_transport_took_changes_no_path() {
+    // Linux tcp_v4_err checks the quoted sequence number before
+    // tcp_v4_mtu_reduced, and __udp4_lib_err finds the socket before
+    // ipv4_sk_update_pmtu: IP's arrival alone lowers no path.
+    let mut l = ip();
+    let notice = fragmentation_needed_notice(6, YOU);
+    let p = frag4(1, 27, 0, false, 0, &notice);
+    assert!(matches!(l.arrive(0, v4in(&p)), Arrival::Up(_)));
+    assert_eq!(l.host.payload_max4(YOU), 1480);
 }

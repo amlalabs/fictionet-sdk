@@ -309,7 +309,7 @@ theorem v6_reassembled_static_spec
                match h1.tail with
                | .Upper i1 icmp_at =>
                  match i1 with
-                 | UScalar.mk (58#8) => v6.echo_whole mem s.host now h1 icmp_at unit1
+                 | UScalar.mk (58#8) => v6.echo_whole mem s.host h1 icmp_at unit1
                  | _ => ok s.host
                | .Ipsec _ _ => ok s.host
                | .NoNext _ => ok s.host
@@ -396,22 +396,17 @@ theorem v6_reassembled_static_spec
             (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos) ∧
             ReadUp6 u (.upward (.transport pr rec6)) ∧
             (∀ pr' dg', u = .Upward (.Transport pr' dg') →
-              wire dg'.packet.val = wire unit1.val ∧ dg'.link = sl.cast ∧ limit6 (wire unit1.val) ≤ U32.max) ∧
-          V6ReleasedKeeps unit1) ∨
+              wire dg'.packet.val = wire unit1.val ∧ dg'.link = sl.cast ∧ limit6 (wire unit1.val) ≤ U32.max)) ∨
           (∃ pos out pr x,
             Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos ∧
             RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit1.val) out true ∧
             ReadUp6 u (.upward out) ∧
-            (∀ (q : Whole.State) now st st' sent6 sent6Frag,
-              (match x with
-               | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
-                   mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
-               | _ => st' = st) →
+            (∀ (q : Whole.State) now st sent6 sent6Frag,
               Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
-                (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
-            V6Released c e4 e6 g4 g6 unit1 x ∧ Icmp6Reads (wire unit1.val) pos x) := by
-        rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u, hkeep_r⟩ | hright
-        · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_, hkeep_r⟩
+                (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+            Icmp6Reads (wire unit1.val) pos x) := by
+        rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u⟩ | hright
+        · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_⟩
           obtain ⟨hpw, hlk, hlim32⟩ := htr_u pr' dg' heq
           have hlim_eq_len : limit6 (wire unit1.val) = (wire unit1.val).length := by
             have h40_u : 40 ≤ (wire unit1.val).length := by
@@ -634,7 +629,7 @@ theorem v6_reassembled_static_spec
                 hdec_ok, bind_ok, htl1, r_mut]
               have hm_ne : ∀ (x : U8), x ≠ 58#u8 →
                   (match x with
-                   | UScalar.mk (58#8) => v6.echo_whole mem s.host now h1 at1 unit1
+                   | UScalar.mk (58#8) => v6.echo_whole mem s.host h1 at1 unit1
                    | _ => ok s.host) = ok s.host := by
                 rintro ⟨bv⟩ hne
                 by_cases hbv : bv = 58#8

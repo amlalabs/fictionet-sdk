@@ -304,6 +304,10 @@ structure Choices where
   (default 1000 ms = 1 second; 100 ms with `perSecond := 1` enforces the
   same 10 errors/s rate at 100 ms token-bucket resolution, RFC 4443 2.4 (f)). -/
   tickMs : Nat := 1000
+  /-- Whether path MTU estimates change only on transport-validated feedback
+  rather than unconditionally when Fragmentation Needed or Packet Too Big
+  arrives or a held reassembly is released. -/
+  transportValidatedPmtu : Bool := false
 
 /-- The host profile's decision for IPv4 source-route options. -/
 def SourceRouteAllowed4 (ch : Choices) (p : List UInt8) : Prop :=
@@ -420,7 +424,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
                 RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
             | .toTransport _ (.destinationUnreachable c nextMtu q) =>
                 owe = [] ∧
-                if c.toNat = 4 then
+                if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
                   TooBigReceived4 cfg st now (key4 q) ((nextMtu.map BitVec.toNat).getD 0)
                     (FictionetSpec.Ip.v4TotalLength q) (FictionetSpec.Ip.v4HeaderLen q) st'
                 else st' = st
@@ -519,10 +523,13 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
             st' = st
       | .toUpperLayer _ (.packetTooBig mtu q) =>
           owe = [] ∧ sent6Frag' = sent6Frag ∧
-          cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat
+          if ch.transportValidatedPmtu then st' = st
+          else cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat
             (decide ((source6 q, destination6 q) ∈ sent6)) st'
       | .discard =>
-          owe = [] ∧ sent6Frag' = sent6Frag ∧ discardPaths6 cfg st now sent6 refused x st' cacheSlots
+          owe = [] ∧ sent6Frag' = sent6Frag ∧
+          if ch.transportValidatedPmtu then st' = st
+          else discardPaths6 cfg st now sent6 refused x st' cacheSlots
       | _ => owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st) ∧
   ((∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     act = .discard ∧ owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st)
@@ -883,7 +890,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
-                        pmtu4 := q.pmtu4.observeIcmp cfg p link }
+                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg p link }
   | .icmp6 now p _ out act owe, q' =>
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
@@ -1024,7 +1031,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
-                        pmtu4 := q.pmtu4.observeIcmp cfg full link,
+                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg full link,
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
@@ -1125,8 +1132,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       held := if q.held = some k then none else q.held }
   | .releaseHeld now k packet4, q' =>
       q.held = some k ∧
-      ∃ r n z paths cache4, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased (q.cfg6 cfg) q now k r n z paths ∧
-        HeldReleasedCache4 cfg ch.timestampOption q k r n z packet4 cache4 ∧
+      ∃ r n z paths cache4, (k, r) ∈ q.reasm ∧ Finished r n z ∧
+        (if ch.transportValidatedPmtu then paths = q.paths
+         else HeldReleased (q.cfg6 cfg) q now k r n z paths) ∧
+        (if ch.transportValidatedPmtu then cache4 = q.pmtu4
+         else HeldReleasedCache4 cfg ch.timestampOption q k r n z packet4 cache4) ∧
         q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       pmtu4 := cache4, held := none }
   | .expireReasm6 now k owe, q' =>
