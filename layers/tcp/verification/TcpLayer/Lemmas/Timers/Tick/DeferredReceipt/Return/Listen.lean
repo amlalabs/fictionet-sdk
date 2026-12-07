@@ -130,7 +130,8 @@ open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2H
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries proto_endInc)
-open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
+open TcpLayerTopTimersTickReturnListenStep (listenOf passiveReturnAbandon retListenEvs
+  return_listen_trace_with_abandoned)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
 open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
@@ -239,7 +240,7 @@ theorem deferred_return_listen_branch
     (congrArg (fun send : conn.Sending => send.fin) rr.send)).trans hback⟩
   rw [ite_conn_left _ _ ?hr1] at hla
   case hr1 => exact hr1Ready
-  obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.listen_again_row_spec
+  obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.passive_back_to_listen_row_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
   rw [hla] at hla'
@@ -340,17 +341,22 @@ theorem deferred_return_listen_branch
       (fun hla _ => by have := (hm.state_sync hft).2.2.1; rw [hst] at this; rw [this] at hla; cases hla)
       (fun htw _ => by have := (hm.state_sync hft).1; rw [hst] at this; rw [this] at htw; cases htw)
       relisten
-  obtain ⟨htr', hno', hret', hact'⟩ := by
+  obtain ⟨htr', hno', _, _⟩ := by
     have hr := deferred_r2_prefix_and_close_rfc _ _ _ _ _ _ (entries inc.log)
       inc.start.isReopened t fresh .r2ToListen (Or.inr rfl) o heo ho hprobeSome hr2Shape
       htr0 hm.no_pending_obl htimes hm.no_abort_call hvalid hcond
       (fun _ => by rw [hoseq]; exact deferred_r1_of_r2 hm hft hntw hiss huna hdef hrec horig htr0 hr2)
     simpa only [← hsplit] using hr
-  obtain ⟨hokE, hclE, hfE⟩ := TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
+  have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
+    have hissEq := (hS.syn_una_iss_sync hft).1 (Or.inr hst)
+    rw [← huna, hissEq]
+    omega
+  have htrAb := return_listen_trace_with_abandoned hm hst sendMax htimes htr' hno'
+  obtain ⟨hokE, hclE, hfE⟩ := TcpLayerTopTimersTickReturnEnded.ended_record_listen (config := config)
     (p := p) hR hnm hcs (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
-    (hRows.all_syns_ws _ hnm inc hmem) hm.not_ended hlat hhost_t (retAll_close t fresh)
-    (proj_retEntries t fresh) hnet htr' hno' hret' hact'
-    (fun _ => TcpLayerTopTimersTickReturnListenLog.startClean_endInc inc t fresh hph hprojlc)
+    (hRows.all_syns_ws _ hnm inc hmem) hm.not_ended hlat hhost_t hnet htrAb.1 htrAb.2
+    (fun _ => TcpLayerTopTimersTickReturnListenLog.startClean_endIncListen inc t fresh
+      (passiveReturnAbandon row) hph hprojlc)
   have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now R := by
@@ -366,19 +372,25 @@ theorem deferred_return_listen_branch
   have hR_gen : R.generation = row.generation := rr.generation
   have hR_ends : R.ends = row.ends := rr.ends
   have hR_reset : R.reset = row.reset := rr.reset
-  have hE := retAll_close t fresh
+  have hE := TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh (passiveReturnAbandon row)
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ := closeEvs_frame (nm := nm) (p := p) hE
-  obtain ⟨prs0, _, _, hp2, _⟩ := hRel.host_queue.pending_reports_match
-  have hrpr : ∀ x, x ∈ rowPendingReports R ↔
-      x ∈ rowPendingReports row ∨ (fresh = true ∧ x = .excessiveRetransmission) := by
-    have := TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 (A := ready) (B := R) rfl
-    rw [hfreshReady] at this
-    have hrpEq : rowPendingReports ready = rowPendingReports row := by
-      unfold rowPendingReports; rw [rr.reports]
-    rwa [hrpEq] at this
+  obtain ⟨prs0, hprs0, hnd0, hp2, hmatch0⟩ := hRel.host_queue.pending_reports_match
   have hpend : R.reports.pending = true ↔ rowPendingReports R ≠ [] :=
-    TcpLayerTopTimersTickReturnEvents.pending_r1 (A := ready) (B := R) rfl
+    TcpLayerTopTimersTickReturnEvents.pending_r1_abandoned (A := ready) (B := R) rfl
       (by simpa only [rowPendingReports, rr.reports] using hp2 at_ row hslot)
+  have hretPrs : ∀ prs, pendingReports l = some prs → prs.Nodup →
+      (∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row) →
+      ∃ prs', pendingReports (l ++ retListenEvs at_ row now fresh) = some prs' ∧
+        prs'.Nodup ∧
+        ∀ n r, (n, r) ∈ prs' ↔
+          (((n, r) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ r ∈ rowPendingReports R)) := by
+    intro prs hprs hnd hmem'
+    obtain rfl : prs = prs0 := Option.some.inj (hprs.symm.trans hprs0)
+    have built := TcpLayerTopTimersTickReturnEvents.retListenEvs_prs (row0 := ready)
+      (row1 := R) (nm := nm) (p := p) (t := t) rfl prs hprs hnd
+      (TcpLayerTopCloseReports.noDupSlot_of_pending_match hnd0 hmatch0)
+      (by simpa only [rowPendingReports, rr.reports] using hmem')
+    simpa only [retListenEvs, passiveReturnAbandon, hfreshReady, rr.reports, rr.send_buffer, nm, p, t] using built
   have hv0 := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _ htr0.2.2.2.2.1
   have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop htwFalse net
     (entries inc.log) (List.Sublist.refl _) (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htr0)
@@ -388,38 +400,81 @@ theorem deferred_return_listen_branch
   have hprotoN : (listenAfter inc).proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]; exact hprojlc
+  let endedRecord := TcpLayerTopTimersTickReturnEnded.endIncListen inc t fresh (passiveReturnAbandon row)
   have hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc]) := by
     have h0 := (hR.1 nm hnm).2.2.2.1; rw [hcs] at h0; exact h0
   have hre := TcpLayerTopHandshakeSynRecvEndNextListenSlot.incReopens_end_next inc
-    (endInc inc (retEntries t fresh) t) (listenAfter inc) pre hre0 (hm.syn_recv_not_resumed hst)
+    endedRecord (listenAfter inc) pre hre0 (hm.syn_recv_not_resumed hst)
     rfl (by simp [listenAfter]) (fun _ _ h0 => absurd h0 hnreop)
-  have htcb : ∀ q, q ∈ (stateOf (pre ++ [endInc inc (retEntries t fresh) t, listenAfter inc])
-      (TcpLayerTopRecoverable.total pre + inc.own.length + (retEntries t fresh).length + 1)
+  let Esplit : List (Entry Msg) := match passiveReturnAbandon row with
+    | none => retEntries t fresh
+    | some _ => retAll t fresh
+  let lastEntry : Entry Msg := match passiveReturnAbandon row with
+    | none => closedTL t
+    | some n => .report t (.abandoned n)
+  have splitEq : Esplit ++ [lastEntry] =
+      TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row) := by
+    cases hab : passiveReturnAbandon row <;>
+      simp [Esplit, lastEntry, hab, TcpLayerTopTimersTickReturnEnded.retListenAll, retAll]
+  have endSplitEq : TcpLayerTopTimersTickReturnReads.endIncWith inc Esplit lastEntry = endedRecord := by
+    unfold TcpLayerTopTimersTickReturnReads.endIncWith endedRecord
+      TcpLayerTopTimersTickReturnEnded.endIncListen
+    rw [splitEq]
+  have htcb : ∀ q, q ∈ (stateOf (pre ++ [TcpLayerTopTimersTickReturnReads.endIncWith inc Esplit lastEntry, listenAfter inc])
+      (TcpLayerTopRecoverable.total pre + inc.own.length + Esplit.length + 1)
       (awaitsAt nm (toHostLog l))).tcbs →
       q ∈ (stateOf (pre ++ [inc]) (TcpLayerTopRecoverable.total pre + inc.own.length)
         (awaitsAt nm (toHostLog l))).tcbs := by
     intro q hq; exfalso
-    unfold stateOf at hq; rw [TcpLayerTopTimersTickReturnReads.current_endInc_new] at hq
-    dsimp only at hq
+    have cur := TcpLayerTopTimersTickShared.current_reincarnate_new
+      (TcpLayerTopTimersTickReads.extendMany inc (Esplit.map Ev.entry)) (listenAfter inc)
+      (.entry lastEntry) pre
+    have endEq : TcpLayerTopTimersTickReturnReads.endIncWith inc Esplit lastEntry =
+        TcpLayerTopRecoverable.extendLast
+          (TcpLayerTopTimersTickReads.extendMany inc (Esplit.map Ev.entry)) (.entry lastEntry) := by
+      simp [TcpLayerTopTimersTickReturnReads.endIncWith, TcpLayerTopTimersTickReads.extendMany,
+        TcpLayerTopRecoverable.extendLast, List.append_assoc]
+    rw [TcpLayerTopTimersTickReads.extendMany_own_length, List.length_map, ← endEq,
+      ← Nat.add_assoc (TcpLayerTopRecoverable.total pre) inc.own.length Esplit.length] at cur
+    unfold stateOf at hq; rw [cur] at hq; dsimp only at hq
     have hp0 : proj (entries (listenAfter inc).carried) = [] := hprojlc
     have hl0 : listens (listenAfter inc).carried = true := hlistens
     have he0 : ended ([] : List Event) = false := rfl
     have hph0 : phase (listenAfter inc).agreed [] = .start := rfl
     rw [hp0, he0, hph0, hl0] at hq
     cases haw0 : awaitsAt nm (toHostLog l) <;> simp [haw0] at hq
-  have hR' := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate
-    (c_new := listenAfter inc) hR hnm hcs (hm.pair_eq hft) (retEntries t fresh) hhost_t
-    (retEntries_time t fresh) (retEntries_quiet t fresh) rfl rfl (by rw [hprotoN]; rfl)
-    (TcpLayerTopTimersTickReturnListenLog.follows_listenAfter _ inc t fresh hnreop hph)
-    (by simp [listenAfter])
-    htcb hokE hokN hre
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l ++ ((TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
+        (passiveReturnAbandon row)).map (TcpLayerTopTimersTickReads.tickTag p)).map (HostEv.conn nm))
+      (csEnd cs nm pre endedRecord [listenAfter inc]) := by
+    have quietAll : ∀ e ∈ Esplit ++ [lastEntry], TcpLayerTopTimersTickReads.QuietEntry e := by
+      intro e he
+      rw [splitEq] at he
+      rcases List.mem_append.mp he with old | extra
+      · rcases List.mem_append.mp old with preE | cl
+        · exact TcpLayerTopTimersTickReturnEnded.retEntries_quiet t fresh e preE
+        · rw [List.mem_singleton] at cl; subst e; trivial
+      · cases hAb : passiveReturnAbandon row with
+        | none => simp [hAb] at extra
+        | some n => simp [hAb] at extra; subst e; trivial
+    have timeAll : ∀ e ∈ Esplit ++ [lastEntry], e.time = t := by
+      intro e he
+      rw [splitEq] at he
+      exact TcpLayerTopTimersTickCloseLog.closeEntry_time (hE e he)
+    have built := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate_quiet
+      (c_new := listenAfter inc) hR hnm hcs (hm.pair_eq hft) Esplit lastEntry hhost_t timeAll
+      quietAll rfl rfl (by rw [hprotoN]; rfl)
+      (endSplitEq.symm ▸ TcpLayerTopTimersTickReturnListenLog.follows_listenAfter_listen _ inc t fresh
+        (passiveReturnAbandon row) hnreop hph)
+      (fun _ => rfl) htcb (endSplitEq.symm ▸ hokE) hokN (endSplitEq.symm ▸ hre)
+    simpa only [splitEq, endSplitEq] using built
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
     (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hready.idle
-  have hnames' : nm ∈ names (toHostLog (l ++ retEvs at_ row now fresh)) := by
+  have hnames' : nm ∈ names (toHostLog (l ++ retListenEvs at_ row now fresh)) := by
     rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ hnm
-  have hawait' : awaitsAt nm (toHostLog (l ++ retEvs at_ row now fresh)) =
+  have hawait' : awaitsAt nm (toHostLog (l ++ retListenEvs at_ row now fresh)) =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
     rw [toHostLog_append, hhost, awaitsAt_append_conns nm nm _ _ hxopen]; exact haw_l
   have hmRowI := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI
@@ -430,11 +485,10 @@ theorem deferred_return_listen_branch
       obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hawait')
     (tcpLocalConfigOf config.receive_bytes) key net rfl hv0
     (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hloc)
-  have hmR : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ retEvs at_ row now fresh) nm R
+  have hmR : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ retListenEvs at_ row now fresh) nm R
       (listenAfter inc) := rmi_listenOf_ready hready hmRowI
-  let endedRecord := endInc inc (retEntries t fresh) t
   let records := csEnd cs nm pre endedRecord [listenAfter inc]
-  let suffix := retEvs at_ row now fresh
+  let suffix := retListenEvs at_ row now fresh
   have hlastN : (records nm).getLast? = some (listenAfter inc) := by simp [records, csEnd]
   have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
     (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
@@ -444,7 +498,7 @@ theorem deferred_return_listen_branch
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
-    (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
+    hretPrs hpend (by
       refine ⟨by rw [toHostLog_append, hhost]; exact hR',
         fun n hn => by change (if n = nm then _ else cs n) = cs n; exact ite_eq_right hn,
         fun c hc => ?_, hfE, hfN, ?_, hclE, fun _ => hmR, fun h0 => by cases h0⟩
@@ -460,9 +514,12 @@ theorem deferred_return_listen_branch
             incarnation.retrans := { ready.retrans with
               retransmissions := rtoExpiryCount ready, r1_advised := true,
               negative_advice_owed := true },
-            reports := r1Reports ready, incarnation.cold_mask := cm }) hS hst ⟨hrs1, hrs2⟩
+            reports := TcpLayerPassiveBackToListen.abandonedReports (r1Reports ready)
+              (UScalar.cast .U64 ready.send_buffer.len),
+            incarnation.cold_mask := cm }) hS hst ⟨hrs1, hrs2⟩
           rr.generation rr.reset
-          ((TcpLayerTopTimersTickReturnRows.r1Reports_close ready).trans
+          (((TcpLayerPassiveBackToListen.abandonedReports_kept _ _).1.trans
+            (TcpLayerTopTimersTickReturnRows.r1Reports_close ready)).trans
             (congrArg (·.close) rr.reports))
           rr.recv rr.send rr.recv_buffer rr.send_buffer rr.early rr.sacked
           (congrArg (·.r2_syn_ms) rr.retrans)
@@ -489,7 +546,7 @@ theorem deferred_return_listen_branch
     have oldActive : ActiveRowInc mem laws s cs l at_ row inc :=
       ⟨hslot, ne_closed_of_ft hft, hlast, hm⟩
     have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
-      proto_endInc inc t (proj_retEntries t fresh)
+      TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
     have timedEnded : AckDeadlinesOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto ∧
         FinishedAckOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto := by
       change AckDeadlinesOkCalls (l ++ suffix) nm inc.agreed endedRecord.proto ∧

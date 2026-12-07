@@ -7,8 +7,8 @@ import TcpLayer.Effect.Arrive.ReturnsToListen
 
 `hard_icmp_close` ends SYN-SENT or SYN-RECEIVED on a hard ICMP error (RFC
 1122 section 4.2.3.9). A row that `returns_to_listen` (opened passively, the
-user has not called CLOSE) goes back to LISTEN (`listen_again`); any other
-row is closed (`close_row`) with its send, receive and early buffers
+user has not called CLOSE) goes back to LISTEN (`passive_back_to_listen`); any
+other row is closed (`close_row`) with its send, receive and early buffers
 cleared. Either way the cold mask is refreshed.
 
 `hard_icmp_close_effect` states a run as `HardIcmpCloseRun`. It is the only
@@ -31,7 +31,7 @@ inductive HardIcmpCloseRun (row : conn.Conn B E) : conn.Conn B E → Prop
   /-- A passive row the user has not closed: back to LISTEN. -/
   | listen {l r : conn.Conn B E}
       (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
-      (listen : arrive.Conn.listen_again iR iM eR eM row = ok l)
+      (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok l)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM l = ok r) :
       HardIcmpCloseRun row r
   /-- Any other row: closed, its buffers cleared. -/

@@ -61,6 +61,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassifyEnv
 
+/-- A passive return to LISTEN abandons queued SEND data in `send_buffer`. -/
+abbrev passiveListenRow {B E : Type} (c : conn.Conn B E) (rs : conn.ReopenState) : conn.Conn B E :=
+  { listenRow c rs with
+    reports := TcpLayerPassiveBackToListen.abandonedReports c.reports
+      (UScalar.cast .U64 c.send_buffer.len) }
+
 /-- A passive reset abandons queued SEND data before returning the row to LISTEN. -/
 def passiveResetRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
   let initial := listenRow c rs
@@ -108,14 +114,15 @@ variable {B E : Type}
 
 /-! ## `listen_again` -/
 
-/-- `listen_again` puts the row back in LISTEN: `listenRow`, with the reopen
-state cleared. -/
-theorem listen_again_row_spec (c : conn.Conn B E) :
+/-- `passive_back_to_listen` puts the row back in LISTEN: `passiveListenRow`,
+with the reopen state cleared and any queued SEND octets reported as abandoned. -/
+theorem passive_back_to_listen_row_spec (c : conn.Conn B E) :
     ∃ rs : conn.ReopenState,
-      arrive.Conn.listen_again iR iM eR eM c = ok (listenRow c rs) ∧
+      arrive.Conn.passive_back_to_listen iR iM eR eM c =
+        ok (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs) ∧
       rs.from_tw = false ∧ rs.saved = none := by
   obtain ⟨rs, row, empty, run, shape, _, _, fromTw, saved⟩ :=
-    TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+    TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c
   subst rs
   rw [shape] at run
   exact ⟨conn.ReopenState.NONE, run, fromTw, saved⟩
@@ -145,7 +152,8 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
       TcpLayerReturnsToListen.returnsToListen c = true →
       ∃ rs : conn.ReopenState,
-        arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (listenRow c rs) ∧
+        arrive.Conn.arrive_open_syn iR iM eR eM c sg =
+          ok (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs) ∧
         rs.from_tw = false ∧ rs.saved = none) ∧
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
       TcpLayerReturnsToListen.returnsToListen c = false →
@@ -163,7 +171,7 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
       (.timeWait hst hft (hasSaved.trans (congrArg ok hact)) hrtw)⟩
   · have hb : (c.reopen.from_tw && c.reopen.saved.isSome) = false :=
       Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
-    obtain ⟨rs, hla, hft, hsa⟩ := listen_again_row_spec iR iM eR eM c
+    obtain ⟨rs, hla, hft, hsa⟩ := passive_back_to_listen_row_spec iR iM eR eM c
     exact ⟨rs, (TcpLayerArriveOpenSyn.arrive_open_syn_effect iR iM eR eM c sg _).mpr
       (.listen hst hasSaved hb (back.trans (congrArg ok hop)) hla), hft, hsa⟩
   · have hb : (c.reopen.from_tw && c.reopen.saved.isSome) = false :=
@@ -291,19 +299,17 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       exact fun p => by rw [p.1, p.2] at notRestored; cases notRestored
     have goes := back_of iR iM eR eM stays
     obtain ⟨rs, initial, _, listen', shape, deferred, _, fromTw, savedNone⟩ :=
-      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c
     obtain rfl : l = initial := ok_inj (listen.symm.trans listen')
-    obtain ⟨mask, refresh', md, hs⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
-      (TcpLayerReset.abandon l (UScalar.cast .U64 c.send_buffer.len))
+    obtain ⟨mask, refresh', md, hs⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM l
     obtain rfl := ok_inj (refresh.symm.trans refresh')
-    have keptMask : (TcpLayerReset.abandon l (UScalar.cast .U64 c.send_buffer.len)).incarnation.cold_mask =
-        l.incarnation.cold_mask := by
-      unfold TcpLayerReset.abandon
-      split <;> rfl
     exact ⟨hs, fun h₁ h₂ => absurd ⟨h₁, h₂⟩ selected,
       fun _ _ => ⟨mask, rs, by
-        unfold TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow TcpLayerReset.abandon
-        rw [shape]; rfl, md.trans (by rw [keptMask]; exact deferred), fromTw, savedNone⟩,
+        unfold TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
+        rw [shape]
+        unfold TcpLayerPassiveBackToListen.abandonedReports
+        by_cases hq : UScalar.cast .U64 c.send_buffer.len > 0#u64 <;>
+          (simp only [hq, ↓reduceIte]; rfl), md.trans deferred, fromTw, savedNone⟩,
       fun _ stays' => by rw [← goes] at stays'; cases stays'⟩
   | @close saved back cr r sb rb ea sa hasSaved notRestored stays notBack closeRow sendClear recvClear
       earlyClear sackedClear refresh =>

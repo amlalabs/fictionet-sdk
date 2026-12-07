@@ -142,7 +142,8 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
           TcpLayerReturnsToListen.returnsToListen (advised c)) = true
       · simp only [Bool.and_eq_true] at goes
         obtain ⟨received, backs⟩ := goes
-        obtain ⟨_, r, -, listen, -⟩ := TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (advised c)
+        obtain ⟨_, r, -, listen, -⟩ :=
+          TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM (advised c)
         rw [received, Bool.true_and] at notRestored
         exact ofRun r (.listen clear elapsed r2 (TcpLayerStateRead.synReceived_of received) hasSaved
           notRestored (back.trans (congrArg ok backs)) listen)

@@ -799,12 +799,18 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
     | abandoned n =>
-      obtain ⟨j, x, m, hresp, hj, hact, hrstq, hposq, hleq⟩ := hsound
-      have hji := lt_of_inResponse hresp
-      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact, hrstq,
-        by rw [take_snoc_of_le (by omega)]; exact hposq,
-        by rw [take_snoc_of_le (by omega)]; exact hleq⟩
+      rcases hsound with ⟨j, x, m, hresp, hj, hact, hposq, hleq⟩ |
+          ⟨j, tc, c, hresp, hj, hc, hposq, hleq⟩
+      · have hji := lt_of_inResponse hresp
+        exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+          by rw [take_snoc_of_le (by omega)]; exact hposq,
+          by rw [take_snoc_of_le (by omega)]; exact hleq⟩
+      · have hji := lt_of_inResponse hresp
+        exact Or.inr ⟨j, tc, c, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hc,
+          by rw [take_snoc_of_le (by omega)]; exact hposq,
+          by rw [take_snoc_of_le (by omega)]; exact hleq⟩
 
   · exact timestampOfferOk_snoc (fun x m h => (cwr_ne_sent t x m h).elim)
       (fun x m h => (cwr_ne_received t x m h).elim) hTsOffer

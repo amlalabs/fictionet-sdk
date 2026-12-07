@@ -11,7 +11,7 @@ connection (RFC 9293 section 3.10.7.4). In SYN-RECEIVED, a row reopened from
 TIME-WAIT with the old incarnation saved goes back to it
 (`restore_time_wait_at`), and a row that `returns_to_listen` (opened
 passively, the user has not called CLOSE) goes back to LISTEN
-(`listen_again`). Any other row owes the RFC 5961 challenge ACK
+(`passive_back_to_listen`). Any other row owes the RFC 5961 challenge ACK
 (`owe_challenge_ack`, rate limited); when the ACK is owed the row owes a
 segment, and a SYN,ACK that crosses this end's SYN is marked
 (`crossing_syn_ack_arrived`). That tail is `Challenge`.
@@ -72,7 +72,7 @@ inductive ArriveOpenSynRun (row : conn.Conn B E) (seg : arrive.Seg) : conn.Conn 
       (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
       (notRestored : (row.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
-      (listen : arrive.Conn.listen_again iR iM eR eM row = ok r) :
+      (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok r) :
       ArriveOpenSynRun row seg r
   /-- Any other SYN-RECEIVED row: the challenge ACK. -/
   | synRcvdChallenge {saved : Bool} {r : conn.Conn B E}

@@ -202,7 +202,7 @@ private theorem tick_r2_post_state
   · have hlisten := (hr2_hit hitI).2.1 ⟨keptIdleFields.state.trans hsr, by rw [hreopI]; exact hns,
       by rw [hopI]; exact hp⟩
     obtain ⟨_, rowL, _, hla', hrowL, _⟩ :=
-      TcpLayerTopTimersTickRto.listen_again_spec
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
     have hr2'_eq : r2' = rowL := ok_inj (hlisten.symm.trans hla')

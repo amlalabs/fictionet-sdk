@@ -136,6 +136,39 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
     exact evOk_tickTag (quiet e he) nm _ _
 
+theorem hostReads_append_reincarnate_quiet {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
+    {t : Nat} {p : Pair AddressesRoutes.Address} (hp : p = c.pair)
+    (E : List (Entry Msg)) (last : Entry Msg)
+    (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (hEt : ∀ e ∈ E ++ [last], e.time = t)
+    (hEq : ∀ e ∈ E ++ [last], QuietEntry e)
+    (hpair_new : c_new.pair = c.pair)
+    (hown_new : c_new.own = [])
+    (hnot_end_new : ended c_new.proto = false)
+    (hfol : Follows (pre.getLast?.map Inc.toConn) (endIncWith c E last).toConn c_new.toConn)
+    (hchoice : nextStart (endIncWith c E last).toConn = .listen → c_new.start = .listen)
+    (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
+        (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
+      q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
+    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg)
+    (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
+    HostReads cfgOf secret tolPpm cfg
+      (L ++ ((E ++ [last]).map (tickTag p)).map (HostEv.conn nm))
+      (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
+  subst hp
+  refine hostReads_append_reincarnate_entries hR hnm hcs rfl E last ht
+    hEt (fun e he => tagOk_tickTag (hEq e he))
+    (fun e he => openCall_tickTag (hEq e he)) ?_ hpair_new hown_new hnot_end_new
+    hfol hchoice ?_ htcb hokEnd hok_new hre
+  · intro e he
+    exact nonTxRx_of_quiet hokEnd hEq e (List.mem_append_left _ he)
+  · intro j x atTag
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
+    exact evOk_tickTag (hEq e he) nm _ _
+
 end Step
 
 #print axioms hostReads_append_reincarnate

@@ -188,7 +188,7 @@ def arrive.Conn.arrive_open_syn
           { self with incarnation := { self.incarnation with state := s } }
       if b2
       then
-        arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+        arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self with incarnation := { self.incarnation with state := s } }

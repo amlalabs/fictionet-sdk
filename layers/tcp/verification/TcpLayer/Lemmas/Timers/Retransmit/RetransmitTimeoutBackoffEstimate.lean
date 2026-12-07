@@ -90,7 +90,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
           (b4 = false → row' = self1)) ∧
       (row.incarnation.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
         TcpLayerReturnsToListen.returnsToListen row = true →
-        arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧
+        arrive.Conn.passive_back_to_listen bR bM eR eM rowR1 = ok row') ∧
       (¬ (row.incarnation.state = .SynReceived ∧
           ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
             TcpLayerReturnsToListen.returnsToListen row = true)) →
@@ -177,7 +177,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
         · rfl
         · simp only [Bool.and_eq_true] at h
           exact absurd ⟨hpas.1, h.1, h.2⟩ hrtw
-      obtain ⟨_, row', _, hres, _⟩ := listen_again_spec bR bM eR eM
+      obtain ⟨_, row', _, hres, _⟩ := passive_back_to_listen_spec bR bM eR eM
         (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit row))
       have run := (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now row').mpr
         (.listen clear hel r2 hpas.1 hasSaved notRestored (back.trans (congrArg ok hpas.2)) hres)
@@ -255,7 +255,7 @@ theorem retransmit_timeout_spec {B E : Type}
             (b4 = false → row' = self1)) ∧
         (row.incarnation.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
           TcpLayerReturnsToListen.returnsToListen row = true →
-          arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧
+          arrive.Conn.passive_back_to_listen bR bM eR eM rowR1 = ok row') ∧
         (¬ (row.incarnation.state = .SynReceived ∧
             ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
               TcpLayerReturnsToListen.returnsToListen row = true)) →

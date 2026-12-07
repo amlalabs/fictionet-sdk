@@ -178,7 +178,7 @@ theorem r1_r2_thresholds_rfc
     have savedEq := Library.ok_inj (hasSaved.symm.trans (reopen_has_saved_eq _))
     subst savedEq
     obtain ⟨_, listened, -, run, shape, -⟩ :=
-      listen_again_spec iR iM eR eM (advised (clearLimitedTransmit c))
+      passive_back_to_listen_spec iR iM eR eM (advised (clearLimitedTransmit c))
     obtain rfl := Library.ok_inj (listen.symm.trans run)
     subst shape
     have backs : TcpLayerReturnsToListen.returnsToListen c = true := by
@@ -192,7 +192,10 @@ theorem r1_r2_thresholds_rfc
       have : (c.reopen.from_tw && c.reopen.saved.isSome) = true := by
         rw [h1.2.1, h1.2.2]; rfl
       exact absurd (notRestored.symm.trans this) Bool.false_ne_true
-    · exact advised_r1 c (r1Of cond)
+    · obtain ⟨a1, a2, a3⟩ := advised_r1 c (r1Of cond)
+      exact ⟨a1, a2, fun f o =>
+        ⟨(TcpLayerPassiveBackToListen.abandonedReports_kept _ _).2.2.2.2.trans (a3 f o).1,
+          TcpLayerPassiveBackToListen.abandonedReports_pending_kept (a3 f o).2⟩⟩
   | close clear elapsedRun r2Run hasSaved notRestored stays notBack sendClear recvClear
       earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))

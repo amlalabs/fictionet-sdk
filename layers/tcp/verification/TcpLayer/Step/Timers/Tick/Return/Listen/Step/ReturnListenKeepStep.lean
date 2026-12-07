@@ -82,14 +82,14 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+        (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retListenEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retListenEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retListenEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
   exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hback
     hnotw hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1

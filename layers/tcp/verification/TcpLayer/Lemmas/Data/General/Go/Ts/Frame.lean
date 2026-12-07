@@ -313,9 +313,8 @@ private theorem reset_ts {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR e
     split <;> simp
   | listen _ _ _ _ listen refresh =>
     refine Or.inr ?_
-    obtain ⟨reports, abandoned⟩ := TcpLayerReset.abandon_frame _ _
-    rw [abandoned] at refresh
-    obtain ⟨_, listened, -, run, shape, -⟩ := TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+    obtain ⟨_, listened, -, run, shape, -⟩ :=
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c
     obtain rfl := Library.ok_inj (listen.symm.trans run)
     subst shape
     exact (refresh_ts_at iR iM eR eM refresh).1

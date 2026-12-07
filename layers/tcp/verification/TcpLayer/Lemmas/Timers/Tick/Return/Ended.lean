@@ -103,6 +103,40 @@ theorem proto_endInc (c : Inc Msg) {E : List (Entry Msg)} (t : Nat) (hE : proj E
   rw [proto_extendMany, entries_map_entry, TcpLayerTopDataRfc.proj_append, hE]
   rfl
 
+/-- Everything a passive R2 return to LISTEN logs at `t`, with an optional
+abandoned-SEND notice after the close. -/
+def retListenAll (t : Nat) (fresh : Bool) (abandoned : Option Nat) : List (Entry Msg) :=
+  retAll t fresh ++ match abandoned with | none => [] | some n => [.report t (.abandoned n)]
+
+/-- The ended incarnation of a passive R2 return to LISTEN. -/
+def endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : Option Nat) : Inc Msg :=
+  extendMany c ((retListenAll t fresh abandoned).map Ev.entry)
+
+theorem retListenAll_close (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
+    ∀ e ∈ retListenAll t fresh abandoned, CloseEntry t e := by
+  intro e he
+  unfold retListenAll at he
+  rcases List.mem_append.mp he with old | extra
+  · exact retAll_close t fresh e old
+  · cases abandoned with
+    | none => simp at extra
+    | some n =>
+      rw [List.mem_singleton] at extra
+      subst e
+      exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
+
+theorem entries_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
+    entries (endIncListen c t fresh abandoned).log =
+      entries c.log ++ retListenAll t fresh abandoned := by
+  unfold endIncListen
+  rw [extendMany_log, TcpLayerTopRecoverable.entries_append, entries_map_entry]
+
+theorem proto_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
+    (endIncListen c t fresh abandoned).proto = c.proto ++ [.closed t .toListenTimeout] := by
+  unfold endIncListen
+  rw [proto_extendMany, entries_map_entry]
+  cases fresh <;> cases abandoned <;> rfl
+
 section
 
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -168,6 +202,80 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
         (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
     have hrec0 := recoverable_back_list ((E ++ [closedTL t]).map (closeEv nm p)) l hown_es
+      hframe.2.2.2.2.1 (le_of_eq hlat) hrec
+    rw [hlat] at hrec0
+    have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR ht hrec0 hnm hcl hls hinc_mem hws
+    have hmiss := Uniq.unacked_needsAck_deadline_of_recoverable hR ht hrec0 hnm hcl hls hlast
+      hne_end hws
+    obtain ⟨h1, h2⟩ :=
+      TcpLayerTopRecoverable.ackDeadlinesOkCalls_and_finishedAck_snoc_closed
+        (cause := .toListenTimeout) hack hmiss
+    rw [hproto]
+    exact ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right h1,
+      TcpLayerTopRecoverable.finishedAckOkCalls_append_right h2⟩
+  · intro hc
+    rw [hproto, crossingSyns_snoc_closed] at hc
+    rw [hproto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    exact hws hc
+
+/-- **The ended log of a passive R2 return to LISTEN**, with optional
+abandoned-SEND report after the close. -/
+theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
+    {pre : List (Inc Msg)} {inc : Inc Msg} {fresh : Bool} {abandoned : Option Nat}
+    {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (hnm : nm ∈ names (toHostLog l))
+    (hcs : cs nm = pre ++ [inc])
+    (hcl : Uniq.AllReopenClean (cs nm))
+    (hls : Uniq.AllListenStartClean (cs nm))
+    (hws : Uniq.SynsWsConsistent inc.proto)
+    (hne_end : ended inc.proto = false)
+    (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
+    (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (hnet : network inc.pair = some net)
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
+    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
+    (hlsc : TcpProtoSpec.nextStart (endIncListen inc t fresh abandoned).toConn = .listen →
+      TcpProtoSpec.proj (TcpProtoSpec.entries
+        (TcpProtoSpec.startPrefix (endIncListen inc t fresh abandoned).agreed
+          (endIncListen inc t fresh abandoned).log)) = []) :
+    (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig ∧
+    ClosedIncOk config key (l ++ (retListenAll t fresh abandoned).map (closeEv nm p)) nm
+      (endIncListen inc t fresh abandoned) ∧
+    IncFacts (endIncListen inc t fresh abandoned) := by
+  have hent := entries_endIncListen inc t fresh abandoned
+  have hproto := proto_endIncListen inc t fresh abandoned
+  have hE := retListenAll_close t fresh abandoned
+  have hinc_mem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ List.mem_cons_self
+  have hlast : (cs nm).getLast? = some inc := by rw [hcs]; exact List.getLast?_concat
+  obtain ⟨net0, hnet0, hown0, _⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
+  have hnn : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
+  subst hnn
+  have hended : ended (endIncListen inc t fresh abandoned).proto = true := by
+    rw [hproto]; exact ended_snoc_closed _ _ _
+  have hok : (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig := by
+    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
+    rcases List.mem_append.1 he with h1 | h1
+    · exact hown0 e h1
+    · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
+      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+  have hframe := closeEvs_frame (nm := nm) (p := p) hE
+  refine ⟨hok, ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
+      by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
+      by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
+      fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,
+      fun _ _ _ _ _ => Or.inr (Or.inr hended), fun _ _ _ _ _ _ _ => Or.inr hended⟩, ?_⟩,
+    ⟨fun y m h => hcl inc hinc_mem y m h, hlsc, ?_⟩⟩
+  · intro hrec
+    have hown_es : ∀ e ∈ (retListenAll t fresh abandoned).map (closeEv nm p),
+        (tcpHostForm config.receive_bytes key).Own e :=
+      fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
+    have hrec0 := recoverable_back_list ((retListenAll t fresh abandoned).map (closeEv nm p)) l hown_es
       hframe.2.2.2.2.1 (le_of_eq hlat) hrec
     rw [hlat] at hrec0
     have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR ht hrec0 hnm hcl hls hinc_mem hws

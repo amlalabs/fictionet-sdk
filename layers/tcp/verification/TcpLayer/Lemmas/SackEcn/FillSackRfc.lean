@@ -499,10 +499,8 @@ theorem arrive_text_ecn_eq
     cases (TcpLayerReset.reset_effect iR iM eR eM c3 c').mp h with
     | timeWait _ fromTw => rw [hftw] at fromTw; cases fromTw
     | listen _ _ _ _ listen refresh =>
-      obtain ⟨reports, abandoned⟩ := TcpLayerReset.abandon_frame _ _
-      rw [abandoned] at refresh
       obtain ⟨_, listened, -, run, shape, -⟩ :=
-        TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c3
+        TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c3
       obtain rfl := Library.ok_inj (listen.symm.trans run)
       subst shape
       obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh

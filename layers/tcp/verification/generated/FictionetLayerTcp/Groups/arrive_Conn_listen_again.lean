@@ -84,4 +84,31 @@ def arrive.Conn.listen_again
         early := r2
     }
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::passive_back_to_listen]:
+    Source: 'layers/tcp/src/arrive.rs'
+    Visibility: public -/
+def arrive.Conn.passive_back_to_listen
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
+  := do
+  let queued ← lift (UScalar.cast .U64 self.send_buffer.len)
+  let self1 ←
+    arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if queued > 0#u64
+  then
+    let i ← lift (core.num.U64.saturating_add self1.reports.abandoned queued)
+    ok
+      {
+        self1
+          with
+          reports := { self1.reports with abandoned := i, pending := true }
+      }
+  else ok self1
+
 end fictionet_layer_tcp

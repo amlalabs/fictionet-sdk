@@ -193,7 +193,8 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
   | listen clear _ _ _ _ _ _ listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨_, listener, _, run, shape, _, _, _, noneSaved⟩ :=
-      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpLayerRetransmitTimeout.advised before)
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM
+        (TcpLayerRetransmitTimeout.advised before)
     rw [run] at listen
     obtain rfl := ok_inj listen
     rw [shape]

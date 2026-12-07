@@ -4706,15 +4706,44 @@ were queued, the report has no cause. -/
 private def passiveSyn : Rx := mkRx 10 1000 0 fSyn 0
 private def passiveSynAck : Tx := mkTx 10 5000 1001 fSynAck
 private def passiveReset : Rx := mkRx 15 1001 0 fRst 1001 (action := .toListen)
+private def passiveInWindowSyn : Rx := mkRx 15 1001 0 fSyn 1001 (action := .toListen)
 
 private def passiveResetQueued (n : Nat) : List (Entry Unit) :=
   [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
     .user 12 (.send [1, 2, 3] false true),
     .received passiveReset rMore, .report 15 (.abandoned n)]
 
+private def passiveSynQueued (n : Nat) : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .received passiveInWindowSyn rMore, .report 15 (.abandoned n)]
+
+private def passiveHardIcmpQueued (n : Nat) : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .icmp 15 (mkIcmp false 3 2 (some 5000)),
+    .wire (.closed 15 (.hardIcmp true)), .report 15 (.abandoned n)]
+
+private def passiveR2Queued (n : Nat) : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .timerExpired 200010,
+    .wire (.closed 200010 .toListenTimeout), .report 200010 (.abandoned n)]
+
 private def passiveResetEmpty : List (Entry Unit) :=
   [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
     .received passiveReset rMore, .report 15 (.abandoned 3)]
+
+private def activeHardIcmpQueued : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .icmp 15 (mkIcmp false 3 2 (some 5000)),
+    .wire (.closed 15 (.hardIcmp false)), .report 15 (.abandoned 3)]
+
+private def passiveResetAcrossInput : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .received passiveReset rMore, .user 16 .status, .report 16 (.abandoned 3)]
 
 theorem passive_reset_queued_send_report_allowed :
     ReportSoundOk ecfg agreed (passiveResetQueued 3) := by
@@ -4722,26 +4751,84 @@ theorem passive_reset_queued_send_report_allowed :
   have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
-  exact ⟨4, passiveReset, rMore, by decide +kernel, rfl, rfl, rfl, by decide +kernel,
+  exact Or.inl ⟨4, passiveReset, rMore, by decide +kernel, rfl, rfl, by decide +kernel,
+    by decide +kernel⟩
+
+theorem passive_in_window_syn_queued_send_report_allowed :
+    ReportSoundOk ecfg agreed (passiveSynQueued 5) := by
+  intro i t r hi
+  have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  exact Or.inl ⟨4, passiveInWindowSyn, rMore, by decide +kernel, rfl, rfl, by decide +kernel,
+    by decide +kernel⟩
+
+theorem passive_hard_icmp_queued_send_report_allowed :
+    ReportSoundOk ecfg agreed (passiveHardIcmpQueued 3) := by
+  intro i t r hi
+  have hlt : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  exact Or.inr ⟨5, 15, .hardIcmp true, by decide +kernel, rfl, Or.inl rfl, by decide +kernel,
+    by decide +kernel⟩
+
+theorem passive_r2_queued_send_report_allowed :
+    ReportSoundOk ecfg agreed (passiveR2Queued 3) := by
+  intro i t r hi
+  have hlt : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  exact Or.inr ⟨5, 200010, .toListenTimeout, by decide +kernel, rfl, Or.inr rfl, by decide +kernel,
     by decide +kernel⟩
 
 theorem passive_reset_nothing_queued_report_rejected :
     ¬ ReportSoundOk ecfg agreed passiveResetEmpty := by
   intro h
-  obtain ⟨j, x, m, _, hr, hact, _, hq, _⟩ := h 4 15 (.abandoned 3) rfl
-  have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hr).1
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
-    rfl | rfl | rfl | rfl | rfl <;> try cases hr
-  all_goals first | exact absurd hact (by decide +kernel) | exact absurd hq (by decide +kernel)
+  rcases h 4 15 (.abandoned 3) rfl with ⟨j, x, m, _, hr, hact, hq, _⟩ | ⟨j, tc, c, _, hw, _, _, _⟩
+  · have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hr).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> try cases hr
+    all_goals first | exact absurd hact (by decide +kernel) | exact absurd hq (by decide +kernel)
+  · have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hw).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> cases hw
 
 theorem passive_reset_short_report_rejected :
     ¬ ReportSoundOk ecfg agreed (passiveResetQueued 2) := by
   intro h
-  obtain ⟨j, x, m, _, hr, hact, _, _, hle⟩ := h 5 15 (.abandoned 2) rfl
-  have hlt : j < 6 := (List.getElem?_eq_some_iff.1 hr).1
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
-  all_goals first | exact absurd hact (by decide +kernel) | exact absurd hle (by decide +kernel)
+  rcases h 5 15 (.abandoned 2) rfl with ⟨j, x, m, _, hr, hact, _, hle⟩ | ⟨j, tc, c, _, hw, _, _, _⟩
+  · have hlt : j < 6 := (List.getElem?_eq_some_iff.1 hr).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
+    all_goals first | exact absurd hact (by decide +kernel) | exact absurd hle (by decide +kernel)
+  · have hlt : j < 6 := (List.getElem?_eq_some_iff.1 hw).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> cases hw
+
+theorem active_hard_icmp_abandoned_report_rejected :
+    ¬ ReportSoundOk ecfg agreed activeHardIcmpQueued := by
+  intro h
+  rcases h 6 15 (.abandoned 3) rfl with ⟨j, x, m, _, hr, hact, _, _⟩ | ⟨j, tc, c, _, hw, hc, _, _⟩
+  · have hlt : j < 7 := (List.getElem?_eq_some_iff.1 hr).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
+    exact absurd hact (by decide +kernel)
+  · have hlt : j < 7 := (List.getElem?_eq_some_iff.1 hw).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hw
+    rcases hc with h1 | h1 <;> cases h1
+
+theorem passive_reset_abandoned_across_input_rejected :
+    ¬ ReportSoundOk ecfg agreed passiveResetAcrossInput := by
+  intro h
+  rcases h 6 16 (.abandoned 3) rfl with ⟨j, x, m, hresp, hr, _, _, _⟩ | ⟨j, tc, c, _, hw, _, _, _⟩
+  · have hlt : j < 7 := (List.getElem?_eq_some_iff.1 hr).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
+    all_goals exact absurd hresp (by decide +kernel)
+  · have hlt : j < 7 := (List.getElem?_eq_some_iff.1 hw).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hw
 
 end PassiveResetReport
 

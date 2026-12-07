@@ -15,8 +15,8 @@ it marks `COLD_RX` and, with reports on, reports R1 (`advised`).
 When the count is past R1 and the R2 time has passed (`r2Due`), the row
 ends. A SYN-RECEIVED row reopened from TIME-WAIT with the old incarnation
 saved goes back to it (`restore_time_wait_at`). A SYN-RECEIVED row that
-`returns_to_listen` goes back to LISTEN (`listen_again`). Any other row is
-closed with the report `Aborted`, its buffers cleared (`close_row`).
+`returns_to_listen` goes back to LISTEN (`passive_back_to_listen`). Any other
+row is closed with the report `Aborted`, its buffers cleared (`close_row`).
 
 Otherwise, with no data outstanding (SND.MAX = SND.UNA), the RTO backs off
 for the first segment still waiting (`backoff_waiting_first`). With data
@@ -316,7 +316,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (hasSaved : conn.ReopenState.has_saved c.reopen = ok saved)
       (notRestored : (c.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok true)
-      (listen : arrive.Conn.listen_again iR iM eR eM (advised c) = ok r) :
+      (listen : arrive.Conn.passive_back_to_listen iR iM eR eM (advised c) = ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 reached, any other row: closed `Aborted`, its buffers cleared. -/
   | close {saved back : Bool} {c r : conn.Conn B E} {el : U64} {sb rb : ring.Ring B}

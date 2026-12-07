@@ -3682,7 +3682,7 @@ spec TcpProtoSpec TcpProtoSpec.ReopenTsForNewOk 6959508045611279880
 spec TcpProtoSpec TcpProtoSpec.Reply 13973674105594743532
 spec TcpProtoSpec TcpProtoSpec.ReplyOk 651282098668374308
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Report 8156818565382096348
-spec TcpProtoSpec.Endpoint TcpProtoSpec.ReportSoundOk 2459544788408991343
+spec TcpProtoSpec.Endpoint TcpProtoSpec.ReportSoundOk 11788275475974692596
 spec TcpProtoSpec.Endpoint TcpProtoSpec.RetransmitTimingOk 2300724366991762304
 spec TcpProtoSpec.Endpoint TcpProtoSpec.RetransmittedOnExpiry 12713933035486865525
 spec TcpProtoSpec.Endpoint TcpProtoSpec.ReturnRouteFromOptionOk 3027928276415919147

@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
+import TcpLayer.Effect.Arrive.PassiveBackToListen
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenLog`): the LISTEN log after an R2 return
 
@@ -167,6 +168,63 @@ theorem follows_listenAfter (before : Option (Conn Msg)) (c : Inc Msg) (t : Nat)
     rw [listenCarried_endInc c t fresh hph]
     rfl
 
+theorem retListenAll_quiet (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
+    (∀ e ∈ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh abandoned, ∀ t' c, e ≠ .user t' c) ∧
+    (∀ e ∈ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh abandoned, ∀ ev, e.event? = some ev →
+      (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) := by
+  constructor
+  · intro e he t' c h
+    subst h
+    rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned _ he with
+      h | ⟨_, h⟩ | ⟨_, h⟩ | h <;> cases h
+  · intro e he ev hev
+    rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned e he with
+      rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> simp [Entry.event?] at hev
+    subst hev
+    exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
+
+theorem listenCarried_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : Option Nat)
+    (hph : phase c.agreed c.proto ≠ .start) :
+    listenCarried c.agreed (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log =
+      listenCarried c.agreed c.log := by
+  unfold TcpLayerTopTimersTickReturnEnded.endIncListen
+  rw [extendMany_log]
+  exact listenCarried_append_entries c.agreed _ c.log hph
+    (retListenAll_quiet t fresh abandoned).1 (retListenAll_quiet t fresh abandoned).2
+
+theorem startClean_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : Option Nat)
+    (hph : phase c.agreed c.proto ≠ .start)
+    (hlc : proj (entries (listenCarried c.agreed c.log)) = []) :
+    proj (entries (startPrefix (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).agreed
+      (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log)) = [] := by
+  have hlc' := hlc
+  rw [← listenCarried_endIncListen c t fresh abandoned hph] at hlc'
+  unfold listenCarried at hlc'
+  dsimp only at hlc'
+  rw [Uniq.entries_append, Uniq.proj_append] at hlc'
+  exact (List.append_eq_nil_iff.mp hlc').1
+
+theorem follows_listenAfter_listen (before : Option (Conn Msg)) (c : Inc Msg)
+    (t : Nat) (fresh : Bool) (abandoned : Option Nat)
+    (hreop : c.start ≠ .reopened) (hph : phase c.agreed c.proto ≠ .start) :
+    Follows before (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn
+      (listenAfter c).toConn := by
+  have hproto := TcpLayerTopTimersTickReturnEnded.proto_endIncListen c t fresh abandoned
+  refine ⟨?_, ?_, ?_⟩
+  · show ended (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).proto = true
+    rw [hproto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+  · left
+    show Start.listen = _
+    have toProto : (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn.proto =
+        c.proto ++ [.closed t .toListenTimeout] := hproto
+    have toStart : (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn.start =
+        c.start := rfl
+    simp [nextStart, toProto, toStart, hreop]
+  · show (listenAfter c).carried =
+        listenCarried c.agreed (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log
+    rw [listenCarried_endIncListen c t fresh abandoned hph]
+    rfl
+
 section
 
 variable {Bf Rn : Type}
@@ -238,7 +296,8 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
         incarnation.retrans := { rowI.incarnation.retrans with
           retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount rowI,
           r1_advised := true, negative_advice_owed := true },
-        reports := TcpLayerTopTimersTickReturnRows.r1Reports rowI,
+        reports := TcpLayerPassiveBackToListen.abandonedReports
+          (TcpLayerTopTimersTickReturnRows.r1Reports rowI) (UScalar.cast .U64 rowI.send_buffer.len),
         incarnation.cold_mask := cm } rs) (listenAfter inc) := by
   have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
     hawait cfgOf secret net timestamps hv0 hloc

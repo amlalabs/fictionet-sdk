@@ -288,15 +288,13 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
     have state := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM y d y.now saved selected restore
     cases hop : y.incarnation.opened <;> simp [synRcvd, hop, fromTw, state, selected]
   | listen synRcvd hasSaved notRestored back listen refresh =>
-    obtain ⟨reports, abandoned⟩ := TcpLayerReset.abandon_frame _ _
-    rw [abandoned] at refresh
     obtain ⟨-, refreshed, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
     have present := Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
     subst present
     have returns : TcpLayerReturnsToListen.returnsToListen y = true :=
       Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM y).symm.trans back)
     obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff y).mp returns
-    refine refreshed.trans ((listen_again_state iR iM eR eM _ _ listen).trans ?_)
+    refine refreshed.trans ((passive_back_to_listen_state iR iM eR eM _ _ listen).trans ?_)
     simp [synRcvd, passive, notRestored, noFin]
   | close hasSaved notRestored stays notBack closeRow _ _ _ _ refresh =>
     obtain ⟨-, refreshed, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
@@ -920,7 +918,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans back)
       obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns
       refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => (hn ⟨synRcvd, Or.inl ⟨passive, noFin⟩⟩).elim⟩
-      rw [listen_again_state iR iM eR eM _ _ listen]
+      rw [passive_back_to_listen_state iR iM eR eM _ _ listen]
       simp [resetState, resetStateAfter, synRcvd, passive, notRestored, noFin]
     | synRcvdChallenge synRcvd hasSaved notRestored stays challenge =>
       have present := Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)

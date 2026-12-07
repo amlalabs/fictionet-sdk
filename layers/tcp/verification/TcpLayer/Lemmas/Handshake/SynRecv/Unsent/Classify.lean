@@ -121,7 +121,8 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
       (hpassive : c.opened = .Passive) (hnotw : c.reopen.from_tw = false)
       (hrow : ∃ rs' : conn.ReopenState,
         rs'.from_tw = false ∧ rs'.saved = none ∧
-        (arv.segment.header.flags.rst = false → c' = listenRow c rs') ∧
+        (arv.segment.header.flags.rst = false →
+          c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
           ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs' ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))

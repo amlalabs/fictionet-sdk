@@ -400,9 +400,9 @@ theorem tick_quiet_timers {B E : Type}
                   · by_cases passive : ready.incarnation.state = .SynReceived ∧
                       TcpLayerReturnsToListen.returnsToListen ready = true
                     · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
-                        TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM marked
+                        TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
                       have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
-                      change arrive.Conn.listen_again iR iM eR eM marked = ok after at found
+                      change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
                       have same := ok_inj (found.symm.trans listenRun)
                       subst after
                       subst result
@@ -589,9 +589,9 @@ theorem tick_quiet_timers {B E : Type}
                 · by_cases passive : self1.incarnation.state = .SynReceived ∧
                       TcpLayerReturnsToListen.returnsToListen self1 = true
                   · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
-                      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM marked
+                      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
                     have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
-                    change arrive.Conn.listen_again iR iM eR eM marked = ok after at found
+                    change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
                     have same := ok_inj (found.symm.trans listenRun)
                     subst after
                     subst result

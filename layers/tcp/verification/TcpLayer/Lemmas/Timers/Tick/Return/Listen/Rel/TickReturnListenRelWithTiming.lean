@@ -49,7 +49,7 @@ open TcpLayerTopTimersTickCalmIdle (IdleKept idleKept_fields)
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickRto (clearLimitedTransmit)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
-open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs SynRetryMatches)
+open TcpLayerTopTimersTickReturnListenStep (listenOf retListenEvs SynRetryMatches)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
 
@@ -124,7 +124,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
       ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
         (closed = false → row' = row1) ∧
-        es = retEvs at_ row now (r1Fresh row) ∧
+        es = retListenEvs at_ row now (r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
           RowsInv mem laws config key s' cs' (l ++ es) ∧
@@ -164,7 +164,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have hr1hit : R1Hit rowI now := r1Hit_of_r2Hit (row := row) hr2
   have hR1 := hmark.1 hr1hit
   subst hR1
-  obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.listen_again_row_spec
+  obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.passive_back_to_listen_row_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
   rw [hla] at hla'

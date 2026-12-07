@@ -18,6 +18,7 @@ import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.PassiveBackToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -520,6 +521,15 @@ theorem listen_again_state (y d : conn.Conn B E) (h : arrive.Conn.listen_again i
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   simp only [lift, bind_ok] at h
   rw [← ok_inj h]
+
+theorem passive_back_to_listen_state (y d : conn.Conn B E)
+    (h : arrive.Conn.passive_back_to_listen iR iM eR eM y = ok d) :
+    d.incarnation.state = .Listen := by
+  cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM y d).mp h with
+  | @mk l listen =>
+    obtain ⟨_, heq⟩ := TcpLayerPassiveBackToListen.abandon_frame l (UScalar.cast .U64 y.send_buffer.len)
+    rw [heq]
+    exact listen_again_state iR iM eR eM y l listen
 
 theorem time_wait_again_of_syn (row : conn.Conn B E) (flags : U8)
     (sequence : U32) (text : Usize) (syn : (TcpProtoSpec.Flags.ofNat flags.val).syn = true) :

@@ -181,7 +181,8 @@ theorem tick_syn_spec {B E : Type}
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧
              c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.saved = none ∧
-             c'.reports = synR1Reports c ∧
+             c'.reports = TcpLayerPassiveBackToListen.abandonedReports (synR1Reports c)
+               (UScalar.cast .U64 c.send_buffer.len) ∧
              c'.send.fin = .None ∧ c'.send_buffer.storage = c.send_buffer.storage ∧ c'.send_buffer.len = 0#usize ∧
              c'.recv_buffer.storage = c.recv_buffer.storage ∧ c'.recv_buffer.len = 0#usize ∧
              c'.recv.fin = false ∧ c'.early.rows = c.early.rows ∧ c'.early.len = 0#usize ∧
@@ -519,11 +520,11 @@ theorem tick_syn_spec {B E : Type}
             · have htw_s1 : ¬ (s1.reopen.from_tw = true ∧ s1.reopen.saved.isSome = true) := by
                 rw [hs1_reop]; exact htw_re
               by_cases hop : c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None
-              · have hla : arrive.Conn.listen_again bR bM eR eM (synR1Row s1) = ok s2 :=
+              · have hla : arrive.Conn.passive_back_to_listen bR bM eR eM (synR1Row s1) = ok s2 :=
                   hr2_lis (hs1_st.trans hsr) htw_s1
                     ⟨hs1_op.trans hop.1, (congrArg conn.Sending.fin hs1_send).trans hop.2⟩
                 obtain ⟨rs0, row', -, hla_spec, hrow', hm0_z, -, hrs0_ft, hrs0_act⟩ :=
-                  listen_again_spec bR bM eR eM (synR1Row s1)
+                  TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM (synR1Row s1)
                 subst hrow'
                 have hs2_eq := ok_inj (hla.symm.trans hla_spec)
                 have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
@@ -539,7 +540,8 @@ theorem tick_syn_spec {B E : Type}
                 unfold synR1Row at hm0_z ⊢
                 rw [hLS] at hm0_z ⊢
                 exact ⟨rfl, hs1_owes, rfl, hrst1, rfl, hm0_z, hs1_now, hs1_gen, hs1_ends, hs1_bnd,
-                  rfl, rfl, rfl, hrs0_ft, rfl, hrs0_act, hR1rep, rfl,
+                  rfl, rfl, rfl, hrs0_ft, rfl, hrs0_act,
+                  by rw [hR1rep, ← hs1_sb], rfl,
                   by rw [← hs1_sb], rfl, by rw [← hs1_rb], rfl, rfl,
                   by rw [← hs1_ear], rfl,
                   congrArg conn.Settings.ack_delay_ms hs1_set, by rw [hs1_ch],

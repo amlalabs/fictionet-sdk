@@ -248,7 +248,7 @@ theorem tick_row_out_return_listen_with_timing_plus
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
         (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+        es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
@@ -262,7 +262,7 @@ theorem tick_row_out_return_listen_with_timing_plus
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
         (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+        es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧

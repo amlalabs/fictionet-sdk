@@ -386,7 +386,7 @@ theorem synRecv_due_tick_plus_branch
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row row1 s0.clock hle_now hpre ⟨hretDue, hsaved, hpassive⟩ hrun0
               obtain ⟨_, row', _, hla', hrow', _, _, _⟩ :=
-                TcpLayerTopTimersTickRto.listen_again_spec
+                TcpLayerTopTimersTickRto.passive_back_to_listen_spec
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   rowR1

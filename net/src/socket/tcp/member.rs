@@ -284,6 +284,7 @@ impl<'a> Member<'a> {
         shell.open = Open::None;
         shell.generation = Some(name.generation);
         shell.icmp_error = None;
+        shell.abandoned = 0;
         shell.listen = listen;
         let settings = shell.settings;
         self.called = true;
@@ -480,16 +481,22 @@ impl<'a> Member<'a> {
     fn keep_reports(&mut self, first: Pulled<Notice<TcpRowReport, TcpError>>, now: u64) {
         let mut next = first;
         while let Pulled::Up(notice) = next {
-            if let Notice::Report(TcpRowReport {
-                name,
-                report: TcpReport::Icmp { kind, code, .. },
-            }) = notice
+            if let Notice::Report(TcpRowReport { name, report }) = notice
                 && let Some(SocketStorage {
                     socket: Some(SetSocket::Tcp(s)),
                 }) = self.slots_mut().get_mut(name.row)
                 && s.shell_mut().generation == Some(name.generation)
             {
-                s.shell_mut().icmp_error = Some(icmp_message(kind, code));
+                match report {
+                    TcpReport::Icmp { kind, code, .. } => {
+                        s.shell_mut().icmp_error = Some(icmp_message(kind, code));
+                    }
+                    TcpReport::Abandoned { octets } => {
+                        let shell = s.shell_mut();
+                        shell.abandoned = shell.abandoned.saturating_add(octets);
+                    }
+                    _ => {}
+                }
             }
             next = Takes::pull(&mut self.host, now);
         }

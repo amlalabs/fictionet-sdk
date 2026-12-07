@@ -126,8 +126,11 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
     · by_cases hpas : X.incarnation.state = .SynReceived ∧
           ¬ (X.reopen.from_tw = true ∧ X.reopen.saved.isSome = true) ∧
           TcpLayerReturnsToListen.returnsToListen X = true
-      · have hl := TcpLayerArrive.listen_again_state bR bM eR eM _ _ (hlisten hpas)
-        rw [hl] at hY; cases hY
+      · obtain ⟨_, row', _, hrun', hshape, _⟩ :=
+          TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM _
+        rw [hlisten hpas] at hrun'
+        obtain rfl := ok_inj hrun'
+        rw [hshape] at hY; cases hY
       · obtain ⟨_, _, hshape⟩ := habort (fun ⟨h1, h2⟩ => by
           rcases h2 with h2 | h2
           · exact hsr ⟨h1, h2⟩

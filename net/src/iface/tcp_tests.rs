@@ -658,6 +658,31 @@ fn test_syn_received_rst() {
     assert_eq!(s.remote_endpoint(), None);
 }
 
+/// `send` in SYN-RECEIVED queues the data (RFC 9293 section 3.10.2); a
+/// reset then returns the socket to LISTEN (section 3.10.7.4) and the
+/// queued octets go with that connection. The socket tells its user how
+/// many (`take_abandoned`), so octets `send_slice` took are never lost
+/// unseen.
+#[test]
+fn test_syn_received_rst_tells_the_octets_queued() {
+    let mut s = socket_syn_received();
+    recv(&mut s, 0, &[our_syn_ack()]);
+    assert_eq!(s.send_slice(b"abcdef"), Ok(6));
+    assert_eq!(s.take_abandoned(), 0);
+    s.send(
+        0,
+        &Repr {
+            control: Control::Rst,
+            seq_number: REMOTE_SEQ + 1,
+            ack_number: Some(LOCAL_SEQ),
+            ..SEND_TEMPL
+        },
+    );
+    assert_eq!(s.state(), State::Listen);
+    assert_eq!(s.send_queue(), 0);
+    assert_eq!(s.take_abandoned(), 6);
+    assert_eq!(s.take_abandoned(), 0);
+}
 /// CLOSE in SYN-RECEIVED with nothing queued: stays SYN-RECEIVED until the
 /// FIN is sent on the wire (RFC 9293 section 3.10.4, 3.10.7.4), then enters
 /// FIN-WAIT-1 once the SYN,ACK and FIN go out.

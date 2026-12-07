@@ -116,18 +116,21 @@ namespace TcpLayerTopHandshakeArriveIcmpEnd
 
 open TcpLayerScoreboard (ok_inj)
 
-/-- A passive hard error restores the ordinary LISTEN record and refreshes its cold mask. -/
+/-- A passive hard error restores the ordinary LISTEN record, reports any queued
+SEND octets as abandoned, and refreshes its cold mask. -/
 theorem hard_icmp_close_passive_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (back : TcpLayerReturnsToListen.returnsToListen row = true) :
     ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+        reports := TcpLayerPassiveBackToListen.abandonedReports row.reports
+          (UScalar.cast .U64 row.send_buffer.len),
         incarnation.cold_mask := mask }
       icmp.Conn.hard_icmp_close bR bM eR eM row = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   obtain ⟨rs, listener, noneRun, run, shape, deferred, _, fromTw, saved⟩ :=
-    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
+    TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM row
   obtain ⟨mask, refresh, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM
@@ -178,6 +181,8 @@ theorem icmp_opening_hard_passive_result {B E : Type}
         ok (.Abort, marked) ∧
       conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow marked rs with
+        reports := TcpLayerPassiveBackToListen.abandonedReports marked.reports
+          (UScalar.cast .U64 marked.send_buffer.len),
         incarnation.cold_mask := mask }
       icmp.Conn.hard_icmp_close bR bM eR eM marked = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
@@ -203,9 +208,10 @@ theorem follows_passive_hard_icmp {M : Type}
     (phaseReady : phase c.agreed c.proto ≠ .start)
     (next : (d.start = .listen ∧ d.carried = listenCarried c.agreed c.log) ∨
       (d.start = .fresh ∧ d.carried = []))
-    (reported : Bool := false) :
-    let tail : List (Entry M) := [.icmp t ie, .wire (.closed t (.hardIcmp true))] ++
-      if reported then [.report t (.icmp ie.ipv6 ie.type ie.code)] else []
+    (reported : Bool := false) (abandoned : Option Nat := none) :
+    let tail : List (Entry M) := ([.icmp t ie, .wire (.closed t (.hardIcmp true))] ++
+      if reported then [.report t (.icmp ie.ipv6 ie.type ie.code)] else []) ++
+      match abandoned with | none => [] | some n => [.report t (.abandoned n)]
     Follows before (TcpLayerTopTimersTickReads.extendMany c (tail.map Ev.entry)).toConn d.toConn := by
   intro tail
   let closed := TcpLayerTopTimersTickReads.extendMany c (tail.map Ev.entry)
@@ -215,28 +221,42 @@ theorem follows_passive_hard_icmp {M : Type}
     show proj (entries closed.log) = _
     rw [hlog, TcpLayerTopDataRfc.entries_append,
       TcpLayerTopTimersTickCloseInc.entries_map_entry, TcpLayerTopDataRfc.proj_append]
-    cases reported <;> rfl
+    cases reported <;> cases abandoned <;> rfl
   have carried : listenCarried c.agreed closed.log = listenCarried c.agreed c.log := by
     rw [hlog]
     apply TcpLayerTopTimersTickReturnListenLog.listenCarried_append_entries _ _ _ phaseReady
     · intro e he t' call bad
-      cases reported <;> simp only [tail, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-        List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at he
-      · rcases he with rfl | rfl <;> cases bad
-      · rcases he with rfl | rfl | rfl <;> cases bad
+      cases reported <;> cases abandoned <;> simp only [tail, Bool.false_eq_true, ↓reduceIte,
+        List.cons_append, List.nil_append, List.append_nil, List.mem_cons, List.not_mem_nil,
+        or_false] at he
+      all_goals rcases he with rfl | rfl | rfl | rfl <;> cases bad
     · intro e he ev hev
       have notPacket {e : Entry M} :
           e = .icmp t ie ∨ e = .wire (.closed t (.hardIcmp true)) ∨
-            e = .report t (.icmp ie.ipv6 ie.type ie.code) →
+            e = .report t (.icmp ie.ipv6 ie.type ie.code) ∨
+            (∃ n, e = .report t (.abandoned n)) →
           e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r) := by
-        rintro (rfl | rfl | rfl) seen <;> simp [Entry.event?] at seen
+        rintro (rfl | rfl | rfl | ⟨_, rfl⟩) seen <;> simp [Entry.event?] at seen
         subst ev
         exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
       apply notPacket ?_ hev
-      cases reported <;> simp only [tail, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-        List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at he
+      cases reported <;> cases abandoned <;> simp only [tail, Bool.false_eq_true, ↓reduceIte,
+        List.cons_append, List.nil_append, List.append_nil, List.mem_cons, List.not_mem_nil,
+        or_false] at he
       · exact he.imp_right Or.inl
-      · exact he
+      · rcases he with rfl | rfl | rfl
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr (Or.inr ⟨_, rfl⟩))
+      · rcases he with rfl | rfl | rfl
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr (Or.inl rfl))
+      · rcases he with rfl | rfl | rfl | rfl
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr (Or.inl rfl))
+        · exact Or.inr (Or.inr (Or.inr ⟨_, rfl⟩))
   have terminal : nextStart closed.toConn before = .listen := by
     unfold nextStart
     have toProto : closed.toConn.proto = closed.proto := rfl
@@ -338,6 +358,8 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
     (hlocal : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     let listening := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
+      reports := TcpLayerPassiveBackToListen.abandonedReports noted.reports
+        (UScalar.cast .U64 noted.send_buffer.len),
       incarnation.cold_mask := mask }
     let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm listening d ∧
@@ -360,12 +382,14 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
       exact absurd rfl abort
   have observed := TcpLayerTopHandshakeSynRecvEndNextListenSlot.rmi_cold_changed mask true base
   have wf' := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_listen_cold mask true rfl wf
+  let finalReports := TcpLayerPassiveBackToListen.abandonedReports noted.reports
+    (UScalar.cast .U64 noted.send_buffer.len)
   rw [show listening =
       { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
-        incarnation.cold_mask := mask, changed := true, reports := noted.reports } from by
-    simp only [listening, same, TcpLayerTopHandshakeSynRecvEndNextListen.listenRow]]
+        incarnation.cold_mask := mask, changed := true, reports := finalReports } from by
+    simp only [listening, finalReports, same, TcpLayerTopHandshakeSynRecvEndNextListen.listenRow]]
   have kept := TcpLayerTopClosePullStep.rmi_reports
-    (rs := noted.reports) rfl observed rfl
+    (rs := finalReports) rfl observed rfl
   refine ⟨kept, ?_⟩
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, hli, _⟩ := wf'
   refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, ?_, ?_, ?_⟩

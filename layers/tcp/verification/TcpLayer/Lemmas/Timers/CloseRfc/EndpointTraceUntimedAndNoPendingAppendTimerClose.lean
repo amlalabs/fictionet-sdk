@@ -1070,12 +1070,18 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             exact Or.inr ⟨j, tc, by rwa [inResponse_append_of_lt tr es hilt],
               by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
         | abandoned n =>
-          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, x, m, by rwa [inResponse_append_of_lt tr es hilt],
-            by rwa [List.getElem?_append_left (by omega)], hact, hrstq,
-            by rwa [List.take_append_of_le_length (by omega)],
-            by rwa [List.take_append_of_le_length (by omega)]⟩
+          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
+              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
+          · have hji := lt_of_inResponse hir
+            exact Or.inl ⟨j, x, m, by rwa [inResponse_append_of_lt tr es hilt],
+              by rwa [List.getElem?_append_left (by omega)], hact,
+              by rwa [List.take_append_of_le_length (by omega)],
+              by rwa [List.take_append_of_le_length (by omega)]⟩
+          · have hji := lt_of_inResponse hir
+            exact Or.inr ⟨j, tc, c, by rwa [inResponse_append_of_lt tr es hilt],
+              by rwa [List.getElem?_append_left (by omega)], hc,
+              by rwa [List.take_append_of_le_length (by omega)],
+              by rwa [List.take_append_of_le_length (by omega)]⟩
       · cases kind with
         | timeWaitDone =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi

@@ -263,7 +263,8 @@ theorem arrive_open_syn_received_total (c : conn.Conn B E) (seg : arrive.Seg)
         (.synRcvdChallenge state (has_saved_readback _) notRestored stays challenge)⟩
     · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
         rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      obtain ⟨_, row, _, run, _⟩ := TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM c
+      obtain ⟨_, row, _, run, _⟩ :=
+        TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
       exact ⟨row, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg row).mpr
         (.listen state (has_saved_readback _) notRestored returns run)⟩
 
@@ -304,9 +305,9 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
           sackedClear refreshed)⟩
     · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
         rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      obtain ⟨_, row, _, run, _⟩ := TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM c
-      obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
-        (TcpLayerReset.abandon row (UScalar.cast .U64 c.send_buffer.len))
+      obtain ⟨_, row, _, run, _⟩ :=
+        TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
+      obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM row
       exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
         (.listen state (has_saved_readback _) notRestored returns run refreshed)⟩
 

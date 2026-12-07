@@ -28,6 +28,7 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Congestion.LossThreshold
 import TcpLayer.Effect.Congestion.CubicSsthresh
+import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Effect.Congestion.Timeout
 import TcpLayer.Effect.Congestion.CubicTimeout
 import TcpLayer.Effect.Conn.Unsent
@@ -138,6 +139,50 @@ theorem listen_again_spec {B E : Type}
         recovery_exit := none,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw, htw⟩
   rw [TcpEffect.listen_again_eq, reopenState_NONE_lit, hrs_eq]
+
+theorem passive_back_to_listen_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    ∃ rs row', conn.ReopenState.NONE = rs ∧
+      arrive.Conn.passive_back_to_listen bR bM eR eM row = ok row' ∧
+      row' = { row with
+        incarnation.state := conn.State.Listen,
+        incarnation.ack_owed := false,
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        incarnation.timers := conn.Timers.NONE,
+        incarnation.send.fin := conn.Fin.None,
+        incarnation.retrans.first_handoff := .None,
+        incarnation.recv.fin := false,
+        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        early := { row.early with len := 0#usize, dropped := 0#u64 },
+        incarnation.keep_alive_at := seq.FAR,
+        incarnation.user_timeout_at := seq.FAR,
+        incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
+        incarnation.tw_at_far := false,
+        recovery_exit := none,
+        reopen := rs,
+        reports := TcpLayerPassiveBackToListen.abandonedReports row.reports
+          (UScalar.cast .U64 row.send_buffer.len) } ∧
+      (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      row'.incarnation.timers.wake = seq.FAR ∧
+      rs.from_tw = false ∧ rs.saved = none := by
+  obtain ⟨rs, l, noneEq, runListen, shape, deferred, wake, fromTw, saved⟩ :=
+    listen_again_spec bR bM eR eM row
+  let out := TcpLayerPassiveBackToListen.abandon l (UScalar.cast .U64 row.send_buffer.len)
+  have run : arrive.Conn.passive_back_to_listen bR bM eR eM row = ok out :=
+    (TcpLayerPassiveBackToListen.passive_back_to_listen_effect bR bM eR eM row out).mpr
+      (.mk runListen)
+  have outEq : out = { l with
+      reports := TcpLayerPassiveBackToListen.abandonedReports l.reports
+        (UScalar.cast .U64 row.send_buffer.len) } :=
+    TcpLayerPassiveBackToListen.abandon_eq_with_reports l (UScalar.cast .U64 row.send_buffer.len)
+  refine ⟨rs, out, noneEq, run, ?_, ?_, ?_, fromTw, saved⟩
+  · rw [outEq, shape]
+  · rw [outEq]; exact deferred
+  · rw [outEq]; exact wake
 
 /-- The saved incarnation supplies the restored protocol state. Application
 settings, pending notifications, and buffer allocations come from the live row. -/

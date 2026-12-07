@@ -245,7 +245,8 @@ theorem retransmit_timeout_clears_sack_rfc
   | listen clear _ _ synRcvd _ _ _ listen =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
-    exact Or.inl ⟨synRcvd, Or.inr (Or.inl (TcpLayerArrive.listen_again_state iR iM eR eM _ _ listen))⟩
+    exact Or.inl ⟨synRcvd, Or.inr (Or.inl
+      (TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen))⟩
   | close clear _ _ _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))

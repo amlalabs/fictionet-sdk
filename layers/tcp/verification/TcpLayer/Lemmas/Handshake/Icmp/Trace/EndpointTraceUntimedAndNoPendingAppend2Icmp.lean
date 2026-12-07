@@ -847,12 +847,18 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
             exact Or.inr ⟨j, tc, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
               by rwa [getElem?_append2_lt (by omega)], by rwa [take_append2_le tr e1 e2 (by omega)]⟩
         | abandoned n =>
-          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, x, m, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-            by rwa [getElem?_append2_lt (by omega)], hact, hrstq,
-            by rwa [take_append2_le tr e1 e2 (by omega)],
-            by rwa [take_append2_le tr e1 e2 (by omega)]⟩
+          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
+              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
+          · have hji := lt_of_inResponse hir
+            exact Or.inl ⟨j, x, m, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+              by rwa [getElem?_append2_lt (by omega)], hact,
+              by rwa [take_append2_le tr e1 e2 (by omega)],
+              by rwa [take_append2_le tr e1 e2 (by omega)]⟩
+          · have hji := lt_of_inResponse hir
+            exact Or.inr ⟨j, tc, c, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+              by rwa [getElem?_append2_lt (by omega)], hc,
+              by rwa [take_append2_le tr e1 e2 (by omega)],
+              by rwa [take_append2_le tr e1 e2 (by omega)]⟩
       · have hlen : i < tr.length + 2 := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
         by_cases h1 : i = tr.length

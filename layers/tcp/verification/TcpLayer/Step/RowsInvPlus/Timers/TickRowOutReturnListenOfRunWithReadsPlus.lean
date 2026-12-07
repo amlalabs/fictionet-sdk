@@ -708,26 +708,26 @@ theorem return_listen_keep_step_plus
     (H :
       TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+        (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retListenEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retListenEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retListenEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs) :
     TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+        (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retListenEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retListenEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInvPlus mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retListenEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInvPlus mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨a0, a1, a2, rest⟩ := H
   exact ⟨a0, a1, a2, lift_tuple (fun cs' off => recordsInv_write_gone hrec hslot hmut (fun h => h) off) rest⟩
@@ -891,7 +891,7 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
         (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+        es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
@@ -904,7 +904,7 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
         (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+        es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧

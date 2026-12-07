@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Return.Ended
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Effect.Arrive.PassiveBackToListen
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnEvents`): the call events of an R2 return
 
@@ -148,6 +150,106 @@ theorem retEvs_prs {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
       · exact Or.inr h
       · exact Or.inr ((hmem r).2 h)
       · exact Or.inl rfl
+
+/-- The pending flag still says whether reports are pending after the R1 marks
+and any abandoned-SEND notice. -/
+theorem pending_r1_abandoned {A B : conn.Conn Bf Rn}
+    (hB : B.reports = TcpLayerPassiveBackToListen.abandonedReports (r1Reports A)
+      (UScalar.cast .U64 A.send_buffer.len))
+    (hA : A.reports.pending = true ↔ rowPendingReports A ≠ []) :
+    B.reports.pending = true ↔ rowPendingReports B ≠ [] := by
+  have guardIff : (UScalar.cast .U64 A.send_buffer.len > 0#u64) ↔ 0 < A.send_buffer.len.val := by
+    change 0 < (UScalar.cast .U64 A.send_buffer.len).val ↔ _
+    rw [TcpLayerScoreboard.cast_usize_u64]
+  let mid : conn.Conn Bf Rn := { A with reports := r1Reports A }
+  have r1Ab : (r1Reports A).abandoned = A.reports.abandoned := by
+    unfold r1Reports; split <;> rfl
+  by_cases pos : 0 < A.send_buffer.len.val
+  · let amt := core.num.U64.saturating_add A.reports.abandoned (UScalar.cast .U64 A.send_buffer.len)
+    have amtPos : 0 < amt.val := Nat.lt_of_lt_of_le pos
+      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue A)
+    have repEq : B.reports = { mid.reports with abandoned := amt, pending := true } := by
+      rw [hB]; unfold TcpLayerPassiveBackToListen.abandonedReports
+      simp only [guardIff.mpr pos, ↓reduceIte, mid, r1Ab, amt]
+    have nonempty : rowPendingReports B ≠ [] := by
+      intro empty
+      have member := (TcpLayerTopHandshakeSynRecvEndNextListenSlot.rowPendingReports_replace_abandoned
+        mid amt amtPos _).mpr (Or.inl rfl)
+      unfold rowPendingReports at member empty
+      rw [repEq] at empty
+      rw [empty] at member
+      exact List.not_mem_nil member
+    rw [show B.reports.pending = true from congrArg conn.Reports.pending repEq]
+    exact ⟨fun _ => nonempty, fun _ => rfl⟩
+  · have repEq : B.reports = r1Reports A := by
+      rw [hB]; unfold TcpLayerPassiveBackToListen.abandonedReports
+      simp only [show ¬ (UScalar.cast .U64 A.send_buffer.len > 0#u64) from
+        fun h => pos (guardIff.mp h), ↓reduceIte]
+    exact pending_r1 repEq hA
+
+/-- **The queued reports after a passive R2 return to LISTEN**, including any
+abandoned-SEND notice. -/
+theorem retListenEvs_prs {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
+    {p : Lookup.Pair AddressesRoutes.Address} {l : List (CallsEv Msg)} {t : Nat}
+    (hrep : row1.reports = TcpLayerPassiveBackToListen.abandonedReports (r1Reports row0)
+      (UScalar.cast .U64 row0.send_buffer.len)) :
+    let abandoned : Option Nat := if 0 < row0.send_buffer.len.val then
+      some (core.num.U64.saturating_add row0.reports.abandoned
+        (UScalar.cast .U64 row0.send_buffer.len)).val
+      else none
+    ∀ prs, pendingReports l = some prs → prs.Nodup →
+      TcpLayerTopCloseReports.NoDupSlot prs →
+      (∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row0) →
+      ∃ prs', pendingReports (l ++ (TcpLayerTopTimersTickReturnEnded.retListenAll t
+          (r1Fresh row0) abandoned).map (closeEv nm p)) = some prs' ∧
+        prs'.Nodup ∧
+        ∀ n r, (n, r) ∈ prs' ↔
+          (((n, r) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ r ∈ rowPendingReports row1)) := by
+  intro abandoned prs hprs hnd huniq hmem
+  let midRow : conn.Conn Bf Rn := { row0 with reports := r1Reports row0 }
+  have r1Ab : (r1Reports row0).abandoned = row0.reports.abandoned := by
+    unfold r1Reports; split <;> rfl
+  have guardIff : (UScalar.cast .U64 row0.send_buffer.len > 0#u64) ↔
+      0 < row0.send_buffer.len.val := by
+    change 0 < (UScalar.cast .U64 row0.send_buffer.len).val ↔ _
+    rw [TcpLayerScoreboard.cast_usize_u64]
+  by_cases pos : 0 < row0.send_buffer.len.val
+  · obtain ⟨mid, midRun, midNodup, midMem⟩ :=
+      retEvs_prs (row0 := row0) (row1 := midRow) (t := t) (fresh := r1Fresh row0)
+        (rowPendingReports_r1 rfl) prs hprs hnd hmem
+    have midUnique : TcpLayerTopCloseReports.NoDupSlot mid := by
+      have hpr : pendingReports (l ++ (retAll t (r1Fresh row0)).map (closeEv nm p)) =
+          some (if r1Fresh row0 then upsertReport prs nm .excessiveRetransmission else prs) := by
+        unfold pendingReports at hprs ⊢
+        rw [pendingReportsFrom_append, hprs, Option.bind_some, pendingReportsFrom_retAll]
+      obtain rfl := Option.some.inj (midRun.symm.trans hpr)
+      cases r1Fresh row0
+      · exact huniq
+      · exact TcpLayerTopCloseReports.noDupSlot_upsert huniq nm _
+    let amt := core.num.U64.saturating_add row0.reports.abandoned
+      (UScalar.cast .U64 row0.send_buffer.len)
+    have amtPos : 0 < amt.val := Nat.lt_of_lt_of_le pos
+      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue row0)
+    have repEq : row1.reports = { midRow.reports with abandoned := amt, pending := true } := by
+      rw [hrep]; unfold TcpLayerPassiveBackToListen.abandonedReports
+      simp only [guardIff.mpr pos, ↓reduceIte, midRow, r1Ab, amt]
+    have logsEq : (TcpLayerTopTimersTickReturnEnded.retListenAll t (r1Fresh row0) abandoned).map
+          (closeEv nm p) =
+        (retAll t (r1Fresh row0)).map (closeEv nm p) ++ [.queueReport nm t (.abandoned amt.val)] := by
+      simp [TcpLayerTopTimersTickReturnEnded.retListenAll, abandoned, pos, amt, closeEv]
+    rw [logsEq]
+    exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_append_abandoned
+      nm t midRow row1 amt amtPos repEq prs mid midRun midNodup midUnique midMem
+  · have hab : abandoned = none := by simp [abandoned, pos]
+    have repEq : row1.reports = r1Reports row0 := by
+      rw [hrep]; unfold TcpLayerPassiveBackToListen.abandonedReports
+      simp only [show ¬ (UScalar.cast .U64 row0.send_buffer.len > 0#u64) from
+        fun h => pos (guardIff.mp h), ↓reduceIte]
+    have logsEq : (TcpLayerTopTimersTickReturnEnded.retListenAll t (r1Fresh row0) abandoned).map
+          (closeEv nm p) = (retAll t (r1Fresh row0)).map (closeEv nm p) := by
+      simp [TcpLayerTopTimersTickReturnEnded.retListenAll, hab]
+    rw [logsEq]
+    exact retEvs_prs (rowPendingReports_r1 repEq) prs hprs hnd hmem
 
 end
 

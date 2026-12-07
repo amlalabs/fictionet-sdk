@@ -319,13 +319,13 @@ theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E 
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {clock eff : U64} {ro ao newAdvice : Bool} {row : conn.Conn B E}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (mask : U8) (rs : conn.ReopenState) (reports : conn.Reports)
+    (mask : U8) (changed : Bool) (rs : conn.ReopenState) (reports : conn.Reports)
     (old : SlotInv laws config key cs l clock ro ao i row)
     (state : row.state = .SynReceived)
     (clean : rs.from_tw = false ∧ rs.saved = none)
     (closeReport : reports.close = row.reports.close)
     (advice : newAdvice = false → row.retrans.negative_advice_owed = false) :
-    let altered := { row with now := eff, reports := reports, changed := true }
+    let altered := { row with now := eff, reports := reports, changed := changed }
     let listener := { listenRow altered rs with incarnation.cold_mask := mask }
     ColdMaskSound listener →
     (cs' (slotRecordId i row)).getLast? = some (listenNext inc x m) →

@@ -475,15 +475,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let back = matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen();
         if back {
-            // SENDs queued in SYN-RECEIVED (section 3.10.2) go with this
-            // connection; the user is told (`Report::Abandoned`). With none
-            // queued, "The user need not be informed".
-            let queued = self.send_buffer.len as u64;
-            self.listen_again();
-            if queued > 0 {
-                self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
-                self.reports.pending = true;
-            }
+            self.passive_back_to_listen();
         } else {
             self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
                 CloseReport::Refused
@@ -918,6 +910,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send.fin, Fin::None)
     }
 
+    /// A passive SYN-RECEIVED row back in LISTEN (section 3.10.7.4). SENDs
+    /// queued in SYN-RECEIVED (section 3.10.2) go with this connection;
+    /// the user is told (`Report::Abandoned`). With none queued, "The user
+    /// need not be informed".
+    #[cold]
+    #[inline(never)]
+    pub const fn passive_back_to_listen(&mut self) {
+        let queued = self.send_buffer.len as u64;
+        self.listen_again();
+        if queued > 0 {
+            self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
+            self.reports.pending = true;
+        }
+    }
+
     /// The row back in LISTEN on its port, its buffers empty.
     pub(crate) const fn listen_again(&mut self) {
         self.recovery_exit = None;
@@ -1162,7 +1169,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return;
             }
             if self.returns_to_listen() {
-                self.listen_again();
+                self.passive_back_to_listen();
                 return;
             }
         }

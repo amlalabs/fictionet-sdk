@@ -329,7 +329,7 @@ def output.Conn.retransmit_timeout
           }
       if b5 && b6
       then
-        arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+        arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {

@@ -224,7 +224,8 @@ theorem synRetryMatches_of_rowsInvPlus_flight
     (flight : r.send.una.val < r.send.max.val) :
     SynRetryMatches (cs := cs) i r := by
   intro inc last
-  exact (rowsPlus.recovery slot last).retry four flight
+  have ⟨c1, c2⟩ := (rowsPlus.recovery slot last).retry four flight
+  exact ⟨c1, c2, (rowsPlus.reads slot last).synrecv_max⟩
 
 /-- Corollary of `synRetryMatches_of_rowsInvPlus_flight` for any armed/due row
 (`r.timers.wake.val < seq.FAR.val`). -/

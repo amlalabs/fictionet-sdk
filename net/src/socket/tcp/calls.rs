@@ -114,6 +114,20 @@ impl Member<'_> {
         self.slot_mut().shell_mut().icmp_error.take()
     }
 
+    /// Takes the count of octets `send` queued in SYN-RECEIVED that went
+    /// with a connection returned to LISTEN (RFC 9293 section 3.10.7.4),
+    /// summed since the last call; zero when none. The layer reports them
+    /// (`Report::Abandoned`); smoltcp has no such call, since it takes no
+    /// data before ESTABLISHED.
+    #[inline]
+    pub fn take_abandoned(&mut self) -> u64 {
+        let _ = self.pull_reports(self.now);
+        let shell = self.slot_mut().shell_mut();
+        let octets = shell.abandoned;
+        shell.abandoned = 0;
+        octets
+    }
+
     /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
     #[must_use]
     pub fn is_open(&self) -> bool {

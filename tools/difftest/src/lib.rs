@@ -91,9 +91,9 @@ pub mod ours {
     }
 
     /// Octets queued in SYN-RECEIVED that went with a connection returned
-    /// to LISTEN. This branch's socket does not report them.
-    const fn abandoned(_: &mut TcpMut) -> u64 {
-        0
+    /// to LISTEN.
+    fn abandoned(socket: &mut TcpMut) -> u64 {
+        socket.take_abandoned()
     }
 
     /// This branch's stack takes one source per consumer of randomness:

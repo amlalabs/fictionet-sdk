@@ -182,7 +182,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hpassive : c.opened = .Passive) (hnotw : c.reopen.from_tw = false)
       (hrow : ∃ rs' : conn.ReopenState,
         rs'.from_tw = false ∧ rs'.saved = none ∧
-        (arv.segment.header.flags.rst = false → c' = listenRow c rs') ∧
+        (arv.segment.header.flags.rst = false → c' = passiveListenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
           ∃ m : U8, c' = passiveResetRow c m rs' ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))

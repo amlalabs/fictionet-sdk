@@ -294,20 +294,21 @@ theorem abandoned_total_covers_queue {B E : Type} (row : conn.Conn B E) :
     omega
   · omega
 
-/-- The report immediately following the reset has the required cause and byte count. -/
+/-- The report immediately following the passive return-to-LISTEN segment has
+the required cause and byte count. -/
 theorem abandoned_report_response {M : Type} (a : Agreed) (tr : List (Entry M))
     (x : Rx) (m : RecvMore) (octets : Nat)
-    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (action : x.d.action = .toListen)
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets) :
     let before := tr ++ [.received x m]
     let after := before ++ [.report x.t (.abandoned octets)]
     ∃ j x' m', inResponse after j before.length = true ∧
       before[j]? = some (.received x' m') ∧ x'.d.action = .toListen ∧
-      x'.seg.header.flags.rst = true ∧ 0 < queued a (before.take j) ∧
+      0 < queued a (before.take j) ∧
       queued a (before.take j) ≤ octets := by
   intro before after
   have len : before.length = tr.length + 1 := by simp [before]
-  refine ⟨tr.length, x, m, by rw [len]; exact inResponse_next _ _, by simp [before], action, rst, ?_, ?_⟩
+  refine ⟨tr.length, x, m, by rw [len]; exact inResponse_next _ _, by simp [before], action, ?_, ?_⟩
   · simpa only [before, List.take_left] using positive
   · simpa only [before, List.take_left] using covers
 
@@ -405,6 +406,38 @@ theorem pendingReports_passive_reset {B E : Type} {l : List (CallsEv Msg)}
     by_cases selected : n = nm
     · subst n
       rw [own]
+      simp
+    · simp [selected]
+
+open TcpLayerTopCloseReports in
+/-- Appending an abandoned-SEND report after a batch `midLogs` whose pending
+reports match `midRow` updates the queue to match `after`. -/
+theorem pendingReports_append_abandoned {B E : Type} {l midLogs : List (CallsEv Msg)}
+    (nm t : Nat) (midRow after : conn.Conn B E) (amount : U64)
+    (positive : 0 < amount.val)
+    (reported : after.reports = { midRow.reports with abandoned := amount, pending := true })
+    (prs mid : List (Nat × Report))
+    (midRun : pendingReports (l ++ midLogs) = some mid)
+    (midNodup : mid.Nodup) (midUnique : NoDupSlot mid)
+    (midMem : ∀ n r, (n, r) ∈ mid ↔
+      ((n, r) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ r ∈ rowPendingReports midRow)) :
+    ∃ next,
+      pendingReports (l ++ (midLogs ++ [.queueReport nm t (.abandoned amount.val)])) = some next ∧
+      next.Nodup ∧
+      ∀ n r, (n, r) ∈ next ↔ ((n, r) ∈ prs ∧ n ≠ nm) ∨
+        (n = nm ∧ r ∈ rowPendingReports after) := by
+  obtain ⟨nextNodup, members⟩ := upsertReport_abandoned_spec mid nm amount.val midNodup midUnique
+  refine ⟨upsertReport mid nm (.abandoned amount.val), ?_, nextNodup, fun n r => ?_⟩
+  · unfold pendingReports at midRun ⊢
+    rw [← List.append_assoc, pendingReportsFrom_append, midRun]
+    rfl
+  · have afterReports : rowPendingReports after =
+        rowPendingReports { midRow with reports := { midRow.reports with abandoned := amount, pending := true } } := by
+      unfold rowPendingReports
+      rw [reported]
+    rw [members, midMem, afterReports, rowPendingReports_replace_abandoned midRow amount positive r]
+    by_cases selected : n = nm
+    · subst n
       simp
     · simp [selected]
 

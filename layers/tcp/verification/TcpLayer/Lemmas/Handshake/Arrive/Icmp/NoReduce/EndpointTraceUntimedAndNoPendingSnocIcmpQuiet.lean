@@ -590,12 +590,18 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
           exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
       | abandoned n =>
-        obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
-        have hji := lt_of_inResponse hir
-        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
-          by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
-          by rwa [take_snoc_le tr e (by omega)],
-          by rwa [take_snoc_le tr e (by omega)]⟩
+        rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
+            ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
+        · have hji := lt_of_inResponse hir
+          exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+            by rwa [getElem?_snoc_lt (by omega)], hact,
+            by rwa [take_snoc_le tr e (by omega)],
+            by rwa [take_snoc_le tr e (by omega)]⟩
+        · have hji := lt_of_inResponse hir
+          exact Or.inr ⟨j, tc, c, by rwa [inResponse_snoc_le tr e (by omega)],
+            by rwa [getElem?_snoc_lt (by omega)], hc,
+            by rwa [take_snoc_le tr e (by omega)],
+            by rwa [take_snoc_le tr e (by omega)]⟩
     · exact timestampOfferOk_snoc (fun _ _ h => absurd h (by simp [e]))
         (fun _ _ h => absurd h (by simp [e])) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => nomatch h)

@@ -301,7 +301,7 @@ theorem retransmit_r2_spec
           (b4 = false → row2 = self1)) ∧
       (rowI.state = .SynReceived ∧ ¬ (rowI.reopen.from_tw = true ∧ rowI.reopen.saved.isSome = true) ∧
         TcpLayerReturnsToListen.returnsToListen rowI = true →
-        arrive.Conn.listen_again bR bM eR eM rowR1 = ok row2) := by
+        arrive.Conn.passive_back_to_listen bR bM eR eM rowR1 = ok row2) := by
   have keptIdleFields := idleKept_fields hk
   have hprb := idleKept_probe hk
   have hspec := TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM rowI now
@@ -332,7 +332,7 @@ theorem tick_return_listen_run
       IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E)
         rowI now ∧
       R1Marked rowI rowR1 now ∧
-      arrive.Conn.listen_again bR bM eR eM rowR1 = ok row1 := by
+      arrive.Conn.passive_back_to_listen bR bM eR eM rowR1 = ok row1 := by
   obtain ⟨rowI, row2, hk, hstep, htail⟩ :=
     tick_return_core bR bM eR eM row row1 now hle hpre hdue.1 hrun
   have kept := idleKept_fields hk
@@ -350,7 +350,7 @@ theorem tick_return_listen_run
   have hl := hla ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1,
     by rw [hback]; exact hdue.2.2⟩
   obtain ⟨rs, row', _, hla', hrow', _, hwk, _⟩ :=
-    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM rowR1
+    TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM rowR1
   rw [hl] at hla'
   have h2 : row2 = row' := ok_inj hla'
   subst h2

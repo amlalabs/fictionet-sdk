@@ -43,7 +43,7 @@ def icmp.Conn.hard_icmp_close
   let self1 ←
     if b
     then
-      arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+      arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     else

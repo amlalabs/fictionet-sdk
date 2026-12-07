@@ -30,8 +30,10 @@
 //!   state stays until the FIN goes (RFC 9293 section 3.10.4).
 //! - `send` in SYN-SENT and SYN-RECEIVED queues the data for after the
 //!   handshake (section 3.10.2: "Queue the data for transmission after
-//!   entering ESTABLISHED state"); smoltcp refuses it. A socket not in a
-//!   set has no connection, and refuses `send` and `recv`.
+//!   entering ESTABLISHED state"); smoltcp refuses it. When a listener's
+//!   connection returns to LISTEN, its queued octets go with it, and
+//!   `take_abandoned` gives how many. A socket not in a set has no
+//!   connection, and refuses `send` and `recv`.
 //! - `recv` in LISTEN, SYN-SENT and SYN-RECEIVED reads nothing (section
 //!   3.10.3: "Queue for processing after entering ESTABLISHED state");
 //!   smoltcp refuses it.
@@ -438,6 +440,9 @@ pub(crate) struct Shell {
     pub(crate) tx_capacity: usize,
     /// The last soft ICMP error TCP reported on the connection.
     pub(crate) icmp_error: Option<IcmpMessage>,
+    /// Octets `send` queued in SYN-RECEIVED that went with a connection
+    /// returned to LISTEN, summed since the last `take_abandoned`.
+    pub(crate) abandoned: u64,
     /// Removed from its set while its row still owed a reset the host's
     /// ring had no room for: the slot stays until the host gives the row
     /// back (`SocketSet::remove`).
@@ -462,6 +467,7 @@ impl Shell {
             rx_capacity,
             tx_capacity,
             icmp_error: None,
+            abandoned: 0,
             leaving: false,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
@@ -809,6 +815,19 @@ impl<'a> Socket<'a> {
     /// section 4.2.3.9). smoltcp has no such call.
     pub const fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
         self.shell_mut().icmp_error.take()
+    }
+
+    /// Takes the count of octets `send` queued in SYN-RECEIVED that went
+    /// with a connection returned to LISTEN (RFC 9293 section 3.10.7.4),
+    /// summed since the last call; zero when none. The layer reports them
+    /// (`Report::Abandoned`); smoltcp has no such call, since it takes no
+    /// data before ESTABLISHED.
+    #[inline]
+    pub const fn take_abandoned(&mut self) -> u64 {
+        let shell = self.shell_mut();
+        let octets = shell.abandoned;
+        shell.abandoned = 0;
+        octets
     }
 
     /// Whether the socket is open: `listen` or `connect` was asked.

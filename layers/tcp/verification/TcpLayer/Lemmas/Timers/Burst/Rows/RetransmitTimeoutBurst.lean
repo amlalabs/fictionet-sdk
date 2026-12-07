@@ -161,7 +161,8 @@ theorem retransmit_timeout_burst {B E : Type}
   | listen clear _ _ synRcvd _ _ _ listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨rs, row1, _, hspec, hrow1, hcm0, _, hftw, _⟩ :=
-      TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM (TcpLayerRetransmitTimeout.advised before)
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM
+        (TcpLayerRetransmitTimeout.advised before)
     rw [hspec] at listen; obtain rfl := ok_inj listen
     right; left
     refine ⟨?_, Or.inr ⟨synRcvd, by rw [hrow1], hcm0, by rw [hrow1]⟩⟩

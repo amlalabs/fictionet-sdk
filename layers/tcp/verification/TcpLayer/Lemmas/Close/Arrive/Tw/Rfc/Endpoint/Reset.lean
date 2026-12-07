@@ -774,12 +774,18 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
               by rwa [getElem?_snoc_lt_tw (by omega)],
               by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
         | abandoned n =>
-          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
-          have hji := lt_of_inResponse_tw hir
-          exact ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            by rwa [getElem?_snoc_lt_tw (by omega)], hact, hrstq,
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
+          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
+              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
+          · have hji := lt_of_inResponse_tw hir
+            exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
+              by rwa [getElem?_snoc_lt_tw (by omega)], hact,
+              by rwa [take_snoc_le_tw tr1 er (by omega)],
+              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
+          · have hji := lt_of_inResponse_tw hir
+            exact Or.inr ⟨j, tc, c, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
+              by rwa [getElem?_snoc_lt_tw (by omega)], hc,
+              by rwa [take_snoc_le_tw tr1 er (by omega)],
+              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
         | urgent n =>
           obtain ⟨j, xr, mr, hji, hre, hj, hact, hest, hfin, uOff, huo, hlt, hup, hn⟩ := hrs
           have hjlt := hlt_tr_of_recv_proc j xr mr hj hact

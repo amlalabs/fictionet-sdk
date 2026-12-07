@@ -337,11 +337,17 @@ theorem listen_zero_mss_readback {B E : Type}
         rw [UScalar.cast_val_eq, stampedEmpty]; simp
       intro hgt
       scalar_tac
-    have kept : TcpLayerReset.abandon listener (UScalar.cast .U64 stamped.send_buffer.len) = listener := by
-      unfold TcpLayerReset.abandon
-      exact ite_eq_right_iff.mpr (fun queued => absurd queued noQueue)
+    have backToListen : arrive.Conn.passive_back_to_listen bR bM eR eM stamped = ok listener := by
+      have kept : TcpLayerPassiveBackToListen.abandon listener
+          (UScalar.cast .U64 stamped.send_buffer.len) = listener := by
+        unfold TcpLayerPassiveBackToListen.abandon
+        exact ite_eq_right_iff.mpr (fun queued => absurd queued noQueue)
+      have run := (TcpLayerPassiveBackToListen.passive_back_to_listen_effect bR bM eR eM stamped
+        (TcpLayerPassiveBackToListen.abandon listener
+          (UScalar.cast .U64 stamped.send_buffer.len))).mpr (.mk returned)
+      simpa only [kept] using run
     refine (TcpLayerReset.reset_effect bR bM eR eM stamped final).mpr
-      (.listen (l := listener) (r := { listener with incarnation.cold_mask := mask }) stampedState (TcpLayerTier1.reopen_has_saved_eq _) ?_ back returned (by rw [kept]; exact refreshed))
+      (.listen (l := listener) (r := { listener with incarnation.cold_mask := mask }) stampedState (TcpLayerTier1.reopen_has_saved_eq _) ?_ back backToListen refreshed)
     simp [stampedOrdinary]
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
     rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 _ timestampOffset rst ack syn fin,

@@ -277,7 +277,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               else ok c_tw) = ok c') ∧
         (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
           c.opened = .Passive ∧ c.send.fin = .None →
-          arrive.Conn.listen_again bR bM eR eM (synR1Row c) = ok c') ∧
+          arrive.Conn.passive_back_to_listen bR bM eR eM (synR1Row c) = ok c') ∧
         (c.state = .SynSent ∨
           (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
             ¬ (c.opened = .Passive ∧ c.send.fin = .None)) →

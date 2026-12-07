@@ -46,7 +46,7 @@ open TcpLayerTickRowForTake (raiseFlags)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Fresh)
-open TcpLayerTopTimersTickReturnListenStep (retEvs SynRetryMatches)
+open TcpLayerTopTimersTickReturnListenStep (retEvs retListenEvs SynRetryMatches)
 open TcpLayerTopTimersTickReturnTwSlot (twOf)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext)
 open TcpLayerTopTimersTickRelOut (TickRowOut)
@@ -305,7 +305,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
       ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
         (closed = false → row' = row1) ∧
-        es = retEvs at_ row now (r1Fresh row) ∧
+        es = retListenEvs at_ row now (r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
           RowsInv mem laws config key s' cs' (l ++ es) ∧
@@ -319,7 +319,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
       ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
         (closed = false → row' = row1) ∧
-        es = retEvs at_ row now (r1Fresh row) ∧
+        es = retListenEvs at_ row now (r1Fresh row) ∧
         ∃ cs',
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
           RowsInvPlus mem laws config key s' cs' (l ++ es) ∧

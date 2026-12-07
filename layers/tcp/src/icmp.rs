@@ -176,7 +176,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// row is CLOSED with its buffers flushed.
     pub(crate) const fn hard_icmp_close(&mut self) {
         if self.returns_to_listen() {
-            self.listen_again();
+            self.passive_back_to_listen();
         } else {
             self.close_row();
             self.send_buffer.clear();

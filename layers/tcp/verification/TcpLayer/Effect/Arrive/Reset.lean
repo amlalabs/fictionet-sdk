@@ -8,13 +8,11 @@ import TcpLayer.Lemmas.Row.StateRead
 
 `reset` takes a reset (RFC 9293 section 3.10.7.4, second check). A
 SYN-RECEIVED row reopened from TIME-WAIT with the old incarnation saved goes
-back to it (`restore_time_wait_at`, MAY-2 condition (2)). A SYN-RECEIVED row
-that `returns_to_listen` (opened passively, the user has not called CLOSE)
-goes back to LISTEN (`listen_again`), and the octets SEND had queued are
-added to `reports.abandoned` (`abandon`). Any other row is closed with the
-report `Refused` from SYN-RECEIVED or `Aborted` (`closeReport`), its
-buffers cleared. Both of the last two refresh the cold mask and mark the row
-changed.
+back to it (`restore_time_wait_at`, MAY-2 condition (2)). A SYN-RECEIVED row that `returns_to_listen` (opened passively, the user has
+not called CLOSE) goes back to LISTEN (`passive_back_to_listen`), reporting
+any octets SEND had queued. Any other row is closed with the report `Refused`
+from SYN-RECEIVED or `Aborted` (`closeReport`), its buffers cleared. Both of
+the last two refresh the cold mask and mark the row changed.
 
 `reset_effect` states a run as `ResetRun`. It is the only proof that
 unfolds `arrive.Conn.reset`.
@@ -38,14 +36,6 @@ SYN-RECEIVED ("signal the user "connection refused""), else `Aborted`. -/
 def closeReport (st : conn.State) : conn.CloseReport :=
   if synReceived st then .Refused else .Aborted
 
-/-- The row back in LISTEN with the `queued` octets SEND had queued reported
-as abandoned. -/
-def abandon (l : conn.Conn B E) (queued : U64) : conn.Conn B E :=
-  if queued > 0#u64 then
-    { l with reports := { l.reports with
-        abandoned := core.num.U64.saturating_add l.reports.abandoned queued, pending := true } }
-  else l
-
 /-- The row with its close report set, before it is closed. -/
 def reported (row : conn.Conn B E) : conn.Conn B E :=
   { row with reports := { row.reports with close := closeReport row.incarnation.state, pending := true } }
@@ -65,9 +55,8 @@ inductive ResetRun (row : conn.Conn B E) : conn.Conn B E → Prop
       (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
       (notRestored : (row.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
-      (listen : arrive.Conn.listen_again iR iM eR eM row = ok l)
-      (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
-        (abandon l (UScalar.cast .U64 row.send_buffer.len)) = ok r) :
+      (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok l)
+      (refresh : conn.Conn.refresh_cold_mask iR iM eR eM l = ok r) :
       ResetRun row { r with changed := true }
   /-- Any other row: closed, its buffers cleared. -/
   | close {saved back : Bool} {c r : conn.Conn B E} {sb rb : ring.Ring B} {ea sa : assemble.Runs E}
@@ -122,16 +111,11 @@ theorem reset_to_run {row r : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM 
     obtain rfl := (Result.ok_injective h6).symm
     cases goes : (synReceived row.incarnation.state && back) with
     | true =>
-      simp only [goes, ↓reduceIte, lift, bind_ok] at hr1
+      simp only [goes, ↓reduceIte] at hr1
       simp only [Bool.and_eq_true] at goes
       obtain ⟨hs, rfl⟩ := goes
       have synRcvd := synReceived_of hs
-      obtain ⟨l, hl, habandon⟩ := ReceiveBufferProofs.bind_ok_inv hr1
-      have heq : abandon l (UScalar.cast .U64 row.send_buffer.len) = r1 := by
-        unfold abandon
-        split at habandon <;> rename_i hq <;> simp only [hq, ↓reduceIte] <;>
-          exact Result.ok_injective habandon
-      refine .listen synRcvd hasSaved ?_ hback hl (by rw [heq]; exact hr2)
+      refine .listen synRcvd hasSaved ?_ hback hr1 hr2
       simpa [synRcvd, synReceived] using restored
     | false =>
       simp only [goes, Bool.false_eq_true, ↓reduceIte] at hr1
@@ -168,11 +152,8 @@ theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) 
     refine Library.bind_eq_ok.mpr ⟨_, flag_of row.incarnation.state, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, back, ?_⟩
     have hg : (synReceived row.incarnation.state && true) = true := by simp [synRcvd, synReceived]
-    simp only [hg, ↓reduceIte, lift, bind_ok]
-    refine Library.bind_eq_ok.mpr ⟨_, ?_, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
-    refine Library.bind_eq_ok.mpr ⟨_, listen, ?_⟩
-    unfold abandon
-    split <;> rfl
+    simp only [hg, ↓reduceIte]
+    exact Library.bind_eq_ok.mpr ⟨_, listen, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
   | close hasSaved notRestored stays notBack closeRow sendClear recvClear earlyClear sackedClear
       refresh =>
     refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
@@ -209,13 +190,5 @@ theorem reset_closes {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r)
   | listen synRcvd => exact absurd synRcvd notSynRcvd
   | close _ _ _ _ closeRow sendClear recvClear earlyClear sackedClear refresh =>
     exact ⟨_, _, _, _, _, _, closeRow, sendClear, recvClear, earlyClear, sackedClear, refresh, rfl⟩
-
-/-- `abandon` changes only the reports. -/
-theorem abandon_frame (l : conn.Conn B E) (queued : U64) :
-    ∃ reports, abandon l queued = { l with reports := reports } := by
-  unfold abandon
-  split
-  · exact ⟨_, rfl⟩
-  · exact ⟨l.reports, rfl⟩
 
 end TcpLayerReset

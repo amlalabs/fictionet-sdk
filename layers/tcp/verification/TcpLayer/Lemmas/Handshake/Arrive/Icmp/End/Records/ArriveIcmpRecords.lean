@@ -466,6 +466,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
                         let listener : conn.Conn Bf Rn :=
                           { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
+                            reports := TcpLayerPassiveBackToListen.abandonedReports noted.reports
+                              (UScalar.cast .U64 noted.send_buffer.len),
                             incarnation.cold_mask := mask }
                         let writeback : Tcp M Bf Rn Rw Ow :=
                           { s1 with rows := row_mut_back (some listener), too_big := tb }
@@ -534,33 +536,74 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                                 cases adviceFlag old
                             rw [advice]
                             exact clockedRel.host_queue.advice_owed_sound beforeOff at_ row clockedSlot
-                          have reports : after.reports = (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports :=
+                          have reports : after.reports =
+                              TcpLayerPassiveBackToListen.abandonedReports
+                                (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports
+                                (UScalar.cast .U64 row.send_buffer.len) :=
                             afterReports
                           obtain ⟨_, _, _, pendingBefore, _⟩ := clockedRel.host_queue.pending_reports_match
+                          have guardIff : (UScalar.cast .U64 row.send_buffer.len > 0#u64) ↔
+                              0 < row.send_buffer.len.val := by
+                            change 0 < (UScalar.cast .U64 row.send_buffer.len).val ↔ _
+                            rw [TcpLayerScoreboard.cast_usize_u64]
                           have pending : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
-                            cases setting : row.settings.reports
-                            case Off =>
-                              have kept : after.reports = row.reports := by
+                            by_cases pos : 0 < row.send_buffer.len.val
+                            · have added : after.reports =
+                                  { noted.reports with
+                                    abandoned := core.num.U64.saturating_add noted.reports.abandoned
+                                      (UScalar.cast .U64 row.send_buffer.len),
+                                    pending := true } := by
                                 rw [reports]
-                                simp [TcpEffect.icmpDisposition, setting]
-                              unfold rowPendingReports
-                              rw [kept]
-                              exact pendingBefore at_ row clockedSlot
-                            case On =>
-                              let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
-                              have added : after.reports = { row.reports with icmp := tag, pending := true } := by
-                                rw [reports]
-                                simp [TcpEffect.icmpDisposition, setting, tag]
+                                unfold TcpLayerPassiveBackToListen.abandonedReports
+                                simp only [guardIff.mpr pos, ↓reduceIte, noted]
+                              have notedAb : noted.reports.abandoned = row.reports.abandoned := by
+                                cases hset : row.settings.reports <;>
+                                  simp [noted, TcpEffect.icmpDisposition, hset]
+                              have amtPos : 0 < (core.num.U64.saturating_add noted.reports.abandoned
+                                  (UScalar.cast .U64 row.send_buffer.len)).val := by
+                                rw [notedAb]
+                                exact Nat.lt_of_lt_of_le pos
+                                  (TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue row)
                               have nonempty : rowPendingReports after ≠ [] := by
                                 intro empty
-                                have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
-                                  unfold rowPendingReports
-                                  rw [added]
-                                  exact (rowPendingReports_replace_icmp row tag rfl _).mpr (Or.inl rfl)
+                                have member := (TcpLayerTopHandshakeSynRecvEndNextListenSlot.rowPendingReports_replace_abandoned
+                                  noted _ amtPos _).mpr (Or.inl rfl)
+                                unfold rowPendingReports at member empty
+                                rw [added] at empty
                                 rw [empty] at member
                                 exact List.not_mem_nil member
                               rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
                               exact ⟨fun _ => nonempty, fun _ => rfl⟩
+                            · have noAb : after.reports = noted.reports := by
+                                rw [reports]
+                                unfold TcpLayerPassiveBackToListen.abandonedReports
+                                simp only [show ¬ (UScalar.cast .U64 row.send_buffer.len > 0#u64) from
+                                  fun h => pos (guardIff.mp h), ↓reduceIte, noted]
+                              cases setting : row.settings.reports
+                              case Off =>
+                                have kept : after.reports = row.reports := by
+                                  rw [noAb]
+                                  simp [noted, TcpEffect.icmpDisposition, setting]
+                                unfold rowPendingReports
+                                rw [kept]
+                                exact pendingBefore at_ row clockedSlot
+                              case On =>
+                                let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
+                                have added : after.reports = { row.reports with icmp := tag, pending := true } := by
+                                  rw [noAb]
+                                  simp [noted, TcpEffect.icmpDisposition, setting, tag]
+                                have nonempty : rowPendingReports after ≠ [] := by
+                                  intro empty
+                                  have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
+                                    unfold rowPendingReports
+                                    rw [added]
+                                    exact (rowPendingReports_replace_icmp row tag rfl _).mpr (Or.inl rfl)
+                                  rw [empty] at member
+                                  exact List.not_mem_nil member
+                                rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
+                                exact ⟨fun _ => nonempty, fun _ => rfl⟩
+                          have sendMax : row.send.max.val ≤ row.send.iss.val + 1 :=
+                            ((hrec at_ row hslot).last inc last).2.1.synrecv_max received
                           have entryTime := inc_entries_time_le reads matched.in_names
                             (List.mem_of_getLast? last) clockedRel.clock_inv.host_time_le
                           obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=
@@ -571,7 +614,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
                           obtain ⟨relation, eventsAt, timely, records⟩ :=
                             passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
-                              clockedRel reads rows timers due active received passive noFin update reportFlag adviceFlag
+                              clockedRel reads rows timers due active received passive noFin sendMax
+                              update reportFlag adviceFlag
                               generation ends bound reset afterDeferred listening pending msg v6 (tcpErroredOf e)
                               rfl hkind_eq.symm hcode_eq.symm reports hproto6 pair hard notTooBig flight rfl
                               entryTime (mtu s1.clock.val true) (by

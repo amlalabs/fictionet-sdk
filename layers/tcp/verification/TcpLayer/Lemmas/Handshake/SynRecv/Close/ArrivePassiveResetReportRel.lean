@@ -84,7 +84,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     (oldRecord : cs (slotRecordId slot row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (state : row.state = .SynReceived) (passive : row.opened = .Passive) (noRestore : row.reopen.from_tw = false)
-    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (action : x.d.action = .toListen)
     (maxSent : row.send.max.val ≤ row.send.iss.val + 1) (nonempty : 0 < row.send_buffer.len.val)
     (arrivalClock : s'.clock.val = max (callTime now) s.clock.val)
     (stamp : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -100,12 +100,12 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     (receivePending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (endInc inc x m).log) inc.start.isReopened)
     (syns : Uniq.SynsWsConsistent (endInc inc x m).proto)
-    (rs : conn.ReopenState) (mask : U8) (clean : rs.from_tw = false ∧ rs.saved = none)
+    (rs : conn.ReopenState) (mask : U8) (changed : Bool) (clean : rs.from_tw = false ∧ rs.saved = none)
     (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     let pending := core.num.U64.saturating_add row.reports.abandoned (UScalar.cast .U64 row.send_buffer.len)
     let report := { row.reports with abandoned := pending, pending := true }
     let listener := { listenRow { row with now := s'.clock, reports := report } rs with
-      incarnation.cold_mask := mask, changed := true }
+      incarnation.cold_mask := mask, changed := changed }
     ColdMaskSound listener →
     after = listener →
     let es := [endEv (slotRecordId slot row) inc.pair x m,
@@ -134,7 +134,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   have entryTime := TcpLayerTopDataRelOnTime.inc_entries_time_le_of_host_le reads beforeTime
     matched.in_names inc hmember
   have queue := queued_of_synRecvMax matched state maxSent
-  have endOk := endInc_passive_reset_report_ok inc x m pending.val action rst
+  have endOk := endInc_passive_reset_report_ok inc x m pending.val action
     (queue.symm ▸ nonempty) (queue.symm ▸ abandoned_total_covers_queue row) entryTime receive receivePending
   have endLog : ending.log = (endInc inc x m).log ++ [.entry reportEntry] := by
     change (endIncWith inc [.received x m] reportEntry).log = _
@@ -271,11 +271,11 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     have baseMatch := listenRow_match alteredMatch state passive noRestore x m rs newName awaitsAfter
       (tcpLocalConfigOf config.receive_bytes) key net rfl valid localAddress
     have listenerMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm listener next :=
-      rmi_cold_changed (row := listenRow altered rs) mask true baseMatch
+      rmi_cold_changed (row := listenRow altered rs) mask changed baseMatch
     have last : (final nm).getLast? = some next := by rw [recFinal]; simp
     refine ⟨by simpa [final] using withReads, ?_, fun _ => by rw [same]; exact listenerMatch⟩
     rw [same, newFlag]
-    exact passive_reset_listen_slot mask rs report oldSlotInv state clean hcloseReport afterAdvice cold last listenerMatch
+    exact passive_reset_listen_slot mask changed rs report oldSlotInv state clean hcloseReport afterAdvice cold last listenerMatch
   have cleanReopen : Uniq.AllReopenClean (final nm) := by
     intro c member
     rcases members c member with old | rfl | rfl

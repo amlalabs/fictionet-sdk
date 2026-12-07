@@ -49,7 +49,7 @@ theorem endpointTrace_abandoned_report {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (x : Rx) (m : RecvMore) (octets : Nat)
-    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (action : x.d.action = .toListen)
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
     (time : ∀ e ∈ tr, e.time ≤ x.t)
     (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened)
@@ -109,16 +109,17 @@ theorem endpointTrace_abandoned_report {Secret : Type}
       cases impossible
     · intro t report actual
       obtain ⟨rfl, rfl⟩ := Entry.report.inj actual
-      exact abandoned_report_response a tr x m octets action rst positive covers
+      exact Or.inl (abandoned_report_response a tr x m octets action positive covers)
   simpa [before, List.append_assoc] using valid
 
 open TcpLayerTopTimersTickReads (extendMany extendMany_log) in
 open TcpLayerTopTimersTickReturnReads (endIncWith) in
-/-- The validated reset and its report belong to the same ended incarnation. -/
+/-- The validated passive return-to-LISTEN segment and its report belong to
+the same ended incarnation. -/
 theorem endInc_passive_reset_report_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     (inc : Inc Msg) (x : Rx) (m : RecvMore) (octets : Nat)
-    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (action : x.d.action = .toListen)
     (positive : 0 < queued inc.agreed (entries inc.log))
     (covers : queued inc.agreed (entries inc.log) ≤ octets)
     (time : ∀ e ∈ entries inc.log, e.time ≤ x.t)
@@ -152,7 +153,86 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
       rw [endIncWith, extendMany_log, TcpLayerTopDataRfc.entries_append]
       rfl
     rw [finished]
-    exact endpointTrace_abandoned_report x m octets action rst positive covers time oldTrace noPending
+    exact endpointTrace_abandoned_report x m octets action positive covers time oldTrace noPending
+
+/-- Append an abandoned-SEND report to an ended passive connection trace whose
+qualifying return to LISTEN is a wire close (`.hardIcmp true` or
+`.toListenTimeout`). -/
+theorem endpointTrace_abandoned_wire_report {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {before : List (Entry Msg)} {reopened : Bool}
+    (t octets j : Nat) (c : CloseCause)
+    (cause : c = .hardIcmp true ∨ c = .toListenTimeout)
+    (atClose : before[j]? = some (.wire (.closed t c)))
+    (inResp : inResponse (before ++ [.report t (.abandoned octets)]) j before.length = true)
+    (positive : 0 < queued a (before.take j))
+    (covers : queued a (before.take j) ≤ octets)
+    (time : ∀ e ∈ before, e.time ≤ t)
+    (lastNotInput : ∀ i, i + 1 = before.length →
+      (∀ x m, before[i]? ≠ some (.received x m)) ∧
+      (∀ tc cc, before[i]? = some (.wire (.closed tc cc)) →
+        cc ≠ .finished ∧ cc ≠ .timeWaitDone ∧ cc ≠ .timeout) ∧
+      (∀ ti ie, before[i]? ≠ some (.icmp ti ie)) ∧
+      (∀ te, before[i]? ≠ some (.timerExpired te)))
+    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened)
+    (noPending : NoPendingEndpointObligations cfg a before reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (before ++ [.report t (.abandoned octets)]) reopened := by
+  apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
+    (Or.inr (Or.inr ⟨t, .abandoned octets, rfl⟩)) validBefore
+  · exact time
+  · intro i hi
+    refine ⟨fun x m found _ => ((lastNotInput i hi).1 x m found).elim,
+      fun tc cc found hcc => ?_⟩
+    have hnot := (lastNotInput i hi).2.1 tc cc found
+    rcases hcc with rfl | rfl
+    · exact hnot.1.elim rfl
+    · exact hnot.2.1.elim rfl
+  · intro i ti ie hi found
+    exact ((lastNotInput i hi).2.2.1 ti ie found).elim
+  · intro i te hi found
+    exact ((lastNotInput i hi).2.2.2 te found).elim
+  · exact noPending.2.2.2.2.1
+  · exact noPending.2.2.2.2.2.2.2.2.2.2.1
+  · intro i tc hi found
+    exact ((lastNotInput i hi).2.1 tc .timeout found).2.2.elim rfl
+  · intro _ _ impossible; cases impossible
+  · intro _ _ impossible; cases impossible
+  · intro _ _ impossible; cases impossible
+  · intro _ _ impossible; cases impossible
+  · intro _ _ impossible; cases impossible
+  · intro _ _ _ _ impossible; cases impossible
+  · intro t' report actual
+    obtain ⟨rfl, rfl⟩ := Entry.report.inj actual
+    exact Or.inr ⟨j, t, c, inResp, atClose, cause, positive, covers⟩
+
+/-- Appending entries that neither submit SEND data nor transmit segments
+leaves `queued` unchanged. -/
+theorem queued_append_nonSend (a : Agreed) (tr extra : List (Entry Msg))
+    (noSend : ∀ e ∈ extra, (∀ t d u p, e ≠ .user t (.send d u p)) ∧ (∀ x m, e ≠ .sent x m)) :
+    queued a (tr ++ extra) = queued a tr := by
+  induction extra using List.reverseRecOn with
+  | nil => simp
+  | append_singleton rest e ih =>
+    have ih' := ih (fun x hx => noSend x (List.mem_append_left _ hx))
+    have he := noSend e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc]
+    have hwritten : written (tr ++ rest ++ [e]) = written (tr ++ rest) := by
+      unfold written sendStream
+      rw [List.filterMap_append, List.flatten_append, List.length_append]
+      cases e with
+      | user t call =>
+        cases call with
+        | send d u p => exact (he.1 t d u p rfl).elim
+        | _ => simp
+      | _ => simp
+    have hsent : sentNew a (tr ++ rest ++ [e]) = sentNew a (tr ++ rest) := by
+      rw [TcpProtoSpec.SendStream.sentNew_snoc]
+      cases e with
+      | sent x m => exact (he.2 x m rfl).elim
+      | _ => simp
+    unfold queued at ih' ⊢
+    rw [hwritten, hsent, ih']
 
 /-! ## `EndNextStep` for the return to LISTEN -/
 
