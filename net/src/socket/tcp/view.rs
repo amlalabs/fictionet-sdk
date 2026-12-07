@@ -51,7 +51,7 @@ pub fn socket_at<'s, 'a>(host: &'s Host<'a>, at: usize) -> &'s Socket<'a> {
     }
 }
 
-pub(crate) fn owned_socket_at<'s, 'a>(host: &'s Host<'a>, at: usize) -> &'s Socket<'a> {
+pub fn owned_socket_at<'s, 'a>(host: &'s Host<'a>, at: usize) -> &'s Socket<'a> {
     let socket = socket_at(host, at);
     if socket.shell().leaving {
         invalid_socket_slot(false);
