@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetEngineDns.Groups.zones_same_label
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
@@ -56,9 +57,9 @@ def responder.resolve.Server.ds_zone_loop
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
-  (i3 : Std.Usize) (c : responder.Config) (t : Clause0_Zones)
-  (t1 : Clause0_Records) (t2 : Clause0_Blocked) (t3 : Clause0_Octets)
-  (t4 : Clause0_Stage) (t5 : Clause0_Sections)
+  (i3 : Std.Usize) (c : responder.Config) (t : responder.Truncate)
+  (t1 : Clause0_Zones) (t2 : Clause0_Records) (t3 : Clause0_Blocked)
+  (t4 : Clause0_Octets) (t5 : Clause0_Stage) (t6 : Clause0_Sections)
   (s : fictionet_proto_dns.dns_message.Scratch) (best : Std.Usize)
   («at» : Std.Usize) (stage : Slice Std.U8) (i4 : Std.U16)
   (outer : Std.Usize) :
@@ -76,14 +77,15 @@ def responder.resolve.Server.ds_zone_loop
             blocked_len := i2,
             octets_len := i3,
             config := c,
+            truncate := t,
             arenas :=
               {
-                zones := t,
-                records := t1,
-                blocked := t2,
-                octets := t3,
-                stage := t4,
-                sections := t5
+                zones := t1,
+                records := t2,
+                blocked := t3,
+                octets := t4,
+                stage := t5,
+                sections := t6
               },
             scratch := s
           } outer
@@ -97,14 +99,15 @@ def responder.resolve.Server.ds_zone_loop
               blocked_len := i2,
               octets_len := i3,
               config := c,
+              truncate := t,
               arenas :=
                 {
-                  zones := t,
-                  records := t1,
-                  blocked := t2,
-                  octets := t3,
-                  stage := t4,
-                  sections := t5
+                  zones := t1,
+                  records := t2,
+                  blocked := t3,
+                  octets := t4,
+                  stage := t5,
+                  sections := t6
                 },
               scratch := s
             } outer stage «at»
@@ -112,7 +115,7 @@ def responder.resolve.Server.ds_zone_loop
         | none =>
           let outer1 ← outer + 1#usize
           responder.resolve.Server.ds_zone_loop MemoryInst i i1 i2 i3 c t t1 t2
-            t3 t4 t5 s best «at» stage i4 outer1
+            t3 t4 t5 t6 s best «at» stage i4 outer1
         | some cut =>
           let b ←
             responder.resolve.Server.at_cut MemoryInst
@@ -122,14 +125,15 @@ def responder.resolve.Server.ds_zone_loop
                 blocked_len := i2,
                 octets_len := i3,
                 config := c,
+                truncate := t,
                 arenas :=
                   {
-                    zones := t,
-                    records := t1,
-                    blocked := t2,
-                    octets := t3,
-                    stage := t4,
-                    sections := t5
+                    zones := t1,
+                    records := t2,
+                    blocked := t3,
+                    octets := t4,
+                    stage := t5,
+                    sections := t6
                   },
                 scratch := s
               } cut «at»
@@ -138,15 +142,15 @@ def responder.resolve.Server.ds_zone_loop
           else
             let outer1 ← outer + 1#usize
             responder.resolve.Server.ds_zone_loop MemoryInst i i1 i2 i3 c t t1
-              t2 t3 t4 t5 s best «at» stage i4 outer1
+              t2 t3 t4 t5 t6 s best «at» stage i4 outer1
       else
         let outer1 ← outer + 1#usize
         responder.resolve.Server.ds_zone_loop MemoryInst i i1 i2 i3 c t t1 t2
-          t3 t4 t5 s best «at» stage i4 outer1
+          t3 t4 t5 t6 s best «at» stage i4 outer1
     else
       let outer1 ← outer + 1#usize
       responder.resolve.Server.ds_zone_loop MemoryInst i i1 i2 i3 c t t1 t2 t3
-        t4 t5 s best «at» stage i4 outer1
+        t4 t5 t6 s best «at» stage i4 outer1
   else ok best
 partial_fixpoint
 
@@ -175,7 +179,7 @@ def responder.resolve.Server.ds_zone
     then
       responder.resolve.Server.ds_zone_loop MemoryInst self.zones_len
         self.records_len self.blocked_len self.octets_len self.config
-        self.arenas.zones self.arenas.records self.arenas.blocked
+        self.truncate self.arenas.zones self.arenas.records self.arenas.blocked
         self.arenas.octets self.arenas.stage self.arenas.sections self.scratch
         best «at» stage child.class 0#usize
     else ok best

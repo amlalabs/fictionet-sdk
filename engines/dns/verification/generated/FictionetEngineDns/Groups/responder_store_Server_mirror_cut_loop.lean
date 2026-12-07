@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_store_NS
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
@@ -36,7 +37,7 @@ def responder.store.Server.mirror_cut_loop
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections) (i : Std.Usize) (before : Std.Usize) (i1 : Std.Usize)
-  (i2 : Std.Usize) (c : responder.Config)
+  (i2 : Std.Usize) (c : responder.Config) (t : responder.Truncate)
   (a : responder.Arenas M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (s : fictionet_proto_dns.dns_message.Scratch) (z : Std.Usize)
@@ -55,6 +56,7 @@ def responder.store.Server.mirror_cut_loop
           blocked_len := i1,
           octets_len := i2,
           config := c,
+          truncate := t,
           arenas := a,
           scratch := s
         } i3
@@ -71,6 +73,7 @@ def responder.store.Server.mirror_cut_loop
               blocked_len := i1,
               octets_len := i2,
               config := c,
+              truncate := t,
               arenas := a,
               scratch := s
             }
@@ -81,7 +84,7 @@ def responder.store.Server.mirror_cut_loop
             MemoryInst.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref
               a.records
           let i5 := Slice.len s1
-          let (i6, t) ←
+          let (i6, t1) ←
             if before < i5
             then
               do
@@ -90,14 +93,14 @@ def responder.store.Server.mirror_cut_loop
                   a.records
               let s3 ← Slice.update s2 before { row with zone := z }
               let i7 ← before + 1#usize
-              let t1 := as_mut_back s3
-              ok (i7, t1)
+              let t2 := as_mut_back s3
+              ok (i7, t2)
             else ok (before, a.records)
-          ok (i6, { a with records := t })
+          ok (i6, { a with records := t1 })
         else ok (before, a)
       else ok (before, a)
     let i5 ← i3 + 1#usize
-    responder.store.Server.mirror_cut_loop MemoryInst i i4 i1 i2 c a1 s z
+    responder.store.Server.mirror_cut_loop MemoryInst i i4 i1 i2 c t a1 s z
       before1 origin «class» i5
   else ok (before, a)
 partial_fixpoint
@@ -118,8 +121,9 @@ def responder.store.Server.mirror_cut
   let zr ← responder.store.Server.zone MemoryInst self z
   let (i, a) ←
     responder.store.Server.mirror_cut_loop MemoryInst self.zones_len
-      self.records_len self.blocked_len self.octets_len self.config self.arenas
-      self.scratch z self.records_len zr.origin zr.class 0#usize
+      self.records_len self.blocked_len self.octets_len self.config
+      self.truncate self.arenas self.scratch z self.records_len zr.origin
+      zr.class 0#usize
   ok { self with records_len := i, arenas := a }
 
 end fictionet_engine_dns

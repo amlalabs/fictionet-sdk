@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
@@ -88,53 +89,79 @@ def responder.write.Server.finish
       let (b, self2) ← responder.write.Server.put MemoryInst self1 base opt
       if b
       then
-        let room ←
-          responder.write.limit on query self2.config.udp_payload
-            self2.config.nocookie_udp_bytes_max
-        let head ← responder.write.Server.head_size MemoryInst self2 reply1
+        let (c, t, room) ←
+          match self2.truncate with
+          | responder.Truncate.AsNeeded =>
+            do
+            let room1 ←
+              responder.write.limit on query self2.config.udp_payload
+                self2.config.nocookie_udp_bytes_max
+            ok (self2.config, responder.Truncate.AsNeeded, room1)
+          | responder.Truncate.Always =>
+            ok (self2.config, responder.Truncate.Always, 0#usize)
+        let head ←
+          responder.write.Server.head_size MemoryInst
+            { self2 with config := c, truncate := t } reply1
         let i ← responder.write.Reply.records reply1
         let i1 ←
-          responder.write.Server.section_size MemoryInst self2 reply1 0#usize i
+          responder.write.Server.section_size MemoryInst
+            { self2 with config := c, truncate := t } reply1 0#usize i
         let full ← lift (core.num.Usize.saturating_add head i1)
         if full <= room
         then
-          responder.write.Server.emit MemoryInst self2 query reply1 false i out
+          responder.write.Server.emit MemoryInst
+            { self2 with config := c, truncate := t } query reply1 false i out
         else
           let required ← i - reply1.extra
           let i2 ←
-            responder.write.Server.section_size MemoryInst self2 reply1 0#usize
-              required
+            responder.write.Server.section_size MemoryInst
+              { self2 with config := c, truncate := t } reply1 0#usize required
           let part ← lift (core.num.Usize.saturating_add head i2)
           if part <= room
           then
-            responder.write.Server.emit MemoryInst self2 query reply1 false
+            responder.write.Server.emit MemoryInst
+              { self2 with config := c, truncate := t } query reply1 false
               required out
           else
-            responder.write.Server.emit_truncated MemoryInst self2 query reply1
-              out
+            responder.write.Server.emit_truncated MemoryInst
+              { self2 with config := c, truncate := t } query reply1 out
       else ok (responder.Outcome.Dropped, self2, out)
   else
-    let room ←
-      responder.write.limit on query self.config.udp_payload
-        self.config.nocookie_udp_bytes_max
-    let head ← responder.write.Server.head_size MemoryInst self reply
+    let (c, t, room) ←
+      match self.truncate with
+      | responder.Truncate.AsNeeded =>
+        do
+        let room1 ←
+          responder.write.limit on query self.config.udp_payload
+            self.config.nocookie_udp_bytes_max
+        ok (self.config, responder.Truncate.AsNeeded, room1)
+      | responder.Truncate.Always =>
+        ok (self.config, responder.Truncate.Always, 0#usize)
+    let head ←
+      responder.write.Server.head_size MemoryInst
+        { self with config := c, truncate := t } reply
     let i ← responder.write.Reply.records reply
     let i1 ←
-      responder.write.Server.section_size MemoryInst self reply 0#usize i
+      responder.write.Server.section_size MemoryInst
+        { self with config := c, truncate := t } reply 0#usize i
     let full ← lift (core.num.Usize.saturating_add head i1)
     if full <= room
-    then responder.write.Server.emit MemoryInst self query reply false i out
+    then
+      responder.write.Server.emit MemoryInst
+        { self with config := c, truncate := t } query reply false i out
     else
       let required ← i - reply.extra
       let i2 ←
-        responder.write.Server.section_size MemoryInst self reply 0#usize
-          required
+        responder.write.Server.section_size MemoryInst
+          { self with config := c, truncate := t } reply 0#usize required
       let part ← lift (core.num.Usize.saturating_add head i2)
       if part <= room
       then
-        responder.write.Server.emit MemoryInst self query reply false required
+        responder.write.Server.emit MemoryInst
+          { self with config := c, truncate := t } query reply false required
           out
       else
-        responder.write.Server.emit_truncated MemoryInst self query reply out
+        responder.write.Server.emit_truncated MemoryInst
+          { self with config := c, truncate := t } query reply out
 
 end fictionet_engine_dns

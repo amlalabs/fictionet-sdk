@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Scratch_new
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
@@ -76,6 +77,7 @@ def responder.Server.new
               blocked_len := 0#usize,
               octets_len := 0#usize,
               config,
+              truncate := responder.Truncate.AsNeeded,
               arenas,
               scratch := s3
             })

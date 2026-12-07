@@ -12,6 +12,7 @@ public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Ask
@@ -225,9 +226,9 @@ def responder.resolve.Server.absent_loop
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
-  (i3 : Std.Usize) (c : responder.Config) (t : Clause0_Zones)
-  (t1 : Clause0_Records) (t2 : Clause0_Blocked) (t3 : Clause0_Octets)
-  (t4 : Clause0_Stage) (t5 : Clause0_Sections)
+  (i3 : Std.Usize) (c : responder.Config) (t : responder.Truncate)
+  (t1 : Clause0_Zones) (t2 : Clause0_Records) (t3 : Clause0_Blocked)
+  (t4 : Clause0_Octets) (t5 : Clause0_Stage) (t6 : Clause0_Sections)
   (s : fictionet_proto_dns.dns_message.Scratch) (reply : responder.write.Reply)
   (z : Std.Usize) («at» : Std.Usize) (len : Std.Usize) (ask : responder.Ask)
   (stage : Slice Std.U8) (labels : Std.Usize) (k : Std.Usize) :
@@ -246,14 +247,15 @@ def responder.resolve.Server.absent_loop
           blocked_len := i2,
           octets_len := i3,
           config := c,
+          truncate := t,
           arenas :=
             {
-              zones := t,
-              records := t1,
-              blocked := t2,
-              octets := t3,
-              stage := t4,
-              sections := t5
+              zones := t1,
+              records := t2,
+              blocked := t3,
+              octets := t4,
+              stage := t5,
+              sections := t6
             },
           scratch := s
         } z stage ancestor
@@ -266,21 +268,22 @@ def responder.resolve.Server.absent_loop
           blocked_len := i2,
           octets_len := i3,
           config := c,
+          truncate := t,
           arenas :=
             {
-              zones := t,
-              records := t1,
-              blocked := t2,
-              octets := t3,
-              stage := t4,
-              sections := t5
+              zones := t1,
+              records := t2,
+              blocked := t3,
+              octets := t4,
+              stage := t5,
+              sections := t6
             },
           scratch := s
         } reply z («at», len) ancestor ask
     else
       let k1 ← k + 1#usize
       responder.resolve.Server.absent_loop MemoryInst i i1 i2 i3 c t t1 t2 t3
-        t4 t5 s reply z «at» len ask stage labels k1
+        t4 t5 t6 s reply z «at» len ask stage labels k1
   else
     responder.resolve.Server.nxdomain MemoryInst
       {
@@ -289,14 +292,15 @@ def responder.resolve.Server.absent_loop
         blocked_len := i2,
         octets_len := i3,
         config := c,
+        truncate := t,
         arenas :=
           {
-            zones := t,
-            records := t1,
-            blocked := t2,
-            octets := t3,
-            stage := t4,
-            sections := t5
+            zones := t1,
+            records := t2,
+            blocked := t3,
+            octets := t4,
+            stage := t5,
+            sections := t6
           },
         scratch := s
       } reply z «at» len ask
@@ -322,7 +326,7 @@ def responder.resolve.Server.absent
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
   let labels ← zones.labels stage «at»
   responder.resolve.Server.absent_loop MemoryInst self.zones_len
-    self.records_len self.blocked_len self.octets_len self.config
+    self.records_len self.blocked_len self.octets_len self.config self.truncate
     self.arenas.zones self.arenas.records self.arenas.blocked
     self.arenas.octets self.arenas.stage self.arenas.sections self.scratch
     reply z «at» len ask stage labels 1#usize

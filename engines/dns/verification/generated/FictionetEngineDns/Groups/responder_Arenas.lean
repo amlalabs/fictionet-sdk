@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,6 +45,7 @@ structure responder.Server (M : Type _) (Clause0_Zones : Type _)
   blocked_len : Std.Usize
   octets_len : Std.Usize
   config : responder.Config
+  truncate : responder.Truncate
   arenas : responder.Arenas M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections
   scratch : fictionet_proto_dns.dns_message.Scratch
