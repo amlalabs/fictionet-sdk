@@ -57,19 +57,21 @@ inductive AfterAckRun (self : conn.Conn B E) : arrive.Step × conn.Conn B E → 
       AfterAckRun self (arrive.Step.Go, self)
   /-- `FIN` acknowledged in `FIN-WAIT-1` with idle timers on: moves to
   `FIN-WAIT-2`, arms the idle timer, marks `changed`, and continues. -/
-  | fin_wait_1_idle_on {self1 : conn.Conn B E}
+  | fin_wait_1_idle_on {armed self1 : conn.Conn B E}
       (acked : FinAcked self)
       (is_fin_wait_1 : self.incarnation.state = conn.State.FinWait1)
-      (idle_ok : alive.Conn.idle_on iR iM eR eM (afterAckFinWait2 self) = ok true)
-      (arm_ok : alive.Conn.arm_idle iR iM eR eM (afterAckFinWait2 self) = ok self1) :
+      (fin_arm : alive.Conn.arm_fin_wait_2 iR iM eR eM (afterAckFinWait2 self) = ok armed)
+      (idle_ok : alive.Conn.idle_on iR iM eR eM armed = ok true)
+      (arm_ok : alive.Conn.arm_idle iR iM eR eM armed = ok self1) :
       AfterAckRun self (arrive.Step.Go, { self1 with changed := true })
   /-- `FIN` acknowledged in `FIN-WAIT-1` with idle timers off: moves to
   `FIN-WAIT-2`, marks `changed`, and continues. -/
-  | fin_wait_1_idle_off
+  | fin_wait_1_idle_off {armed : conn.Conn B E}
       (acked : FinAcked self)
       (is_fin_wait_1 : self.incarnation.state = conn.State.FinWait1)
-      (idle_ok : alive.Conn.idle_on iR iM eR eM (afterAckFinWait2 self) = ok false) :
-      AfterAckRun self (arrive.Step.Go, { afterAckFinWait2 self with changed := true })
+      (fin_arm : alive.Conn.arm_fin_wait_2 iR iM eR eM (afterAckFinWait2 self) = ok armed)
+      (idle_ok : alive.Conn.idle_on iR iM eR eM armed = ok false) :
+      AfterAckRun self (arrive.Step.Go, { armed with changed := true })
   /-- `FIN` acknowledged in `CLOSING`: enters `TIME-WAIT` at `self.now` and
   continues. -/
   | closing {self1 : conn.Conn B E}
@@ -114,12 +116,13 @@ private theorem after_ack_body (self : conn.Conn B E) :
         match self.incarnation.state with
         | conn.State.FinWait1 =>
           do
-            let b ← alive.Conn.idle_on iR iM eR eM (afterAckFinWait2 self)
+            let armed ← alive.Conn.arm_fin_wait_2 iR iM eR eM (afterAckFinWait2 self)
+            let b ← alive.Conn.idle_on iR iM eR eM armed
             if b then
-              let self1 ← alive.Conn.arm_idle iR iM eR eM (afterAckFinWait2 self)
+              let self1 ← alive.Conn.arm_idle iR iM eR eM armed
               ok (arrive.Step.Go, { self1 with changed := true })
             else
-              ok (arrive.Step.Go, { afterAckFinWait2 self with changed := true })
+              ok (arrive.Step.Go, { armed with changed := true })
         | conn.State.Closing =>
           do
             let self1 ← conn.Conn.enter_time_wait iR iM eR eM self self.now
@@ -169,17 +172,18 @@ theorem after_ack_to_run {self : conn.Conn B E} {out : arrive.Step × conn.Conn 
       exact .unchanged (.inr ⟨by simp [hst], by simp [hst], by simp [hst]⟩)
     | FinWait1 =>
       simp only [hst] at h
+      obtain ⟨armed, fin_arm, h⟩ := Library.bind_ok_inv h
       obtain ⟨b, hb, h⟩ := Library.bind_ok_inv h
       cases b with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases Library.ok_inj h
-        exact .fin_wait_1_idle_off hack hst hb
+        exact .fin_wait_1_idle_off hack hst fin_arm hb
       | true =>
         simp only [↓reduceIte] at h
         obtain ⟨self1, harm, h⟩ := Library.bind_ok_inv h
         cases Library.ok_inj h
-        exact .fin_wait_1_idle_on hack hst hb harm
+        exact .fin_wait_1_idle_on hack hst fin_arm hb harm
     | Closing =>
       simp only [hst] at h
       obtain ⟨self1, henter, h⟩ := Library.bind_ok_inv h
@@ -210,12 +214,12 @@ theorem after_ack_of_run {self : conn.Conn B E} {out : arrive.Step × conn.Conn 
         | LastAck => exact absurd hst hla
         | Closed | Listen | SynSent | SynReceived | Established | FinWait2 | CloseWait | TimeWait =>
           rfl
-  | fin_wait_1_idle_on acked is_fin_wait_1 idle_ok arm_ok =>
+  | fin_wait_1_idle_on acked is_fin_wait_1 fin_arm idle_ok arm_ok =>
     have hflag : finAckedFlag self = true := (finAckedFlag_iff self).mpr acked
-    simp only [hflag, ↓reduceIte, is_fin_wait_1, idle_ok, bind_ok, arm_ok]
-  | fin_wait_1_idle_off acked is_fin_wait_1 idle_ok =>
+    simp only [hflag, ↓reduceIte, is_fin_wait_1, fin_arm, idle_ok, bind_ok, arm_ok]
+  | fin_wait_1_idle_off acked is_fin_wait_1 fin_arm idle_ok =>
     have hflag : finAckedFlag self = true := (finAckedFlag_iff self).mpr acked
-    simp only [hflag, ↓reduceIte, is_fin_wait_1, idle_ok, bind_ok, Bool.false_eq_true]
+    simp only [hflag, ↓reduceIte, is_fin_wait_1, fin_arm, idle_ok, bind_ok, Bool.false_eq_true]
   | closing acked is_closing enter_ok =>
     have hflag : finAckedFlag self = true := (finAckedFlag_iff self).mpr acked
     simp only [hflag, ↓reduceIte, is_closing, enter_ok, bind_ok]
@@ -254,24 +258,26 @@ theorem after_ack_other_state_eq {self : conn.Conn B E}
 /-- When the `FIN` is acknowledged in `FIN-WAIT-1` with idle timers on,
 `arrive.Conn.after_ack` moves to `FIN-WAIT-2`, arms the idle timer, marks
 `changed`, and returns `Step.Go`. -/
-theorem after_ack_fin_wait_1_idle_on_eq {self self1 : conn.Conn B E}
+theorem after_ack_fin_wait_1_idle_on_eq {self armed self1 : conn.Conn B E}
     (acked : FinAcked self)
     (is_fin_wait_1 : self.incarnation.state = conn.State.FinWait1)
-    (idle_ok : alive.Conn.idle_on iR iM eR eM (afterAckFinWait2 self) = ok true)
-    (arm_ok : alive.Conn.arm_idle iR iM eR eM (afterAckFinWait2 self) = ok self1) :
+    (fin_arm : alive.Conn.arm_fin_wait_2 iR iM eR eM (afterAckFinWait2 self) = ok armed)
+    (idle_ok : alive.Conn.idle_on iR iM eR eM armed = ok true)
+    (arm_ok : alive.Conn.arm_idle iR iM eR eM armed = ok self1) :
     arrive.Conn.after_ack iR iM eR eM self = ok (arrive.Step.Go, { self1 with changed := true }) :=
-  after_ack_of_run iR iM eR eM (.fin_wait_1_idle_on acked is_fin_wait_1 idle_ok arm_ok)
+  after_ack_of_run iR iM eR eM (.fin_wait_1_idle_on acked is_fin_wait_1 fin_arm idle_ok arm_ok)
 
 /-- When the `FIN` is acknowledged in `FIN-WAIT-1` with idle timers off,
 `arrive.Conn.after_ack` moves to `FIN-WAIT-2`, marks `changed`, and returns
 `Step.Go`. -/
-theorem after_ack_fin_wait_1_idle_off_eq {self : conn.Conn B E}
+theorem after_ack_fin_wait_1_idle_off_eq {self armed : conn.Conn B E}
     (acked : FinAcked self)
     (is_fin_wait_1 : self.incarnation.state = conn.State.FinWait1)
-    (idle_ok : alive.Conn.idle_on iR iM eR eM (afterAckFinWait2 self) = ok false) :
+    (fin_arm : alive.Conn.arm_fin_wait_2 iR iM eR eM (afterAckFinWait2 self) = ok armed)
+    (idle_ok : alive.Conn.idle_on iR iM eR eM armed = ok false) :
     arrive.Conn.after_ack iR iM eR eM self =
-      ok (arrive.Step.Go, { afterAckFinWait2 self with changed := true }) :=
-  after_ack_of_run iR iM eR eM (.fin_wait_1_idle_off acked is_fin_wait_1 idle_ok)
+      ok (arrive.Step.Go, { armed with changed := true }) :=
+  after_ack_of_run iR iM eR eM (.fin_wait_1_idle_off acked is_fin_wait_1 fin_arm idle_ok)
 
 /-- When the `FIN` is acknowledged in `CLOSING`, `arrive.Conn.after_ack` enters
 `TIME-WAIT` at `self.now` and returns `Step.Go`. -/
