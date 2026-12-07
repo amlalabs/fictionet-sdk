@@ -243,15 +243,14 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hw]
     let own' := q.nd.own.filter (fun o => o.address != ip6Of addr)
     let q' : _root_.Link.Calls.State := { q with nd := { q.nd with
-      own := own', dadNonce := fun x => if x.toList = bytes16 addr then none else q.nd.dadNonce x } }
+      own := own' } }
     have hallow : _root_.Link.Nd.Host.AddressRequestAllowed c.transmits s.now.val q.nd.own
         (readAddressRequest (.Withdraw addr)) own' [] := by
       left; refine ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, rfl, rfl⟩
     have hst : _root_.Link.Calls.Step c q (.request s.now.val (readAddressRequest (.Withdraw addr)) own' []) q' := by
       refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, trivial, none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩⟩
       simp [q', hqat, readAddressRequest, inv.dups_nil, inv.nd_owedNa_nil, inv.nd_not_missed, _root_.Link.Calls.filterAssignedNa]
-    exact ⟨s', own', [], q', rfl, hst,
-      LinkBareIpFrame.inv_frame inv' [] [.ndDadNonce] (by frame_same) (by frame_same) (by bare_frame_rest)⟩
+    exact ⟨s', own', [], q', rfl, hst, inv'⟩
   | Install addr anyc pref val =>
     unfold discovery.Link.request; dsimp only
     by_cases hlife : pref.isSome ∨ val.isSome

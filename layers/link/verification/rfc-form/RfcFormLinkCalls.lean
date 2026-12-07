@@ -323,7 +323,8 @@ def NdState.firstHopRouter (n : NdState) (t : Nat) (d : Ip6) : Option Ip6 :=
 first-hop router for a destination from the Destination Cache (verified to be
 an off-link live router, RFC 4861 section 8.1), its assigned addresses valid,
 its tentative ones, no proxy service, and its configured MTU when
-`c.configuredMtuBound` is set. -/
+`c.configuredMtuBound` is set. Without a configured MTU, both receive
+profiles use the standard Ethernet bound. -/
 def NdState.rx (c : Config) (n : NdState) (t : Nat) : Receiver :=
   ⟨.host, n.firstHopRouter t, n.assigned, fun _ => false, n.tentative,
     if c.configuredMtuBound then some c.deviceMtu else none⟩
@@ -1399,7 +1400,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
                 | .withdraw _ => q.nd.dadRefused
               dadNonce := match rq with
                 | .install a .. => fun x => if x.toList = a then nonce else q.nd.dadNonce x
-                | .withdraw a => fun x => if x.toList = a then none else q.nd.dadNonce x
+                | .withdraw _ => q.nd.dadNonce
               enabled := match rq, q.nd.enabled with
                 | .install .., none => if c.bareIp then none else some t
                 | _, e => e

@@ -78,7 +78,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   by_cases hv_u : v = .Unique
   · rw [hv_u] at hv_rfc
     have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
       rw [h1_u32] at hv_rfc
       split_ifs at hv_rfc with hcond
       exact hcond
@@ -306,7 +306,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     refine ⟨s, [], q, hdad_exec, .nil rfl, by simp, rfl, fun _ _ _ => rfl, ?_, inv⟩
     intro o' ho' _
     rw [ho, Option.some.injEq] at ho'; subst ho'
-    dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+    dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
     rw [h1_u32] at hv_rfc
     split_ifs at hv_rfc with hcond
     · cases hv : v <;> simp [hv] at hv_rfc hv_u

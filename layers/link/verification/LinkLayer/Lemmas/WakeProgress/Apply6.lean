@@ -443,7 +443,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     have hv_unique_iff : v = .Unique ↔ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
       have h1 : (1#u32).val = 1 := rfl
       have hsent_le : o.dad.sent.val ≤ 1 := (inv.own_dad_inv at'.val hat o ho hst).sent_le
-      unfold _root_.Link.Nd.Host.dadDoneSent at hv_rfc
+      unfold _root_.Link.Nd.Host.dadDone at hv_rfc
       rw [h1] at hv_rfc
       split_ifs at hv_rfc with hcond
       · constructor

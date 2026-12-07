@@ -31,9 +31,10 @@ pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 ///
 /// Each consumer of randomness has its own entropy source, moved into it
 /// alone: TCP's ISN key, TCP's ephemeral ports, Neighbor Discovery's
-/// times, duplicate address detection's nonces, the `DHCPv4` client and DNS. No secret is a function of a value
-/// another consumer publishes. Each host needs its own sources, kept
-/// secret; a simulation stays reproducible by giving each its own seed.
+/// times, duplicate address detection's nonces, the `DHCPv4` client and DNS.
+/// No secret is a function of a value another consumer publishes. Each host
+/// needs its own sources, kept secret. A simulation stays reproducible by
+/// giving each its own seed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Config {

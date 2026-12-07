@@ -1930,11 +1930,6 @@ def dadOnNsNonce (source : Ip6) (nonce ours : Option Nat) (sent : Nat) : DadVerd
       if sent ≠ 0 ∧ n ≠ 0 ∧ n = o then .pending else .duplicate
     | _, _ => .duplicate
 
-/-- Sibling DAD completion check over the sent-probe count alone (RFC 4862
-section 5.4, without the loopback received counter). -/
-def dadDoneSent (transmits retransTimer lastSent now sent : Nat) : DadVerdict :=
-  if sent = transmits ∧ lastSent + retransTimer ≤ now then .unique else .pending
-
 /-- What the link reports to IP about tentative address `address` when its
 test ends: the shared boundary record `StackBoundary.AddressReport`. A unique
 address is assigned ("Once an address is determined to be unique, it may be

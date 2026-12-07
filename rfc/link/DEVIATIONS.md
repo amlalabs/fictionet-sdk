@@ -185,7 +185,8 @@ is, why, and whether it is meant to go away. Kinds are as in
   tentative IPv6 address and includes it in each Neighbor Solicitation for
   that test. An unspecified-source solicitation for the tentative address
   counts as loopback only after a probe was sent and its first Nonce option
-  carries the matching value. Loopback does not schedule additional probes.
+  carries the matching value. This replaces the looped-back probe count
+  in RFC 4862 section 5.4.3. Loopback does not schedule additional probes.
   If the dedicated entropy stream is exhausted, the link omits the option
   and applies the ordinary duplicate detection rules without loopback
   suppression.

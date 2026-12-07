@@ -420,7 +420,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
               have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
                 have h1_u32 : (1#u32).val = 1 := rfl
                 have hsent_le1 := (inv.own_dad_inv at'.val hlt_nat o ho_get hst).sent_le
-                dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+                dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
                 rw [h1_u32] at hv_rfc
                 split_ifs at hv_rfc with hcond
                 exact ⟨by omega, hcond.2⟩

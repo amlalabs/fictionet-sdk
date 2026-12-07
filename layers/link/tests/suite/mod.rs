@@ -4,7 +4,7 @@ mod nd;
 
 /// The link's entropy sources for the test number `seed`, each seeded
 /// independently.
-pub fn nd_source(seed: u64) -> fictionet_layer_link::Sources {
+pub fn link_sources(seed: u64) -> fictionet_layer_link::Sources {
     let mut nd = [3; 32];
     nd[..8].copy_from_slice(&seed.to_le_bytes());
     let mut dad = [6; 32];

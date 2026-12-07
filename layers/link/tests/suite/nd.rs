@@ -25,7 +25,7 @@ fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
         Arenas::arrays(),
         medium,
         address,
-        super::nd_source(seed),
+        super::link_sources(seed),
         fictionet_layer_link::MTU,
     )
     .expect("the default layout")
@@ -1760,7 +1760,7 @@ fn ipv6_advertised_mtu_is_bounded_by_the_device() {
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         9000,
     )
     .expect("the default layout");
@@ -1790,7 +1790,7 @@ fn ra_mtu_above_smaller_device_is_ignored_without_clamping() {
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         1400,
     )
     .expect("1400-octet Ethernet link");
@@ -1835,7 +1835,7 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         1279,
     )
     .expect("1279-octet IPv4 link succeeds");
@@ -1918,7 +1918,7 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
         Arenas::arrays(),
         Medium::Ip,
         [0; 6],
-        super::nd_source(7),
+        super::link_sources(7),
         1279,
     )
     .expect("1279-octet bare IP link succeeds");
@@ -1947,7 +1947,7 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         1280,
     )
     .expect("1280-octet Ethernet link succeeds");
@@ -1971,7 +1971,7 @@ fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         65_535,
     )
     .expect("65535-octet device MTU is accepted");
@@ -1991,7 +1991,7 @@ fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
             Arenas::arrays(),
             Medium::Ethernet,
             OURS,
-            super::nd_source(7),
+            super::link_sources(7),
             65_536,
         )
         .is_none(),
@@ -2306,7 +2306,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         },
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         fictionet_layer_link::MTU,
     )
     .expect("the configured layout");
@@ -2443,7 +2443,7 @@ fn zero_upward_notices_suppresses_ordinary_reports_but_keeps_resolution_failures
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         fictionet_layer_link::MTU,
     )
     .expect("zero upward_notices fits the default array layout");
@@ -2616,7 +2616,7 @@ fn assigned_with_destinations(capacity: usize) -> Link<super::link::Heap> {
         super::link::heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
         fictionet_layer_link::MTU,
     )
     .expect("configured arenas");

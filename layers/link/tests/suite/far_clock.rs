@@ -17,7 +17,7 @@ fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
         Arenas::arrays(),
         medium,
         address,
-        super::nd_source(seed),
+        super::link_sources(seed),
         fictionet_layer_link::MTU,
     )
     .expect("the default layout")

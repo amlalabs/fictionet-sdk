@@ -112,7 +112,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | Unique =>
     rw [hv] at hv_rfc hdt_u
     have hdone : o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
-      dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+      dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
       rw [h1_u32] at hv_rfc
       split_ifs at hv_rfc with hcond
       exact ⟨by omega, hcond.2⟩

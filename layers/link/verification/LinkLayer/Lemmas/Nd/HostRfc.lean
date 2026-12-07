@@ -578,12 +578,12 @@ theorem dad_on_ns_rfc (source : U128) (nonce ours : U64) (d : nd.Dad) :
   · have hu : ¬ addr⟦source⟧ = Link.Nd.unspecified := by rwa [addr_eq_unspecified]
     simp_all
 
-/-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDoneSent`). -/
+/-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDone`). -/
 theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :
     nd.dad_done transmits retrans last now d ⦃ v =>
-      verdict⟦v⟧ = Link.Nd.Host.dadDoneSent transmits.val retrans.val last.val now.val
-        d.sent.val ⦄ := by
-  unfold nd.dad_done Link.Nd.Host.dadDoneSent
+      verdict⟦v⟧ = Link.Nd.Host.dadDone transmits.val retrans.val last.val now.val
+        { sent := d.sent.val, received := 0 } ⦄ := by
+  unfold nd.dad_done Link.Nd.Host.dadDone
   step*
   all_goals (simp_all; scalar_tac)
 

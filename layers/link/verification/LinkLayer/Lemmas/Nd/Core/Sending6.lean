@@ -612,7 +612,6 @@ theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       nd := { q.nd with
         own := own'
         owedNa := _root_.Link.Calls.filterAssignedNa own' q.nd.owedNa
-        dadNonce := fun x => if x.toList = bytes16 address then none else q.nd.dadNonce x
         missedDeadline := m } }
   have hstep : _root_.Link.Calls.Step c q (.request s.now.val (.withdraw (bytes16 address)) own' []) q_w := by
     refine ⟨by rw [inv.clock_eq], m, hm, Or.inr ⟨Or.inl ⟨ip6Of address, ip6Of_toList address, rfl, rfl⟩, trivial,

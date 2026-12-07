@@ -117,7 +117,7 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
             have hv_uniq : v = .Unique := by
               have h1 : (1#u32).val = 1 := rfl
               have hc : 1 ≤ o_at.dad.sent.val ∧ o_at.last.val + s.nd.retrans_ms.val ≤ s.now.val := ⟨by omega, hle_now⟩
-              dsimp only [_root_.Link.Nd.Host.dadDoneSent] at hv_rfc
+              dsimp only [_root_.Link.Nd.Host.dadDone] at hv_rfc
               rw [h1] at hv_rfc
               cases hv : v <;> rw [hv] at hv_rfc <;> simp [hc, hsent] at hv_rfc ⊢
             simp only [htr, hv_exec, hv_uniq, Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u

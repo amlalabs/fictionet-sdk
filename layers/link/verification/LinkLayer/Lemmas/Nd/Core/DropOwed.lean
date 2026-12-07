@@ -769,7 +769,6 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         nd := { q.nd with
           own := own'
           owedNa := _root_.Link.Calls.filterAssignedNa own' q.nd.owedNa
-          dadNonce := fun x => if x.toList = bytes16 address then none else q.nd.dadNonce x
           missedDeadline := m } }
     ∃ s',
       discovery.Link.withdraw Mem s address = ok s' ∧
@@ -987,7 +986,7 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   refine ⟨s', hw_exec, hs'_eq_s, hs'_len, hs'_take,
     by rw [hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len]; exact hs1_nds, ?_⟩
   exact
-    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .due, .ndOwn, .ndOwnLen, .ndGeneration] [.dups, .ndOwn, .ndOwedNa, .ndDadNonce]
+    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .due, .ndOwn, .ndOwnLen, .ndGeneration] [.dups, .ndOwn, .ndOwedNa]
       (by frame_same using hs'_keep)
       (by frame_same)
       (by
@@ -1025,20 +1024,9 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               obtain ⟨j', hj', hget'⟩ := hmem_s' j hj o hget
               exact inv.own_refused_inv j' hj' o hget' hst
         case ownNonceInv =>
-          intro j hj o hget hst
-          have hmem : o ∈ s'.nd.own.val.take s'.nd.own_len.val := by
-            have h : (s'.nd.own.val.take s'.nd.own_len.val)[j]? = some o := by
-              rw [List.getElem?_take_of_lt hj]; exact hget
-            exact List.mem_of_getElem? h
-          rw [hs'_take] at hmem
-          have hne_u : o.address ≠ address := by
-            have := (List.mem_filter.mp hmem).2; simpa using this
-          have hne_list : (ip6Of o.address).toList ≠ bytes16 address := fun e =>
-            hne_u (ip6Of_inj (Vector.ext fun i hi => by
-              have h1 := congrArg (·[i]?) (e.trans (ip6Of_toList address).symm)
-              simpa [hi] using h1))
-          obtain ⟨j', hj', hget'⟩ := hmem_s' j hj o hget
-          simpa [q_w, hne_list] using inv.own_nonce_inv j' hj' o hget' hst
+          exact fun j hj o hget hst => by
+            obtain ⟨j', hj', hget'⟩ := hmem_s' j hj o hget
+            exact inv.own_nonce_inv j' hj' o hget' hst
         case dueBoundFld =>
           exact hs'_due hs1_due_b))
 
