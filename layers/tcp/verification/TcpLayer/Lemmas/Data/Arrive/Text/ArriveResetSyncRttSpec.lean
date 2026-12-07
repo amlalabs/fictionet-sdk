@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -228,7 +229,7 @@ theorem arrive_reset_sync_spec {B E : Type}
   | SynReceived => exact absurd hst hne
   | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     cases hop : c.incarnation.opened <;> cases hsav : c.reopen.saved <;>
-      simpa only [conn.ReopenState.has_saved, hsav, lift, bind_ok, uncurry_apply_pair,
+      simpa only [conn.ReopenState.has_saved_eq, hsav, lift, bind_ok, uncurry_apply_pair,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte] using hbody _ _ hst.symm hop.symm
 
 theorem arrive_reset_sync_rtt_spec {B E : Type}
@@ -254,7 +255,7 @@ theorem arrive_reset_sync_rtt_spec {B E : Type}
     unfold arrive.Conn.reset at hc'
     cases hs : c.incarnation.state <;> cases ho : c.incarnation.opened <;>
       cases hsav : c.reopen.saved <;>
-      simp [conn.Conn.state, conn.ReopenState.has_saved, hs, ho, hsav, lift, bind_ok] at hne hc'
+      simp [conn.Conn.state, conn.ReopenState.has_saved_eq, hs, ho, hsav, lift, bind_ok] at hne hc'
     all_goals
       obtain ⟨c2, hc2, hc'⟩ := bind_ok_inv hc'
       obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'

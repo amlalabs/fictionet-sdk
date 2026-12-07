@@ -29,6 +29,7 @@ import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -200,7 +201,7 @@ theorem window_offered_spec {B E : Type}
     (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
     (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
-  unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room
+  unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]; unfold conn.Conn.room
     conn.Conn.update_step
   simp only [TcpEffect.sub0_eq, bind_ok, lw.as_ref, TcpEffect.room_lawful lw, TcpEffect.capacity_lawful lw]
   obtain ⟨rm, hrm, -⟩ := ok_of_spec

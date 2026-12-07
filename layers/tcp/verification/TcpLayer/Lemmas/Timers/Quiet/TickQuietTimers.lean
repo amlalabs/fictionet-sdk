@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -802,7 +803,7 @@ theorem tick_quiet_timers {B E : Type}
               have hne_tw : row.incarnation.state ≠ .TimeWait := by
                 intro htw
                 have hbz := hwf_now.tw_buf_zero htw
-                unfold conn.Conn.unsent at hi2
+                rewrite [conn.Conn.unsent_eq] at hi2
                 obtain ⟨_, _, hi2⟩ := bind_ok_inv hi2
                 simp only [lift, bind_ok] at hi2
                 have hv := sub0_val hi2

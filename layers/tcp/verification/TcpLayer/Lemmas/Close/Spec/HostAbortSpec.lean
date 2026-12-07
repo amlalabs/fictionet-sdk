@@ -20,6 +20,7 @@ import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostAbort
 import TcpLayer.Effect.User.AbortRefusal
 import TcpLayer.Effect.User.Abort
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,7 +160,7 @@ theorem mask_meets_one (m a b : U8) (h : (m &&& (a ||| b)) ≠ 0#u8) (ha : (m &&
 /-- `Conn::unsent`. -/
 theorem unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧ u.val = unsentNat c := by
-  unfold conn.Conn.unsent unsentNat
+  rewrite [conn.Conn.unsent_eq]; unfold unsentNat
   obtain ⟨sent, hsent, hsentv⟩ :=
     TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec c.send.next c.send.una)
   obtain ⟨u, hu, huv⟩ := TcpLayerAcceptable.ok_of_spec

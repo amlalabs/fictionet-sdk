@@ -27,6 +27,7 @@ import TcpLayer.Effect.Assemble.RunsPipe
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Congestion.SackWindow
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,7 +50,7 @@ theorem conn_unsent_spec {B E : Type}
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u ∧
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨sent, hsent, hsentv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
   obtain ⟨u, hu, huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
   simp only [hsent, lift, hu, bind_ok]

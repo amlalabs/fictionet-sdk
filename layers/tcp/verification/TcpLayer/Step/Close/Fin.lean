@@ -23,6 +23,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.User.CloseRefusal
 import TcpLayer.Effect.User.Close
+import TcpLayer.Effect.Conn.Unsent
 
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
@@ -209,7 +210,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
   have hu_any : ∀ X : conn.Conn B E, X.incarnation.send = c.incarnation.send →
       X.send_buffer = c.send_buffer → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
     intro X hX buffer
-    unfold conn.Conn.unsent
+    rewrite [conn.Conn.unsent_eq]
     obtain ⟨s1, hs1, hs1v⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.send.next X.incarnation.send.una)
     rw [hs1]; simp only [bind_ok, lift]
     obtain ⟨s2, hs2, hs2v⟩ := TcpLayerAcceptable.ok_of_spec

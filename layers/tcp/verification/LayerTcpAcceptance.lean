@@ -139,6 +139,8 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestLoop
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 /-! # RFC acceptance: the TCP layer
 
@@ -718,9 +720,8 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered
-    conn.Conn.receive_window
-    conn.Conn.update_step conn.Conn.room
-    seq.LIMIT
+  simp only [conn.Conn.receive_window_eq]
+  unfold conn.Conn.update_step conn.Conn.room seq.LIMIT
   simp only [TcpEffect.sub0_eq, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
     TcpEffect.min64_eq, TcpEffect.lesser]
   step*
@@ -3794,7 +3795,7 @@ theorem reset_tw_ok :
       arrive.Conn.reset asRef asMut asRefRuns asMutRuns twSavedRow = ok c_res := by
   obtain ⟨c_rst, hrst⟩ := restore_tw_ok asRef asMut asRefRuns asMutRuns twSavedRow
   refine ⟨c_rst, c_rst, hrst, ?_⟩
-  unfold arrive.Conn.reset conn.ReopenState.has_saved
+  unfold arrive.Conn.reset; rewrite [conn.ReopenState.has_saved_eq]
   have ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
     asRef asMut asRefRuns asMutRuns twSavedRow c_rst hrst rfl
   obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -262,7 +263,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w, conn.Conn.window_offered bR bM eR eM row = ok w := by
-      unfold conn.Conn.window_offered conn.Conn.receive_window
+      unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]
       obtain ⟨kept, hkept, hkeptv⟩ := TcpLayerTopTimersPlan.sub0_exists
         row.incarnation.recv.edge row.incarnation.recv.next
       obtain ⟨rm, hrm⟩ := room_total bR bM eR eM lwB row hRing

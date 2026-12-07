@@ -39,6 +39,8 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -211,7 +213,7 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
 
 private theorem has_saved_readback (state : conn.ReopenState) :
     conn.ReopenState.has_saved state = ok state.saved.isSome := by
-  cases h : state.saved <;> simp [conn.ReopenState.has_saved, h]
+  cases h : state.saved <;> simp [conn.ReopenState.has_saved_eq, h]
 
 private theorem rebind_state (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived) :
     ({ c with incarnation.state := .SynReceived } : conn.Conn B E) = c := by
@@ -325,7 +327,7 @@ theorem arrive_reset_syn_received_total (c : conn.Conn B E) (sequence : U32)
   rw [posRun, bind_ok]
   split
   · exact reset_syn_received_total bR bM eR eM c state
-  · unfold conn.Conn.receive_window
+  · rewrite [conn.Conn.receive_window_eq]
     obtain ⟨wnd, wndRun, wndVal⟩ := TcpLayerScoreboard.ok_of_spec
       (TcpLayerAcceptable.sub0_spec c.incarnation.recv.edge c.incarnation.recv.next)
     have bound : c.incarnation.recv.next.val + wnd.val < 2 ^ 64 := by

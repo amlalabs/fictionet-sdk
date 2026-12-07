@@ -30,6 +30,7 @@ import TcpLayer.Effect.Congestion.LossThreshold
 import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Congestion.Timeout
 import TcpLayer.Effect.Congestion.CubicTimeout
+import TcpLayer.Effect.Conn.Unsent
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -68,7 +69,7 @@ theorem conn_unsent_spec {B E : Type}
     (row : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM row = ok u ∧
       u.val = row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨sent, hsent, hsentv⟩ := seq_sub0_spec row.incarnation.send.next row.incarnation.send.una
   rw [hsent, bind_ok]
   simp only [lift, bind_ok]

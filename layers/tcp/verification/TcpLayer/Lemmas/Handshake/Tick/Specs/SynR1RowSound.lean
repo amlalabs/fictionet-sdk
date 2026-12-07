@@ -33,6 +33,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -379,7 +380,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         · cases c.incarnation.state <;> rfl
         try simp only [uncurry_apply_pair]
         apply bind_ok_congr (a := c.reopen.saved.isSome)
-        · unfold conn.ReopenState.has_saved; cases c.reopen.saved <;> rfl
+        · rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl
         have hnot_tw : (((match c.incarnation.state with | .SynReceived => true | _ => false) &&
             c.reopen.from_tw) && c.reopen.saved.isSome) = false := by
           rcases hst with h | ⟨h, htw, -⟩
@@ -454,7 +455,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · rw [hsr]
           try simp only [uncurry_apply_pair]
           apply bind_ok_congr (a := true)
-          · unfold conn.ReopenState.has_saved; rw [hsaved]
+          · rewrite [conn.ReopenState.has_saved_eq]; rw [hsaved]
           rw [htw.1]
           simp only [Bool.and_self, ↓reduceIte, arrive.Conn.restore_time_wait_at]
           exact bind_ok_congr hrtw hpost
@@ -472,7 +473,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             · rw [hsr]
             try simp only [uncurry_apply_pair]
             apply bind_ok_congr (a := c.reopen.saved.isSome)
-            · unfold conn.ReopenState.has_saved; cases c.reopen.saved <;> rfl
+            · rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl
             have hnot_tw : ((true && c.reopen.from_tw) && c.reopen.saved.isSome) = false := by
               simp only [Bool.true_and, Bool.and_eq_false_iff]
               by_cases h1 : c.reopen.from_tw = true

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Arrive.ArriveRfc
 import Library
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,7 +52,7 @@ theorem seq_sub0_spec (a b : U64) :
 theorem conn_unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.incarnation.send.next c.incarnation.send.una
   obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send_buffer.len) s1
   have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := by

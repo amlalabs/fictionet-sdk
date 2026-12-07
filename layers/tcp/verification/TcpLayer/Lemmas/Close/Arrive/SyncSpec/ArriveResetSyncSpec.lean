@@ -34,6 +34,8 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.InWindow
 import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,7 +111,7 @@ theorem seq_le32_spec (a b : U32) :
 theorem conn_unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.incarnation.send.next c.incarnation.send.una
   obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send_buffer.len) s1
   have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := by
@@ -522,7 +524,7 @@ private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
   have limitVal : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
       wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-    unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
+    rewrite [conn.Conn.receive_window_eq]; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
   have hwrap : (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val = c.incarnation.recv.next.val + wnd.val := by
     change (c.incarnation.recv.next.bv + wnd.bv).toNat = c.incarnation.recv.next.bv.toNat + wnd.bv.toNat
     rw [BitVec.toNat_add]

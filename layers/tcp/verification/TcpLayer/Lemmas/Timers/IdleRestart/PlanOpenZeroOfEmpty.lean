@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,7 +125,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
   have hcast : UScalar.cast .U64 row.send_buffer.len = 0#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
   have hunsent : conn.Conn.unsent bR bM eR eM row = ok 0#u64 := by
-    unfold conn.Conn.unsent
+    rewrite [conn.Conn.unsent_eq]
     obtain ⟨sent0, hsent0, _⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec
       row.incarnation.send.next row.incarnation.send.una
     rw [hsent0, bind_ok, hcast]

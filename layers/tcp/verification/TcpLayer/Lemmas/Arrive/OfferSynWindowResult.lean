@@ -14,6 +14,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -259,7 +260,7 @@ theorem paws_outside (st : TcpProtoSpec.TsState)
 theorem receive_window_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (x : conn.Conn B E) :
     ∃ W, conn.Conn.receive_window iR iM eR eM x = ok W ∧ W.val = x.incarnation.recv.edge.val - x.incarnation.recv.next.val := by
-  unfold conn.Conn.receive_window
+  rewrite [conn.Conn.receive_window_eq]
   exact ok_of_spec (sub0_spec _ _)
 
 section frames

@@ -31,6 +31,7 @@ import Library
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -396,7 +397,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         omega
       obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
           wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-        unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
+        rewrite [conn.Conn.receive_window_eq]; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
       set lenNat : Nat := seg.text.val +
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)

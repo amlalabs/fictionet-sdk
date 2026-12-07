@@ -42,6 +42,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +194,7 @@ private theorem tick_timeWait_live_step {B E : Type}
     simp only [and_self, decide_true, ↓reduceIte, hb4i1, bind_ok, uncurry_apply_pair]
     have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM
         { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } } = ok u := by
-      unfold conn.Conn.unsent; simp only [TcpEffect.sub0_eq]; simp [lift]
+      rewrite [conn.Conn.unsent_eq]; simp only [TcpEffect.sub0_eq]; simp [lift]
     obtain ⟨u, hu⟩ := hunsent
     rw [hu, bind_ok]
     rw [htw]

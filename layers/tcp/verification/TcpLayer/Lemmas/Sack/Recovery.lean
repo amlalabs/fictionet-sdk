@@ -1,4 +1,5 @@
 module
+import TcpLayer.Effect.Conn.Unsent
 
 public import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Constants
@@ -1336,7 +1337,7 @@ theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
   cases hrc : c0.congestion.recovery <;>
-  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent,
+  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent_eq,
     runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, exConn, witness_first_hole_max,
     TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),

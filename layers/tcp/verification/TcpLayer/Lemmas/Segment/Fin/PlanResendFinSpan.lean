@@ -19,6 +19,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -279,7 +280,7 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
 
 theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
     u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent at h
+  rewrite [conn.Conn.unsent_eq] at h
   obtain ⟨sent, hs, h⟩ := bind_ok_inv h
   obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
   rw [hs] at hs'; obtain rfl := ok_inj hs'

@@ -19,6 +19,9 @@ import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Conn.SendingDataEnd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,7 +76,7 @@ theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
     simp only [UScalar.val, BitVec.toNat_ofNat] at *
     simp only [UScalarTy.numBits] at *
     omega
-  unfold conn.Incarnation.flight_beyond_probe flightBeyondProbe probeOctets; simp only [TcpEffect.sub0_eq]
+  rewrite [conn.Incarnation.flight_beyond_probe_eq]; unfold flightBeyondProbe probeOctets; simp only [TcpEffect.sub0_eq]
   by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
     congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
 
@@ -89,7 +92,7 @@ def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
 
 theorem eceDataEnd_read (send : conn.Sending) :
     conn.Sending.data_end send = ok (eceDataEnd send) := by
-  unfold conn.Sending.data_end eceDataEnd
+  rewrite [conn.Sending.data_end_eq]; unfold eceDataEnd
   cases send.fin <;> simp [bind_ok]
 
 theorem eceDataEnd_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
@@ -358,7 +361,7 @@ expiry (`output.Conn.retransmit_timeout`):
   elapsed limit. -/
 theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
     conn.ReopenState.has_saved reopen = ok reopen.saved.isSome := by
-  unfold conn.ReopenState.has_saved
+  rewrite [conn.ReopenState.has_saved_eq]
   cases reopen.saved <;> rfl
 
 theorem time_wait_due_spec {B E : Type}

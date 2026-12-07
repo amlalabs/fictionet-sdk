@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +200,7 @@ theorem window_offered_bounds {B E : Type}
     have h1 := hsh_le_self (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val
     rw [hkept_val] at h1 ⊢
     omega
-  unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room
+  unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]; unfold conn.Conn.room
   simp only [TcpEffect.sub0_eq, lift, bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)

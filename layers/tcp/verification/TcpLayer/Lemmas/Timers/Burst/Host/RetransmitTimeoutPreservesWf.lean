@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,7 +234,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         rfl
       have actualSaved : ∃ sv, row.reopen.saved = some sv := by
         subst hasSaved
-        unfold conn.ReopenState.has_saved at savedRun
+        rewrite [conn.ReopenState.has_saved_eq] at savedRun
         change (match row.reopen.saved with | none => _ | some _ => _) = _ at savedRun
         cases record : row.reopen.saved with
         | none => simp [record] at savedRun

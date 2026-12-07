@@ -26,6 +26,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,7 +93,7 @@ theorem unsent_exists {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨sent, hs, -⟩ := sub0_spec c.incarnation.send.next c.incarnation.send.una
   obtain ⟨u, hu, -⟩ := sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent
   rw [hs, bind_ok]

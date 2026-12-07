@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.Unsent
 
 /-! # `advance_una` never reads the last ACK's window field (`TcpLayerTopDataGeneralPredictedRxw`)
 
@@ -75,7 +76,7 @@ theorem rto_ms_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
 
 theorem unsent_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.unsent iR iM eR eM (rxw a b x) = conn.Conn.unsent iR iM eR eM x := by
-  unfold conn.Conn.unsent; rfl
+  simp only [conn.Conn.unsent_eq] <;> rfl
 
 theorem idle_on_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     alive.Conn.idle_on iR iM eR eM (rxw a b x) = alive.Conn.idle_on iR iM eR eM x := by

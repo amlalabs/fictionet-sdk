@@ -22,6 +22,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -277,7 +278,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsynr : c.incarnation.state = .SynReceived := hb3_iff.mp hrtw.1.1
       rw [hrtw.2] at readSaved
       have hsome : c.reopen.saved.isSome = true := by
-        cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved, hs] at readSaved ⊢
+        cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved_eq, hs] at readSaved ⊢
       obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
       unfold arrive.Conn.restore_time_wait_at at h
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h

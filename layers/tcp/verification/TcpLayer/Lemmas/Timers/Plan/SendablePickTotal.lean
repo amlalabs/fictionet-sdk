@@ -32,6 +32,7 @@ import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
+import TcpLayer.Effect.Conn.Unsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,7 +153,7 @@ theorem plan_syn_received_total (row : conn.Conn B E) :
 theorem unsent_total (row : conn.Conn B E) :
     ∃ u, conn.Conn.unsent iR iM eR eM row = ok u ∧
       u.val = row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent
+  rewrite [conn.Conn.unsent_eq]
   obtain ⟨s, hs, hsv⟩ := sub0_exists row.incarnation.send.next row.incarnation.send.una
   obtain ⟨u, hu, huv⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) s
   refine ⟨u, by simp [hs, lift, hu], ?_⟩

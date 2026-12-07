@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 /-! # TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early -/
 
@@ -51,7 +52,7 @@ variable {B E : Type}
 
 theorem receive_window_total (c : conn.Conn B E) :
     ∃ w : U64, conn.Conn.receive_window iR iM eR eM c = ok w ∧ w.val = c.recv.edge.val - c.recv.next.val := by
-  unfold conn.Conn.receive_window; exact seq_sub0_spec c.recv.edge c.recv.next
+  rewrite [conn.Conn.receive_window_eq]; exact seq_sub0_spec c.recv.edge c.recv.next
 
 theorem conn_room_total (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hwfB : RingWf lwB c.recv_buffer) :

@@ -30,6 +30,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 /-! # `retransmit_timeout` does not raise a row's burst measure
 
@@ -175,7 +176,7 @@ theorem retransmit_timeout_burst {B E : Type}
         simp only [Bool.and_eq_true] at hrtw; exact hrtw.1.2
       have actualSaved : ∃ saved, row.reopen.saved = some saved := by
         subst hasSaved
-        unfold conn.ReopenState.has_saved at savedRun
+        rewrite [conn.ReopenState.has_saved_eq] at savedRun
         change (match row.reopen.saved with | none => _ | some _ => _) = _ at savedRun
         cases present : row.reopen.saved with
         | none => simp [present] at savedRun

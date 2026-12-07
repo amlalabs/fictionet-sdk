@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.ReopenStateHasSaved
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,7 +176,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     dsimp only at hs2 hb3
     subst hs2 hb3
     refine bind_cont (P := fun _ => True)
-      (by unfold conn.ReopenState.has_saved; split <;> exact ⟨_, rfl, trivial⟩) ?_
+      (by rewrite [conn.ReopenState.has_saved_eq]; split <;> exact ⟨_, rfl, trivial⟩) ?_
     intro b4 _
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     refine bind_cont (P := fun b5 => b5 = false) ?_ ?_

@@ -27,6 +27,7 @@ import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -174,7 +175,7 @@ theorem receive_window_congr {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x y : conn.Conn B E) (h : x.recv = y.recv) :
     conn.Conn.receive_window iR iM eR eM x = conn.Conn.receive_window iR iM eR eM y := by
-  unfold conn.Conn.receive_window
+  simp only [conn.Conn.receive_window_eq]
   have h' : x.incarnation.recv = y.incarnation.recv := h
   rw [h']
 

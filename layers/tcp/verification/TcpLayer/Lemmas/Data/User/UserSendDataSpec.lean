@@ -35,6 +35,7 @@ import TcpLayer.Effect.User.Receive
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Effect.User.SendPastLimit
 import TcpLayer.Effect.User.ConsumeCold
+import TcpLayer.Effect.Conn.ReceiveWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -129,7 +130,7 @@ theorem receive_window_spec {B E : Type}
     (c : conn.Conn B E) :
     ∃ w : U64, conn.Conn.receive_window bR bM eR eM c = ok w ∧
       w.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-  unfold conn.Conn.receive_window
+  rewrite [conn.Conn.receive_window_eq]
   exact ok_of_spec (sub0_spec c.incarnation.recv.edge c.incarnation.recv.next)
 
 theorem conn_room_spec {B E : Type}
