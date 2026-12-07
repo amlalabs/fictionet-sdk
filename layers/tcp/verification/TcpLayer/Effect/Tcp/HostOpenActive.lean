@@ -1,0 +1,206 @@
+import FictionetLayerTcp.Groups.user_invalid_remote
+
+/-! # `Tcp::host_open_active`, the one place proofs read it
+
+`Tcp.host_open_active_eq` states the call as the translation writes it. It
+is the only proof that unfolds `fictionet_layer_tcp.Tcp.host_open_active`.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow Error
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+/-- `Tcp::host_open_active` as the translation writes it. -/
+theorem Tcp.host_open_active_eq
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (row : Std.Usize) (local_address : fictionet_core.addresses.Address) (local_port : Std.U16) (remote_address : fictionet_core.addresses.Address) (remote_port : Std.U16) :
+    fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row local_address local_port remote_address remote_port =
+      ((do
+      let o ← network_of local_address remote_address
+      match o with
+      | none =>
+        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+          fictionet_interface_streams.tcp.TcpError.InvalidRemote, self)
+      | some network =>
+        let o1 ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            self.rows row
+        let b := core.option.Option.is_none o1
+        if b
+        then
+          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+            fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
+        else
+          let b1 ←
+            Tcp.connect_conflicts memoryMemoryInst self row
+              { network, local_port, remote_port }
+          if b1
+          then
+            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+              fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists,
+              self)
+          else
+            match o1 with
+            | none =>
+              let b2 ← Tcp.row_reusable memoryMemoryInst self row
+              if b2
+              then
+                let b3 ←
+                  Tcp.owed_matches_ends memoryMemoryInst self
+                    { network, local_port, remote_port }
+                if b3
+                then
+                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                    fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                    self)
+                else
+                  let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                  let ts_off ←
+                    ts_offset self1.key { network, local_port, remote_port }
+                  let generation ← self1.generation + 1#u64
+                  let (o2, row_mut_back) ←
+                    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                      self1.rows row
+                  match o2 with
+                  | none =>
+                    let t := row_mut_back none
+                    ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                      { self1 with rows := t })
+                  | some c =>
+                    let (r, c1) ←
+                      user.Conn.open_active
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
+                        { network, local_port, remote_port } now generation
+                    match r with
+                    | core.result.Result.Ok _ =>
+                      let t :=
+                        row_mut_back (some
+                          {
+                            c1
+                              with
+                              incarnation :=
+                                {
+                                  c1.incarnation
+                                    with
+                                    send_cold :=
+                                      {
+                                        c1.incarnation.send_cold
+                                          with
+                                          ts_offset := ts_off
+                                      }
+                                }
+                          })
+                      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
+                        { row, generation }, { self1 with rows := t, generation })
+                    | core.result.Result.Err e =>
+                      let te ← tcp_error_of e
+                      let t := row_mut_back (some c1)
+                      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
+                        { self1 with rows := t })
+              else
+                ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                  fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                  self)
+            | some c =>
+              let (s, b2) ←
+                match c.incarnation.state with
+                | conn.State.Closed => ok (conn.State.Closed, false)
+                | conn.State.Listen => ok (conn.State.Listen, true)
+                | conn.State.SynSent => ok (conn.State.SynSent, false)
+                | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+                | conn.State.Established => ok (conn.State.Established, false)
+                | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                | conn.State.Closing => ok (conn.State.Closing, false)
+                | conn.State.LastAck => ok (conn.State.LastAck, false)
+                | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+              if b2
+              then
+                ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                  fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                  self)
+              else
+                let o2 ←
+                  user.Conn.open_active_refusal
+                    { c with incarnation := { c.incarnation with state := s } }
+                    { network, local_port, remote_port }
+                match o2 with
+                | none =>
+                  let b3 ← Tcp.row_reusable memoryMemoryInst self row
+                  if b3
+                  then
+                    let b4 ←
+                      Tcp.owed_matches_ends memoryMemoryInst self
+                        { network, local_port, remote_port }
+                    if b4
+                    then
+                      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                        fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                        self)
+                    else
+                      let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                      let ts_off ←
+                        ts_offset self1.key { network, local_port, remote_port }
+                      let generation ← self1.generation + 1#u64
+                      let (o3, row_mut_back) ←
+                        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                          self1.rows row
+                      match o3 with
+                      | none =>
+                        let t := row_mut_back none
+                        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                          fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                          { self1 with rows := t })
+                      | some c1 =>
+                        let (r, c2) ←
+                          user.Conn.open_active
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            c1 { network, local_port, remote_port } now generation
+                        match r with
+                        | core.result.Result.Ok _ =>
+                          let t :=
+                            row_mut_back (some
+                              {
+                                c2
+                                  with
+                                  incarnation :=
+                                    {
+                                      c2.incarnation
+                                        with
+                                        send_cold :=
+                                          {
+                                            c2.incarnation.send_cold
+                                              with
+                                              ts_offset := ts_off
+                                          }
+                                    }
+                              })
+                          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
+                            { row, generation },
+                            { self1 with rows := t, generation })
+                        | core.result.Result.Err e =>
+                          let te ← tcp_error_of e
+                          let t := row_mut_back (some c2)
+                          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                            te, { self1 with rows := t })
+                  else
+                    ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                      self)
+                | some e =>
+                  let te ← tcp_error_of e
+                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
+                    self)
+      ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+
+end TcpEffect

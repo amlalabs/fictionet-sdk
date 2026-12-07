@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.FlushReset
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Seat.Swap
+import TcpLayer.Effect.Tcp.Unseat
 
 /-! # `Tcp::unseat` keeps the invariant
 
@@ -78,7 +79,7 @@ theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         OnTime r l es (r.latest l) (r.latest l) := fun H' =>
     ⟨[], (by rw [List.append_nil]; exact H'), (fun _ he => nomatch he),
       (fun hrec => by rw [List.append_nil]; exact hrec)⟩
-  unfold Tcp.unseat at run
+  simp only [TcpEffect.Tcp.unseat_eq] at run
   obtain ⟨o0, ho0, run⟩ := bind_ok_inv run
   cases o0 with
   | none =>
@@ -125,7 +126,6 @@ theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨os, hos, run⟩ := bind_ok_inv run
         rw [(owedLaw laws).as_ref] at hos
         obtain rfl := ok_inj hos
-        dsimp only at run
         split at run
         · obtain rfl := (Prod.mk.inj (ok_inj run)).2
           exact unchanged H

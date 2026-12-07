@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Handshake.StatusSet.StepLocal.StepLocalSetting
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostSet
 
 /-! # TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_set -/
 
@@ -130,7 +132,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           let ⟨he, ta, hta, hlt'⟩ := hnb.idle_positive_and_eligible nm.row row hslot hne
           ⟨he, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
-        unfold Tcp.host_set
+        simp only [TcpEffect.Tcp.host_set_eq]
         have hmut1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows nm.row = ok (some row, back) := hmut
         have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]
         rw [hmut1, bind_ok]
@@ -143,7 +145,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row1) }) :=
         tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1

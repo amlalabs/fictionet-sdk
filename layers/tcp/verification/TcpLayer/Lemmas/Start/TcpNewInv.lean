@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +65,7 @@ theorem tcp_new_inv
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
-  unfold Tcp.new at start
+  simp only [TcpEffect.Tcp.new_eq] at start
   obtain ⟨mh, hmh, start⟩ := bind_ok_inv start
   have hmhv := max_half_spec hmh
   split at start
@@ -81,7 +82,6 @@ theorem tcp_new_inv
       have hos_eq : os = lwO.view arenas.owed := by
         rw [lwO.as_ref] at hos; exact (ok_inj hos).symm
       subst hos_eq
-      dsimp only at start
       split at start
       · cases ok_inj start
       · rename_i howed_ok

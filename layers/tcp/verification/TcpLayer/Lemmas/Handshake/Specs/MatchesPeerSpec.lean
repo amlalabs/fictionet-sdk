@@ -25,6 +25,8 @@ import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.TcpStateOf
 import TcpLayer.Effect.Tcp.TcpStatusOf
+import TcpLayer.Effect.Tcp.HostStatus
+import TcpLayer.Effect.Tcp.RowReusable
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -264,7 +266,7 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
         s.generation ≠ core.num.U64.MAX ∧
         row.reports.pending = false ∧
         (row.reset ≠ conn.Reset.None → s.owed_len.val < ((owedLaw laws).view s.owed).length)) := by
-  unfold Tcp.row_reusable
+  simp only [TcpEffect.Tcp.row_reusable_eq]
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows at_
   rw [ho, bind_ok]
   cases o with
@@ -428,7 +430,7 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
           ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
             (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
-  unfold Tcp.host_status
+  simp only [TcpEffect.Tcp.host_status_eq]
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>

@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.RowReusable
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,7 +64,7 @@ theorem call_open_active_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused te, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       cases hst : c.state with
@@ -94,11 +96,11 @@ theorem call_open_active_refused_not_reusable {mem : memory.Memory M Bf Rn Rw Ow
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
     simpa [Tcp.connect_conflicts, s1] using hconf
-  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
+  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       cases hst : c.state with
@@ -131,13 +133,13 @@ theorem call_open_active_refused_owed_matches {mem : memory.Memory M Bf Rn Rw Ow
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
     simpa [Tcp.connect_conflicts, s1] using hconf
-  have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus
+  have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
   have howed1 : Tcp.owed_matches_ends mem s1 { network := net, local_port := lp, remote_port := rp } = ok true := by
     simpa [Tcp.owed_matches_ends, s1] using howed
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       cases hst : c.state with
@@ -170,7 +172,7 @@ theorem call_open_passive_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
       ok ((.Refused te, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_passive, hrows, hcb, hrow, href, hte, bind_ok, uncurry_apply_pair,
@@ -193,11 +195,11 @@ theorem call_open_passive_refused_not_reusable {mem : memory.Memory M Bf Rn Rw O
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
-  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
+  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_passive, hrows, hcb, hrow, href, hreus1, bind_ok, uncurry_apply_pair,

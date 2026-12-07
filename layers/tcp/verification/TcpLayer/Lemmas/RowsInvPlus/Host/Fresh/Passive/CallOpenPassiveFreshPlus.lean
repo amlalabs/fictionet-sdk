@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Passive.StepFreshOpenPassivePlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.RowReusable
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -65,7 +67,7 @@ theorem call_open_passive_fresh_plus
   rw [noRefusal] at refused
   obtain ⟨eff, clock, effective, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [Tcp.row_reusable, s1] using reusable
+  have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using reusable
   obtain ⟨flushed, flush, equivalent, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
   obtain ⟨g, row', back, ev, next, mutable, opened, atClock, related, forward⟩ :=
@@ -75,7 +77,7 @@ theorem call_open_passive_fresh_plus
   have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data) =
       ok ((.Named { row := at_, generation := g }, []), final) :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]; unfold Tcp.host_open_passive
       simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opened,

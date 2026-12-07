@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -393,7 +394,7 @@ theorem flush_row_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize)
 theorem new_queue (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)
     (h : Tcp.new mem config arenas key = ok (some s)) : HostOk lw s := by
-  unfold Tcp.new at h
+  simp only [TcpEffect.Tcp.new_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · exact absurd (ok_inj h) (by simp)
@@ -402,7 +403,6 @@ theorem new_queue (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow
     split at h
     · exact absurd (ok_inj h) (by simp)
     · rw [lw.as_ref, bind_ok] at h
-      simp only at h
       split at h
       · exact absurd (ok_inj h) (by simp)
       · rename_i hcond

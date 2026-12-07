@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.StepConn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostSet
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -123,9 +125,9 @@ theorem call_set_plus
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-        rw [hs1]; simp only [Tcp.host_set, s1, hmut, bind_ok, uncurry_apply_pair, hb])
+        rw [hs1]; simp only [TcpEffect.Tcp.host_set_eq, s1, hmut, bind_ok, uncurry_apply_pair, hb])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
       .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
@@ -133,7 +135,7 @@ theorem call_set_plus
     by_cases hbad : row.generation ≠ nm.generation ∨ row.state = .Closed
     · have hset : Tcp.host_set mem s1 eff nm setting =
           ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) := by
-        unfold Tcp.host_set; rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_set_eq]; rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
         cases hst : row.incarnation.state with
         | Closed => simp only [bind_ok, Bool.true_or, ↓reduceIte]
         | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
@@ -142,7 +144,7 @@ theorem call_set_plus
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset])
       obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
@@ -207,7 +209,7 @@ theorem call_set_plus
           row_now row1 setting hiss_row happly
         exact ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
-        unfold Tcp.host_set
+        simp only [TcpEffect.Tcp.host_set_eq]
         have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]
         rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
         cases hst : row.incarnation.state with
@@ -218,7 +220,7 @@ theorem call_set_plus
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row1) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1

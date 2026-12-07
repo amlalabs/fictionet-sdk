@@ -32,6 +32,9 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.StatusSet.Times
 import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostOpenActive
+import TcpLayer.Effect.Tcp.RowReusable
 
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenActive -/
 
@@ -117,7 +120,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
                   simpa [Tcp.connect_conflicts, s1] using hconf
                 have hreus1 : Tcp.row_reusable mem s1 row = ok true := by
-                  simpa [Tcp.row_reusable, s1] using hreus
+                  simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
                 have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by
                   simpa [Tcp.owed_matches_ends, s1] using howed
                 have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
@@ -171,12 +174,12 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
                       ok ((.Named { row := row, generation := g }, []), s'') :=
                     tcpHostApi_call_eq (by
-                      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+                      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
                       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
                       rw [hs1]
-                      unfold Tcp.host_open_active
+                      simp only [TcpEffect.Tcp.host_open_active_eq]
                       rw [hnet, bind_ok]; dsimp only
                       rw [hends, hrow1, bind_ok]; dsimp only
                       simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]

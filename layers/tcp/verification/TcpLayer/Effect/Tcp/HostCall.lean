@@ -1,0 +1,52 @@
+import FictionetLayerTcp.Groups.user_invalid_remote
+
+/-! # `Tcp::host_call`, the one place proofs read it
+
+Every call of the application on the host (RFC 9293 sections 3.9.1.1 to
+3.9.1.6 and per-connection settings). SEND and RECEIVE are made in place:
+the caller writes the octets it sends into `send_room` and reads the octets
+it receives in `readable`, then says how many. The calls that move data stay
+inline; the others go out of line.
+
+`Tcp.host_call_eq` states the call as the translation writes it. It is the
+only proof that unfolds `fictionet_layer_tcp.Tcp.host_call`.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow Error
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+/-- `Tcp::host_call` as the translation writes it. -/
+theorem Tcp.host_call_eq
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
+    fictionet_layer_tcp.Tcp.host_call memoryMemoryInst self now call =
+      ((do
+      let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+      match call with
+      | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address
+        local_port remote_address remote_port =>
+        Tcp.host_open_active memoryMemoryInst self1 now1 row local_address
+          local_port remote_address remote_port
+      | fictionet_interface_streams.tcp.TcpHostCall.OpenPassive row local_port
+        bound =>
+        Tcp.host_open_passive memoryMemoryInst self1 row local_port bound
+      | fictionet_interface_streams.tcp.TcpHostCall.SendWritten «name» count
+        urgent =>
+        Tcp.host_send memoryMemoryInst self1 now1 «name» count urgent
+      | fictionet_interface_streams.tcp.TcpHostCall.ReceiveRead «name» count =>
+        Tcp.host_receive memoryMemoryInst self1 now1 «name» count
+      | fictionet_interface_streams.tcp.TcpHostCall.Close «name» =>
+        Tcp.host_close memoryMemoryInst self1 now1 «name»
+      | fictionet_interface_streams.tcp.TcpHostCall.Abort «name» =>
+        Tcp.host_abort memoryMemoryInst self1 now1 «name»
+      | fictionet_interface_streams.tcp.TcpHostCall.Status «name» =>
+        let tha ← Tcp.host_status memoryMemoryInst self1 «name»
+        ok (tha, self1)
+      | fictionet_interface_streams.tcp.TcpHostCall.Set «name» setting =>
+        Tcp.host_set memoryMemoryInst self1 now1 «name» setting
+      ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+
+end TcpEffect

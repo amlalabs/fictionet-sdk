@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Data.Send.HostSendTaken
 import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.Tcp.HostCall
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +86,7 @@ theorem host_send_records
     h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_send_spec mem laws s1 now1 nm (Slice.len data) urgent hwf_send
   have hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2) := by
-    unfold Tcp.host_call
+    simp only [TcpEffect.Tcp.host_call_eq]
     rw [hstep_clk]
     simp only [bind_ok, uncurry_apply_pair]
     exact hsend

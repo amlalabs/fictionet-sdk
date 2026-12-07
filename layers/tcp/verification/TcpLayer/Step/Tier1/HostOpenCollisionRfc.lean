@@ -14,6 +14,7 @@ import StorageLaws
 import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Tcp.HostOpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,7 +231,7 @@ theorem host_open_collision_rfc
       rw [hb, hbt]
     have hconn : Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =
         ok (.Refused .ConnectionAlreadyExists, s) := by
-      unfold Tcp.host_open_active
+      simp only [TcpEffect.Tcp.host_open_active_eq]
       rw [hnet, bind_ok]
       simp only
       rw [hat, bind_ok]

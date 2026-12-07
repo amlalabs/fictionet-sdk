@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.StepConn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Tcp.HostCall
 
 /-! # TcpLayerTopRowsInvPlusHost: call_status over TcpTopInvPlus -/
 
@@ -78,7 +79,7 @@ theorem call_status_plus
     have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
     have hcall : (tcpHostApi mem).call s now (.Status nm, data) = ok ((.Status status, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hans, bind_ok])
     have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -139,7 +140,7 @@ theorem call_status_plus
   · have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hans, bind_ok])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Status nm) data .ConnectionDoesNotExist

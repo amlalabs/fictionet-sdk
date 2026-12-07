@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Seat.Swap
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
+import TcpLayer.Effect.Tcp.Seat
 
 /-! # `Tcp::seat` keeps the invariant
 
@@ -43,7 +44,7 @@ theorem seat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     (run : Tcp.seat mem s at_ row = ok (r, s')) :
     TcpTopInvPlus mem laws config key s' l h := by
   obtain ⟨lay, hlay, hfits⟩ := fits
-  unfold Tcp.seat at run
+  simp only [TcpEffect.Tcp.seat_eq] at run
   obtain ⟨_, _, run⟩ := bind_ok_inv run
   obtain ⟨_, _, run⟩ := bind_ok_inv run
   obtain ⟨_, _, run⟩ := bind_ok_inv run

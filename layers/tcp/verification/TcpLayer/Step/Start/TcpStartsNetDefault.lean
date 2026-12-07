@@ -15,6 +15,7 @@ import TcpLayer.Effect.Memory.BuffersFit
 import TcpLayer.Effect.Memory.Layout
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
+import TcpLayer.Effect.Tcp.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,7 +88,7 @@ def defaultArenasEmpty :
 configuration with zero free variables, proved on the foundations. -/
 theorem tcp_starts_net_default :
     ∃ s, Tcp.new defaultMem defaultConfig defaultArenasEmpty defaultKey = ok (some s) := by
-  unfold Tcp.new defaultConfig defaultArenasEmpty defaultMem
+  simp only [TcpEffect.Tcp.new_eq, defaultConfig, defaultArenasEmpty, defaultMem]
   have hmh : ∃ m : Usize, memory.MAX_HALF = ok m ∧ 8192 ≤ m.val := by
     refine ⟨TcpEffect.maxHalf, TcpEffect.max_half_eq, ?_⟩
     rw [TcpEffect.maxHalf_val]

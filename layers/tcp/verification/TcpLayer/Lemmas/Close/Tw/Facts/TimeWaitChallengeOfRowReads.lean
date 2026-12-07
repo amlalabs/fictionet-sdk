@@ -42,6 +42,7 @@ import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Tcp.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -210,7 +211,7 @@ theorem hostTwFacts_of_tcp_new
     (key : Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
     HostTwFacts mem s₀ := by
-  unfold Tcp.new at start
+  simp only [TcpEffect.Tcp.new_eq] at start
   obtain ⟨_, _, start⟩ := bind_ok_inv start
   split at start
   · cases ok_inj start
@@ -219,7 +220,6 @@ theorem hostTwFacts_of_tcp_new
     split at start
     · cases ok_inj start
     · obtain ⟨_, _, start⟩ := bind_ok_inv start
-      dsimp only at start
       split at start
       · cases ok_inj start
       · obtain ⟨_, _, start⟩ := bind_ok_inv start

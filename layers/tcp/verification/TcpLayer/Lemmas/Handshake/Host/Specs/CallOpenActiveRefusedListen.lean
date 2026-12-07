@@ -28,6 +28,8 @@ import DatagramsInterface.Effect.ErroredQuoted
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.BoundOf
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostOpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -149,10 +151,10 @@ theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw 
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InvalidRemote, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
-      simp only [Tcp.host_open_active, hnet, bind_ok, uncurry_apply_pair])
+      simp only [TcpEffect.Tcp.host_open_active_eq, hnet, bind_ok, uncurry_apply_pair])
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InvalidRemote
     .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
@@ -172,7 +174,7 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hnone, bind_ok, uncurry_apply_pair,
@@ -199,7 +201,7 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .ConnectionAlreadyExists, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, bind_ok, uncurry_apply_pair,
@@ -227,7 +229,7 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hlis, bind_ok, uncurry_apply_pair,
@@ -252,7 +254,7 @@ theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_passive, hrows, hcb, hnone, bind_ok, uncurry_apply_pair,

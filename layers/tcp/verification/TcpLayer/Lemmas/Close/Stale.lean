@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.Tcp.HostCall
 
 /-! # Phase 3 (close): CLOSE and ABORT on a name that holds no connection
 
@@ -220,7 +221,7 @@ theorem api_close (s : Tcp M Bf Rn Rw Ow) (now : U64)
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
     (hcl : Tcp.host_close mem { s with clock := now1 } now1 nm = ok (ans, s2)) :
     (tcpHostApi mem).call s now (.Close nm, data) = ok ((ans, []), s2) := by
-  simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, Tcp.host_call, hsc, hcl]
+  simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, TcpEffect.Tcp.host_call_eq, hsc, hcl]
 
 /-- `host_call` on ABORT: the host clock steps, then `host_abort`. -/
 theorem api_abort (s : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -229,7 +230,7 @@ theorem api_abort (s : Tcp M Bf Rn Rw Ow) (now : U64)
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
     (hab : Tcp.host_abort mem { s with clock := now1 } now1 nm = ok (ans, s2)) :
     (tcpHostApi mem).call s now (.Abort nm, data) = ok ((ans, []), s2) := by
-  simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, Tcp.host_call, hsc, hab]
+  simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, TcpEffect.Tcp.host_call_eq, hsc, hab]
 
 /-- The row's clock after a host call at `now1` moved it: `now1` if later. -/
 theorem now_bump (r : conn.Conn Bf Rn) (now1 : U64) :

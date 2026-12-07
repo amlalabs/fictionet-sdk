@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Tcp.HostReceive
+import TcpLayer.Effect.Tcp.HostSend
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -285,7 +287,7 @@ theorem tcp_host_receive_spec
                 { row with now := now' } n = ok row' ∧
               mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
                 ok (some row')))) := by
-  unfold Tcp.host_receive
+  simp only [TcpEffect.Tcp.host_receive_eq]
   obtain ⟨o, back, hrow, hmut⟩ := laws.rows.1 s.rows nm.row
   simp only [hmut, bind_ok, uncurry_apply_pair]
   cases o with
@@ -459,7 +461,7 @@ theorem tcp_host_send_spec
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row') ∧
             (res = .Ok () → ans = .Taken) ∧
             (∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te))) := by
-  unfold Tcp.host_send
+  simp only [TcpEffect.Tcp.host_send_eq]
   obtain ⟨o, back, hrow, hmut⟩ := laws.rows.1 s.rows nm.row
   simp only [hmut, bind_ok, uncurry_apply_pair]
   cases o with

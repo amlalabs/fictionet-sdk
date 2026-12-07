@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Effect.Tcp.HostCall
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,7 +137,7 @@ theorem call_receive_records
   obtain ⟨out', hout'⟩ : ∃ o : List U8, o = ra.val ++ rb.val := ⟨_, rfl⟩
   have hcall_ok : (tcpHostApi mem).call s now q = ok ((ans, out'), s2) := by
     simp only [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, q, hread, bind_ok]
-    simp only [Tcp.host_call, hstep_clk, bind_ok]
+    simp only [TcpEffect.Tcp.host_call_eq, hstep_clk, bind_ok]
     change (do let (ans, s') ← Tcp.host_receive mem s1 now1 nm count; ok ((ans, ra.val ++ rb.val), s')) = ok ((ans, out'), s2)
     rw [hrecv, hout']; simp only [bind_ok]; rfl
   have h2_clk' : s2.clock = now1 := h2_clk.trans hs1_clk

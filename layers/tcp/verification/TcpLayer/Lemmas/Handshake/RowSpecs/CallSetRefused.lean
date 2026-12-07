@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostSet
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -282,7 +284,7 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
   have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
       ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
     tcpHostApi_call_eq (by
-      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1, hans, bind_ok])
   exact call_refused_of_rowsEquiv now eff (.Status nm) data .ConnectionDoesNotExist
@@ -309,10 +311,10 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]
-        simp only [Tcp.host_set, hmut, bind_ok, uncurry_apply_pair, hb])
+        simp only [TcpEffect.Tcp.host_set_eq, hmut, bind_ok, uncurry_apply_pair, hb])
     exact call_refused_of_rowsEquiv now eff (.Set nm setting) data .ConnectionDoesNotExist
       .connectionDoesNotExist hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
   | some row =>
@@ -322,7 +324,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr'); exact hb
     have hset : Tcp.host_set mem s1 eff nm setting =
         ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) := by
-      unfold Tcp.host_set
+      simp only [TcpEffect.Tcp.host_set_eq]
       rw [hmut, bind_ok]
       simp only [uncurry_apply_pair]
       cases hst : row.incarnation.state with
@@ -337,7 +339,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
       tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row

@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Passive.CallOpenPassiveFreshPlus
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Passive.StepFreshOpenPassivePlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.RowReusable
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_passive over TcpTopInvPlus -/
 
@@ -67,7 +69,7 @@ theorem call_open_passive_plus
     have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
         ok ((.Refused .InsufficientResources, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, bind_ok, uncurry_apply_pair,
           core.option.Option.is_none, Option.isNone, ↓reduceIte])
@@ -87,7 +89,7 @@ theorem call_open_passive_plus
       have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
           ok ((.Refused te, []), s1) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hte, bind_ok,
             uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
@@ -100,11 +102,11 @@ theorem call_open_passive_plus
       | false =>
         obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
         let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-        have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
+        have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
         have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
             ok ((.Refused .InsufficientResources, []), s1) :=
           TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-            unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+            simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
             have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
             rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hreus1, bind_ok,
               uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
@@ -124,7 +126,7 @@ theorem call_open_passive_plus
         | Owed ends sq tos hop ts_p ts_v ts_e =>
           obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
           let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-          have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus
+          have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
           have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length := hrst_cap (by rw [hrst]; simp)
           obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hPlus_fl, hOT_fl⟩ :=
             step_flush_row_reset_owed_plus now eff row c ends sq tos hop ts_p ts_v ts_e H heff hslot hcl hrst hcap
@@ -148,7 +150,7 @@ theorem call_open_passive_plus
           have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
               ok ((.Named { row := row, generation := g }, []), s') :=
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-              unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+              simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
               have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
               rw [hs1]; unfold Tcp.host_open_passive
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,

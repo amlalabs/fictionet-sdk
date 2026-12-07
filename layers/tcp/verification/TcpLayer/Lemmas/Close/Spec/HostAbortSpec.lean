@@ -17,6 +17,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.Tcp.HostAbort
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -473,7 +474,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
             (res = .Ok () → ans = .Taken) ∧
             (∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te))) := by
   obtain ⟨o, back, hrow, hmut⟩ := hR.1 s.rows nm.row
-  unfold Tcp.host_abort
+  simp only [TcpEffect.Tcp.host_abort_eq]
   rw [hmut]
   cases o with
   | none =>
