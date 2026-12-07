@@ -699,7 +699,7 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     conn.Conn.receive_window
     conn.Conn.update_step conn.Conn.room
     seq.LIMIT
-  simp only [TcpEffect.sub0_eq, hst, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
+  simp only [TcpEffect.sub0_eq, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
     TcpEffect.min64_eq, TcpEffect.lesser]
   step*
   all_goals first
