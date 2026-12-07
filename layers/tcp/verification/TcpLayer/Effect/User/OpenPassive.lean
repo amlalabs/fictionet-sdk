@@ -36,11 +36,27 @@ inductive OpenPassiveRun (row : conn.Conn B E) (port : U16) (bound : conn.Bound)
         (passiveRow reset port bound generation) = ok next) :
       OpenPassiveRun row port bound generation (.Ok (), next)
 
+theorem open_passive_eq (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64) :
+    user.Conn.open_passive bufferRef bufferMut runsRef runsMut row port bound generation =
+      (do
+        let refusal ← user.Conn.open_passive_refusal row
+        match refusal with
+        | some error => ok (.Err error, row)
+        | none =>
+          let reset ← user.Conn.reset_settings bufferRef bufferMut runsRef runsMut row
+          let next ← arrive.Conn.listen_again bufferRef bufferMut runsRef runsMut
+            (passiveRow reset port bound generation)
+          ok (.Ok (), next)) := by
+  unfold user.Conn.open_passive
+  congr 1
+  funext refusal
+  cases refusal <;> rfl
+
 theorem open_passive_effect (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64)
     (answer : core.result.Result Unit user.CallError × conn.Conn B E) :
     user.Conn.open_passive bufferRef bufferMut runsRef runsMut row port bound generation = ok answer ↔
       OpenPassiveRun bufferRef bufferMut runsRef runsMut row port bound generation answer := by
-  unfold user.Conn.open_passive
+  rw [open_passive_eq]
   constructor
   · intro run
     obtain ⟨refusal, decision, next⟩ := Library.bind_ok_inv run
@@ -57,7 +73,6 @@ theorem open_passive_effect (row : conn.Conn B E) (port : U16) (bound : conn.Bou
     cases run with
     | refused decision => simp only [decision, bind_ok]
     | listening decision resetSettings listenAgain =>
-      simp only [passiveRow] at listenAgain
       simp only [decision, resetSettings, listenAgain, bind_ok]
 
 end TcpEffect

@@ -34,7 +34,7 @@ cleared (`sacked`, `sendBuffer`, `recvBuffer`, `early`), the receive shift
 `cg`, and every option, timer and count of the last connection cleared. -/
 def initializedSendRow (seated : conn.Conn B E) (sacked : assemble.Runs E) (sendBuffer recvBuffer : ring.Ring B)
     (early : assemble.Runs E) (shift : U8) (tc : fictionet_core.rtt.TcpConfig)
-    (rtt : fictionet_core.rtt.Tcp) (cg : congestion.Congestion) : conn.Conn B E :=
+    (rtt : fictionet_core.rtt.Tcp) (cg : congestion.Congestion) (cold : U8) : conn.Conn B E :=
   { seated with
     incarnation :=
       { seated.incarnation with
@@ -84,14 +84,37 @@ inductive StartSendingRun (self : conn.Conn B E) : conn.Conn B E → Prop
       (congestionOpened : congestion.Congestion.opened conn.DEFAULT_MSS_V4
         seated.incarnation.send.iss congestion.Repair.Partial = ok cg)
       (settleIdle : alive.Conn.settle_idle iR iM eR eM
-        (initializedSendRow seated sacked sendBuffer recvBuffer early shift tc rtt cg) = ok settled)
+        (initializedSendRow seated sacked sendBuffer recvBuffer early shift tc rtt cg
+          (seated.incarnation.cold_mask &&& (~~~ conn.COLD_DEFERRED))) = ok settled)
       (startIdle : alive.Conn.start_idle iR iM eR eM settled = ok idled)
       (refreshColdMask : conn.Conn.refresh_cold_mask iR iM eR eM idled = ok r) :
       StartSendingRun self r
 
+theorem start_sending_eq (row : conn.Conn B E) :
+    user.Conn.start_sending iR iM eR eM row =
+      (do
+        let seated ← user.Conn.seat_iss iR iM eR eM row 0#u32
+        let sacked ← assemble.Runs.clear eR eM seated.sacked
+        let sendBuffer ← ring.Ring.clear iR iM seated.send_buffer
+        let recvBuffer ← ring.Ring.clear iR iM seated.recv_buffer
+        let early ← assemble.Runs.clear eR eM seated.early
+        let cap ← ring.Ring.capacity iR iM recvBuffer
+        let shift ← output.shift_for cap
+        let config ← fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
+        let rtt ← fictionet_core.rtt.Tcp.new config
+        let congestion ← congestion.Congestion.opened conn.DEFAULT_MSS_V4
+          seated.incarnation.send.iss .Partial
+        let keptMask ← lift (~~~ conn.COLD_DEFERRED)
+        let cold ← lift (seated.incarnation.cold_mask &&& keptMask)
+        let settled ← alive.Conn.settle_idle iR iM eR eM
+          (initializedSendRow seated sacked sendBuffer recvBuffer early shift config rtt congestion cold)
+        let idled ← alive.Conn.start_idle iR iM eR eM settled
+        conn.Conn.refresh_cold_mask iR iM eR eM idled) := by
+  simp only [user.Conn.start_sending, initializedSendRow, lift, bind_ok]
+
 theorem start_sending_to_run {self r : conn.Conn B E}
     (h : user.Conn.start_sending iR iM eR eM self = ok r) : StartSendingRun iR iM eR eM self r := by
-  unfold user.Conn.start_sending at h
+  rw [start_sending_eq] at h
   simp only [lift, bind_ok] at h
   obtain ⟨seated, seatIss, h⟩ := bind_ok_inv h
   obtain ⟨sacked, clearSacked, h⟩ := bind_ok_inv h
@@ -110,11 +133,10 @@ theorem start_sending_to_run {self r : conn.Conn B E}
 
 theorem start_sending_of_run {self r : conn.Conn B E} (run : StartSendingRun iR iM eR eM self r) :
     user.Conn.start_sending iR iM eR eM self = ok r := by
-  unfold user.Conn.start_sending
+  rw [start_sending_eq]
   cases run with
   | started seatIss clearSacked clearSend clearRecv clearEarly capacity shiftFor rttConfig rttNew
       congestionOpened settleIdle startIdle refreshColdMask =>
-    simp only [initializedSendRow] at settleIdle
     simp only [lift, bind_ok, seatIss, clearSacked, clearSend, clearRecv, clearEarly, capacity, shiftFor,
       rttConfig, rttNew, congestionOpened, settleIdle, startIdle, refreshColdMask]
 

@@ -53,14 +53,14 @@ def irsRow (started : conn.Conn B E) (irs next : U64) : conn.Conn B E :=
         recv_cold := { started.incarnation.recv_cold with consumed := next } } }
 
 /-- Whether ECN is enabled. -/
-def ecnOn : conn.Ecn → Bool
+def synEcnEnabled : conn.Ecn → Bool
   | .Off => false
   | .On => true
 
 /-- The options the SYN-RECEIVED row holds: ECN agreed when it is enabled and
 the SYN carries ECE (`ece`) and CWR (`cwr`). -/
 def synAgreed (agreed : conn.Conn B E) (ece cwr : Bool) : conn.Agreed :=
-  if (ecnOn agreed.incarnation.ecn.enabled && ece) && cwr then
+  if (synEcnEnabled agreed.incarnation.ecn.enabled && ece) && cwr then
     { agreed.incarnation.agreed with ecn := conn.Ecn.On }
   else agreed.incarnation.agreed
 
@@ -101,11 +101,43 @@ inductive AcceptSynRun (self : conn.Conn B E) (mss : Option U16) (window_scale :
       (offerSynWindow : arrive.Conn.offer_syn_window iR iM eR eM refreshed = ok offered) :
       AcceptSynRun self mss window_scale sack_permitted seg ends now { offered with changed := true }
 
+theorem accept_syn_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    user.Conn.accept_syn iR iM eR eM row mss scaling sack seg ends now =
+      (do
+        let pseudo ← fictionet_proto_tcp.segment.pseudo_const ends.network
+        let localPort ← lift (core.convert.num.FromU64U16.from ends.local_port)
+        let withLocal ← pseudo + localPort
+        let remote ← lift (core.convert.num.FromU64U16.from ends.remote_port)
+        let baseSum ← withLocal + remote
+        let maxLen ← fictionet_proto_tcp.segment.max_segment_len ends.network
+        let started ← user.Conn.start_sending iR iM eR eM (synRow row ends baseSum maxLen now)
+        let cap ← ring.Ring.capacity iR iM started.recv_buffer
+        let shift ← output.shift_for cap
+        let seqno ← lift (core.convert.num.FromU64U32.from seg.seq)
+        let irs ← seq.CYCLE + seqno
+        let next ← irs + 1#u64
+        let agreed ← arrive.Conn.agree iR iM eR eM (irsRow started irs next)
+          mss scaling seg.stamps sack shift
+        let ecn ← match agreed.incarnation.ecn.enabled with
+          | .Off => ok false
+          | .On => ok true
+        let ece ← arrive.has seg.flags arrive.ECE
+        let cwr ← arrive.has seg.flags arrive.CWR
+        let terms ← if (ecn && ece) && cwr then ok { agreed.incarnation.agreed with ecn := .On }
+          else ok agreed.incarnation.agreed
+        let window ← lift (core.convert.num.FromU64U16.from seg.window)
+        let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM
+          (synReceivedRow agreed terms window)
+        let offered ← arrive.Conn.offer_syn_window iR iM eR eM refreshed
+        ok { offered with changed := true }) := by
+  simp only [user.Conn.accept_syn, synRow, irsRow, synReceivedRow, lift, bind_ok]; rfl
+
 theorem accept_syn_to_run {self r : conn.Conn B E} {mss : Option U16} {window_scale : Option U8}
     {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (h : user.Conn.accept_syn iR iM eR eM self mss window_scale sack_permitted seg ends now = ok r) :
     AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r := by
-  unfold user.Conn.accept_syn at h
+  rw [accept_syn_eq] at h
   simp only [lift, bind_ok] at h
   obtain ⟨pseudo, pseudoConst, h⟩ := bind_ok_inv h
   obtain ⟨withLocal, addLocal, h⟩ := bind_ok_inv h
@@ -118,7 +150,7 @@ theorem accept_syn_to_run {self r : conn.Conn B E} {mss : Option U16} {window_sc
   obtain ⟨next, addNext, h⟩ := bind_ok_inv h
   obtain ⟨agreedRow, agree, h⟩ := bind_ok_inv h
   obtain ⟨on, hon, h⟩ := bind_ok_inv h
-  have hon' : on = ecnOn agreedRow.incarnation.ecn.enabled := by
+  have hon' : on = synEcnEnabled agreedRow.incarnation.ecn.enabled := by
     revert hon
     cases agreedRow.incarnation.ecn.enabled <;> intro hon <;> exact (Library.ok_inj hon).symm
   subst hon'
@@ -138,17 +170,15 @@ theorem accept_syn_of_run {self r : conn.Conn B E} {mss : Option U16} {window_sc
     {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r) :
     user.Conn.accept_syn iR iM eR eM self mss window_scale sack_permitted seg ends now = ok r := by
-  unfold user.Conn.accept_syn
+  rw [accept_syn_eq]
   cases run with
   | accepted pseudoConst addLocal addRemote maxSegmentLen startSending capacity shiftFor addIrs addNext
       agree ece cwr refreshColdMask offerSynWindow =>
-    simp only [synRow] at startSending
-    simp only [irsRow] at agree
     simp only [lift, bind_ok, pseudoConst, addLocal, addRemote, maxSegmentLen, startSending, capacity,
       shiftFor, addIrs, addNext, agree, ece, cwr]
     rename_i agreedRow _ _ eceBit cwrBit
     cases hE : agreedRow.incarnation.ecn.enabled <;> cases eceBit <;> cases cwrBit <;>
-      simp_all [synReceivedRow, synAgreed, ecnOn]
+      simp_all [synReceivedRow, synAgreed, synEcnEnabled]
 
 /-- `accept_syn`, stated once: a run answers `r` exactly when `AcceptSynRun` says so. -/
 theorem accept_syn_effect (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
