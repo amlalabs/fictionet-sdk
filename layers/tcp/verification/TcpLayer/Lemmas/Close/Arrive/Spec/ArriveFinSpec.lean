@@ -19,6 +19,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Arrive.AfterAck
+import TcpLayer.Effect.Alive.FinWait2
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,18 +62,20 @@ theorem after_ack_spec (c : conn.Conn B E) :
       let finAcked := match c.incarnation.send.fin with | .Sent at' => c.incarnation.send.una.val > at'.val | _ => false
       (¬ finAcked → step = .Go ∧ c' = c) ∧
       (finAcked →
-        (c.incarnation.state = .FinWait1 → step = .Go ∧
-          (c.incarnation.idle = .Off → c' = { c with incarnation.state := .FinWait2, changed := true }) ∧
+        (c.incarnation.state = .FinWait1 →
+          let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
+          step = .Go ∧
+          (c.incarnation.idle = .Off → c' = { armed with changed := true }) ∧
           (c.incarnation.idle = .On → ∃ idl w : U64,
-            c' = { c with
-              incarnation.state := .FinWait2, changed := true,
-              incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
-              incarnation.keep_alive_at := keepAliveVal { c with incarnation.state := .FinWait2 },
-              incarnation.user_timeout_at := userTimeoutVal { c with incarnation.state := .FinWait2 } } ∧
-            idl.val = min (keepAliveVal { c with incarnation.state := .FinWait2 }).val
-              (userTimeoutVal { c with incarnation.state := .FinWait2 }).val ∧
-            w.val = min c.incarnation.timers.retransmit.val
-              (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val idl.val))))) ∧
+            c' = { armed with
+              changed := true,
+              incarnation.timers := { armed.incarnation.timers with idle := idl, wake := w },
+              incarnation.keep_alive_at := keepAliveVal armed,
+              incarnation.user_timeout_at := userTimeoutVal armed } ∧
+            idl.val = min (keepAliveVal armed).val (userTimeoutVal armed).val ∧
+            w.val = min armed.incarnation.timers.retransmit.val
+              (min armed.incarnation.timers.ack.val
+                (min armed.incarnation.timers.time_wait.val (min armed.incarnation.timers.persist.val idl.val))))) ∧
         (c.incarnation.state = .Closing → step = .Go ∧
           ∃ tm : conn.Timers,
             c' = { c with
@@ -114,21 +117,26 @@ theorem after_ack_spec (c : conn.Conn B E) :
           (fun _ => ⟨(fun h => by cases h), (fun h => by cases h),
             (fun h => by cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
       | FinWait1 =>
+        let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
+        have fin_arm := TcpEffect.arm_fin_wait_2_eq iR iM eR eM (TcpEffect.afterAckFinWait2 c)
+        have keep_idle : armed.incarnation.idle = c.incarnation.idle := by
+          unfold armed TcpEffect.armedFinWait2
+          split <;> rfl
         cases hid : c.incarnation.idle
-        · have hidle : alive.Conn.idle_on iR iM eR eM (TcpEffect.afterAckFinWait2 c) = ok false := by
-            rw [idle_on_spec]; exact congrArg ok (by rw [TcpEffect.afterAckFinWait2, hid])
-          exact ⟨.Go, { c with incarnation.state := .FinWait2, changed := true },
-            TcpEffect.after_ack_fin_wait_1_idle_off_eq iR iM eR eM hack hst hidle,
+        · have hidle : alive.Conn.idle_on iR iM eR eM armed = ok false := by
+            rw [idle_on_spec]; exact congrArg ok (by rw [keep_idle, hid])
+          exact ⟨.Go, { armed with changed := true },
+            TcpEffect.after_ack_fin_wait_1_idle_off_eq iR iM eR eM hack hst fin_arm hidle,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
             (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by cases h)⟩),
               (fun h => by cases h), (fun h => by cases h),
               (fun h _ _ => (h rfl).elim)⟩)⟩
-        · have hidle : alive.Conn.idle_on iR iM eR eM (TcpEffect.afterAckFinWait2 c) = ok true := by
-            rw [idle_on_spec]; exact congrArg ok (by rw [TcpEffect.afterAckFinWait2, hid])
+        · have hidle : alive.Conn.idle_on iR iM eR eM armed = ok true := by
+            rw [idle_on_spec]; exact congrArg ok (by rw [keep_idle, hid])
           obtain ⟨idl, w, harm, hidlv, hwv⟩ :=
-            arm_idle_general_spec iR iM eR eM (TcpEffect.afterAckFinWait2 c)
+            arm_idle_general_spec iR iM eR eM armed
           exact ⟨.Go, _,
-            TcpEffect.after_ack_fin_wait_1_idle_on_eq iR iM eR eM hack hst hidle harm,
+            TcpEffect.after_ack_fin_wait_1_idle_on_eq iR iM eR eM hack hst fin_arm hidle harm,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
             (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
               (fun h => by cases h), (fun h => by cases h),
