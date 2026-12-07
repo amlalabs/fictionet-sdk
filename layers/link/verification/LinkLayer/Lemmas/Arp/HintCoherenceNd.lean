@@ -678,6 +678,7 @@ private theorem new_own_arp_unchanged {s s' : ArrayLink} {now : U64} {address : 
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
     rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
     exact arp_of_eq (schedule_arp_unchanged hs1)
@@ -959,8 +960,8 @@ private theorem admit_solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {b 
     | spare => exact ⟨rfl, rfl, rfl⟩
 
 private theorem solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {env : ndwire.Envelope}
-    {target : U128} {slla : Option (Std.Array U8 6#usize)}
-    (h : discovery.Link.solicited Mem s now env target slla = ok s') :
+    {target : U128} {read : ndwire.Read}
+    (h : discovery.Link.solicited Mem s now env target read = ok s') :
     ArpCacheUnchanged s s' := by
   unfold discovery.Link.solicited at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -970,9 +971,7 @@ private theorem solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {env : nd
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
       · exact arp_of_eq (found_duplicate_arp_unchanged h)

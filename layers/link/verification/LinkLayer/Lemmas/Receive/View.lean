@@ -621,9 +621,10 @@ theorem firstNonceSpan_meaning (icmp : List U8) (os : List fictionet_proto_link.
   | cons o rest ih =>
     cases o with
     | SourceLinkLayer _ | TargetLinkLayer _ | PrefixInformation _ | RedirectedHeader _ | Mtu _ =>
-      simpa only [List.map_cons, List.find?_cons, LinkNdOptionRead.meaning, _root_.Link.Nd.Option'.type,
+      simp only [List.map_cons, List.find?_cons, LinkNdOptionRead.meaning, _root_.Link.Nd.Option'.type,
         _root_.Link.Nd.optSourceLinkAddr, _root_.Link.Nd.optTargetLinkAddr, _root_.Link.Nd.optPrefixInfo,
-        _root_.Link.Nd.optRedirectedHeader, _root_.Link.Nd.optMtu, _root_.Link.Nd.optNonce, firstNonceSpan] using ih
+        _root_.Link.Nd.optRedirectedHeader, _root_.Link.Nd.optMtu, _root_.Link.Nd.optNonce, firstNonceSpan]
+      exact ih
     | Unknown kind data =>
       simp only [List.map_cons, List.find?_cons, LinkNdOptionRead.meaning, _root_.Link.Nd.Option'.type,
         firstNonceSpan]

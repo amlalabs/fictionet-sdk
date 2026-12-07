@@ -589,14 +589,14 @@ theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :
 
 /-- The native DAD timer assigns the address exactly when its last probe
 has waited the retransmission interval. -/
-theorem dad_done_unique_iff {transmits : U32} {retrans last now : U64}
+theorem dad_done_unique_iff {retrans last now : U64}
     {d : nd.Dad} {v : nd.Verdict}
-    (run : nd.dad_done transmits retrans last now d = ok v) :
-    v = .Unique ↔ d.sent.val = transmits.val ∧ last.val + retrans.val ≤ now.val := by
-  have verdict := dad_done_rfc transmits retrans last now d
+    (run : nd.dad_done 1#u32 retrans last now d = ok v) :
+    v = .Unique ↔ d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val := by
+  have verdict := dad_done_rfc 1#u32 retrans last now d
   rw [run, Std.WP.spec_ok] at verdict
-  dsimp only [Link.Nd.Host.dadDone] at verdict
-  by_cases ready : d.sent.val = transmits.val ∧ last.val + retrans.val ≤ now.val <;>
+  change verdict⟦v⟧ = (if d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val then .unique else .pending) at verdict
+  by_cases ready : d.sent.val = 1 ∧ last.val + retrans.val ≤ now.val <;>
     cases v <;> simp [ready] at verdict ⊢
 
 end LinkNdHostRfc

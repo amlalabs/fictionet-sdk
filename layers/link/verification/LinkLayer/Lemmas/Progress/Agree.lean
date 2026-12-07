@@ -220,7 +220,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
           cases hn2 : q₂.nd.dadNonce a with
           | some v2 => exact absurd (hb2 a v2 hn2).1 hed
           | none => rfl
-    exact { h.setTest_agree a { d₂ with sent := d₂.sent + 1 } (fun _ => hdn_a) with
+    exact { h.setTest_agree a { d₁ with sent := d₁.sent + 1 } (fun _ => hdn_a) with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             dadTimes_eq := by funext x; dsimp only; rw [h.dadTimes_eq]
             dadRefused_eq := by funext x; dsimp only; rw [h.dadRefused_eq]
