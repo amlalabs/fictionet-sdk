@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.KeepAliveDue
+import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Reached
@@ -98,10 +99,8 @@ theorem close_row_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.tw_at_far := false,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
-  unfold arrive.Conn.close_row
-  rw [reopenState_NONE_lit, hrs_eq]
-  simp only [lift, bind_ok]
-  cases hr : row.reset <;> simp only [bind_ok] <;> rfl
+  rw [TcpEffect.close_row_eq, ← hrs_eq, reopenState_NONE_lit]
+  cases hr : row.reset <;> simp [TcpEffect.closeRowOwes, hr]
 
 private theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
     (hft : HasFourTuple row.incarnation.state) (hntw : row.incarnation.state ≠ conn.State.TimeWait) :

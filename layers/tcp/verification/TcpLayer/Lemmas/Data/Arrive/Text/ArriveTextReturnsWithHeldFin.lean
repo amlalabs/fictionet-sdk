@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
@@ -616,123 +617,103 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
     unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
     rcases System.Platform.numBits_eq with h | h <;>
       simp only [Usize.numBits, UScalarTy.Usize_numBits_eq, h] <;> split <;> omega
-  obtain ⟨urgent, urgentRun, urgentFrame⟩ :
+  obtain ⟨urgent, urgentEff, urgentFrame⟩ :
       ∃ urgent,
-        (if (((seg.flags &&& arrive.URG) != 0#u8) && takes) && !c.recv.fin then
-          arrive.Conn.note_urgent bR bM eR eM c seg c.recv.next else ok c) = ok urgent ∧
+        TcpEffect.ArriveTextUrgent bR bM eR eM c seg urgent ∧
         urgent = { c with
           incarnation.recv := { c.recv with urgent := urgent.recv.urgent }
           reports := urgent.reports
           incarnation.recv_cold := urgent.recv_cold
           incarnation.cold_mask := urgent.cold_mask } := by
-    split
-    · obtain ⟨urgent, run, frame, _⟩ := arrive_note_urgent_spec bR bM eR eM c seg c.recv.next
+    by_cases cond : ((((seg.flags &&& arrive.URG) != 0#u8) && takes) && !c.recv.fin) = true
+    · obtain ⟨h1, h3⟩ := Bool.and_eq_true_iff.mp cond
+      obtain ⟨hurg, htakes⟩ := Bool.and_eq_true_iff.mp h1
+      have hnf : c.incarnation.recv.fin = false := by simpa using h3
+      obtain ⟨urgent, run, frame, _⟩ := arrive_note_urgent_spec bR bM eR eM c seg c.recv.next
         (countBound.trans sizeBound) nextBounded
-      exact ⟨urgent, run, frame⟩
-    · exact ⟨c, rfl, rfl⟩
+      exact ⟨urgent, .noted (by rw [TcpLayerHas.has_eq, hurg]) htakes hnf run, frame⟩
+    · have hkeep : ((seg.flags &&& arrive.URG) != 0#u8) = false ∨ takes = false ∨ c.incarnation.recv.fin = true := by
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at cond
+        by_cases hu : ((seg.flags &&& arrive.URG) != 0#u8) = true
+        · by_cases ht : takes = true
+          · right; right
+            by_cases hf : c.incarnation.recv.fin = true
+            · exact hf
+            · exact (cond ⟨⟨hu, ht⟩, by simp [hf]⟩).elim
+          · exact Or.inr (Or.inl (Bool.eq_false_iff.mpr ht))
+        · exact Or.inl (Bool.eq_false_iff.mpr hu)
+      exact ⟨c, .kept (TcpLayerHas.has_eq _ _) hkeep, rfl⟩
   have urgentState : urgent.state = c.state := by rw [urgentFrame]
   have urgentBase : urgent.recv.next = c.recv.next := by rw [urgentFrame]
   have urgentEdge : urgent.recv.edge = c.recv.edge := by rw [urgentFrame]
   have urgentRuns : urgent.early = c.early := by rw [urgentFrame]
   have urgentBuffer : urgent.recv_buffer = c.recv_buffer := by rw [urgentFrame]
-  obtain ⟨next, whole, textRun, postState, postEdge, postRuns⟩ :
+  obtain ⟨next, whole, textEff, postState, postEdge, postRuns⟩ :
       ∃ next whole,
-        (if takes && (seg.text > 0#usize) then do
-          let window ← conn.Conn.receive_window bR bM eR eM urgent
-          if window > 0#u64 then do
-            let (whole, next) ← arrive.Conn.take_text bR bM eR eM urgent seg bytes position
-            ok (next, whole)
-          else ok (urgent, false)
-        else if takes then do
-          let (owed, whole) ← if position = urgent.recv.next then ok (urgent.ack_owed, true)
-            else do
-              let hasFin ← arrive.has seg.flags arrive.FIN
-              let owed ← if hasFin && (position > urgent.recv.next) then ok true else ok urgent.ack_owed
-              ok (owed, false)
-          ok ({ urgent with incarnation.ack_owed := owed }, whole)
-        else ok (urgent, true)) = ok (next, whole) ∧
+        TcpEffect.ArriveTextText bR bM eR eM urgent seg bytes position takes next whole ∧
         next.state ≠ .SynReceived ∧ next.recv.edge = c.recv.edge ∧
         next.early.len.val ≤ (lwE.view next.early.rows).length := by
     have quiet : urgent.state ≠ .SynReceived := by rwa [urgentState]
     have runsLen : urgent.early.len.val ≤ (lwE.view urgent.early.rows).length := by
       rw [urgentRuns]; exact early.len_le
-    by_cases haveText : takes && (seg.text > 0#usize)
-    · have haveReceive := haveText
-      simp only [Bool.and_eq_true] at haveReceive
-      have receive := receiving haveReceive.1
-      obtain ⟨window, windowRun, _⟩ := TcpLayerArrive.receive_window_eq bR bM eR eM urgent
-      by_cases room : window > 0#u64
-      · obtain ⟨whole, next, run, postState, postEdge, postRuns⟩ :=
-          take_text_returns_with_held_fin lwB lwE urgent seg bytes position
-            (by rwa [urgentState]) (by rwa [urgentEdge])
-            (by rwa [urgentBuffer]) (by rwa [urgentRuns, urgentBase, urgentBuffer]) fit
-            (by rwa [urgentBase]) (by rw [urgentBase, urgentBuffer, max64']; omega)
-        exact ⟨next, whole, by simp only [haveText, ↓reduceIte, windowRun, bind_ok, room, run,
-          uncurry_apply_pair], postState, postEdge.trans urgentEdge, postRuns⟩
-      · exact ⟨urgent, false, by simp only [haveText, ↓reduceIte, windowRun, bind_ok, room],
-          quiet, urgentEdge, runsLen⟩
-    · simp only [haveText, ↓reduceIte]
-      by_cases receives : takes = true
-      · by_cases same : position = urgent.recv.next
-        · exact ⟨{ urgent with incarnation.ack_owed := urgent.ack_owed }, true,
-            by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, bind_ok, uncurry_apply_pair],
-            quiet, urgentEdge, runsLen⟩
-        · by_cases owes : ((seg.flags &&& arrive.FIN) != 0#u8) && (position > urgent.recv.next)
-          · exact ⟨{ urgent with incarnation.ack_owed := true }, false,
-              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, TcpLayerHas.has_eq,
-                bind_ok, uncurry_apply_pair, owes], quiet, urgentEdge, runsLen⟩
-          · exact ⟨{ urgent with incarnation.ack_owed := urgent.ack_owed }, false,
-              by simp only [receives, Bool.false_eq_true, ↓reduceIte, same, TcpLayerHas.has_eq,
-                bind_ok, uncurry_apply_pair, owes], quiet, urgentEdge, runsLen⟩
-      · exact ⟨urgent, true, by simp only [receives, Bool.false_eq_true, ↓reduceIte],
-          quiet, urgentEdge, runsLen⟩
-  obtain ⟨after, finRun, afterState⟩ :
+    by_cases ht : takes = true
+    · by_cases htxt : 0#usize < seg.text
+      · obtain ⟨window, windowRun, _⟩ := TcpLayerArrive.receive_window_eq bR bM eR eM urgent
+        by_cases room : 0#u64 < window
+        · obtain ⟨whole, next, run, postState, postEdge, postRuns⟩ :=
+            take_text_returns_with_held_fin lwB lwE urgent seg bytes position
+              (by rw [urgentState]; exact receiving ht) (by rwa [urgentEdge])
+              (by rwa [urgentBuffer]) (by rwa [urgentRuns, urgentBase, urgentBuffer]) fit
+              (by rwa [urgentBase]) (by rw [urgentBase, urgentBuffer, max64']; omega)
+          exact ⟨next, whole, .taken ht htxt windowRun room run, postState, postEdge.trans urgentEdge, postRuns⟩
+        · have hwin0 : window = 0#u64 := UScalar.eq_of_val_eq (by
+            have : ¬ (0#u64).val < window.val := room
+            have h0 : (0#u64).val = 0 := rfl
+            omega)
+          exact ⟨urgent, false, .shut ht htxt windowRun hwin0, quiet, urgentEdge, runsLen⟩
+      · have htxt0 : seg.text = 0#usize := UScalar.eq_of_val_eq (by
+          have : ¬ (0#usize).val < seg.text.val := htxt
+          have h0 : (0#usize).val = 0 := rfl
+          omega)
+        by_cases same : position = urgent.incarnation.recv.next
+        · exact ⟨urgent, true, .atNext ht htxt0 same, quiet, urgentEdge, runsLen⟩
+        · exact ⟨_, false, .away ht htxt0 same (TcpLayerHas.has_eq _ _), quiet, urgentEdge, runsLen⟩
+    · have hf : takes = false := Bool.eq_false_iff.mpr ht
+      exact ⟨urgent, true, .ignored hf, quiet, urgentEdge, runsLen⟩
+  obtain ⟨after, finEff, afterState⟩ :
       ∃ after,
-        (if ((seg.flags &&& arrive.FIN) != 0#u8) && whole then
-          if next.recv.fin || (next.recv.next < next.recv.edge) then
-            arrive.Conn.arrive_fin bR bM eR eM next
-          else ok { next with incarnation.ack_owed := true }
-        else if ((seg.flags &&& arrive.FIN) != 0#u8) && takes then do
-          let end_ ← position + UScalar.cast .U64 seg.text
-          arrive.Conn.hold_fin bR bM eR eM next end_
-        else ok next) = ok after ∧ after.state ≠ .SynReceived := by
-    by_cases incoming : ((seg.flags &&& arrive.FIN) != 0#u8) && whole
-    · by_cases room : next.recv.fin || (next.recv.next < next.recv.edge)
-      · obtain ⟨after, run⟩ : ∃ after, arrive.Conn.arrive_fin bR bM eR eM next = ok after := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq] at room
-          rcases room with repeatFin | inside
-          · exact arrive_fin_already_received bR bM eR eM next repeatFin
-          · have bounded : next.recv.next.val < seq.LIMIT.val :=
-              (show next.recv.next.val < next.recv.edge.val from inside).trans (by rwa [postEdge])
-            obtain ⟨after, run, _⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM next bounded
-            exact ⟨after, run⟩
-        exact ⟨after, by simp only [incoming, room, ↓reduceIte, run],
-          (TcpLayerArrive.arrive_fin_next bR bM eR eM next after run).2 postState⟩
-      · exact ⟨{ next with incarnation.ack_owed := true },
-          by simp only [incoming, room, Bool.false_eq_true, ↓reduceIte], postState⟩
-    · by_cases hasFin : ((seg.flags &&& arrive.FIN) != 0#u8) && takes
-      · have castText : (UScalar.cast .U64 seg.text).val = seg.text.val := cast_usize_u64 _
-        obtain ⟨end_, endRun, _⟩ := ok_of_spec
-          (UScalar.add_spec (x := position) (y := UScalar.cast .U64 seg.text) (by rw [max64, castText]; omega))
-        obtain ⟨after, run, same⟩ := hold_fin_returns bR bM lwE next end_ postRuns
-        exact ⟨after, by simp only [incoming, hasFin, Bool.false_eq_true, ↓reduceIte, endRun, bind_ok, run],
-          by rwa [same]⟩
-      · exact ⟨next, by simp only [incoming, hasFin, Bool.false_eq_true, ↓reduceIte], postState⟩
-  have run : arrive.Conn.arrive_text bR bM eR eM c seg bytes =
-      (if after.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM after else ok after) := by
-    unfold arrive.Conn.arrive_text
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.state, takes))).trans ?_
-    · dsimp only [takes]
-      cases c.incarnation.state <;> rfl
-    have eta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by cases c; rfl
-    dsimp only [syn] at positionRun
-    simp only [bind_ok, uncurry_apply_pair, liftRun, TcpLayerHas.has_eq, lift, positionRun, eta]
-    refine (congrArg (fun x => Std.bind x _) urgentRun).trans ?_
-    simp only [bind_ok]
-    refine (congrArg (fun x => Std.bind x _) (by simpa only [TcpLayerHas.has_eq, bind_ok] using textRun)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
-    refine (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using finRun)).trans ?_
-    rw [bind_ok]
+        TcpEffect.ArriveTextFin bR bM eR eM next seg position takes whole after ∧
+        after.state ≠ .SynReceived := by
+    by_cases finSet : ((seg.flags &&& arrive.FIN) != 0#u8) = true
+    · have readFin : arrive.has seg.flags arrive.FIN = ok true := by rw [TcpLayerHas.has_eq, finSet]
+      by_cases hwhole : whole = true
+      · by_cases room : next.incarnation.recv.fin = true ∨ next.incarnation.recv.next < next.incarnation.recv.edge
+        · obtain ⟨after, run⟩ : ∃ after, arrive.Conn.arrive_fin bR bM eR eM next = ok after := by
+            rcases room with repeatFin | inside
+            · exact arrive_fin_already_received bR bM eR eM next repeatFin
+            · have bounded : next.recv.next.val < seq.LIMIT.val :=
+                (show next.recv.next.val < next.recv.edge.val from inside).trans (by rwa [postEdge])
+              obtain ⟨after, run, _⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM next bounded
+              exact ⟨after, run⟩
+          exact ⟨after, .arrived readFin hwhole room run,
+            (TcpLayerArrive.arrive_fin_next bR bM eR eM next after run).2 postState⟩
+        · have hnot : next.incarnation.recv.fin = false ∧ next.incarnation.recv.edge ≤ next.incarnation.recv.next := by
+            cases hfin : next.incarnation.recv.fin
+            · exact ⟨rfl, Nat.le_of_not_lt (fun h => room (Or.inr h))⟩
+            · exact (room (Or.inl hfin)).elim
+          exact ⟨{ next with incarnation.ack_owed := true },
+            .acked readFin hwhole hnot.1 hnot.2, postState⟩
+      · have hnotWhole : whole = false := Bool.eq_false_iff.mpr hwhole
+        by_cases ht : takes = true
+        · have castText : (UScalar.cast .U64 seg.text).val = seg.text.val := cast_usize_u64 _
+          obtain ⟨end_, endRun, _⟩ := ok_of_spec
+            (UScalar.add_spec (x := position) (y := UScalar.cast .U64 seg.text) (by rw [max64, castText]; omega))
+          obtain ⟨after, run, same⟩ := hold_fin_returns bR bM lwE next end_ postRuns
+          exact ⟨after, .held readFin hnotWhole ht endRun run, by rwa [same]⟩
+        · exact ⟨next, .kept readFin (Or.inr ⟨hnotWhole, Bool.eq_false_iff.mpr ht⟩), postState⟩
+    · exact ⟨next, .kept (TcpLayerHas.has_eq _ _) (Or.inl (Bool.eq_false_iff.mpr finSet)), postState⟩
+  have run := TcpEffect.arrive_text_limit_eq bR bM eR eM liftRun (TcpLayerHas.has_eq _ _)
+    positionRun urgentEff textEff finEff
   rw [run]
   split
   · obtain ⟨mask, resetRun, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec bR bM eR eM after afterState

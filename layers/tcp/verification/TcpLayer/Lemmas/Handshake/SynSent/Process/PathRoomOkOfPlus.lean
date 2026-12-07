@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.SynTimestampOffer
+import TcpLayer.Effect.Arrive.SendMssFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,38 +80,8 @@ theorem send_mss_for_total {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (mss : Option U16) (stamps : Bool) :
-    ∃ v : U64, arrive.Conn.send_mss_for bR bM eR eM c mss stamps = ok v := by
-  have step : ∀ {α β : Type} {x : Result α} {f : α → Result β},
-      (∃ a, x = ok a) → (∀ a, ∃ b, f a = ok b) → ∃ b, Aeneas.Std.bind x f = ok b := by
-    intro α β x f hx hf
-    obtain ⟨a, rfl⟩ := hx
-    obtain ⟨b, hb⟩ := hf a
-    exact ⟨b, by rw [bind_ok]; exact hb⟩
-  have least : ∀ a b : U64, ∃ m : U64, seq.min64 a b = ok m := by
-    intro a b
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
-    split <;> exact ⟨_, rfl⟩
-  unfold arrive.Conn.send_mss_for
-  refine step (by split <;> exact ⟨_, rfl⟩) ?_
-  rintro ⟨n, v6⟩
-  try dsimp only
-  refine step (by split <;> (try split) <;> exact ⟨_, rfl⟩) ?_
-  intro peer
-  refine step (by rewrite [conn.Conn.syn_timestamp_offer_eq]; split <;> exact ⟨_, rfl⟩) ?_
-  intro offered
-  refine step (by split <;> exact ⟨_, rfl⟩) ?_
-  intro options
-  refine step (by
-    unfold arrive.Conn.receive_mss
-    refine step (by split <;> exact ⟨_, rfl⟩) ?_
-    intro six
-    split <;> exact ⟨_, rfl⟩) ?_
-  intro own
-  refine step (least peer own) ?_
-  intro first
-  refine step (least first _) ?_
-  intro second
-  exact ⟨_, rfl⟩
+    ∃ v : U64, arrive.Conn.send_mss_for bR bM eR eM c mss stamps = ok v :=
+  ⟨TcpEffect.sendMssFor c mss stamps, TcpEffect.send_mss_for_eq bR bM eR eM c mss stamps⟩
 
 /-! ## The SYN,ACK with URG, text or FIN -/
 

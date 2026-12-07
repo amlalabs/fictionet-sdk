@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.AckBeforeSynAck
 
 /-! # `arrive_open_general_with` before this end's SYN,ACK has gone (`TcpLayerTopHandshakeSynRecvUnsentRun`)
 
@@ -72,8 +73,9 @@ theorem ack_before_syn_ack_eq (c : conn.Conn B E) (ack : U32) :
     arrive.Conn.ack_before_syn_ack iR iM eR eM c ack =
       if ack = 0#u32 then ok (.Reset 0#u32, c)
       else ok (.None, { c with incarnation.ack_owed := true, owes := true }) := by
-  unfold arrive.Conn.ack_before_syn_ack
-  rfl
+  by_cases hz : ack = 0#u32
+  · simp [hz, TcpEffect.ack_before_syn_ack_zero_eq]
+  · simp [hz, TcpEffect.ack_before_syn_ack_nonzero_eq]
 
 /-- How a run of `arrive_open_general_with` on a SYN-RECEIVED row whose
 SYN,ACK has not gone ended (see the module comment). The values the first

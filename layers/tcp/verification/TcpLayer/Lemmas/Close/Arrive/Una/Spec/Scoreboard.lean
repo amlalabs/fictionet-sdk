@@ -26,6 +26,7 @@ import TcpLayer.Effect.Assemble.RunsLostEdge
 import TcpLayer.Effect.Assemble.HolePipe
 import TcpLayer.Effect.Assemble.Pipe
 import TcpLayer.Effect.Assemble.RunsPipe
+import TcpLayer.Effect.Arrive.EnterSackRecovery
 
 /-! # TcpLayerTopCloseArriveUnaSpec: SACK scoreboard total specs (prune_below, lost_edge, pipe, first_hole, begin_data) -/
 
@@ -195,28 +196,26 @@ theorem enter_sack_recovery_no_change {B E : Type}
       row.incarnation.send.max.val ≤ row.incarnation.send.una.val ∨
       edge.val ≤ row.incarnation.send.una.val) :
     arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok row := by
-  unfold arrive.Conn.enter_sack_recovery
-  cases recovery : row.incarnation.congestion.recovery with
-  | Fast | Timeout =>
-    simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  | None =>
-    simp only [recovery, bind_ok, uncurry_apply_pair, ↓reduceIte]
-    obtain ⟨previous, previousRun, previousValue⟩ :=
+  refine (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended row).mpr ?_
+  by_cases hrec : row.incarnation.congestion.recovery = .None
+  · obtain ⟨previous, previousRun, previousValue⟩ :=
       TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.una 1#u64
-    rw [previousRun, bind_ok]
-    by_cases reached : previous < row.incarnation.congestion.recover
-    · simp only [reached, ↓reduceIte]
-    · simp only [reached, ↓reduceIte]
-      by_cases empty : row.incarnation.send.max ≤ row.incarnation.send.una
-      · simp only [empty, ↓reduceIte]
-      · simp only [empty, ↓reduceIte, edgeRun, bind_ok]
-        have beforeEdge : edge ≤ row.incarnation.send.una := by
+    by_cases hprev : previous < row.incarnation.congestion.recover
+    · exact .beforeRecover hrec previousRun hprev
+    · have hpast : row.incarnation.congestion.recover ≤ previous := Nat.le_of_not_lt hprev
+      by_cases hempty : row.incarnation.send.max ≤ row.incarnation.send.una
+      · exact .noFlight hrec previousRun hpast hempty
+      · have hflight : row.incarnation.send.una < row.incarnation.send.max :=
+          Nat.lt_of_not_le hempty
+        have hnoLost : edge ≤ row.incarnation.send.una := by
           rcases stops with other | before | noneLeft | atEdge
-          · exact (other recovery).elim
-          · exact (reached (by change previous.val < _; simpa [previousValue] using before)).elim
-          · exact (empty noneLeft).elim
+          · exact absurd hrec other
+          · exact absurd (show previous.val < row.incarnation.congestion.recover.val by
+              simpa [previousValue] using before) hprev
+          · exact absurd noneLeft hempty
           · exact atEdge
-        simp only [beforeEdge, ↓reduceIte]
+        exact .noLostEdge hrec previousRun hpast hflight edgeRun hnoLost
+  · exact .inRecovery hrec
 
 private theorem hole_pipe_total (fr to_ edge rxt : U64)
     (hle : fr.val ≤ to_.val) (hdiff : to_.val - fr.val ≤ seq.LIMIT.val) :

@@ -37,6 +37,8 @@ import TcpLayer.Effect.Congestion.CubicDuplicateAck
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.NewAck
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpLayer.Effect.Arrive.RecoveryAcked
+import TcpLayer.Effect.Arrive.InitRecoveryBudget
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,41 +352,26 @@ theorem arrive_recovery_acked_spec {B E : Type}
         incarnation.send_cold := c'.incarnation.send_cold } ∧
       c'.incarnation.congestion = { c.incarnation.congestion with cwnd := c'.incarnation.congestion.cwnd } ∧
       (CongestionWf c.incarnation.congestion c.incarnation.cc.cubic → CongestionWf c'.incarnation.congestion c'.incarnation.cc.cubic) := by
-  unfold arrive.Conn.recovery_acked
   cases hr : c.incarnation.congestion.recovery with
   | Fast =>
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     cases hrep : c.incarnation.congestion.repair with
     | Sack =>
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-      have harg : { c with incarnation.congestion := { c.incarnation.congestion with recovery := .Fast, repair := .Sack } } = c := by
-        have hc : { c.incarnation.congestion with recovery := .Fast, repair := .Sack } = c.incarnation.congestion := by
-          rw [← hr, ← hrep]
-        rw [hc]
-      rw [harg]
       obtain ⟨c', hc', hc'eq, hcg_eq, -⟩ :=
         arrive_sack_recovery_spec lwE c hinv hle hspan hmss
-      refine ⟨c', hc', ?_, ?_, fun h => ?_⟩
+      refine ⟨c', (TcpEffect.recovery_acked_effect bR bM eR eM c c').mpr (.sack hr hrep hc'), ?_, ?_, fun h => ?_⟩
       · rw [hc'eq]
-      · rw [hcg_eq]; dsimp only; rw [hrep]
+      · exact hcg_eq
       · rw [hc'eq]; dsimp only; rw [hcg_eq]; exact h
     | Partial =>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      have hc : { c.incarnation.congestion with recovery := .Fast, repair := .Partial } = c.incarnation.congestion := by
-        rw [← hr, ← hrep]
-      rw [hc]
-      by_cases hcond : c.incarnation.send.una >= c.incarnation.send_cold.rxt <;>
-        (simp only [hcond, Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl, rfl, by rw [← hrep], fun h => h⟩)
-  | None =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    have hc : { c.incarnation.congestion with recovery := .None } = c.incarnation.congestion := by rw [← hr]
-    rw [hc]
-    exact ⟨_, rfl, rfl, rfl, fun h => h⟩
-  | Timeout =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    have hc : { c.incarnation.congestion with recovery := .Timeout } = c.incarnation.congestion := by rw [← hr]
-    rw [hc]
-    exact ⟨_, rfl, rfl, rfl, fun h => h⟩
+      by_cases hcond : c.incarnation.send_cold.rxt ≤ c.incarnation.send.una
+      · exact ⟨_, (TcpEffect.recovery_acked_effect bR bM eR eM c _).mpr
+          (.partial_resend hr hrep hcond), rfl, rfl, fun h => h⟩
+      · exact ⟨_, (TcpEffect.recovery_acked_effect bR bM eR eM c _).mpr
+          (.partial_no_resend hr hrep (Nat.lt_of_not_le hcond)), rfl, rfl, fun h => h⟩
+  | None | Timeout =>
+    have hnf : c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast := by
+      rw [hr]; intro h; cases h
+    exact ⟨_, (TcpEffect.recovery_acked_effect bR bM eR eM c _).mpr (.not_fast hnf), rfl, rfl, fun h => h⟩
 
 theorem arrive_init_recovery_budget_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -395,54 +382,9 @@ theorem arrive_init_recovery_budget_spec {B E : Type}
         incarnation.send_cold := { c.incarnation.send_cold with
           ep_seg_budget := c'.incarnation.send_cold.ep_seg_budget,
           ep_seg_sent := 0#u64,
-          ep_partial := .NotYet } } := by
-  unfold arrive.Conn.init_recovery_budget
-  have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {Q : β → Prop}
-      (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = ok b ∧ Q b) :
-      ∃ b, Std.bind m f = ok b ∧ Q b := by
-    obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
-  refine hbind_cont (P := fun x : conn.Fin × U64 => x.1 = c.incarnation.send.fin ∧ x.2.val ≤ 1) ?_ ?_
-  · cases hf : c.incarnation.send.fin with
-    | None => exact ⟨(conn.Fin.None, 0#u64), rfl, rfl, show (0#u64).val ≤ 1 by decide⟩
-    | Queued => exact ⟨(conn.Fin.Queued, 0#u64), rfl, rfl, show (0#u64).val ≤ 1 by decide⟩
-    | Sent at_ =>
-      by_cases h : ((at_ >= una) && (at_ < next)) = true
-      · simp only [h, ↓reduceIte, bind_ok]; exact ⟨(conn.Fin.Sent at_, 1#u64), rfl, rfl, show (1#u64).val ≤ 1 by decide⟩
-      · simp only [h, Bool.false_eq_true, ↓reduceIte, bind_ok]; exact ⟨(conn.Fin.Sent at_, 0#u64), rfl, rfl, show (0#u64).val ≤ 1 by decide⟩
-  rintro ⟨f_fin, fin_len⟩ ⟨hf_fin, hfin_le⟩
-  dsimp only at hf_fin hfin_le
-  subst hf_fin
-  simp only [uncurry_apply_pair]
-  rw [lift, bind_ok]
-  set syn_len : U64 := UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))
-  have hsyn_le : syn_len.val ≤ 1 := by
-    dsimp only [syn_len]; cases ((una = c.incarnation.send.iss) && (next > una)) <;> decide
-  obtain ⟨sf, hsf, -⟩ := ok_of_spec
-    (UScalar.add_spec (x := syn_len) (y := fin_len) (by rw [u64_scalar_max_val]; omega))
-  obtain ⟨df, hdf, -⟩ := ok_of_spec (sub0_spec flight sf)
-  have hest_step : ∃ est : U64,
-      (if c.incarnation.send_cold.largest_flight_segment > 0#u64 then do
-         let i1 ← c.incarnation.send_cold.largest_flight_segment - 1#u64
-         let i2 ← lift (core.num.U64.saturating_add df i1)
-         i2 / c.incarnation.send_cold.largest_flight_segment
-       else ok 0#u64) = ok est := by
-    by_cases hm : c.incarnation.send_cold.largest_flight_segment > 0#u64
-    · have hmv : 0 < c.incarnation.send_cold.largest_flight_segment.val := hm
-      have h1v : (1#u64).val = 1 := rfl
-      simp only [hm, ↓reduceIte]
-      obtain ⟨i1, hi1, -, -⟩ := ok_of_spec
-        (UScalar.sub_spec (x := c.incarnation.send_cold.largest_flight_segment) (y := 1#u64) (by omega))
-      obtain ⟨est, hest, -⟩ := UScalar.div_spec
-        (x := core.num.U64.saturating_add df i1) (y := c.incarnation.send_cold.largest_flight_segment) (by omega)
-      rw [hi1, bind_ok, lift, bind_ok, hest]
-      exact ⟨est, rfl⟩
-    · simp only [hm, ↓reduceIte]; exact ⟨0#u64, rfl⟩
-  obtain ⟨est, hest⟩ := hest_step
-  have h2v : (2#u64).val = 2 := rfl
-  obtain ⟨half, hhalf, -⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by omega)
-  obtain ⟨bud, hbud, -⟩ := TcpEffect.max64_exists half 1#u64
-  rw [hsf, bind_ok, hdf, bind_ok, hest, bind_ok, hhalf, bind_ok, hbud, bind_ok]
-  exact ⟨_, rfl, rfl⟩
+          ep_partial := .NotYet } } :=
+  ⟨TcpEffect.initRecoveryBudgetConn c flight una next,
+    TcpEffect.init_recovery_budget_eq bR bM eR eM c flight una next, rfl⟩
 
 /-- The saved window's width with SND.MAX at most 1073741821 past the
 recovery endpoint and the saved loss flight within the span bound. -/

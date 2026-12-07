@@ -21,6 +21,9 @@ import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.UpdateWindow
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.TakeWindow
 import Library
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 
@@ -88,25 +91,21 @@ theorem update_window_eq_scaled (x : conn.Conn B E) (p a off : U64) (f : U16)
     (hoff : core.convert.num.FromU64U16.from f <<< x.agreed.send_shift = ok off) :
     arrive.Conn.update_window iR iM eR eM x p a f =
       arrive.Conn.update_window_scaled iR iM eR eM x p a off := by
-  unfold arrive.Conn.update_window
   rw [from_u16] at hoff
-  simp only [lift, bind_ok, hoff]
+  exact TcpEffect.update_window_eq_scaled iR iM eR eM x p a f hoff
 
 /-- `update_window_scaled` reads and writes only the send side. -/
 theorem update_window_scaled_recv_buffer (x y : conn.Conn B E) (buffer : ring.Ring B) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) :
     arrive.Conn.update_window_scaled iR iM eR eM { x with recv_buffer := buffer } p a w =
       ok { y with recv_buffer := buffer } := by
-  unfold arrive.Conn.update_window_scaled at h ⊢
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨d, hd, h⟩ := bind_ok_inv h
-  obtain ⟨nw, hnw, h⟩ := bind_ok_inv h
-  simp only [hi, hi1, bind_ok, hd]
-  rw [hnw, bind_ok]
-  cases nw
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢; rw [← ok_inj h]
-  · simp only [↓reduceIte] at h ⊢; rw [← ok_inj h]
+  rw [TcpEffect.update_window_scaled_eq] at h ⊢
+  rw [← ok_inj h]
+  unfold TcpEffect.updateWindowScaled
+  have hnew : TcpEffect.updateWindowNewer { x with recv_buffer := buffer } p a =
+      TcpEffect.updateWindowNewer x p a := rfl
+  rw [hnew]
+  cases TcpEffect.updateWindowNewer x p a <;> rfl
 
 /-- TS.Recent's update reads no octet of the receive ring. -/
 theorem tsAfter_recv_buffer (x : conn.Conn B E) (buffer : ring.Ring B) (st : Option (U32 × U32)) :
@@ -160,19 +159,17 @@ theorem update_window_scaled_reports (x y : conn.Conn B E) (p a w : U64)
 /-- `take_window` leaves the reports. -/
 theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok y) : y.reports = x.reports := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
-  have h1 := update_window_scaled_reports iR iM eR eM x y1 p a w hy1
-  split at h
-  · obtain ⟨i, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, hcm, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM
-        { y1 with incarnation.send := { y1.send with window := i1 } }
-      rw [hcm] at h
-      rw [← ok_inj h, fields]; exact h1
-    · rw [← ok_inj h]; exact h1
-  · rw [← ok_inj h]; exact h1
+  cases (TcpEffect.take_window_effect iR iM eR eM x p u a w y).mp h with
+  | matched hy1 _ _ => exact update_window_scaled_reports iR iM eR eM x y p a w hy1
+  | shrunk_zero hy1 _ _ _ hzwp =>
+    have h1 := update_window_scaled_reports iR iM eR eM x _ p a w hy1
+    obtain ⟨_, hcm, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM _
+    rw [hcm] at hzwp
+    rw [← ok_inj hzwp, fields]
+    exact h1
+  | shrunk_nonzero hy1 _ _ _ _ =>
+    have h1 := update_window_scaled_reports iR iM eR eM x _ p a w hy1
+    exact h1
 
 /-- `Owing` and `tsAfter` leave the reports. -/
 theorem owing_reports (c : conn.Conn B E) (u : U64) : (Owing c u).reports = c.reports := by

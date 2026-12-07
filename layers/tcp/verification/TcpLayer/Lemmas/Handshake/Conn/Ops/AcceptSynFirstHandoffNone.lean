@@ -34,6 +34,9 @@ import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.WindowOffered
 import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Arrive.Agree
+import TcpLayer.Effect.Arrive.OfferSynWindow
+import TcpLayer.Effect.Arrive.OfferWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -284,25 +287,25 @@ theorem offer_syn_window_bounds {B E : Type}
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ c.recv.next.val + 65535 ∧
       edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold arrive.Conn.offer_syn_window; rewrite [conn.Conn.room_eq]
-  simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
       (by simpa [Slice.len_val] using hbuf_le))
-  rw [hrm, bind_ok]
-  simp only [bind_ok]
+  have hroom_ok : conn.Conn.room bR bM eR eM c = ok (UScalar.cast .U64 rm) := by
+    rewrite [conn.Conn.room_eq]
+    simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw, hrm]
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) 65535#u64
-  rw [hfld, bind_ok]
   have hf : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
   obtain ⟨ed, hed, hedv⟩ := ok_of_spec
     (UScalar.add_spec (x := c.recv.next) (y := fld) (by scalar_tac))
-  rw [hed, bind_ok]
+  have hrun : arrive.Conn.offer_syn_window bR bM eR eM c =
+      ok { c with incarnation.recv := { c.recv with edge := ed } } :=
+    (TcpEffect.offer_syn_window_effect bR bM eR eM c _).mpr (.offer hroom_ok hfld hed)
   have room : (UScalar.cast .U64 rm).val ≤
       (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
     rw [← Slice.len_val, ← hrmv.1, UScalar.cast_val_eq]
     exact Nat.mod_le _ _
   have offeredRoom := (Nat.min_le_left (UScalar.cast .U64 rm).val (65535#u64).val).trans room
-  exact ⟨ed, rfl, by omega, by omega, by rw [hfldv] at *; omega⟩
+  exact ⟨ed, hrun, by omega, by omega, by rw [hfldv] at *; omega⟩
 
 theorem offer_syn_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -333,19 +336,14 @@ theorem offer_window_spec {B E : Type}
       c.recv.edge.val ≤ edge'.val ∧
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ max c.recv.edge.val (c.recv.next.val + 65535 * 2 ^ c.agreed.receive_shift.val) := by
-  unfold arrive.Conn.offer_window
   obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM lw c hbuf_le hsh hkept_add hnxt_lim
-  rw [hw, bind_ok]
   have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
   obtain ⟨wsh, hwsh, -, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
-  rw [hwsh, bind_ok]
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  rw [hfsh, bind_ok]
   have hfsh_le : fsh.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val := by
     rw [hfshv, Nat.shiftLeft_eq]
     have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
@@ -361,14 +359,18 @@ theorem offer_window_spec {B E : Type}
     (UScalar.add_spec (x := c.recv.next) (y := fsh) (by
       have : fsh.val ≤ 65535 * 2 ^ 14 := le_trans hfsh_le (Nat.mul_le_mul_left _ hpow14)
       scalar_tac))
-  rw [hed, bind_ok]
-  simp only [TcpEffect.max64_eq, TcpEffect.greater]
+  have hmax : seq.max64 c.incarnation.recv.edge ed = ok (TcpEffect.greater c.incarnation.recv.edge ed) :=
+    TcpEffect.max64_eq c.incarnation.recv.edge ed
+  have hrun : arrive.Conn.offer_window bR bM eR eM c =
+      ok { c with incarnation.recv := { c.recv with edge := TcpEffect.greater c.incarnation.recv.edge ed } } :=
+    (TcpEffect.offer_window_effect bR bM eR eM c _).mpr (.offered hw hwsh hfld hfsh hed hmax)
+  simp only [TcpEffect.greater] at hrun
   by_cases hlt : c.recv.edge < ed
-  · simp only [hlt, ↓reduceIte, bind_ok]
-    refine ⟨ed, rfl, by scalar_tac, by omega, ?_⟩
+  · simp only [hlt, ↓reduceIte] at hrun
+    refine ⟨ed, hrun, by scalar_tac, by omega, ?_⟩
     exact le_trans (by omega) (Nat.le_max_right _ _)
-  · simp only [hlt, ↓reduceIte, bind_ok]
-    refine ⟨c.recv.edge, rfl, le_rfl, by scalar_tac, Nat.le_max_left _ _⟩
+  · simp only [hlt, ↓reduceIte] at hrun
+    exact ⟨c.recv.edge, hrun, le_rfl, by scalar_tac, Nat.le_max_left _ _⟩
 
 theorem bind_eq_ok {α β : Type} {x : Result α} {k : α → Result β} {v : α}
     (h : x = ok v) : (do let a ← x; k a) = k v := by
@@ -381,21 +383,12 @@ private theorem agree_handoff_kept {Bf Rn : Type}
     {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
     (run : arrive.Conn.agree bR bM eR eM row mss ws stamps sack shift = ok row') :
     row'.retrans.first_handoff = row.retrans.first_handoff := by
-  unfold arrive.Conn.agree at run
-  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  obtain ⟨⟨_, _, _, _, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  iterate 5 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
-  obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  iterate 3 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
-  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
-  rw [mask] at run
-  cases TcpLayerArrive.ok_inj run
-  rfl
+  cases (TcpEffect.agree_effect bR bM eR eM row mss ws stamps sack shift row').mp run with
+  | agreed _ _ _ _ href =>
+    obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+    rw [mask] at href
+    cases TcpLayerArrive.ok_inj href
+    rfl
 
 /-- An accepted SYN starts a new connection without a first handoff. -/
 theorem accept_syn_first_handoff_none {Bf Rn : Type}
@@ -416,10 +409,9 @@ theorem accept_syn_first_handoff_none {Bf Rn : Type}
   obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
   rw [mask, bind_ok] at run
   obtain ⟨_, window, run⟩ := TcpLayerArrive.bind_ok_inv run
-  unfold arrive.Conn.offer_syn_window at window
-  iterate 3 (obtain ⟨_, -, window⟩ := TcpLayerArrive.bind_ok_inv window)
-  cases TcpLayerArrive.ok_inj window
-  cases TcpLayerArrive.ok_inj run
-  exact agreedKept
+  cases (TcpEffect.offer_syn_window_effect bR bM eR eM _ _).mp window with
+  | offer _ _ _ =>
+    cases TcpLayerArrive.ok_inj run
+    exact agreedKept
 
 end TcpLayerTopHandshakeConnOps

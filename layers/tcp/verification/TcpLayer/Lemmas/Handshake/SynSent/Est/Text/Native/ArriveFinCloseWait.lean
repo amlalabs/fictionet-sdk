@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.OfferWindow
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -385,19 +386,14 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
       edge'.val = c.recv.next.val +
         min ((lwB.view c.recv_buffer.storage).length / 2 ^ c.agreed.receive_shift.val) 65535 *
           2 ^ c.agreed.receive_shift.val := by
-  unfold arrive.Conn.offer_window
   obtain ⟨w, hw, hwv⟩ := window_offered_fresh lwB c hwf hlen0 hedge hnext
-  rw [hw, bind_ok]
   have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
-  rw [hwsh, bind_ok]
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  rw [hfsh, bind_ok]
   have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
   have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
   have hwshv' : wsh.val = (lwB.view c.recv_buffer.storage).length / 2 ^ c.agreed.receive_shift.val := by
@@ -414,10 +410,8 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
       have : fsh.val ≤ 65535 * 2 ^ 14 := by
         rw [hfsh_val]; exact Nat.mul_le_mul hf1 hpow
       rw [u64_max_eq, U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega))
-  rw [hed, bind_ok]
   obtain ⟨mx, hmx, hmxv⟩ := TcpEffect.max64_exists c.recv.edge ed
-  rw [hmx, bind_ok]
-  refine ⟨mx, rfl, ?_⟩
+  refine ⟨mx, (TcpEffect.offer_window_effect bR bM eR eM c _).mpr (.offered hw hwsh hfld hfsh hed hmx), ?_⟩
   rw [hmxv, hedv, hfsh_val, hfldv, hwshv', hedge]
   have : (65535#u64 : U64).val = 65535 := rfl
   rw [this]

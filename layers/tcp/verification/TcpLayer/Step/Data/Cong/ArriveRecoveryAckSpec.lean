@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Data.Cong.ArriveRecoveryAckedSpec
 import TcpLayer.Lemmas.Data.Cong.EpisodeSpanOfSavedFlight
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Arrive.FinishFastRecovery
+import TcpLayer.Effect.Arrive.RecoveryAck
 import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
@@ -54,34 +56,22 @@ theorem arrive_recovery_ack_spec {B E : Type}
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (SackColdSync c → SackColdSync c') ∧
       (CongestionWf c.incarnation.congestion c.incarnation.cc.cubic → CongestionWf c'.incarnation.congestion c'.incarnation.cc.cubic) := by
-  unfold arrive.Conn.recovery_ack
   obtain ⟨ep_s, hep⟩ := TcpLayerTopCloseArriveAckSpec.ep_round_ack_total bR bM eR eM c ack
   obtain ⟨cg, hcg, hm, -, -, -, -, -, -, -, hwf1⟩ :=
     congestion_recovery_ack_spec c.incarnation.congestion acked ack
-  rw [hep, bind_ok]
-  dsimp only
-  rw [hcg, bind_ok]
   obtain ⟨c1, hc1, hc1eq, -, hwf2⟩ :=
     arrive_recovery_acked_spec lwE
       { c with incarnation.congestion := cg, incarnation.send_cold := { c.incarnation.send_cold with ep_seg_sent := ep_s } }
       hinv hle hspan (by rw [hm]; exact hmss)
-  rw [hc1, bind_ok]
   by_cases hgt : ack > c.incarnation.congestion.recover
-  · simp only [hgt, ↓reduceIte]
-    have hfin : ∃ pe : U64, arrive.Conn.finish_fast_recovery bR bM eR eM c1 ack =
+  · have hfin : ∃ pe : U64, arrive.Conn.finish_fast_recovery bR bM eR eM c1 ack =
         ok { c1 with
           incarnation.congestion := { c1.incarnation.congestion with round_end := c1.incarnation.send.max },
           incarnation.send_cold := { c1.incarnation.send_cold with
             prev_loss_start := ack, prev_loss_end := pe,
             sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 } } := by
-      unfold arrive.Conn.finish_fast_recovery
-      by_cases hlt : ack < c1.incarnation.send.max
-      · obtain ⟨i0, hi0, -⟩ := TcpEffect.max64_exists c1.incarnation.send_cold.loss_flight 1#u64
-        obtain ⟨i1, hi1, -⟩ := TcpEffect.max64_exists (core.num.U64.saturating_add ack i0) c1.incarnation.send.max
-        simp only [hlt, ↓reduceIte, hi0, bind_ok, lift, hi1]
-        exact ⟨i1, rfl⟩
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨0#u64, rfl⟩
+      rw [TcpEffect.finish_fast_recovery_eq]
+      exact ⟨TcpEffect.finishFastRecoveryEnd c1 ack, rfl⟩
     obtain ⟨pe, hpe⟩ := hfin
     set c2 : conn.Conn B E :=
       { c1 with
@@ -90,12 +80,14 @@ theorem arrive_recovery_ack_spec {B E : Type}
           prev_loss_start := ack, prev_loss_end := pe,
           sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 } }
     obtain ⟨c', hc', hc'eq, hdef', hsync'⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c2
-    rw [hpe, bind_ok, hc']
-    refine ⟨c', rfl, ?_, by rw [hdef']; dsimp only [c2]; rw [hc1eq], fun _ => hsync', fun h => ?_⟩
+    have hrec := (TcpEffect.recovery_ack_effect bR bM eR eM c acked ack c').mpr
+      (.exited hep hcg hc1 hgt hpe hc')
+    refine ⟨c', hrec, ?_, by rw [hdef']; dsimp only [c2]; rw [hc1eq], fun _ => hsync', fun h => ?_⟩
     · rw [hc'eq]; dsimp only [c2]; rw [hc1eq]
     · rw [hc'eq]; dsimp only [c2]; exact hwf2 (hwf1 _ h)
-  · simp only [hgt, ↓reduceIte]
-    refine ⟨c1, rfl, ?_, by rw [hc1eq], fun hs hz => ?_, fun h => hwf2 (hwf1 _ h)⟩
+  · have hrec := (TcpEffect.recovery_ack_effect bR bM eR eM c acked ack c1).mpr
+      (.stayed hep hcg hc1 (Nat.le_of_not_lt hgt))
+    refine ⟨c1, hrec, ?_, by rw [hc1eq], fun hs hz => ?_, fun h => hwf2 (hwf1 _ h)⟩
     · rw [hc1eq]
     · rw [hc1eq] at hz ⊢; exact hs hz
 

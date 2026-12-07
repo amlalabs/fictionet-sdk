@@ -27,6 +27,7 @@ import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.WindowOffered
 import TcpLayer.Effect.Conn.WindowOfferedNearLimit
+import TcpLayer.Effect.Arrive.OfferWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -296,63 +297,57 @@ theorem offer_window_room (lw : PoolProofs.Lawful bR bM) (d d' : conn.Conn B E)
       (lw.view d'.recv_buffer.storage).length - d'.recv_buffer.len.val ∧
     d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤
       65535 * 2 ^ d'.incarnation.agreed.receive_shift.val := by
-  unfold arrive.Conn.offer_window at h
-  obtain ⟨w, hw, h⟩ := bind_ok_inv h
-  have hwle := window_offered_le bR bM eR eM lw d hbuf_le hw
-  have hsh_lt : d.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
-    simp [UScalarTy.numBits]; omega
-  obtain ⟨wsh, hwsh, h⟩ := bind_ok_inv h
-  obtain ⟨wsh', hwsh', hwshv, -⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.ShiftRight_spec w d.incarnation.agreed.receive_shift hsh_lt)
-  rw [hwsh'] at hwsh
-  obtain rfl := (ok_inj hwsh).symm
-  obtain ⟨fld, hfld, h⟩ := bind_ok_inv h
-  obtain ⟨fld', hfld', hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  rw [hfld'] at hfld
-  obtain rfl := (ok_inj hfld).symm
-  obtain ⟨fsh, hfsh, h⟩ := bind_ok_inv h
-  obtain ⟨fsh', hfsh', hfshv, -⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.ShiftLeft_spec fld d.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  rw [hfsh'] at hfsh
-  obtain rfl := (ok_inj hfsh).symm
-  obtain ⟨ed, hed, h⟩ := bind_ok_inv h
-  have hedv := TcpLayerScoreboard.add_ok _ _ _ hed
-  obtain ⟨mx, hmx, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have h65 : (65535#u64 : U64).val = 65535 := rfl
-  have hfle : fsh.val ≤ fld.val * 2 ^ d.incarnation.agreed.receive_shift.val := by
-    rw [hfshv, Nat.shiftLeft_eq]
-    exact Nat.mod_le _ _
-  have hfw : fsh.val ≤ w.val := by
-    refine le_trans hfle ?_
-    rw [hfldv, hwshv, Nat.shiftRight_eq_div_pow]
-    exact le_trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.div_mul_le_self _ _)
-  have hf65 : fsh.val ≤ 65535 * 2 ^ d.incarnation.agreed.receive_shift.val := by
-    refine le_trans hfle (Nat.mul_le_mul_right _ ?_)
-    rw [hfldv, h65]
-    exact Nat.min_le_right _ _
-  have hmxv : mx.val = max d.incarnation.recv.edge.val ed.val := by
-    simp only [TcpEffect.max64_eq, TcpEffect.greater] at hmx
-    split at hmx
-    · rename_i hlt
-      have hlt' : d.incarnation.recv.edge.val < ed.val := hlt
-      rw [← ok_inj hmx]
-      exact (Nat.max_eq_right (Nat.le_of_lt hlt')).symm
-    · rename_i hlt
-      have hlt' : ¬ d.incarnation.recv.edge.val < ed.val := hlt
-      rw [← ok_inj hmx]
-      exact (Nat.max_eq_left (Nat.le_of_not_lt hlt')).symm
-  have hev : d.incarnation.recv.edge.val = d.incarnation.recv.next.val := by rw [he]
-  refine ⟨rfl, ?_, ?_⟩
-  · show mx.val - d.incarnation.recv.next.val ≤
-      (lw.view d.recv_buffer.storage).length - d.recv_buffer.len.val
-    rw [hmxv, hedv, hev]
-    rw [hev, Nat.sub_self] at hwle
-    omega
-  · show mx.val - d.incarnation.recv.next.val ≤
-      65535 * 2 ^ d.incarnation.agreed.receive_shift.val
-    rw [hmxv, hedv, hev]
-    omega
+  cases (TcpEffect.offer_window_effect bR bM eR eM d d').mp h with
+  | @offered w wsh fld fsh ed mx hw hwsh hfld hfsh hed hmx =>
+    have hwle := window_offered_le bR bM eR eM lw d hbuf_le hw
+    have hsh_lt : d.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
+      simp [UScalarTy.numBits]; omega
+    obtain ⟨wsh', hwsh', hwshv, -⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.ShiftRight_spec w d.incarnation.agreed.receive_shift hsh_lt)
+    rw [hwsh'] at hwsh
+    obtain rfl := (ok_inj hwsh).symm
+    obtain ⟨fld', hfld', hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
+    rw [hfld'] at hfld
+    obtain rfl := (ok_inj hfld).symm
+    obtain ⟨fsh', hfsh', hfshv, -⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.ShiftLeft_spec fld d.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
+    rw [hfsh'] at hfsh
+    obtain rfl := (ok_inj hfsh).symm
+    have hedv := TcpLayerScoreboard.add_ok _ _ _ hed
+    have h65 : (65535#u64 : U64).val = 65535 := rfl
+    have hfle : fsh.val ≤ fld.val * 2 ^ d.incarnation.agreed.receive_shift.val := by
+      rw [hfshv, Nat.shiftLeft_eq]
+      exact Nat.mod_le _ _
+    have hfw : fsh.val ≤ w.val := by
+      refine le_trans hfle ?_
+      rw [hfldv, hwshv, Nat.shiftRight_eq_div_pow]
+      exact le_trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.div_mul_le_self _ _)
+    have hf65 : fsh.val ≤ 65535 * 2 ^ d.incarnation.agreed.receive_shift.val := by
+      refine le_trans hfle (Nat.mul_le_mul_right _ ?_)
+      rw [hfldv, h65]
+      exact Nat.min_le_right _ _
+    have hmxv : mx.val = max d.incarnation.recv.edge.val ed.val := by
+      simp only [TcpEffect.max64_eq, TcpEffect.greater] at hmx
+      split at hmx
+      · rename_i hlt
+        have hlt' : d.incarnation.recv.edge.val < ed.val := hlt
+        rw [← ok_inj hmx]
+        exact (Nat.max_eq_right (Nat.le_of_lt hlt')).symm
+      · rename_i hlt
+        have hlt' : ¬ d.incarnation.recv.edge.val < ed.val := hlt
+        rw [← ok_inj hmx]
+        exact (Nat.max_eq_left (Nat.le_of_not_lt hlt')).symm
+    have hev : d.incarnation.recv.edge.val = d.incarnation.recv.next.val := by rw [he]
+    refine ⟨rfl, ?_, ?_⟩
+    · show mx.val - d.incarnation.recv.next.val ≤
+        (lw.view d.recv_buffer.storage).length - d.recv_buffer.len.val
+      rw [hmxv, hedv, hev]
+      rw [hev, Nat.sub_self] at hwle
+      omega
+    · show mx.val - d.incarnation.recv.next.val ≤
+        65535 * 2 ^ d.incarnation.agreed.receive_shift.val
+      rw [hmxv, hedv, hev]
+      omega
 
 #print axioms offer_window_room
 

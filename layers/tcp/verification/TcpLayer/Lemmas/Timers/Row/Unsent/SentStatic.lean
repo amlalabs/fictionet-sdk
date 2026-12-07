@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.Offered
+import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
@@ -199,18 +201,11 @@ theorem sent_static_frame {B E : Type}
       cases ack_run with
       | no_ack => exact h4_s
       | ack_syn _ _ hc5 =>
-        unfold arrive.Conn.offered_syn at hc5
-        simp only [lift, bind_ok] at hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain rfl := ok_inj hc5; exact h4_s
+        cases (TcpEffect.offered_syn_effect iR iM eR eM _ _ _).mp hc5 with
+        | offered => exact h4_s
       | ack _ _ hc5 =>
-        unfold arrive.Conn.offered at hc5
-        simp only [lift, bind_ok] at hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain rfl := ok_inj hc5; exact h4_s
+        cases (TcpEffect.offered_effect iR iM eR eM _ _ _).mp hc5 with
+        | offered => exact h4_s
     have arm_static : ∀ {self5' selfMid : conn.Conn B E} {endSeq' rto' : U64} {tm' : Bool},
         SendStaticEq row selfMid →
         SendStaticEq row (TcpEffect.sentArmRow row self5' selfMid b.plan endSeq' now rto' tm') := by

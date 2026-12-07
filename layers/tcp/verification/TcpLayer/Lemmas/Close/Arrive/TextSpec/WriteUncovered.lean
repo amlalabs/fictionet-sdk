@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.RingWrite
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.WriteUncovered
 
 /-! # TcpLayerTopCloseArriveTextSpec: write_uncovered total spec -/
 
@@ -49,8 +50,8 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
       start_pos.val ≤ cur.val → cur.val ≤ end_pos.val →
       end_pos.val - base.val ≤ (lwB.view r.storage).length - r.len.val →
       ∃ (r' : ring.Ring B) (cur' : U64),
-        arrive.Conn.write_uncovered_loop iR iM eR r t start_pos data base end_pos cur i len =
-          ok (r', cur') ∧
+        TcpEffect.WriteUncoveredLoopRun iR iM eR t start_pos data base end_pos len ⟨r, cur, i⟩
+          (r', cur') ∧
         r'.start = r.start ∧ r'.len = r.len ∧
         (lwB.view r'.storage).length = (lwB.view r.storage).length ∧
         RingWf lwB r' ∧ start_pos.val ≤ cur'.val ∧
@@ -59,14 +60,9 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
   induction fuel with
   | zero =>
     intro r cur i hfuel hile hwf hsc hce hfit
-    rw [arrive.Conn.write_uncovered_loop]
-    have hnot : ¬ ((i < len) && (cur < end_pos)) := by
-      intro h; simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have : i.val < len.val := h.1; omega
-    exact ⟨r, cur, by simp only [hnot, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
+    exact ⟨r, cur, .done (.done (Or.inl (show len.val ≤ i.val by omega))), rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
   | succ m ih =>
     intro r cur i hfuel hile hwf hsc hce hfit
-    rw [arrive.Conn.write_uncovered_loop]
     by_cases hcond : (i < len) && (cur < end_pos)
     · have hc := hcond
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
@@ -76,27 +72,22 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
       have hmaxE := usize_max_ge_slice_len (lwE.view t)
       have h1u := one_usize_val
       obtain ⟨i1, hi1, hi1v⟩ := add_ok i 1#usize (by omega)
-      simp only [hcond, ↓reduceIte, lwE.as_ref, bind_ok, hrun]
       by_cases h1 : run.«end» <= cur
       · obtain ⟨r', cur', hrec, hst, hln, hcp, hwf', hsc', hby⟩ :=
           ih r cur i1 (by omega) (by omega) hwf hsc hce hfit
-        exact ⟨r', cur', by simp only [h1, ↓reduceIte, hi1, bind_ok, hrec], hst, hln, hcp, hwf', hsc', hby⟩
-      · by_cases h2 : run.start >= end_pos
-        · exact ⟨r, cur, by simp only [h1, h2, ↓reduceIte], rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
+        exact ⟨r', cur',
+          .step (.skip hilt hclt (lwE.as_ref t) hrun h1 hi1) hrec,
+          hst, hln, hcp, hwf', hsc', hby⟩
+      · have hextends : cur < run.«end» := Nat.lt_of_not_le h1
+        by_cases h2 : run.start >= end_pos
+        · exact ⟨r, cur,
+            .done (.past_end hilt hclt (lwE.as_ref t) hrun hextends h2),
+            rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
         · have hrun_lt_end : run.start.val < end_pos.val := by
             have : ¬ (end_pos.val ≤ run.start.val) := h2; omega
           have hr1 : ∃ r1 : ring.Ring B,
-              (if cur < run.start then do
-                let i1 ← cur - base
-                let off ← lift (UScalar.cast .Usize i1)
-                let i2 ← cur - start_pos
-                let d_from ← lift (UScalar.cast .Usize i2)
-                let i3 ← run.start - start_pos
-                let d_to ← lift (UScalar.cast .Usize i3)
-                let s1 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) data
-                  { start := d_from, «end» := d_to }
-                ring.Ring.write_at iR iM r off s1
-               else ok r) = ok r1 ∧
+              TcpEffect.WriteUncoveredStep iR iM eR t start_pos data base end_pos len
+                ⟨r, cur, i⟩ ⟨r1, run.«end», i1⟩ ∧
               r1.start = r.start ∧ r1.len = r.len ∧
               (lwB.view r1.storage).length = (lwB.view r.storage).length ∧
               RingWf lwB r1 ∧
@@ -122,35 +113,33 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
               dsimp only at hs1_len
               obtain ⟨r1, hwa, hst1, hln1, hcp1, hwf1, hout1, _⟩ :=
                 ring_write_at_total_spec iR iM lwB r (UScalar.cast .Usize j1) s1 hwf (by omega)
-              refine ⟨r1, ?_, hst1, hln1, hcp1, hwf1,
+              have hs1' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) data
+                  { start := UScalar.cast .Usize j2, «end» := UScalar.cast .Usize j3 } = ok s1 := by
+                simpa only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice] using hs1
+              exact ⟨r1,
+                .write hilt hclt (lwE.as_ref t) hrun hextends hrun_lt_end h3 hj1 hj2 hj3 hs1' hwa hi1,
+                hst1, hln1, hcp1, hwf1,
                 fun k hk => hout1 k (by have := hwf.2.1; omega) (Or.inl (by omega))⟩
-              simp only [h3, ↓reduceIte, hj1, bind_ok, lift, hj2, hj3,
-                core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hs1, hwa]
-            · exact ⟨r, by simp only [h3, ↓reduceIte], rfl, rfl, rfl, hwf, fun _ _ => rfl⟩
-          obtain ⟨r1, hr1_ok, hst1, hln1, hcp1, hwf1, hby1⟩ := hr1
-          set cur1 : U64 := if run.«end» > cur then run.«end» else cur
-          have hcur1_ok : (if run.«end» > cur then ok run.«end» else ok cur) = ok cur1 := by
-            dsimp only [cur1]; split <;> rfl
-          have hcur1_ge : start_pos.val ≤ cur1.val := by
-            dsimp only [cur1]; split
-            · rename_i h; have : cur.val < run.«end».val := h; omega
-            · exact hsc
-          by_cases hcur1_le : cur1.val ≤ end_pos.val
+            · exact ⟨r,
+                .overlap hilt hclt (lwE.as_ref t) hrun hextends hrun_lt_end (Nat.le_of_not_lt h3) hi1,
+                rfl, rfl, rfl, hwf, fun _ _ => rfl⟩
+          obtain ⟨r1, hstep, hst1, hln1, hcp1, hwf1, hby1⟩ := hr1
+          have hcur1_ge : start_pos.val ≤ run.«end».val := by
+            have : cur.val < run.«end».val := hextends; omega
+          by_cases hcur1_le : run.«end».val ≤ end_pos.val
           · obtain ⟨r', cur', hrec, hst', hln', hcp', hwf', hsc', hby'⟩ :=
-              ih r1 cur1 i1 (by omega) (by omega) hwf1 hcur1_ge hcur1_le (by rw [hcp1, hln1]; exact hfit)
-            exact ⟨r', cur', by simp only [h1, h2, ↓reduceIte, hr1_ok, bind_ok, hcur1_ok, hi1, hrec],
+              ih r1 run.«end» i1 (by omega) (by omega) hwf1 hcur1_ge hcur1_le (by rw [hcp1, hln1]; exact hfit)
+            exact ⟨r', cur', .step hstep hrec,
               hst'.trans hst1, hln'.trans hln1, hcp'.trans hcp1, hwf', hsc',
               fun k hk => (hby' k (by rw [hln1]; exact hk)).trans (hby1 k hk)⟩
-          · have hnext : arrive.Conn.write_uncovered_loop iR iM eR r1 t start_pos data base end_pos cur1 i1 len =
-                ok (r1, cur1) := by
-              rw [arrive.Conn.write_uncovered_loop]
-              have hnot : ¬ ((i1 < len) && (cur1 < end_pos)) := by
-                intro h; simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-                have : cur1.val < end_pos.val := h.2; omega
-              simp only [hnot, Bool.false_eq_true, ↓reduceIte]
-            exact ⟨r1, cur1, by simp only [h1, h2, ↓reduceIte, hr1_ok, bind_ok, hcur1_ok, hi1, hnext],
+          · have hdone : end_pos ≤ run.«end» := Nat.le_of_not_le hcur1_le
+            exact ⟨r1, run.«end», .step hstep (.done (.done (Or.inr hdone))),
               hst1, hln1, hcp1, hwf1, hcur1_ge, hby1⟩
-    · exact ⟨r, cur, by simp only [hcond, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
+    · have hstop : len ≤ i ∨ end_pos ≤ cur := by
+        by_cases hlt : i < len
+        · exact Or.inr (Nat.le_of_not_lt fun h => hcond (by simp [hlt, h]))
+        · exact Or.inl (Nat.le_of_not_lt hlt)
+      exact ⟨r, cur, .done (.done hstop), rfl, rfl, rfl, hwf, hsc, fun _ _ => rfl⟩
 
 theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (start_pos : U64) (data : Slice U8)
@@ -166,17 +155,15 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       (lwB.view r'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
       RingWf lwB r' ∧
       (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB r' k = ringByteAt lwB c.recv_buffer k) := by
-  unfold arrive.Conn.write_uncovered
   have hcast_d : (UScalar.cast .U64 data.len).val = data.length := by
     rw [cast_u64_usize, Slice.len_val]
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  obtain ⟨end_pos, hend, hendv⟩ := add_ok start_pos (UScalar.cast .U64 data.len) (by rw [u64_max_eq, hcast_d]; omega)
+  obtain ⟨end_pos, hend, hendv⟩ := add_ok start_pos (UScalar.cast .U64 (Slice.len data)) (by rw [u64_max_eq, hcast_d]; omega)
   have h0u := zero_usize_val
   obtain ⟨r1, cur1, hloop, hst1, hln1, hcp1, hwf1, hsc1, hby1⟩ :=
     write_uncovered_loop_total iR iM eR eM lwB lwE c.early.rows start_pos data c.recv.next end_pos
       c.early.len hlenE hbase_st (by omega) c.early.len.val c.recv_buffer start_pos 0#usize
       (by omega) (Nat.zero_le _) hwfB (Nat.le_refl _) (by omega) (by omega)
-  simp only [lift, bind_ok, hend, hloop, uncurry_apply_pair]
   by_cases hlt : cur1 < end_pos
   · have hltv : cur1.val < end_pos.val := hlt
     obtain ⟨j2, hj2, hj2v⟩ := sub_ok cur1 c.recv.next (by omega)
@@ -193,11 +180,18 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     dsimp only at hs_len
     obtain ⟨r2, hwa, hst2, hln2, hcp2, hwf2, hout2, _⟩ :=
       ring_write_at_total_spec iR iM lwB r1 (UScalar.cast .Usize j2) s hwf1 (by rw [hcp1, hln1]; omega)
-    refine ⟨r2, ?_, hst2.trans hst1, hln2.trans hln1, hcp2.trans hcp1, hwf2,
+    have hs' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) data
+        { start := UScalar.cast .Usize j3 } = ok s := by
+      simpa only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeFromUsizeSlice] using hs
+    refine ⟨r2,
+      (TcpEffect.write_uncovered_effect iR iM eR eM c start_pos data { c with recv_buffer := r2 }).mpr
+        (.tail hend hloop hlt hj2 hj3 hs' hwa),
+      hst2.trans hst1, hln2.trans hln1, hcp2.trans hcp1, hwf2,
       fun k hk => (hout2 k (by rw [hcp1]; have := hwfB.2.1; omega) (Or.inl (by rw [hln1]; omega))).trans (hby1 k hk)⟩
-    simp only [hlt, ↓reduceIte, hj2, bind_ok, lift, hj3,
-      core.slice.index.Slice.index, core.slice.index.SliceIndexRangeFromUsizeSlice, hs, hwa]
-  · exact ⟨r1, by simp only [hlt, ↓reduceIte], hst1, hln1, hcp1, hwf1, hby1⟩
+  · exact ⟨r1,
+      (TcpEffect.write_uncovered_effect iR iM eR eM c start_pos data { c with recv_buffer := r1 }).mpr
+        (.covered hend hloop (Nat.le_of_not_lt hlt)),
+      hst1, hln1, hcp1, hwf1, hby1⟩
 
 end ConnText
 

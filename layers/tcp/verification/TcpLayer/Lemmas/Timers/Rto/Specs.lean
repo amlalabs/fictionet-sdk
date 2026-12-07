@@ -32,6 +32,9 @@ import TcpLayer.Effect.Congestion.Timeout
 import TcpLayer.Effect.Congestion.CubicTimeout
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.RestoreTimeWait
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -134,10 +137,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.tw_at_far := false,
         recovery_exit := none,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw, htw⟩
-  unfold arrive.Conn.listen_again
-  rw [reopenState_NONE_lit, hrs_eq]
-  simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
-  simp only [lift, bind_ok]
+  rw [TcpEffect.listen_again_eq, reopenState_NONE_lit, hrs_eq]
 
 /-- The saved incarnation supplies the restored protocol state. Application
 settings, pending notifications, and buffer allocations come from the live row. -/
@@ -178,20 +178,15 @@ theorem restore_time_wait_refresh_spec {B E : Type}
         ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
   obtain ⟨mask, run, frame⟩ := refresh_cold_mask_spec bR bM eR eM (timeWaitRestoreRow row saved)
   refine ⟨mask, ?_, frame.trans ?_, run⟩
-  · unfold arrive.Conn.restore_time_wait
-    simp only [present, lift, bind_ok, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq]
-    split <;>
-      simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf, lift] <;>
-      split <;>
-      (rename_i limit idle
-       have settled : ∀ next : conn.Conn B E,
-           next = timeWaitRestoreRow row saved →
-           conn.Conn.refresh_cold_mask bR bM eR eM next =
-             ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
-         intro next eq
-         subst next
-         exact run
-       rw [settled _ (by simp only [timeWaitRestoreRow, limit, idle, ↓reduceIte]), bind_ok])
+  · rw [TcpEffect.restore_time_wait_effect]
+    have hrowEq : TcpEffect.restoreTimeWaitRow row saved = timeWaitRestoreRow row saved := by
+      unfold TcpEffect.restoreTimeWaitRow timeWaitRestoreRow TcpLayerSettleIdle.idleOf
+      rfl
+    have href : conn.Conn.refresh_cold_mask bR bM eR eM (TcpEffect.restoreTimeWaitRow row saved) =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
+      rw [hrowEq]; exact run
+    exact @TcpEffect.RestoreTimeWaitRun.restored B E bR bM eR eM row saved
+      { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } present href
   · change (((saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
       (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_DEFERRED.val) =
       row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val
@@ -262,13 +257,13 @@ theorem restore_time_wait_at_spec {B E : Type}
   rw [present] at clock
   obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
   obtain ⟨due, run, read⟩ := time_wait_due_spec bR bM eR eM restored now
-  unfold arrive.Conn.restore_time_wait_at
-  rw [restore, bind_ok, run, bind_ok]
   cases due
-  · exact ⟨restored, rfl, fun _ => rfl⟩
+  · exact ⟨restored, (TcpEffect.restore_time_wait_at_effect bR bM eR eM row now restored).mpr
+      (.keep restore run), fun _ => rfl⟩
   · obtain ⟨_, after, _, closed, _⟩ := close_row_spec bR bM eR eM
       { restored with reports := { restored.reports with close := .Normal, pending := true } }
-    refine ⟨after, closed, ?_⟩
+    refine ⟨after, (TcpEffect.restore_time_wait_at_effect bR bM eR eM row now after).mpr
+      (.due restore run closed), ?_⟩
     intro live
     have elapsed := (read.mp rfl).2
     rw [← deadline, ← atFar] at elapsed

@@ -40,6 +40,7 @@ import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.Conn.IcmpReportNone
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Arrive.ListenAgain
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -241,11 +242,8 @@ theorem open_passive_cold_mask_sound {B E : Type}
   simp only [lift, bind_ok] at h
   obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
   have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
-  rw [hm, bind_ok] at h
+  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
   have hftw := reopenState_none_spec
-  unfold arrive.Conn.listen_again at h
-  simp only [TcpEffect.ring_clear_eq] at h
-  simp only [TcpEffect.runs_clear_eq, lift, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   obtain ⟨htx_eq, hrx_eq⟩ := cold_mask_clear_deferred_tx_rx m
   refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

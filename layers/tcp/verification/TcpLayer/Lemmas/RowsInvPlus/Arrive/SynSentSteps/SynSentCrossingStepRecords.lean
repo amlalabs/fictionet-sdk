@@ -53,6 +53,8 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Effect.Arrive.Agree
+import TcpLayer.Effect.Arrive.SendMssFor
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
@@ -392,42 +394,32 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
             { row with now := nativeClock, owes := true }
             decoded.options.mss (core.option.Option.is_some sg.stamps) := by
         intro c0 hsc hnet0 hset0
-        unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
-        simp only [conn.Conn.syn_timestamp_offer_eq]
+        rw [TcpEffect.send_mss_for_eq, TcpEffect.send_mss_for_eq]
+        unfold TcpEffect.sendMssFor TcpEffect.sendMssOptions TcpEffect.sendMssTimestampOffer
         rw [hsc, hnet0, hset0]
         cases sg.stamps <;> rfl
       exact ok_inj (((hcongr _ heardParts.1 heardParts.2.2.2.2.1 heardParts.2.2.2.2.2).symm.trans
         hsmss0).symm.trans room)
-    have hagree' := hagree
-    unfold arrive.Conn.agree at hagree'
-    obtain ⟨ours, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨⟨i, i1, s0⟩, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    simp only [uncurry_apply_pair] at hagree'
-    obtain ⟨b0, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    simp only [uncurry_apply_pair] at hagree'
-    obtain ⟨b1, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨s2, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨i3, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨b3, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨repair, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨⟨s3, b4⟩, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    simp only [uncurry_apply_pair] at hagree'
-    obtain ⟨b5, -, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨cgn, hcgn, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
-    obtain ⟨cg1, hcg1, hagree'⟩ := TcpLayerArrive.bind_ok_inv hagree'
+    match (TcpEffect.agree_effect mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst _ decoded.options.mss
+        decoded.options.window_scale sg.stamps decoded.options.sack_permitted
+        row.agreed.receive_shift c2).mp hagree with
+    | .agreed (send_mss := smss) (opened_cg := cgn) (congestion_ok := hcgn) (refresh_ok := href) .. =>
     obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
-    rw [hmask] at hagree'
-    obtain rfl := ok_inj hagree'
-    have hcgn_mss : cgn.mss = i3 := by
+    rw [hmask] at href
+    obtain rfl := ok_inj href
+    have hcgn_mss : cgn.mss = smss := by
       obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcgn
       rfl
-    refine ⟨rfl, rfl, rfl, ?_⟩
-    have hcg1_mss : cg1.mss = i3 := by
-      split at hcg1 <;> rw [← ok_inj hcg1] <;> exact hcgn_mss
-    exact hcg1_mss.trans hsmss_eq
+    have hcg1_mss : ∀ (anyRow : conn.Conn Bf Rn),
+        (TcpEffect.agreeCongestion anyRow cgn smss).mss = smss := by
+      intro anyRow
+      unfold TcpEffect.agreeCongestion
+      cases TcpEffect.agreeKeepSingleCwnd anyRow <;> exact hcgn_mss
+    exact ⟨rfl, rfl, rfl, (hcg1_mss _).trans hsmss_eq⟩
   rw [stampsEq] at tsParts
   have hpath_after : after.send_cold.path_mss = row.send_cold.path_mss := by
     rw [afterShape]; exact congrArg (·.path_mss) (agreeKeep.1.trans heardParts.1)

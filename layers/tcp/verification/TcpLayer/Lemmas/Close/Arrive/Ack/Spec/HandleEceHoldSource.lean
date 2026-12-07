@@ -27,6 +27,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.HandleEce
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,34 +73,33 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true →
         c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) ∧ EceAckFrame c.incarnation.congestion cg := by
   have hmss : c.incarnation.congestion.mss.val ≤ 65535 := hwf.1
-  have heta_c :
-      ({ c with
-         incarnation.cold_mask := c.incarnation.cold_mask, incarnation.timers := c.incarnation.timers, incarnation.congestion := c.incarnation.congestion,
-         incarnation.ecn := c.incarnation.ecn, incarnation.cc := { c.incarnation.cc with cubic := c.incarnation.cc.cubic } } : conn.Conn B E) = c := rfl
-  unfold arrive.Conn.handle_ece
-  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
+  have hde := TcpLayerTier1.eceDataEnd_read c.incarnation.send
   by_cases hguard : (((c.incarnation.send.una = c.incarnation.send.iss) || (c.incarnation.send.una < c.incarnation.ecn.reduced_until)) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
-  · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
+  · exact ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic,
+      (TcpEffect.handle_ece_effect iR iM eR eM c c).mpr
+        (.guarded hde (by simpa only [Bool.or_eq_true, decide_eq_true_eq, or_assoc] using hguard)),
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
       fun _ => Nat.le_refl _, TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _⟩
-    simp only [hguard, ↓reduceIte, heta_c]
-  · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
+  · have hguard_not :
+        ¬ (c.incarnation.send.una = c.incarnation.send.iss ∨
+          c.incarnation.send.una < c.incarnation.ecn.reduced_until ∨
+          TcpLayerTier1.eceDataEnd c.incarnation.send ≤ c.incarnation.ecn.reduced_until) := by
+      simpa only [Bool.or_eq_true, decide_eq_true_eq, or_assoc] using hguard
+    have hnot_iss : c.incarnation.send.una ≠ c.incarnation.send.iss := fun h => hguard_not (Or.inl h)
+    have hpast : c.incarnation.ecn.reduced_until ≤ c.incarnation.send.una :=
+      Nat.le_of_not_lt fun h => hguard_not (Or.inr (Or.inl h))
+    have hmore : c.incarnation.ecn.reduced_until < TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      Nat.lt_of_not_le fun h => hguard_not (Or.inr (Or.inr h))
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
         fl.val = c.incarnation.send.max.val - c.incarnation.send.una.val := by
       rw [TcpEffect.Congestion.flight_eq]; exact seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
-    simp only [hfl, bind_ok]
-    by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
-    · simp only [hle, ↓reduceIte]
-      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true }
-      set c_ecn : conn.Conn B E := { c with incarnation.ecn := ecn1 }
-      have hrto := TcpEffect.rto_ms_eq iR iM eR eM c_ecn
-      simp only [hrto, bind_ok, lift]
-      set at_ := core.num.U64.saturating_add c.now (TcpEffect.rtoMs c_ecn)
+    by_cases hle : c.incarnation.congestion.cwnd ≤ c.incarnation.congestion.mss
+    · set c_ecn := TcpEffect.handleEceHold c (TcpLayerTier1.eceDataEnd c.incarnation.send)
+      set at_ := core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)
+      have hrto_eq : TcpEffect.rtoMs c = TcpEffect.rtoMs c_ecn := rfl
       have hself1 : ∃ tm : conn.Timers,
-          (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
-            (at_ > c.incarnation.timers.retransmit)
-           then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
-          ok { c_ecn with incarnation.timers := tm } ∧
+          TcpEffect.HandleEceHoldTimer iR iM eR eM c (TcpLayerTier1.eceDataEnd c.incarnation.send)
+            { c_ecn with incarnation.timers := tm } ∧
           tm.ack = c.incarnation.timers.ack ∧ tm.time_wait = c.incarnation.timers.time_wait ∧
           tm.persist = c.incarnation.timers.persist ∧ tm.idle = c.incarnation.timers.idle ∧
           (tm.retransmit = c.incarnation.timers.retransmit ∨ tm.retransmit = at_) ∧
@@ -110,143 +110,96 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
         by_cases hrt : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
             (at_ > c.incarnation.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
-          refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
-            Or.inr rfl, Or.inl hwv, ?_⟩
-          · simp only [hrt, ↓reduceIte]
+          have hset : conn.Conn.set_retransmit iR iM eR eM c_ecn at_ =
+              ok { c_ecn with incarnation.timers := { c.incarnation.timers with retransmit := at_, wake := w } } := by
             rewrite [conn.Conn.set_retransmit_eq]
-            dsimp only [c_ecn]
+            dsimp only [c_ecn, TcpEffect.handleEceHold]
             simp only [hw, bind_ok]
-          · intro running
-            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
-              Bool.not_eq_true'] at hrt
-            rcases hrt with ⟨far, notHeld⟩ | later
-            · rcases running with finite | held
-              · exact (finite far).elim
-              · exact (notHeld held).elim
-            · exact Nat.le_of_lt later
-        · refine ⟨c.incarnation.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
+          have hcond : (c.incarnation.timers.retransmit = seq.FAR ∧ c.incarnation.ecn.timer_hold = false) ∨
+              c.incarnation.timers.retransmit < at_ := by
+            rcases (Bool.or_eq_true _ _).mp hrt with hb | hl
+            · obtain ⟨hf, hh⟩ := (Bool.and_eq_true _ _).mp hb
+              cases hhold : c.incarnation.ecn.timer_hold
+              · exact Or.inl ⟨of_decide_eq_true hf, rfl⟩
+              · simp [hhold] at hh
+            · exact Or.inr (of_decide_eq_true hl)
+          refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w },
+            .rearm hcond hset, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl hwv, ?_⟩
+          intro running
+          rcases hcond with ⟨far, notHeld⟩ | later
+          · rcases running with finite | held
+            · exact (finite far).elim
+            · rw [notHeld] at held; cases held
+          · exact Nat.le_of_lt later
+        · have hno : (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true) ∧
+              at_ ≤ c.incarnation.timers.retransmit := by
+            refine ⟨?_, Nat.le_of_not_lt fun hlt => hrt ((Bool.or_eq_true _ _).mpr (Or.inr (decide_eq_true hlt)))⟩
+            cases hhold : c.incarnation.ecn.timer_hold
+            · exact Or.inl fun hfar => hrt (by simp [hfar, hhold])
+            · exact Or.inr rfl
+          exact ⟨c.incarnation.timers, .keep hno, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
             fun _ => Nat.le_refl _⟩
-          simp only [hrt, Bool.false_eq_true, ↓reduceIte]
-          rfl
-      obtain ⟨tm, hs1, hta, httw, htp, hti, htrt, htwk, hdeadline⟩ := hself1
-      rw [hs1, bind_ok]
+      obtain ⟨tm, htimer, hta, httw, htp, hti, htrt, htwk, hdeadline⟩ := hself1
       let s1 : conn.Conn B E := { c_ecn with incarnation.timers := tm }
-      have halg_ex : ∃ (i1 : U64),
-          (match c.settings.algorithm with
-           | congestion.Algorithm.Reno =>
-               ∃ th i2, congestion.loss_threshold flight c.incarnation.congestion.mss = ok th ∧
-                 seq.min64 c.incarnation.congestion.ssthresh th = ok i2 ∧
-                 seq.min64 i2 c.incarnation.congestion.cwnd = ok i1
-           | congestion.Algorithm.Cubic =>
-               ∃ c1 cb1, congestion.cubic_on_ece c.incarnation.congestion c.incarnation.cc.cubic flight = ok (c1, cb1) ∧
-                 seq.min64 c.incarnation.congestion.ssthresh c1.ssthresh = ok i1) := by
-        cases c.settings.algorithm
-        · obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
-          obtain ⟨i2, hi2, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh th
-          obtain ⟨i3, hi3, _⟩ := TcpEffect.min64_exists i2 c.incarnation.congestion.cwnd
-          exact ⟨i3, th, i2, hth, hi2, hi3⟩
-        · obtain ⟨c1, cb1, hce, _⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
-          obtain ⟨i2, hi2, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh c1.ssthresh
-          exact ⟨i2, c1, cb1, hce, hi2⟩
-      obtain ⟨i1, halg_w⟩ := halg_ex
-      let cg1 : congestion.Congestion := { c.incarnation.congestion with ssthresh := i1, round_end := c.incarnation.send.max }
-      let s2 : conn.Conn B E := { c with incarnation.timers := tm, incarnation.congestion := cg1, incarnation.ecn := ecn1 }
-      obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
-      refine ⟨cm, tm, cg1, ecn1, c.incarnation.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
-        hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline, ?_⟩
-      swap
-      · refine {
-          mss_kept := rfl, recover_kept := rfl, recovery_kept := rfl, duplicate_acks_kept := rfl
-          cwnd_le := le_rfl, ssthresh_le := ?_, repair_kept := rfl }
+      have halg_ex : ∃ newSs,
+          TcpEffect.HandleEceMinCwndCc c s1 flight newSs ∧
+          newSs.val ≤ c.incarnation.congestion.ssthresh.val := by
         cases halg : c.settings.algorithm
-        · rw [halg] at halg_w
-          obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
-          exact (TcpEffect.min64_le_left hi3).trans (TcpEffect.min64_le_left hi2)
-        · rw [halg] at halg_w
-          obtain ⟨c1, cb1, _, hi2⟩ := halg_w
-          exact TcpEffect.min64_le_left hi2
-      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.incarnation.cc))).trans ?_
-      · cases halg : c.settings.algorithm
-        · rw [halg] at halg_w
-          obtain ⟨th, i2, hth, hi2, hi3⟩ := halg_w
-          simp only [c_ecn, hth, bind_ok, hi2, hi3]
-        · rw [halg] at halg_w
-          obtain ⟨c1, cb1, hce, hi2⟩ := halg_w
-          simp only [c_ecn, hce, bind_ok, uncurry_apply_pair, hi2]
-      simp only [bind_ok, uncurry_apply_pair]
-      simpa [s2, s1, c_ecn, cg1] using hcm
-    · simp only [hle, ↓reduceIte]
-      have halg_ex : ∃ (i i1 i2 i3 : U64) (r : congestion.Recovery) (i4 i5 : U64)
-          (r1 : congestion.Repair) (hs : congestion.HyStart) (cb : congestion.Cubic),
-          (match c.settings.algorithm with
-           | congestion.Algorithm.Reno =>
-               ∃ i6 th i7, c.incarnation.congestion.cwnd / 2#u64 = ok i6 ∧
-                 seq.max64 i6 c.incarnation.congestion.mss = ok i ∧
-                 congestion.loss_threshold flight c.incarnation.congestion.mss = ok th ∧
-                 seq.min64 c.incarnation.congestion.ssthresh th = ok i7 ∧
-                 seq.min64 i7 i = ok i1 ∧
-                 i2 = c.incarnation.congestion.mss ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
-                 r = c.incarnation.congestion.recovery ∧ i4 = c.incarnation.send.max ∧
-                 i5 = c.incarnation.congestion.recover ∧ r1 = c.incarnation.congestion.repair ∧
-                 hs = c.incarnation.congestion.hystart ∧ cb = c.incarnation.cc.cubic
-           | congestion.Algorithm.Cubic =>
-               ∃ c1, congestion.cubic_on_ece c.incarnation.congestion c.incarnation.cc.cubic flight = ok (c1, cb) ∧
-                 seq.min64 c.incarnation.congestion.cwnd c1.cwnd = ok i ∧
-                 seq.min64 c.incarnation.congestion.ssthresh c1.ssthresh = ok i1 ∧
-                 i2 = c1.mss ∧ i3 = c1.duplicate_acks ∧ r = c1.recovery ∧
-                 i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair ∧ hs = c1.hystart) ∧
-          i2 = c.incarnation.congestion.mss ∧ i5 = c.incarnation.congestion.recover ∧
-          r = c.incarnation.congestion.recovery ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
-          i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val ∧
-          r1 = c.incarnation.congestion.repair := by
-        cases c.settings.algorithm
-        · obtain ⟨i6, hi6, hi6v⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
-          obtain ⟨nc, hnc, hncv⟩ := TcpEffect.max64_exists i6 c.incarnation.congestion.mss
-          obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
-          obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh th
-          obtain ⟨i8, hi8, _⟩ := TcpEffect.min64_exists i7 nc
-          refine ⟨nc, i8, c.incarnation.congestion.mss, c.incarnation.congestion.duplicate_acks, c.incarnation.congestion.recovery,
-            c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair,
-            c.incarnation.congestion.hystart, c.incarnation.cc.cubic,
-            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            rfl, rfl, rfl, rfl, ?_, (TcpEffect.min64_le_left hi8).trans (TcpEffect.min64_le_left hi7), rfl⟩
-          rw [hncv, hi6v]
-          change ¬ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val at hle
-          exact max_le (Nat.div_le_self c.incarnation.congestion.cwnd.val (2#u64).val)
-            (Nat.le_of_lt (Nat.lt_of_not_ge hle))
-        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, repair, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
-          obtain ⟨i6, hi6, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.cwnd c1.cwnd
-          obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh c1.ssthresh
-          exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
-            c1.recover, c1.repair, c1.hystart, cb1,
-            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            hm_eq, hr_eq, hrec, hdup, TcpEffect.min64_le_left hi6, TcpEffect.min64_le_left hi7, repair⟩
-      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, hs, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
-      let cg1 : congestion.Congestion :=
-        { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
-          recovery := r, round_end := i4, recover := i5, repair := r1, hystart := hs }
-      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
-      let s2 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.ecn := ecn1, incarnation.cc := { c.incarnation.cc with cubic := cb } }
+        · obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
+          refine ⟨_, .reno halg hth, ?_⟩
+          rw [TcpEffect.lesser_val, TcpEffect.lesser_val]; omega
+        · obtain ⟨c1, cb1, hce, _⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
+          refine ⟨_, .cubic halg hce, ?_⟩
+          rw [TcpEffect.lesser_val]; omega
+      obtain ⟨i1, hcc, hss_le⟩ := halg_ex
+      let cg1 : congestion.Congestion := { c.incarnation.congestion with ssthresh := i1, round_end := c.incarnation.send.max }
+      let s2 := TcpEffect.handleEceMinCwndPreRefresh s1 i1
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
-      refine ⟨cm, c.incarnation.timers, cg1, ecn1, cb, ?_,
-        ⟨by dsimp only [cg1]; rw [hi2_eq]; exact hwf.1,
-         by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
-         by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
+      have hrun : arrive.Conn.handle_ece iR iM eR eM c = ok { s2 with incarnation.cold_mask := cm } :=
+        (TcpEffect.handle_ece_effect iR iM eR eM c _).mpr
+          (.minCwnd hde hnot_iss hpast hmore hfl hle htimer hcc hcm)
+      refine ⟨cm, tm, cg1, c_ecn.incarnation.ecn, c.incarnation.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
+        hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline,
+        { mss_kept := rfl, recover_kept := rfl, recovery_kept := rfl, duplicate_acks_kept := rfl,
+          cwnd_le := le_rfl, ssthresh_le := hss_le, repair_kept := rfl }⟩
+      simpa [s2, s1, c_ecn, cg1, TcpEffect.handleEceMinCwndPreRefresh, TcpEffect.handleEceHold] using hrun
+    · have hgt : c.incarnation.congestion.mss < c.incarnation.congestion.cwnd := Nat.lt_of_not_le hle
+      have halg_ex : ∃ cg1 cc1,
+          TcpEffect.HandleEceAboveMssCc c flight cg1 cc1 ∧
+          cg1.mss = c.incarnation.congestion.mss ∧
+          cg1.recover = c.incarnation.congestion.recover ∧
+          cg1.recovery = c.incarnation.congestion.recovery ∧
+          cg1.duplicate_acks = c.incarnation.congestion.duplicate_acks ∧
+          cg1.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
+          cg1.ssthresh.val ≤ c.incarnation.congestion.ssthresh.val ∧
+          cg1.repair = c.incarnation.congestion.repair ∧
+          CongestionWf cg1 cc1.cubic := by
+        cases halg : c.settings.algorithm
+        · obtain ⟨half, hhalf, hhalfv⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
+          obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
+          refine ⟨_, _, .reno halg hhalf hth, rfl, rfl, rfl, rfl, ?_, ?_, rfl, hwf⟩
+          · rw [TcpEffect.greater_val, hhalfv]
+            exact max_le (Nat.div_le_self _ _) (Nat.le_of_lt hgt)
+          · rw [TcpEffect.lesser_val, TcpEffect.lesser_val]; omega
+        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, repair, _, hdup⟩ :=
+            cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
+          refine ⟨_, _, .cubic halg hce, hm_eq, hr_eq, hrec, hdup, ?_, ?_, repair,
+            by dsimp only; rw [hm_eq, hr_eq]; exact ⟨hwf.1, hwf.2.1, hwf.2.2⟩⟩
+          · rw [TcpEffect.lesser_val]; omega
+          · rw [TcpEffect.lesser_val]; omega
+      obtain ⟨cg1, cc1, hcc, hm_eq, hr_eq, hrec_eq, hdup_eq, hcw_le, hss_le, hrep, hwf'⟩ := halg_ex
+      let s2 := TcpEffect.handleEceAboveMssPreRefresh c (TcpLayerTier1.eceDataEnd c.incarnation.send) cg1 cc1
+      obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
+      have hrun : arrive.Conn.handle_ece iR iM eR eM c = ok { s2 with incarnation.cold_mask := cm } :=
+        (TcpEffect.handle_ece_effect iR iM eR eM c _).mpr
+          (.aboveMss hde hnot_iss hpast hmore hfl hgt hcc hcm)
+      refine ⟨cm, c.incarnation.timers, cg1, s2.incarnation.ecn, cc1.cubic, ?_, hwf',
         hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
         fun _ => Nat.le_refl _, {
-          mss_kept := hi2_eq, recover_kept := hi5_eq, recovery_kept := hrec_eq, duplicate_acks_kept := hdup_eq
-          cwnd_le := hcw_le, ssthresh_le := hss_le, repair_kept := repair }⟩
-      refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, hs, ({ cubic := cb } : conn.Cc)))).trans ?_
-      · cases halg : c.settings.algorithm
-        · rw [halg] at halg_w
-          obtain ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
-          simp only [hi6, bind_ok, hnc, hth, hi7, hi8]
-        · rw [halg] at halg_w
-          obtain ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
-          simp only [hce, bind_ok, uncurry_apply_pair, hi6, hi7]
-      simp only [bind_ok, uncurry_apply_pair]
-      simpa [s2, cg1, ecn1] using hcm
+          mss_kept := hm_eq, recover_kept := hr_eq, recovery_kept := hrec_eq,
+          duplicate_acks_kept := hdup_eq, cwnd_le := hcw_le, ssthresh_le := hss_le, repair_kept := hrep }⟩
+      cases cc1
+      simpa [s2, TcpEffect.handleEceAboveMssPreRefresh] using hrun
 
 theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}

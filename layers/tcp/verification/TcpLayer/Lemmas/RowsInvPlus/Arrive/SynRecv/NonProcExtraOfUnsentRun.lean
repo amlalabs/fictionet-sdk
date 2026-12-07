@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Row.DeferredOrigin.Rx.OfTimeWait
 import TcpLayer.Lemmas.Row.Iw.Count
+import TcpLayer.Effect.Arrive.ArriveReset
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
@@ -484,8 +485,14 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       have hpn : pos = c.recv.next := UScalar.eq_of_val_eq (by
         rw [hposv]; exact (TcpLayerAcceptable.at_next _ _ hB hsq).mpr hq')
       have hc1 : arrive.Conn.reset iR iM eR eM c = ok c' := by
-        unfold arrive.Conn.arrive_reset at hreset
-        rw [hpos, bind_ok, hpn] at hreset; simpa only [↓reduceIte] using hreset
+        match (TcpEffect.arrive_reset_effect iR iM eR eM c sg.seq c').mp hreset with
+        | .reset _ reset_ok => exact reset_ok
+        | .challenge_not_owed lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
+        | .challenge_owed lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
+        | .out_of_window lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
       obtain ⟨_, htw_c, hpas_c, hact_c⟩ :=
         TcpLayerTopHandshakeSynRecvClassifyAck.reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hst' : c'.state = .SynReceived := (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst

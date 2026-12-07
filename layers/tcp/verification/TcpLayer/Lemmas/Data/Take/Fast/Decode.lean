@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
+import TcpLayer.Effect.Arrive.SegOf
 
 /-! # The header words `Tcp::take` reads are the decoder's segment (`TcpLayerTopDataTakeFastDecode`)
 
@@ -229,11 +230,15 @@ theorem fast_seg (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
   have hhl_le' : header_len.val ≤ (Slice.len bytes).val := by
     rw [Slice.len_val, hhlv']; rw [hhlv] at hhl_le; exact hhl_le
   obtain ⟨text, htext, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := header_len) hhl_le')
+  have hat_mul : 4#usize * UScalar.cast .Usize d.fields.data_offset = ok header_len := by
+    rw [hat', hat_eq]
+  have hstamps : TcpEffect.segStamps d.options =
+      (match d.options.timestamps with | none => none | some t => some (t.value, t.echo)) := by
+    unfold TcpEffect.segStamps
+    cases d.options.timestamps <;> rfl
   refine ⟨_, text, ?_, htext, rfl⟩
-  unfold arrive.seg_of
-  simp only [lift, bind_ok, hat', hat_eq]
-  rw [htext, hseq', hack', hflg', hwin']
-  cases d.options.timestamps <;> simp only [bind_ok]
+  rw [← hseq', ← hack', ← hflg', ← hwin', ← hstamps]
+  exact (TcpEffect.seg_of_effect d (Slice.len bytes) _).mpr (.mk hat_mul htext)
 
 /-! ## The option area -/
 

@@ -30,6 +30,9 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.CubicNewAck
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Arrive.AdvanceUnaCubic
+import TcpLayer.Effect.Arrive.LeftHandshakeEdge
+import TcpLayer.Effect.Arrive.FinishFastRecovery
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,15 +209,9 @@ open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 theorem advance_una_cubic_call {x d : conn.Conn B E} {ack acked next : U64}
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
     CubicCall x.congestion x.cc.cubic acked d.congestion d.cc.cubic := by
-  unfold arrive.Conn.advance_una_cubic at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨cg, cb⟩, hcg, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  unfold CubicCall
-  exact ⟨_, _, _, _, hcg⟩
+  cases (TcpEffect.advance_una_cubic_effect iR iM eR eM x ack acked next d).mp h with
+  | rto _ _ _ _ cubic_ok => exact ⟨_, _, _, _, cubic_ok⟩
+  | smoothed _ _ _ cubic_ok => exact ⟨_, _, _, _, cubic_ok⟩
 
 #print axioms advance_una_cubic_call
 
@@ -278,44 +275,16 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
     (h : arrive.Conn.left_handshake_edge iR iM eR eM x una ack = ok y) :
     CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max ∧
       y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 := by
-  unfold arrive.Conn.left_handshake_edge at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, ?_⟩
-  have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
-  obtain ⟨i4', hi4', hi4v, -⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = i))) 3#i32
-      (UScalar.size .U8) (by decide) (by decide) rfl)
-  rw [hi4'] at hi4
-  obtain rfl := ok_inj hi4
-  have hsz : UScalar.size .U8 = 256 := by scalar_tac
-  have hto : (3#i32).toNat = 3 := by decide
-  have hi4c : i4'.val = 0 ∨ i4'.val = 8 := by
-    rw [hi4v, hsz, hto, Nat.shiftLeft_eq]
-    rcases (by have := hcb (decide (ack = i)); omega :
-      (UScalar.cast_fromBool .U8 (decide (ack = i))).val = 0 ∨
-      (UScalar.cast_fromBool .U8 (decide (ack = i))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
-  have hbit : ∀ (z : U8) (k : Nat), z.val &&& k = 0 → 247 &&& k = k →
-      (((x.cold_mask &&& ~~~conn.COLD_IW) ||| z).val &&& k) = (x.cold_mask.val &&& k) := by
-    intro z k hz hk
-    have hn : (~~~conn.COLD_IW : U8).val = 247 := by rewrite [conn.COLD_IW_eq]; decide
-    rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hz, Nat.or_zero,
-      Nat.and_assoc, hk]
-  exact hbit i4' 18 (by rcases hi4c with h | h <;> rw [h] <;> decide) (by decide)
+  have hbits : 18 &&& conn.COLD_IW.val = 0 := by rw [conn.COLD_IW_val]; decide
+  cases (TcpEffect.left_handshake_edge_effect iR iM eR eM x una ack y).mp h <;>
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+      TcpEffect.leftHandshakeMask_other_bits x.incarnation.cold_mask _ 18 hbits⟩
 
 #print axioms left_handshake_edge_cc
 
 theorem left_handshake_edge_cubic {x y : conn.Conn B E} {una ack : U64}
     (h : arrive.Conn.left_handshake_edge iR iM eR eM x una ack = ok y) : y.cc = x.cc := by
-  unfold arrive.Conn.left_handshake_edge at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+  cases (TcpEffect.left_handshake_edge_effect iR iM eR eM x una ack y).mp h <;> rfl
 
 /-- The SMSS a Reno or CUBIC new ACK leaves is the old one. -/
 theorem cc_step_mss {od nw : congestion.Congestion} {bytes una next : U64}
@@ -348,28 +317,27 @@ theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
     d.send_cold.ep_seg_budget = 0#u64 ∧ d.send_cold.ep_seg_sent = 0#u64 ∧
     d.congestion = { x.congestion with round_end := x.send.max } ∧
     d.send = x.send ∧ d.ecn = x.ecn := by
-  unfold arrive.Conn.finish_fast_recovery at h
-  split at h
-  · rename_i hlt
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    have hiv := TcpEffect.max64_val hi
-    have hi2v := TcpEffect.max64_val hi2
+  rw [TcpEffect.finish_fast_recovery_eq] at h
+  obtain rfl := ok_inj h
+  refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold TcpEffect.finishFastRecovery TcpEffect.finishFastRecoveryEnd
+  by_cases hlt : ack < x.incarnation.send.max
+  · simp only [hlt, ↓reduceIte]
+    have hiv := TcpEffect.greater_val x.incarnation.send_cold.loss_flight 1#u64
+    have hi2v := TcpEffect.greater_val
+      (core.num.U64.saturating_add ack
+        (TcpEffect.greater x.incarnation.send_cold.loss_flight 1#u64))
+      x.incarnation.send.max
     have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
       rw [UScalar.max_def]; simp [UScalarTy.numBits]
     have h1 : (1#u64).val = 1 := rfl
     rw [core.num.U64.saturating_add_val_eq, hmax, hiv, h1] at hi2v
-    refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hlt' : ack.val < x.send.max.val := hlt
     have hsum' : ack.val + max x.incarnation.send_cold.loss_flight.val 1 < 2 ^ 64 := hsum
-    show i2.val = _
+    show (TcpEffect.greater _ _).val = _
     rw [ite_eq_left hlt', hi2v, Nat.min_eq_right (by omega)]
-  · rename_i hge
-    rw [← ok_inj h]
-    refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have hge' : ¬ ack.val < x.send.max.val := hge
+  · simp only [hlt, ↓reduceIte]
+    have hge' : ¬ ack.val < x.send.max.val := hlt
     rw [ite_eq_right hge']
     rfl
 

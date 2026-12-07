@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn.EnterSackRecoveryHold
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
+import TcpLayer.Effect.Arrive.SackRecovery
 import TcpLayer.Lemmas.Scoreboard
 
 open Aeneas Aeneas.Std Result
@@ -43,27 +44,7 @@ variable {B E : Type}
 
 theorem sack_recovery_tk {x d : conn.Conn B E}
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) : TailKeep x d := by
-  unfold arrive.Conn.sack_recovery at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨cg, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        split at h
-        · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  cases (TcpEffect.sack_recovery_effect iR iM eR eM x d).mp h <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem sat_ne_far {a b : U64} (h : a.val + b.val < seq.FAR.val) :
     core.num.U64.saturating_add a b ≠ seq.FAR := by

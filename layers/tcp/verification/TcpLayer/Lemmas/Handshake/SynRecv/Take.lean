@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ResetFor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -544,9 +545,8 @@ theorem take_general_after_tick_no_match_rst_spec
   obtain ⟨ends, endsRun⟩ : ∃ ends,
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends := by
     cases net <;> exact ⟨_, rfl⟩
-  have resetRun : arrive.reset_for seg = ok .None := by
-    unfold arrive.reset_for
-    simp [TcpLayerHas.has_eq, rst, bind_ok]
+  have resetRun : arrive.reset_for seg = ok .None :=
+    TcpEffect.reset_for_rst (bne_iff_ne.mp rst)
   obtain ⟨back, mutate, unchanged⟩ := (owedLaw laws).as_mut ticked.owed
   refine ⟨back ((owedLaw laws).view ticked.owed), unchanged _ rfl, ?_⟩
   apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff

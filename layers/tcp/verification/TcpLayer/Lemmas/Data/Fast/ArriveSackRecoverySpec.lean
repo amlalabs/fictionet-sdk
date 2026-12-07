@@ -26,6 +26,7 @@ import TcpLayer.Effect.Assemble.Pipe
 import TcpLayer.Effect.Assemble.RunsPipe
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Effect.Arrive.SackRecovery
 import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Conn.Unsent
 
@@ -286,44 +287,41 @@ theorem arrive_sack_recovery_spec {B E : Type}
               incarnation.send_cold := c'.incarnation.send_cold } ∧
       c'.incarnation.congestion = { c.incarnation.congestion with cwnd := c'.incarnation.congestion.cwnd } ∧
       (0 < c.incarnation.congestion.cwnd.val → 0 < c.incarnation.congestion.ssthresh.val → 0 < c'.incarnation.congestion.cwnd.val) := by
-  unfold arrive.Conn.sack_recovery
   obtain ⟨edge, hedge, -⟩ := assemble_lost_edge_spec lwE c.sacked c.incarnation.congestion.mss
     c.incarnation.send.una.val c.incarnation.send.max.val (TcpLayerSackInv.runsInv_mono hinv (Nat.le_succ _) (Nat.le_refl _)) hmss hspan
   obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.incarnation.send.una c.incarnation.send.max
     edge c.incarnation.send_cold.rxt (TcpLayerSackInv.runsInv_mono hinv (Nat.le_succ _) (Nat.le_refl _)) hle hspan
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.incarnation.send.una c.incarnation.send.max
   obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.incarnation.congestion fl pipe
-  rw [hedge, bind_ok, hpipe, bind_ok, hfl, bind_ok, hcg, bind_ok]
   cases hr : c.incarnation.resend with
   | First =>
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-    exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
+    exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
+      (.keep_first hedge hpipe hfl hcg hr), rfl, hcgeq, hcg_pos⟩
   | No | Lost =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hcap_ep : c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget
-    · simp only [hcap_ep, ↓reduceIte]
-      exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
-    · simp only [hcap_ep, ↓reduceIte]
+    have hnf : c.incarnation.resend ≠ conn.Resend.First := by rw [hr]; intro h; cases h
+    by_cases hcap_ep : c.incarnation.send_cold.ep_seg_budget ≤ c.incarnation.send_cold.ep_seg_sent
+    · exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
+        (.budget_exhausted hedge hpipe hfl hcg hnf hcap_ep), rfl, hcgeq, hcg_pos⟩
+    · have hunder : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget :=
+        Nat.lt_of_not_le hcap_ep
       obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
         (UScalar.add_spec (x := pipe) (y := c.incarnation.congestion.mss) (by rw [u64_scalar_max_val]; omega))
-      rw [hpm, bind_ok]
       by_cases hlt : c.incarnation.congestion.ssthresh < pm
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
-      · simp only [hlt, ↓reduceIte]
+      · exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
+          (.window_full hedge hpipe hfl hcg hnf hunder hpm hlt), rfl, hcgeq, hcg_pos⟩
+      · have hwithin : pm ≤ c.incarnation.congestion.ssthresh := Nat.le_of_not_lt hlt
         obtain ⟨m1, hm1, -⟩ := TcpEffect.max64_exists c.incarnation.send.una c.incarnation.send_cold.rxt
         obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le
-        simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
-        by_cases hge : h0 >= h1
-        · simp only [hge, ↓reduceIte]
-          exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
-        · simp only [hge, ↓reduceIte]
-          have hpipe_le_sst : pipe.val ≤ c.incarnation.congestion.ssthresh.val := by
-            have : ¬ c.incarnation.congestion.ssthresh.val < pm.val := hlt; omega
+        by_cases hge : h1 ≤ h0
+        · exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
+            (.no_hole hedge hpipe hfl hcg hnf hunder hpm hwithin hm1 hfh hge), rfl, hcgeq, hcg_pos⟩
+        · have hhas : h0 < h1 := Nat.lt_of_not_le hge
+          have hwithin_v : pm.val ≤ c.incarnation.congestion.ssthresh.val := hwithin
+          have hpipe_le_sst : pipe.val ≤ c.incarnation.congestion.ssthresh.val := by omega
           obtain ⟨rm, hrm, -⟩ := ok_of_spec
             (UScalar.sub_spec (x := c.incarnation.congestion.ssthresh) (y := pipe) hpipe_le_sst)
-          rw [hrm, bind_ok]
-          exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
+          exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
+            (.resend_lost hedge hpipe hfl hcg hnf hunder hpm hwithin hm1 hfh hhas hrm), rfl, hcgeq, hcg_pos⟩
 
 #print axioms conn_unsent_spec
 #print axioms assemble_lost_edge_spec

@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.ResetFor
+import TcpLayer.Effect.Arrive.SendMssFor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -105,13 +107,9 @@ theorem reset_for_noAck_spec (sg : arrive.Seg)
       reply.val = (sg.seq.val + (sg.text.val +
         (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then 1 else 0) +
         (if (TcpProtoSpec.Flags.ofNat sg.flags.val).fin then 1 else 0))) % 4294967296 := by
-  unfold arrive.reset_for
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noAck, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+  have hnr : (sg.flags &&& arrive.RST) = 0#u8 := by simpa using noRst
+  have hna : (sg.flags &&& arrive.ACK) = 0#u8 := by simpa using noAck
   obtain ⟨L, hL, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec sg textBound)
-  rw [hL, bind_ok]
   have hcast : (UScalar.cast UScalarTy.U64 sg.seq).val = sg.seq.val := by
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
     exact Nat.mod_eq_of_lt (by have := sg.seq.hBounds; simp at this; omega)
@@ -127,10 +125,8 @@ theorem reset_for_noAck_spec (sg : arrive.Seg)
     omega
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
     (UScalar.add_spec (x := UScalar.cast UScalarTy.U64 sg.seq) (y := L) hadd_le)
-  rw [hi2, bind_ok]
   obtain ⟨i3, hi3, hi3v⟩ := TcpLayerDispatch.seq_wire_spec i2
-  rw [hi3, bind_ok]
-  refine ⟨i3, rfl, ?_⟩
+  refine ⟨i3, (TcpEffect.reset_for_effect sg (.ResetAck i3)).mpr (.no_ack hnr hna hL hi2 hi3), ?_⟩
   rw [hi3v, hi2v, hcast, hLv]
 
 /-! ## The queued item for `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` -/
@@ -240,6 +236,7 @@ theorem send_mss_for_frame {B E : Type}
     (c : conn.Conn B E) (n : U64) (o : Bool) (mss : Option U16) (stamps : Bool) :
     arrive.Conn.send_mss_for bR bM eR eM { c with now := n, owes := o } mss stamps =
       arrive.Conn.send_mss_for bR bM eR eM c mss stamps := by
+  rw [TcpEffect.send_mss_for_eq, TcpEffect.send_mss_for_eq]
   rfl
 
 theorem isSome_map {α β : Type} (o : Option α) (f : α → β) :

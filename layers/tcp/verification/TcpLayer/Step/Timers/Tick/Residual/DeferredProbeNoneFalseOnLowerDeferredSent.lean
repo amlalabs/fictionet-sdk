@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.CheckRetransR1R2
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -295,11 +296,11 @@ theorem zwp_probe_since_far_counterexample
   · intro hlt
     change row.retrans.probe_since.val < seq.FAR.val at hlt
     exact Nat.lt_irrefl _ hlt
-  · intro r0 hsend hretrans hpa
-    unfold arrive.Conn.check_retrans_r1_r2
-    rw [hretrans]
-    have hle : row.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS := by decide
-    simp [hle]
+  · intro r0 _ hretrans _
+    have hle : r0.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS := by
+      rw [hretrans]; decide
+    exact (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM r0 200#u64 (true, r0)).mpr
+      (.within_r1 hle)
 
 /-- **Unguarded `RtoR2Hit` formal counterexample:** an idle four-tuple row with
 `send.una = send.max` and `first_handoff = .None` can satisfy `RtoR2Hit row clk` and

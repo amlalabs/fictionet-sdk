@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.AcceptAck
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.ArriveAckWith
 
@@ -127,237 +128,210 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
-  unfold arrive.Conn.accept_ack at hgo
-  obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
-  have stateResult : (st, timeWait) = (c.incarnation.state, false) := by
-    cases read : c.incarnation.state <;> rw [read] at stateRun <;>
-      first | exact False.elim (notTimeWait read) | exact (ok_inj stateRun).symm
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj stateResult
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
-  obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
-  have hs1e : s1 = c.agreed.sack := by
-    cases hk : c.agreed.sack <;> rw [hk] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
-  subst hs1e
-  obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  have hself1 : self1.congestion = c.congestion ∧ ColdKeep c self1 ∧
-      self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
-      self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
-      (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
-      self1.send_cold.ep_partial = c.send_cold.ep_partial ∧ RoundKeep c self1 ∧
-      self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin ∧ self1.ecn = c.ecn := by
-    split at h1
-    · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
-      have rk := ingest_sack_blocks_round ingested
-      obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
-        TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-          ({ c with
-            incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-          sack sack_len _ hsacked hlim
-      rw [hrun] at ingested
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rk,
-        rfl, rfl, rfl⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl,
-        Or.inl rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, -, s1State, s1Ecn, s1Cc, s1Rx, s1Part, s1Round, s1Iss,
-    s1Fin, s1EcnState⟩ := hself1
-  obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
-  have hb2 : e = c.agreed.ecn := by
-    rw [show self1.incarnation.agreed.ecn = c.agreed.ecn from s1Ecn] at he
-    revert he
-    cases c.agreed.ecn <;> intro he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
-  subst hb2
-  obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
-  -- the row before `advance_una_inner`: `self1`, or `handle_ece`'s
-  have pre : self2.congestion.recovery = .Fast ∧
-      self2.congestion.recover = c.congestion.recover ∧
-      self2.congestion.mss = c.congestion.mss ∧
-      (self2.congestion.round_end = c.congestion.round_end ∨
-        self2.congestion.round_end = c.send.max) ∧
-      self2.congestion.ssthresh.val ≤ c.congestion.ssthresh.val ∧
-      self2.send_cold = self1.send_cold ∧ self2.send = self1.send ∧
-      self2.state = c.state ∧
-      ((b2 && b3) = true ∨
-        (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) ∧
-      self2.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
-      self2.congestion.repair = c.congestion.repair ∧
-      (self2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
-      ((c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val) →
-        self2.congestion.ssthresh = c.congestion.ssthresh) := by
-    cases hbb : (b2 && b3)
-    · rw [hbb] at h2
-      simp only [Bool.false_eq_true, ↓reduceIte] at h2
-      obtain rfl := (ok_inj h2).symm
-      refine ⟨by rw [s1Cong]; exact hf, by rw [s1Cong], by rw [s1Cong], Or.inl (by rw [s1Cong]),
-        by rw [s1Cong], rfl, rfl, s1State,
-        Or.inr (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)),
-        by rw [s1Cong], by rw [s1Cong], fun active => by rwa [s1Cc] at active,
-        fun _ => congrArg congestion.Congestion.ssthresh s1Cong⟩
-    · rw [hbb] at h2
-      simp only [↓reduceIte] at h2
-      obtain ⟨frame2, round2, cold2, send2, -, state2, -, -, -⟩ :=
-        handle_ece_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h2
-          (by exact (show CongestionWf self1.congestion self1.cc.cubic by
-            rw [s1Cong, s1Cc]; exact hwfc))
-      obtain ⟨fm, fr, fy, -, fc, fs, frp⟩ := frame2
-      refine ⟨fy.trans (by rw [s1Cong]; exact hf), fr.trans (by rw [s1Cong]),
-        fm.trans (by rw [s1Cong]), ?_, fs.trans (by rw [s1Cong]), cold2, send2,
-        state2.trans s1State, Or.inl rfl, fc.trans (by rw [s1Cong]), frp.trans (by rw [s1Cong]), ?_, ?_⟩
-      · rcases round2 with hr | hr
-        · exact Or.inl (hr.trans (by rw [s1Cong]))
-        · exact Or.inr (hr.trans s1Max)
-      · intro active
-        rcases TcpLayerTopDataGeneralGoReactCong.handle_ece_epoch h2 with stopped | ⟨kept, _⟩
-        · rw [stopped] at active
-          cases active
-        · rwa [kept, s1Cc] at active
-      · intro guard
-        have on : c.agreed.ecn = .On := by
-          cases enabled : c.agreed.ecn
-          · rw [show self1.incarnation.agreed.ecn = c.agreed.ecn from s1Ecn, enabled] at he
-            have disabled : b2 = false := (Prod.mk.inj (ok_inj he)).2.symm
-            simp [disabled] at hbb
-          · rfl
-        have firstGuard : self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val := by
-          change self1.send.una.val < self1.ecn.reduced_until.val
-          rw [s1Una, s1EcnState]
-          exact guard on
-        have same := (TcpLayerSackEcn.handle_ece_rfc iR iM eR eM _ _ h2).1 (Or.inl firstGuard)
-        have thresholdEq := congrArg (fun row : conn.Conn B E => row.congestion.ssthresh) same
-        have oldThreshold := congrArg congestion.Congestion.ssthresh s1Cong
-        exact thresholdEq.trans oldThreshold
-  obtain ⟨p2rec, p2recover, p2mss, p2round, p2ss, p2cold, p2send, _, p2rx, p2cwnd, p2repair, epoch2,
-    threshold2⟩ := pre
-  have hfinAt2 : TcpLayerTopDataGeneralGoAckBuf.finAt self2 =
-      TcpLayerTopDataGeneralGoAckBuf.finAt c := by
-    unfold TcpLayerTopDataGeneralGoAckBuf.finAt
-    rw [show self2.send.fin = c.send.fin from (congrArg conn.Sending.fin p2send).trans s1Fin]
-  have htext2 : textStart self2 = textStart c := by
-    unfold textStart
-    rw [show self2.send.una = c.send.una from (congrArg conn.Sending.una p2send).trans s1Una,
-      show self2.send.iss = c.send.iss from (congrArg conn.Sending.iss p2send).trans s1Iss]
-  obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
-  have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
-      true := by
-    rw [show self2.incarnation.send.una = c.send.una from
-        (congrArg conn.Sending.una p2send).trans s1Una,
-      show self2.incarnation.send.max = c.send.max from
-        (congrArg conn.Sending.max p2send).trans s1Max]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨hadv, hle⟩
-  simp only [hadv3, ↓reduceIte] at h3
-  have k2 : ColdKeep c self2 := ColdKeep.trans s1Cold (ColdKeep.of_eq p2cold)
-  have hmax2 : self2.send.max = c.send.max := (congrArg conn.Sending.max p2send).trans s1Max
-  obtain ⟨hp3, hq3, hr3, epoch3, threshold3⟩ := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
-    p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
-  have round3 : ack.val ≤ c.congestion.recover.val → RoundKeep c self3 := fun hle' =>
-    RoundKeep.trans (RoundKeep.trans s1Round (RoundKeep.of_eq (congrArg (·.ep_seg_sent) p2cold)))
-      (hr3 (by rw [p2recover]; exact hle'))
-  have part3 : ack.val ≤ c.congestion.recover.val →
-      PartialAck c self3 (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c) := by
-    intro hle'
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := hp3 (by rw [p2recover]; exact hle')
-    rw [hfinAt2, htext2] at a10
-    rw [p2mss] at a9 a10 a11
-    unfold PartialAck
-    refine ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, ?_, Nat.le_trans a6 p2ss,
-      ColdKeep.trans k2 a7,
-      fun h => s1Part.symm.trans ((congrArg (·.ep_partial) p2cold).symm.trans (a8 h)),
-      by omega, fun hp => ?_, by omega⟩
-    · rcases a5 with h | h
-      · rw [h]; exact p2round
-      · rw [h]; exact Or.inr hmax2
-    · have hb := a10 (p2repair.trans hp)
-      split_ifs at hb ⊢ <;> omega
-  have full3 : c.congestion.recover.val < ack.val → FullAck c self3 ack := by
-    intro hgt
-    have hq := hq3 (by rw [p2recover]; exact hgt)
-    unfold FullAck at hq ⊢
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := hq
-    rw [hmax2, k2.1] at a9
-    exact ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, a5.trans hmax2, a6, Nat.le_trans a7 p2ss,
-      a8, a9, a10.trans k2.1⟩
-  have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
-  have entryMss : self3.congestion.mss.val ≤ 65535 := by
-    by_cases hp : ack.val ≤ c.congestion.recover.val
-    · rw [(part3 hp).2.2.1]; exact hwfc.1
-    · have hq := full3 (by omega)
-      unfold FullAck at hq
-      rw [hq.2.2.1]; exact hwfc.1
-  obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
-  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
-  have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
-      (entered = self3 ∨
-      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) true = ok entered ∧
-        TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
-          self3 self3.sacked entered.congestion)) ∧
-      (entered.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) := by
-    have keep (same : entered = self3) : entered.state = self3.state ∧
-        entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) true = ok entered ∧
-            TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
-              self3 self3.sacked entered.congestion)) ∧
-        (entered.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) :=
-      ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same,
-        Or.inl same, fun active => by rwa [same] at active⟩
-    split at entryRun
-    · split at entryRun
-      · split at entryRun
-        · obtain ⟨sacked, send, _, state, outcome⟩ :=
-            TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch entryMss entryRun
-          refine ⟨state, send, sacked, outcome.imp id (fun taken => ⟨entryRun, taken.1⟩), ?_⟩
-          intro active
-          rcases outcome with same | ⟨_, stopped | ⟨_, cc⟩⟩
-          · rwa [same] at active
+  cases (TcpEffect.accept_ack_effect iR iM eR eM c seg sack sack_len ack (step, c2)).mp hgo with
+  | time_wait _ is_tw => exact False.elim (notTimeWait is_tw)
+  | @active offered newSack eceBlock self1 self2 self3 self4 self5 self6 self7 _ _ _
+      sack_step ece_step ack_step recovery_step window_step zwp_step idle_step after_ok =>
+    have hself1 : self1.congestion = c.congestion ∧ ColdKeep c self1 ∧
+        self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
+        self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
+        (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
+        self1.send_cold.ep_partial = c.send_cold.ep_partial ∧ RoundKeep c self1 ∧
+        self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin ∧ self1.ecn = c.ecn := by
+      cases sack_step with
+      | ingest _ _ ingest_ok =>
+        have rk := ingest_sack_blocks_round ingest_ok
+        obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
+          TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
+            (TcpEffect.acceptAckStart c offered) sack sack_len _ hsacked hlim
+        rw [hrun] at ingest_ok
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingest_ok)
+        exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rk,
+          rfl, rfl, rfl⟩
+      | skip _ =>
+        exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl,
+          Or.inl rfl, rfl, rfl, rfl⟩
+    obtain ⟨s1Cong, s1Cold, s1Una, s1Max, -, s1State, s1Ecn, s1Cc, s1Rx, s1Part, s1Round, s1Iss,
+      s1Fin, s1EcnState⟩ := hself1
+    have pre : self2.congestion.recovery = .Fast ∧
+        self2.congestion.recover = c.congestion.recover ∧
+        self2.congestion.mss = c.congestion.mss ∧
+        (self2.congestion.round_end = c.congestion.round_end ∨
+          self2.congestion.round_end = c.send.max) ∧
+        self2.congestion.ssthresh.val ≤ c.congestion.ssthresh.val ∧
+        self2.send_cold = self1.send_cold ∧ self2.send = self1.send ∧
+        self2.state = c.state ∧
+        (eceBlock = true ∨
+          (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) ∧
+        self2.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+        self2.congestion.repair = c.congestion.repair ∧
+        (self2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
+        ((c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val) →
+          self2.congestion.ssthresh = c.congestion.ssthresh) := by
+      cases ece_step with
+      | plain _ =>
+        refine ⟨by rw [s1Cong]; exact hf, by rw [s1Cong], by rw [s1Cong], Or.inl (by rw [s1Cong]),
+          by rw [s1Cong], rfl, rfl, s1State,
+          Or.inr (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)),
+          by rw [s1Cong], by rw [s1Cong], fun active => by rwa [s1Cc] at active,
+          fun _ => congrArg congestion.Congestion.ssthresh s1Cong⟩
+      | ece ecn_on _ ece_ok =>
+        obtain ⟨frame2, round2, cold2, send2, -, state2, -, -, -⟩ :=
+          handle_ece_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) ece_ok
+            (by exact (show CongestionWf self1.congestion self1.cc.cubic by
+              rw [s1Cong, s1Cc]; exact hwfc))
+        obtain ⟨fm, fr, fy, -, fc, fs, frp⟩ := frame2
+        refine ⟨fy.trans (by rw [s1Cong]; exact hf), fr.trans (by rw [s1Cong]),
+          fm.trans (by rw [s1Cong]), ?_, fs.trans (by rw [s1Cong]), cold2, send2,
+          state2.trans s1State, Or.inl rfl, fc.trans (by rw [s1Cong]), frp.trans (by rw [s1Cong]), ?_, ?_⟩
+        · rcases round2 with hr | hr
+          · exact Or.inl (hr.trans (by rw [s1Cong]))
+          · exact Or.inr (hr.trans s1Max)
+        · intro active
+          rcases TcpLayerTopDataGeneralGoReactCong.handle_ece_epoch ece_ok with stopped | ⟨kept, _⟩
           · rw [stopped] at active
             cases active
-          · rwa [cc] at active
-        · exact keep (ok_inj entryRun).symm
-      · exact keep (ok_inj entryRun).symm
-    · exact keep (ok_inj entryRun).symm
-  have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked ∧ c2.cc = entered.cc := by
-    obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked ∧ self4.cc = entered.cc := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        have frame := take_window_cc h4
-        have controller := take_window_cubic h4
-        exact ⟨frame,
-          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-    obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
-      split at h5
-      · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, zwp_acked_cubic h5⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-    obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
-        self6.cc = self5.cc := by
-      split at h6
-      · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
-        rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-    have final := after_ack_cc hgo
-    exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
-      final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),
-      (after_ack_cubic hgo).trans (e6.2.2.2.trans (e5.2.2.trans e4.2.2))⟩
-  exact ⟨b2 && b3, self3, entered, part3, full3, round3, advanceFrame.2.2,
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
-      hmax2,
-    entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1,
-    fun active => epoch2 (epoch3 (entry.2.2.2.2 (by simpa only [hrest.2.2] using active))),
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin p2send).trans s1Fin),
-    fun guard old => threshold3 (by rw [p2mss, threshold2 guard]; exact old)⟩
+          · rwa [kept, s1Cc] at active
+        · intro guard
+          have on : c.agreed.ecn = .On := s1Ecn.symm.trans ecn_on
+          have firstGuard : self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val := by
+            change self1.send.una.val < self1.ecn.reduced_until.val
+            rw [s1Una, s1EcnState]
+            exact guard on
+          have same := (TcpLayerSackEcn.handle_ece_rfc iR iM eR eM _ _ ece_ok).1 (Or.inl firstGuard)
+          have thresholdEq := congrArg (fun row : conn.Conn B E => row.congestion.ssthresh) same
+          have oldThreshold := congrArg congestion.Congestion.ssthresh s1Cong
+          exact thresholdEq.trans oldThreshold
+    obtain ⟨p2rec, p2recover, p2mss, p2round, p2ss, p2cold, p2send, _, p2rx, p2cwnd, p2repair, epoch2,
+      threshold2⟩ := pre
+    have hfinAt2 : TcpLayerTopDataGeneralGoAckBuf.finAt self2 =
+        TcpLayerTopDataGeneralGoAckBuf.finAt c := by
+      unfold TcpLayerTopDataGeneralGoAckBuf.finAt
+      rw [show self2.send.fin = c.send.fin from (congrArg conn.Sending.fin p2send).trans s1Fin]
+    have htext2 : textStart self2 = textStart c := by
+      unfold textStart
+      rw [show self2.send.una = c.send.una from (congrArg conn.Sending.una p2send).trans s1Una,
+        show self2.send.iss = c.send.iss from (congrArg conn.Sending.iss p2send).trans s1Iss]
+    have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok self3 := by
+      cases ack_step with
+      | advance _ _ adv_ok => exact adv_ok
+      | duplicate at_una _ _ _ _ _ =>
+        have huna2 : self2.send.una.val = c.send.una.val :=
+          (congrArg conn.Sending.una p2send).trans s1Una ▸ rfl
+        have : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans huna2
+        omega
+      | keep not_advancing _ =>
+        have huna2 : self2.send.una.val = c.send.una.val :=
+          (congrArg conn.Sending.una p2send).trans s1Una ▸ rfl
+        have hmax2 : self2.send.max.val = c.send.max.val :=
+          (congrArg conn.Sending.max p2send).trans s1Max ▸ rfl
+        rcases not_advancing with h | h
+        · change ack.val ≤ self2.send.una.val at h; rw [huna2] at h; omega
+        · change self2.send.max.val < ack.val at h; rw [hmax2] at h; omega
+    have k2 : ColdKeep c self2 := ColdKeep.trans s1Cold (ColdKeep.of_eq p2cold)
+    have hmax2 : self2.send.max = c.send.max := (congrArg conn.Sending.max p2send).trans s1Max
+    obtain ⟨hp3, hq3, hr3, epoch3, threshold3⟩ := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
+      p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
+    have round3 : ack.val ≤ c.congestion.recover.val → RoundKeep c self3 := fun hle' =>
+      RoundKeep.trans (RoundKeep.trans s1Round (RoundKeep.of_eq (congrArg (·.ep_seg_sent) p2cold)))
+        (hr3 (by rw [p2recover]; exact hle'))
+    have part3 : ack.val ≤ c.congestion.recover.val →
+        PartialAck c self3 (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c) := by
+      intro hle'
+      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := hp3 (by rw [p2recover]; exact hle')
+      rw [hfinAt2, htext2] at a10
+      rw [p2mss] at a9 a10 a11
+      unfold PartialAck
+      refine ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, ?_, Nat.le_trans a6 p2ss,
+        ColdKeep.trans k2 a7,
+        fun h => s1Part.symm.trans ((congrArg (·.ep_partial) p2cold).symm.trans (a8 h)),
+        by omega, fun hp => ?_, by omega⟩
+      · rcases a5 with h | h
+        · rw [h]; exact p2round
+        · rw [h]; exact Or.inr hmax2
+      · have hb := a10 (p2repair.trans hp)
+        split_ifs at hb ⊢ <;> omega
+    have full3 : c.congestion.recover.val < ack.val → FullAck c self3 ack := by
+      intro hgt
+      have hq := hq3 (by rw [p2recover]; exact hgt)
+      unfold FullAck at hq ⊢
+      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := hq
+      rw [hmax2, k2.1] at a9
+      exact ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, a5.trans hmax2, a6, Nat.le_trans a7 p2ss,
+        a8, a9, a10.trans k2.1⟩
+    have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
+    have entryMss : self3.congestion.mss.val ≤ 65535 := by
+      by_cases hp : ack.val ≤ c.congestion.recover.val
+      · rw [(part3 hp).2.2.1]; exact hwfc.1
+      · have hq := full3 (by omega)
+        unfold FullAck at hq
+        rw [hq.2.2.1]; exact hwfc.1
+    have entry : self4.state = self3.state ∧ self4.send = self3.send ∧ self4.sacked = self3.sacked ∧
+        (self4 = self3 ∨
+        (arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true = ok self4 ∧
+          TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+            self3 self3.sacked self4.congestion)) ∧
+        (self4.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) := by
+      have keep (same : self4 = self3) : self4.state = self3.state ∧
+          self4.send = self3.send ∧ self4.sacked = self3.sacked ∧ (self4 = self3 ∨
+            (arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true = ok self4 ∧
+              TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+                self3 self3.sacked self4.congestion)) ∧
+          (self4.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) :=
+        ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same,
+          Or.inl same, fun active => by rwa [same] at active⟩
+      cases recovery_step with
+      | enter _ _ _ _ enter_ok =>
+        have hadv2 : decide (self2.incarnation.send.una < ack) = true := by
+          apply decide_eq_true
+          show self2.send.una.val < ack.val
+          rw [congrArg conn.Sending.una p2send, s1Una]
+          exact hadv
+        rw [hadv2] at enter_ok
+        obtain ⟨sacked, send, _, state, outcome⟩ :=
+          TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch entryMss enter_ok
+        refine ⟨state, send, sacked, outcome.imp id (fun taken => ⟨enter_ok, taken.1⟩), ?_⟩
+        intro active
+        rcases outcome with same | ⟨_, stopped | ⟨_, cc⟩⟩
+        · rwa [same] at active
+        · rw [stopped] at active
+          cases active
+        · rwa [cc] at active
+      | keep _ => exact keep rfl
+    have hrest : CcKeep self4 c2 ∧ c2.sacked = self4.sacked ∧ c2.cc = self4.cc := by
+      have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
+        cases window_step with
+        | take _ _ _ take_ok =>
+          have frame := take_window_cc take_ok
+          have controller := take_window_cubic take_ok
+          exact ⟨frame,
+            (TcpLayerTopDataGeneralGoReactCong.take_window_cong take_ok).2.1, controller⟩
+        | keep _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      have e6 : CcKeep self5 self6 ∧ self6.sacked = self5.sacked ∧ self6.cc = self5.cc := by
+        cases zwp_step with
+        | acked _ zwp_ok =>
+          exact ⟨zwp_acked_cc zwp_ok, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong zwp_ok).2.1,
+            zwp_acked_cubic zwp_ok⟩
+        | keep _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      have e7 : CcKeep self6 self7 ∧ self7.state = self6.state ∧ self7.sacked = self6.sacked ∧
+          self7.cc = self6.cc := by
+        cases idle_step with
+        | on _ arm_ok =>
+          obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
+          rw [hrun] at arm_ok
+          rw [← ok_inj arm_ok]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+        | off _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      have final := after_ack_cc after_ok
+      exact ⟨((e5.1.trans e6.1).trans e7.1).trans final.1,
+        final.2.trans (e7.2.2.1.trans (e6.2.1.trans e5.2.1)),
+        (after_ack_cubic after_ok).trans (e7.2.2.2.trans (e6.2.2.trans e5.2.2))⟩
+    exact ⟨eceBlock, self3, self4, part3, full3, round3, advanceFrame.2.2,
+      (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
+        hmax2,
+      entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1,
+      fun active => epoch2 (epoch3 (entry.2.2.2.2 (by simpa only [hrest.2.2] using active))),
+      (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin p2send).trans s1Fin),
+      fun guard old => threshold3 (by rw [p2mss, threshold2 guard]; exact old)⟩
 
 #print axioms adv_ack_fast_cases
 

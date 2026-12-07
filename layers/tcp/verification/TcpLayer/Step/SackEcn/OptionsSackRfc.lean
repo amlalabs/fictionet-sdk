@@ -17,7 +17,11 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.RestoreTimeWait
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
@@ -268,42 +272,26 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsome : c.reopen.saved.isSome = true := by
         cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved_eq, hs] at readSaved ⊢
       obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
-      unfold arrive.Conn.restore_time_wait_at at hrtw
-      obtain ⟨self1', hrtw_eq, hrtw⟩ := bind_ok_inv hrtw
-      unfold arrive.Conn.restore_time_wait at hrtw_eq
-      simp only [hs, lift, bind_ok, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq] at hrtw_eq
-      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      obtain ⟨settled, settledRun, hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      have hsettled : settled.incarnation.state = .TimeWait := by
-        rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
-        rw [← ok_inj settledRun]
-      obtain ⟨self1'', hself1'', hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM settled self1'' hself1''
-      have hs1_eq := ok_inj hrtw_eq
-      obtain ⟨b4, -, hrtw⟩ := bind_ok_inv hrtw
-      split at hrtw
-      · unfold arrive.Conn.close_row at hrtw
-        obtain ⟨_, -, hrtw⟩ := bind_ok_inv hrtw
-        simp only [lift, bind_ok] at hrtw
-        obtain ⟨⟨_, _⟩, -, hrtw⟩ := bind_ok_inv hrtw
-        have hc' := ok_inj hrtw
-        rw [← hc']
+      cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM _ now out).mp hrtw with
+      | keep restore_ok _ =>
+        cases (TcpEffect.restore_time_wait_effect iR iM eR eM _ _).mp restore_ok with
+        | no_saved no_saved =>
+          have hnone : c.reopen.saved = none := no_saved
+          rw [hs] at hnone
+          cases hnone
+        | restored _ refresh_ok =>
+          obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh_ok
+          exact Or.inl ⟨hsynr, Or.inl (by rw [hm]; rfl)⟩
+      | due _ _ close_ok =>
+        rw [TcpEffect.close_row_eq] at close_ok
+        rw [← ok_inj close_ok]
         exact Or.inl ⟨hsynr, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-      · have hc' := ok_inj hrtw
-        rw [← hc', ← hs1_eq, hm]
-        exact Or.inl ⟨hsynr, Or.inl hsettled⟩
     | .listen_again (self1 := self1) (clear_ok := hclr) (syn_recv := hsynr) (listen_ok := hlis) .. =>
       dsimp only [result]
       rw [clearFields hclr] at hsynr hlis
       dsimp only at hsynr hlis
-      unfold arrive.Conn.listen_again at hlis
-      obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-      obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-      obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-      obtain ⟨_, -, hlis⟩ := bind_ok_inv hlis
-      simp only [lift, bind_ok] at hlis
-      have hc' := ok_inj hlis
-      rw [← hc']
+      rw [TcpEffect.listen_again_eq] at hlis
+      rw [← ok_inj hlis]
       exact Or.inl ⟨hsynr, Or.inr (Or.inl rfl)⟩
     | .abort_close (self1 := self1) (clear_ok := hclr) (clear_sacked := hr5) (close_ok := hcls) .. =>
       dsimp only [result]
@@ -311,12 +299,8 @@ theorem retransmit_timeout_clears_sack_rfc
       dsimp only at hr5 hcls
       rw [TcpEffect.runs_clear_eq] at hr5
       have hr5' := ok_inj hr5
-      unfold arrive.Conn.close_row at hcls
-      obtain ⟨_, -, hcls⟩ := bind_ok_inv hcls
-      simp only [lift, bind_ok] at hcls
-      obtain ⟨⟨_, _⟩, -, hcls⟩ := bind_ok_inv hcls
-      have hc' := ok_inj hcls
-      rw [← hc', ← hr5']
+      rw [TcpEffect.close_row_eq] at hcls
+      rw [← ok_inj hcls, ← hr5']
       exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
     | .backoff_waiting_first (self1 := self1) (clear_ok := hclr) (no_flight := waiting)
         (backoff_ok := hbwf) .. =>

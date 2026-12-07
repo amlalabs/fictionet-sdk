@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import RttProofs
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.SegOf
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
@@ -883,25 +884,8 @@ theorem tcp_meets_rfc {Secret : Type}
               have h1 := hrec_raw'.2.2.2.1
               rw [← hrec_raw'.2.2.2.2.2.1, hseg_hdr] at h1
               simpa [Slice.length] using h1
-            obtain ⟨sg, hsg⟩ : ∃ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg := by
-              unfold arrive.seg_of
-              have hcast_do : (UScalar.cast .Usize decoded.fields.data_offset).val =
-                  decoded.fields.data_offset.val := by
-                rw [UScalar.cast_val_eq]
-                have hb := decoded.fields.data_offset.hBounds
-                rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hb ⊢; try omega)
-              have hdo4 : 4 * (UScalar.cast .Usize decoded.fields.data_offset).val ≤ UScalar.max .Usize := by
-                rw [usize_max_eq, hcast_do]
-                have := bytes.property; simp only [Slice.length] at h4do; omega
-              obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-                (UScalar.mul_spec (x := 4#usize) (y := UScalar.cast .Usize decoded.fields.data_offset)
-                  (by simpa using hdo4))
-              have hle_b : i1.val ≤ (Slice.len bytes).val := by
-                rw [Slice.len_val, hi1v, hcast_do]; simp; omega
-              obtain ⟨i2, hi2, -⟩ := ok_of_spec
-                (UScalar.sub_spec (x := Slice.len bytes) (y := i1) hle_b)
-              simp only [lift, bind_ok, hi1, hi2]
-              cases decoded.options.timestamps <;> simp [bind_ok]
+            obtain ⟨sg, hsg, -⟩ := TcpEffect.seg_of_exists decoded (Slice.len bytes)
+              (by rw [Slice.len_val]; exact h4do)
             obtain ⟨gseq, gack, gfl, -, -, gtext, -, -⟩ :=
               TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg hsg
             have hseg_seq : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [hseg_hdr, gseq]

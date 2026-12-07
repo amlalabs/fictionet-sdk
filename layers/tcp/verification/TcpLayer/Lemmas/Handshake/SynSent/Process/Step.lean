@@ -28,7 +28,9 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Seq.Reached
 
 /-! # SYN-SENT arrivals carrying a SYN to process: the native host steps
@@ -82,15 +84,13 @@ theorem arrive_syn_sent_zeroMss_bare_spec {B E : Type}
       (do
         let r ← arrive.reset_for seg
         ok (r, { c with owes := true })) := by
-  unfold arrive.Conn.arrive_syn_sent
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noAck, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [synSet, ↓reduceIte]
-  rw [zero, bind_ok]
-  simp only [↓reduceIte]
+  have hna : (seg.flags &&& arrive.ACK) = 0#u8 := by
+    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noAck)
+  have hnr : (seg.flags &&& arrive.RST) = 0#u8 := by
+    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst)
+  have his : (seg.flags &&& arrive.SYN) ≠ 0#u8 := bne_iff_ne.mp synSet
+  rw [TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM (.no_ack hna) hnr his zero]
+  rfl
 
 /-- A `<SYN,ACK>` with an acceptable ACK and no RST that leaves no send room:
 the row is reset (`arrive.Conn.reset`), and the reply is `reset_for` of the
@@ -114,28 +114,25 @@ theorem arrive_syn_sent_zeroMss_synAck_spec {B E : Type}
         let c' ← arrive.Conn.reset bR bM eR eM { c with owes := true }
         let r ← arrive.reset_for seg
         ok (r, c')) := by
-  unfold arrive.Conn.arrive_syn_sent
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [ackSet, ↓reduceIte]
-  rw [lifted, bind_ok]
-  simp only [good, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [synSet, ↓reduceIte]
-  rw [zero, bind_ok]
-  simp only [accepts, ↓reduceIte]
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, not_le, not_lt] at good
+  have hst := TcpEffect.SynSentAckStatus.ack (bne_iff_ne.mp ackSet) lifted good.1 good.2
+  have huna : decide (c.incarnation.send.una < ack) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at accepts
+    exact decide_eq_true accepts.1
+  rw [huna] at hst
+  have hnr : (seg.flags &&& arrive.RST) = 0#u8 := by
+    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst)
+  rw [TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM hst hnr (bne_iff_ne.mp synSet) zero]
+  rfl
 
 /-- `reset_for` of a segment with ACK and no RST: `<SEQ=SEG.ACK><CTL=RST>`. -/
 theorem reset_for_ack_spec (seg : arrive.Seg)
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    arrive.reset_for seg = ok (.Reset seg.ack) := by
-  unfold arrive.reset_for
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [ackSet, ↓reduceIte]
+    arrive.reset_for seg = ok (.Reset seg.ack) :=
+  TcpEffect.reset_for_ack
+    (by by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst))
+    (bne_iff_ne.mp ackSet)
 
 /-- `reset_for` of a segment with neither ACK nor RST is a `ResetAck`
 (`<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`). -/
@@ -144,13 +141,11 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (textBound : sg.text.val < 4294967296) :
     ∃ reply, arrive.reset_for sg = ok (.ResetAck reply) := by
-  unfold arrive.reset_for
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpLayerHas.has_eq, bind_ok]
-  simp only [noAck, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+  have hnr : (sg.flags &&& arrive.RST) = 0#u8 := by
+    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst)
+  have hna : (sg.flags &&& arrive.ACK) = 0#u8 := by
+    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noAck)
   obtain ⟨L, hL, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec sg textBound)
-  rw [hL, bind_ok]
   have hcast : (UScalar.cast UScalarTy.U64 sg.seq).val = sg.seq.val := by
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
     exact Nat.mod_eq_of_lt (by have := sg.seq.hBounds; simp at this; omega)
@@ -166,10 +161,8 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
     omega
   obtain ⟨i2, hi2, _⟩ := ok_of_spec
     (UScalar.add_spec (x := UScalar.cast UScalarTy.U64 sg.seq) (y := L) hadd_le)
-  rw [hi2, bind_ok]
   obtain ⟨i3, hi3, _⟩ := TcpLayerDispatch.seq_wire_spec i2
-  rw [hi3, bind_ok]
-  exact ⟨i3, rfl⟩
+  exact ⟨i3, (TcpEffect.reset_for_effect sg (.ResetAck i3)).mpr (.no_ack hnr hna hL hi2 hi3)⟩
 
 /-! ## The host's quiet front for a SYN-SENT row -/
 

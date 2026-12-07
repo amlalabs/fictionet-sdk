@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.Agree
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,50 +94,15 @@ theorem agree_crossing_frame {B E : Type}
     c'.incarnation.rtt = c.incarnation.rtt ∧
     c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic ∧
     c'.incarnation.resend = c.incarnation.resend := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨ours, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hts, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨s2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨repair, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  have hrc : rc.urgent_signaled = c.incarnation.recv_cold.urgent_signaled ∧
-      rc.consumed = c.incarnation.recv_cold.consumed ∧
-      rc.early_fin = c.incarnation.recv_cold.early_fin := by
-    cases b0
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hts
-      have e := ok_inj hts
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨-, -, -, e4, -⟩ := e
-      subst e4
-      exact ⟨rfl, rfl, rfl⟩
-    · simp only [↓reduceIte] at hts
-      cases stamps with
-      | none =>
-        have e := ok_inj hts
-        simp only [Prod.mk.injEq] at e
-        obtain ⟨-, -, -, e4, -⟩ := e
-        subst e4
-        exact ⟨rfl, rfl, rfl⟩
-      | some p =>
-        obtain ⟨pv, pe⟩ := p
-        have e := ok_inj hts
-        simp only [Prod.mk.injEq] at e
-        obtain ⟨-, -, -, e4, -⟩ := e
-        subst e4
-        exact ⟨rfl, rfl, rfl⟩
-  exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  match (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
+  | .agreed (ts_offer := ts_offer) (refresh_ok := refresh_ok) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
+    have hrc : (TcpEffect.agreeRecvCold c ts_offer stamps).urgent_signaled = c.incarnation.recv_cold.urgent_signaled ∧
+        (TcpEffect.agreeRecvCold c ts_offer stamps).consumed = c.incarnation.recv_cold.consumed ∧
+        (TcpEffect.agreeRecvCold c ts_offer stamps).early_fin = c.incarnation.recv_cold.early_fin := by
+      unfold TcpEffect.agreeRecvCold
+      cases ts_offer <;> cases stamps <;> exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms agree_crossing_frame
 
@@ -399,25 +365,10 @@ theorem agree_resend {B E : Type}
     (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
     (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
     c'.incarnation.resend = c.incarnation.resend := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨ours, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hts, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨s2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨repair, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  rfl
+  cases (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
+  | agreed _ _ _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
+    rfl
 
 /-- The crossing keeps the resend owed: `heard` and `agree` keep it, and the crossing row does
 not write it. -/

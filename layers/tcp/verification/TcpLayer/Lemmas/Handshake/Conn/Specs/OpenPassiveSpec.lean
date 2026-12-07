@@ -40,6 +40,7 @@ import TcpLayer.Effect.User.OpenPassiveRefusal
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Effect.Arrive.ListenAgain
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,10 +140,7 @@ theorem open_passive_spec {B E : Type}
   | Closed =>
     simp only [lift, bind_ok]
     obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
-    rw [hm, bind_ok]
-    unfold arrive.Conn.listen_again
-    simp only [TcpEffect.ring_clear_eq]
-    simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
+    rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq,
       conn.RetransLimits.DEFAULT_eq, hreop_none]

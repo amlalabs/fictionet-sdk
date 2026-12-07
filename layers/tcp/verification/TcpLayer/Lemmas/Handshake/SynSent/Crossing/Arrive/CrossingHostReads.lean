@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Trace
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
+import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.SynTrace
 import TcpLayer.Lemmas.Recoverable.Tags
@@ -89,37 +90,15 @@ theorem agree_crossing_parts {B E : Type}
     (∀ sh, ws = some sh →
       c'.agreed.send_shift = (if sh > 14#u8 then 14#u8 else sh) ∧
       c'.agreed.receive_shift = shift) := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨ours, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨s2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨repair, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  refine ⟨rfl, fun hn => ?_, fun sh hs => ?_⟩
-  · subst hn
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    exact ⟨rfl, rfl⟩
-  · subst hs
-    dsimp only at hws
-    obtain ⟨i4, hi4, hws⟩ := bind_ok_inv hws
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    refine ⟨?_, rfl⟩
-    show i4 = _
-    split at hi4 <;> rename_i hc <;> simp only [hc, ↓reduceIte] <;> exact (ok_inj hi4).symm
+  cases (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
+  | agreed _ _ _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
+    refine ⟨rfl, fun hn => ?_, fun sh hs => ?_⟩
+    · subst hn; exact ⟨rfl, rfl⟩
+    · subst hs
+      unfold TcpEffect.agreePreRefresh TcpEffect.agreeSendShift TcpEffect.agreeReceiveShift
+      dsimp only
+      exact ⟨rfl, rfl⟩
 
 #print axioms agree_crossing_parts
 

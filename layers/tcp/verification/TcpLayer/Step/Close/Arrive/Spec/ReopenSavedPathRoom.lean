@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.ArriveSynSent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -125,47 +126,41 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
     (noAck : arrive.has seg.flags arrive.ACK = ok false)
     (run : arrive.Conn.arrive_syn_sent iR iM eR eM c mss scale sack seg bytes shift = ok (reply, d)) :
     d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
-  unfold arrive.Conn.arrive_syn_sent at run
-  simp only [noAck, bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-  split at run
-  · rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
-  · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-    split at run
-    · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-      split at run
-      · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
-      · obtain ⟨heard, heardRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨agreed', agreeRun', run⟩ := TcpLayerArrive.bind_ok_inv run
-        have hfin' : agreed'.incarnation.recv_cold.early_fin = agreed.incarnation.recv_cold.early_fin := by
-          split at agreeRun' <;> rw [← TcpLayerArrive.ok_inj agreeRun']
-        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨prepared, prepareRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨masked, maskRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
-        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked maskRun
-        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ prepared prepareRun
-        change agreed'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
-        rw [hfin']
-        have retained : agreed.incarnation.recv_cold.early_fin = heard.incarnation.recv_cold.early_fin :=
-          (reopen_agree_settings iR iM eR eM _ agreed mss scale seg.stamps sack shift agreeRun).2
-        exact retained.trans (TcpLayerArrive.heard_ef iR iM eR eM { c with owes := true } heard c.now heardRun)
-    · rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
+  have hno_ack : (seg.flags &&& arrive.ACK) = 0#u8 := by
+    have heq := (TcpLayerHas.has_eq seg.flags arrive.ACK).symm.trans noAck
+    simpa [bne_eq_false_iff_eq] using heq
+  have ack_absurd : TcpEffect.SynSentAckStatus c seg.flags seg.ack true → False := by
+    intro hs
+    suffices h' : ∀ b, TcpEffect.SynSentAckStatus c seg.flags seg.ack b → b = true → False from
+      h' true hs rfl
+    intro b hs hb
+    cases hs with
+    | no_ack => cases hb
+    | ack is_ack _ _ _ => exact is_ack hno_ack
+  match (TcpEffect.arrive_syn_sent_effect iR iM eR eM c mss scale sack seg bytes shift (reply, d)).mp
+      run with
+  | .unacceptable_ack (is_ack := is_ack) .. => exact absurd hno_ack is_ack
+  | .rst_reset (ack_status := ack_status) .. => exact (ack_absurd ack_status).elim
+  | .rst_ignored .. => rfl
+  | .no_syn .. => rfl
+  | .zero_mss_reset (ack_status := ack_status) .. => exact (ack_absurd ack_status).elim
+  | .zero_mss_keep .. => rfl
+  | .established (ack_status := ack_status) .. => exact (ack_absurd ack_status).elim
+  | .established_text (ack_status := ack_status) .. => exact (ack_absurd ack_status).elim
+  | .syn_received (handshake := handshake) (refresh2_ok := refresh2_ok) .. =>
+    match handshake with
+    | .intro (self1 := self1) (self2 := self2)
+        (heard_ok := heard_ok) (agree_ok := agree_ok) (refresh_ok := refresh_ok) .. =>
+      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh2_ok
+      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh_ok
+      have hfin' :
+          (TcpEffect.synSentAfterAgree self1 self2 false).incarnation.recv_cold.early_fin =
+            self2.incarnation.recv_cold.early_fin := by
+        unfold TcpEffect.synSentAfterAgree
+        split <;> rfl
+      exact (hfin'.trans
+        ((reopen_agree_settings iR iM eR eM _ _ mss scale seg.stamps sack shift agree_ok).2)).trans
+        (TcpLayerArrive.heard_ef iR iM eR eM { c with owes := true } self1 c.now heard_ok)
 
 #print axioms arrive_syn_sent_without_ack_early_fin
 #print axioms accept_syn_no_early_fin

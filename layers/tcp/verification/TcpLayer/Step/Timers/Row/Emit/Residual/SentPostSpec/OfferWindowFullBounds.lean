@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Arrive.OfferWindow
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -79,20 +80,15 @@ private theorem offer_window_full_bounds {B E : Type}
       edge'.val - c.incarnation.recv.next.val ≤ 1073741824 ∧
       edge'.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
       edge'.val < seq.LIMIT.val - 1 := by
-  unfold arrive.Conn.offer_window
   obtain ⟨w, hw, hw_room, hw_lim, -⟩ :=
     window_offered_bounds bR bM eR eM lw c hbuf_le hsh hedge_1g hedge_room hnxt_le hedge_lt
-  rw [hw, bind_ok]
   have hsh_lt : c.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.incarnation.agreed.receive_shift hsh_lt)
-  rw [hwsh, bind_ok]
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  rw [hfld, bind_ok]
   obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec fld c.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  rw [hfsh, bind_ok]
   have hpow : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by decide) hsh
   have hf_eq : fld.val = min (w.val >>> c.incarnation.agreed.receive_shift.val) 65535 := by
@@ -129,14 +125,20 @@ private theorem offer_window_full_bounds {B E : Type}
     omega
   obtain ⟨ed, hed, hedv⟩ := ok_of_spec
     (UScalar.add_spec (x := c.incarnation.recv.next) (y := fsh) (by rw [hfsh_eq, hf_eq] at *; omega))
-  rw [hed, bind_ok]
-  simp only [TcpEffect.max64_eq, TcpEffect.greater]
+  have hmax : seq.max64 c.incarnation.recv.edge ed = ok (TcpEffect.greater c.incarnation.recv.edge ed) :=
+    TcpEffect.max64_eq c.incarnation.recv.edge ed
+  have hoff := (TcpEffect.offer_window_effect bR bM eR eM c _).mpr
+    (.offered hw hwsh hfld hfsh hed hmax)
   by_cases hlt : c.incarnation.recv.edge < ed
-  · simp only [hlt, ↓reduceIte, bind_ok]
-    refine ⟨ed, rfl, by scalar_tac, by omega, by omega, by omega, ?_⟩
+  · have hgr : TcpEffect.greater c.incarnation.recv.edge ed = ed := by
+      unfold TcpEffect.greater; simp only [hlt, ↓reduceIte]
+    rw [hgr] at hoff
+    refine ⟨ed, hoff, by scalar_tac, by omega, by omega, by omega, ?_⟩
     rw [hedv, hfsh_eq, hf_eq]; exact hw_lim
-  · simp only [hlt, ↓reduceIte, bind_ok]
-    exact ⟨c.incarnation.recv.edge, rfl, le_rfl, hedge_room, hedge_1g, hedge_sh, hedge_lt⟩
+  · have hgr : TcpEffect.greater c.incarnation.recv.edge ed = c.incarnation.recv.edge := by
+      unfold TcpEffect.greater; simp only [hlt, ↓reduceIte]
+    rw [hgr] at hoff
+    exact ⟨c.incarnation.recv.edge, hoff, le_rfl, hedge_room, hedge_1g, hedge_sh, hedge_lt⟩
 
 end SentPostSpec
 end TcpLayerTopTimersRowEmitResidual

@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.Text.NoText
 
 import TcpLayer.Effect.Arrive.ArriveAckWith

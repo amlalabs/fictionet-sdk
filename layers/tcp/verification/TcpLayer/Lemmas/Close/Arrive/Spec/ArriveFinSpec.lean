@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Arrive.AfterAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,92 +93,63 @@ theorem after_ack_spec (c : conn.Conn B E) :
             reopen := reopenStateNoneVal, incarnation.tw_at_far := false,
             reports := { c.reports with close := .Normal, pending := true } }) ∧
         (c.incarnation.state ≠ .FinWait1 → c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
-  unfold arrive.Conn.after_ack
-  split
-  · rename_i hfin
-    have heta : ({ c with incarnation.send := { c.incarnation.send with fin := conn.Fin.None } } : conn.Conn B E) = c := by rw [← hfin]
-    refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, heta]
-  · rename_i hfin
-    have heta : ({ c with incarnation.send := { c.incarnation.send with fin := conn.Fin.Queued } } : conn.Conn B E) = c := by rw [← hfin]
-    refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, heta]
-  · rename_i at' hfin
-    simp only [bind_ok, uncurry_apply_pair]
+  cases hfin : c.incarnation.send.fin with
+  | None =>
+    have hna : ¬ TcpEffect.FinAcked c := by rintro ⟨_, h, _⟩; rw [hfin] at h; cases h
+    exact ⟨.Go, c, TcpEffect.after_ack_not_acked_eq iR iM eR eM hna,
+      fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
+  | Queued =>
+    have hna : ¬ TcpEffect.FinAcked c := by rintro ⟨_, h, _⟩; rw [hfin] at h; cases h
+    exact ⟨.Go, c, TcpEffect.after_ack_not_acked_eq iR iM eR eM hna,
+      fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
+  | Sent at' =>
     by_cases hgt : c.incarnation.send.una > at'
     · have hgtv : c.incarnation.send.una.val > at'.val := hgt
-      simp only [hgt, decide_true, ↓reduceIte]
-      split
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
-        · refine ⟨.Go, { c with incarnation.state := .FinWait2, changed := true }, ?_,
+      have hack : TcpEffect.FinAcked c := ⟨at', hfin, hgt⟩
+      cases hst : c.incarnation.state with
+      | Closed | Listen | SynSent | SynReceived | Established | FinWait2 | CloseWait | TimeWait =>
+        exact ⟨.Go, c, TcpEffect.after_ack_other_state_eq iR iM eR eM
+            (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h),
+          (fun h => absurd hgtv (by simpa [hfin] using h)),
+          (fun _ => ⟨(fun h => by cases h), (fun h => by cases h),
+            (fun h => by cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
+      | FinWait1 =>
+        cases hid : c.incarnation.idle
+        · have hidle : alive.Conn.idle_on iR iM eR eM (TcpEffect.afterAckFinWait2 c) = ok false := by
+            rw [idle_on_spec]; exact congrArg ok (by rw [TcpEffect.afterAckFinWait2, hid])
+          exact ⟨.Go, { c with incarnation.state := .FinWait2, changed := true },
+            TcpEffect.after_ack_fin_wait_1_idle_off_eq iR iM eR eM hack hst hidle,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
-            (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by rw [hid] at h; cases h)⟩),
-              (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-              (fun h _ _ => absurd hst h)⟩)⟩
-          rw [idle_on_spec]; simp only [hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        · obtain ⟨idl, w, harm, hidlv, hwv⟩ :=
-            arm_idle_general_spec iR iM eR eM { c with incarnation.state := .FinWait2 }
-          refine ⟨.Go, _, ?_,
+            (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by cases h)⟩),
+              (fun h => by cases h), (fun h => by cases h),
+              (fun h _ _ => (h rfl).elim)⟩)⟩
+        · have hidle : alive.Conn.idle_on iR iM eR eM (TcpEffect.afterAckFinWait2 c) = ok true := by
+            rw [idle_on_spec]; exact congrArg ok (by rw [TcpEffect.afterAckFinWait2, hid])
+          obtain ⟨idl, w, harm, hidlv, hwv⟩ :=
+            arm_idle_general_spec iR iM eR eM (TcpEffect.afterAckFinWait2 c)
+          exact ⟨.Go, _,
+            TcpEffect.after_ack_fin_wait_1_idle_on_eq iR iM eR eM hack hst hidle harm,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
-            (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by rw [hid] at h; cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
-              (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-              (fun h _ _ => absurd hst h)⟩)⟩
-          rw [idle_on_spec]
-          have hm_on : (match c.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
-            rw [hid]
-          rw [hm_on, bind_ok]; simp only [↓reduceIte]
-          rw [harm, bind_ok]
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-      · rename_i hst
+            (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
+              (fun h => by cases h), (fun h => by cases h),
+              (fun h _ _ => (h rfl).elim)⟩)⟩
+      | Closing =>
         obtain ⟨tm, htw, htm1, htm2, htm3, htm4, htm5, htm6⟩ := enter_time_wait_spec iR iM eR eM c c.now
-        refine ⟨.Go, _, ?_,
+        exact ⟨.Go, _, TcpEffect.after_ack_closing_eq iR iM eR eM hack hst htw,
           (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h),
+          (fun _ => ⟨(fun h => by cases h),
             (fun _ => ⟨rfl, tm, rfl, htm1, htm2, htm3, htm4, htm5, htm6⟩),
-            (fun h => by rw [hst] at h; cases h), (fun _ h _ => absurd hst h)⟩)⟩
-        rw [htw, bind_ok]
-      · rename_i hst
-        refine ⟨.Drop, _, ?_,
+            (fun h => by cases h), (fun _ h _ => (h rfl).elim)⟩)⟩
+      | LastAck =>
+        exact ⟨.Drop, _, TcpEffect.after_ack_last_ack_eq iR iM eR eM hack hst (close_row_spec iR iM eR eM _),
           (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun _ => ⟨rfl, rfl⟩), (fun _ _ h => absurd hst h)⟩)⟩
-        rw [close_row_spec, bind_ok]
-      · rename_i hst
-        exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
-          (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
-            (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
+          (fun _ => ⟨(fun h => by cases h), (fun h => by cases h),
+            (fun _ => ⟨rfl, rfl⟩), (fun _ _ h => (h rfl).elim)⟩)⟩
     · have hngtv : ¬ (c.incarnation.send.una.val > at'.val) := hgt
-      refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩,
-        fun h => absurd (by simpa [hfin] using h) hngtv⟩
-      simp only [hgt, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have hna : ¬ TcpEffect.FinAcked c := by
+        rintro ⟨_, h, hlt⟩; rw [hfin] at h; cases h; exact hngtv hlt
+      exact ⟨.Go, c, TcpEffect.after_ack_not_acked_eq iR iM eR eM hna,
+        fun _ => ⟨rfl, rfl⟩, fun h => absurd (by simpa [hfin] using h) hngtv⟩
 
 theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧

@@ -21,6 +21,8 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.TextTaken
+import TcpLayer.Effect.Arrive.TextTakenDelayed
 import Library
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Arm
@@ -162,24 +164,21 @@ theorem text_taken_delayed_spec {B E : Type}
           (min c.incarnation.timers.time_wait.val (min ackT.val c.incarnation.timers.idle.val)))) ∧
       (ackT ≠ c.incarnation.timers.ack → c.incarnation.timers.ack = seq.FAR ∧ ackT ≠ seq.FAR ∧
         ackT.val = min (c.now.val + c.settings.ack_delay_ms.val) (seq.FAR.val - 1)) := by
-  unfold arrive.Conn.text_taken_delayed
   have hfar := seq.FAR_val_max
-  have hge : (1#u64).val ≤ seq.FAR.val := by rw [hfar]; scalar_tac
-  obtain ⟨f1, hf1, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) hge)
-  rw [hf1, bind_ok]
-  by_cases hnow : c.now >= f1
-  · simp only [hnow, ↓reduceIte]
-    exact ⟨true, c.incarnation.timers.ack, c.incarnation.timers.wake, rfl, fun _ => rfl, Or.inl rfl, id, fun h => absurd rfl h⟩
-  · simp only [hnow, ↓reduceIte]
+  by_cases hnow : seq.FAR.val - 1 ≤ c.now.val
+  · exact ⟨true, c.incarnation.timers.ack, c.incarnation.timers.wake,
+      (TcpEffect.text_taken_delayed_effect bR bM eR eM c _).mpr (.near_far hnow),
+      fun _ => rfl, Or.inl rfl, id, fun h => absurd rfl h⟩
+  · have hbelow : c.now.val < seq.FAR.val - 1 := Nat.lt_of_not_le hnow
     by_cases hack : c.incarnation.timers.ack = seq.FAR
-    · simp only [hack, ↓reduceIte]
-      obtain ⟨at_, hat_, hat_ne, hat_v⟩ := seq_arm_spec c.now c.settings.ack_delay_ms
-      rw [hat_, bind_ok]
+    · obtain ⟨at_, hat_, hat_ne, hat_v⟩ := seq_arm_spec c.now c.settings.ack_delay_ms
       obtain ⟨w, hw, hw_v⟩ := set_ack_spec bR bM eR eM c at_
-      rw [hw]
-      exact ⟨c.incarnation.ack_owed, at_, w, rfl, id, Or.inr hat_ne, fun _ => hw_v, fun _ => ⟨trivial, hat_ne, hat_v⟩⟩
-    · simp only [hack, ↓reduceIte]
-      exact ⟨c.incarnation.ack_owed, c.incarnation.timers.ack, c.incarnation.timers.wake, rfl, id, Or.inr hack, id, fun h => absurd rfl h⟩
+      exact ⟨c.incarnation.ack_owed, at_, w,
+        (TcpEffect.text_taken_delayed_effect bR bM eR eM c _).mpr (.arm hbelow hack hat_ hw),
+        id, Or.inr hat_ne, fun _ => hw_v, fun _ => ⟨hack, hat_ne, hat_v⟩⟩
+    · exact ⟨c.incarnation.ack_owed, c.incarnation.timers.ack, c.incarnation.timers.wake,
+        (TcpEffect.text_taken_delayed_effect bR bM eR eM c _).mpr (.already_armed hbelow hack),
+        id, Or.inr hack, id, fun h => absurd rfl h⟩
 
 theorem text_taken_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -200,19 +199,25 @@ theorem text_taken_spec {B E : Type}
           (min c.incarnation.timers.time_wait.val (min ackT.val c.incarnation.timers.idle.val)))) ∧
       (ackT ≠ c.incarnation.timers.ack → c.incarnation.timers.ack = seq.FAR ∧ ackT ≠ seq.FAR ∧
         ackT.val = min (c.now.val + c.settings.ack_delay_ms.val) (seq.FAR.val - 1)) := by
-  unfold arrive.Conn.text_taken
-  simp only [lift, bind_ok]
-  let i := core.num.U8.saturating_add c.incarnation.recv.unacknowledged 1#u8
-  have hi_v : i.val = min (c.incarnation.recv.unacknowledged.val + 1) U8.max := sat_add_u8_val c.incarnation.recv.unacknowledged 1#u8
-  by_cases himm : ((c.settings.ack_delay_ms = 0#u64) || (i >= 2#u8)) = true
-  · dsimp only [i] at himm
-    simp only [himm, ↓reduceIte]
-    exact ⟨true, i, c.incarnation.timers.ack, c.incarnation.timers.wake, rfl, hi_v, fun _ => rfl, Or.inl rfl, id,
+  let i := TcpEffect.textTakenUnacked c
+  have hi_v : i.val = min (c.incarnation.recv.unacknowledged.val + 1) U8.max :=
+    sat_add_u8_val c.incarnation.recv.unacknowledged 1#u8
+  have hfar := seq.FAR_val_max
+  by_cases himm : c.settings.ack_delay_ms = 0#u64 ∨ 2 ≤ i.val ∨ seq.FAR.val - 1 ≤ c.now.val
+  · exact ⟨true, i, c.incarnation.timers.ack, c.incarnation.timers.wake,
+      TcpEffect.text_taken_immediate_eq bR bM eR eM himm, hi_v, fun _ => rfl, Or.inl rfl, id,
       fun h => absurd rfl h⟩
-  · dsimp only [i] at himm
-    simp only [himm, ↓reduceIte]
-    obtain ⟨ao, ackT, w, hd, hao, hdue, hw, hack⟩ :=
-      text_taken_delayed_spec bR bM eR eM { c with incarnation.recv := { c.incarnation.recv with unacknowledged := i } }
-    exact ⟨ao, i, ackT, w, hd, hi_v, hao, hdue, hw, hack⟩
+  · push Not at himm
+    obtain ⟨hdelay, hfirst, hbelow⟩ := himm
+    by_cases hack : c.incarnation.timers.ack = seq.FAR
+    · refine ⟨c.incarnation.ack_owed, i, TcpEffect.textTakenArm c.now c.settings.ack_delay_ms,
+        TcpEffect.wakeOf { c.incarnation.timers with ack := TcpEffect.textTakenArm c.now c.settings.ack_delay_ms },
+        TcpEffect.text_taken_arm_eq bR bM eR eM hdelay hfirst hbelow hack, hi_v, id,
+        Or.inr (TcpEffect.textTakenArm_ne_far _ _), fun _ => ?_, fun _ => ⟨hack,
+          TcpEffect.textTakenArm_ne_far _ _, TcpEffect.textTakenArm_val _ _⟩⟩
+      simp only [TcpEffect.wakeOf, TcpEffect.lesser_val, Nat.min_assoc]
+    · exact ⟨c.incarnation.ack_owed, i, c.incarnation.timers.ack, c.incarnation.timers.wake,
+        TcpEffect.text_taken_keep_timer_eq bR bM eR eM hdelay hfirst hbelow hack, hi_v, id,
+        Or.inr hack, id, fun h => absurd rfl h⟩
 
 end TcpLayerTopHandshakeSynRecvSpecs

@@ -19,6 +19,9 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.SynAcked
+import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.Agree
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,31 +127,30 @@ theorem syn_acked_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.syn_acked iR iM eR eM c sg = ok c') : Kept c c' := by
-  unfold arrive.Conn.syn_acked at h
-  obtain ⟨t, _, h⟩ := bind_ok_inv h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨s1b, hs1b, h⟩ := bind_ok_inv h
-  obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  have p1 : Kept c s1 := by
-    refine Kept.trans ?_ (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1)
-    kept_rfl
-  have p1b : Kept s1 s1b := by
-    refine Kept.trans ?_ (refresh_kept iR iM eR eM _ s1b hs1b)
-    kept_rfl
-  have p2 : Kept s1b s2 := by
-    split at hs2
-    · exact set_retransmit_kept iR iM eR eM _ s2 _ hs2
-    · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
-      obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
-      refine Kept.trans ?_ (set_retransmit_kept iR iM eR eM _ s2 _ hs2)
-      kept_rfl
-  have p3 : Kept s2 c' := by
-    split at h
-    · exact arm_idle_kept iR iM eR eM s2 c' h
-    · rw [← ok_inj h]; kept_rfl
-  exact p1.trans (p1b.trans (p2.trans p3))
+  have idleKept {s3 : conn.Conn B E} (hidle : TcpEffect.SynAckedIdle iR iM eR eM s3 c') :
+      Kept s3 c' := by
+    match hidle with
+    | .on (arm_ok := harm) .. => exact arm_idle_kept iR iM eR eM s3 c' harm
+    | .off .. => kept_rfl
+  rw [TcpEffect.syn_acked_effect] at h
+  match h with
+  | .drained (self1 := s1) (self2 := s1b) (self3 := s2)
+      (sample_ok := hs1) (refresh_ok := hs1b) (retransmit_ok := hs2) (idle := hidle) .. =>
+    have p1 : Kept c s1 :=
+      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1)
+    have p1b : Kept s1 s1b :=
+      Kept.trans (by kept_rfl) (refresh_kept iR iM eR eM _ s1b hs1b)
+    have p2 : Kept s1b s2 := set_retransmit_kept iR iM eR eM s1b s2 _ hs2
+    exact p1.trans (p1b.trans (p2.trans (idleKept hidle)))
+  | .armed (self1 := s1) (self2 := s1b) (self3 := s2)
+      (sample_ok := hs1) (refresh_ok := hs1b) (retransmit_ok := hs2) (idle := hidle) .. =>
+    have p1 : Kept c s1 :=
+      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1)
+    have p1b : Kept s1 s1b :=
+      Kept.trans (by kept_rfl) (refresh_kept iR iM eR eM _ s1b hs1b)
+    have p2 : Kept s1b s2 :=
+      Kept.trans (by kept_rfl) (set_retransmit_kept iR iM eR eM _ s2 _ hs2)
+    exact p1.trans (p1b.trans (p2.trans (idleKept hidle)))
 
 /-- `arrive.Conn.offer_window` sets only the receive edge. -/
 theorem offer_window_shape {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -157,14 +159,9 @@ theorem offer_window_shape {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : arrive.Conn.offer_window iR iM eR eM c = ok c') :
     ∃ edge : U64, c' = { c with incarnation :=
       { c.incarnation with recv := { c.incarnation.recv with edge := edge } } } := by
-  unfold arrive.Conn.offer_window at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  exact ⟨_, (ok_inj h).symm⟩
+  rw [TcpEffect.offer_window_effect] at h
+  cases h
+  exact ⟨_, rfl⟩
 
 /-! ## The run exists -/
 
@@ -197,21 +194,10 @@ theorem agree_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (sack_perm : fictionet_proto_tcp.segment.Permitted) (shift : U8)
     (h : arrive.Conn.agree iR iM eR eM c mss ws stamps sack_perm shift = ok c') :
     c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' h
-  exact ⟨rfl, rfl⟩
+  rw [TcpEffect.agree_effect] at h
+  match h with
+  | .agreed (refresh_ok := href) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' href
+    exact ⟨rfl, rfl⟩
 
 end TcpLayerTopHandshakeSynSentEstRow

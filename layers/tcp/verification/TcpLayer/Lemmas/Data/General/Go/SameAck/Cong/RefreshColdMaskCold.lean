@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Congestion.DuplicateAck
 import TcpLayer.Effect.Congestion.CubicDuplicateAck
 import TcpLayer.Effect.Congestion.CubicOnLoss
+import TcpLayer.Effect.Arrive.CapSuccessiveLoss
+import TcpLayer.Effect.Arrive.SackRecovery
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -647,37 +649,13 @@ theorem cap_successive_loss_keep {x d : conn.Conn B E} {una pc ps : U64}
     d.congestion.duplicate_acks = x.congestion.duplicate_acks ∧
       d.congestion.round_end = x.congestion.round_end ∧ d.send_cold = x.send_cold ∧
       d.congestion.recovery = x.congestion.recovery ∧ d.cc = x.cc := by
-  unfold arrive.Conn.cap_successive_loss at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  cases (TcpEffect.cap_successive_loss_effect iR iM eR eM x una pc ps d).mp h <;>
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sack_recovery_sent {x d : conn.Conn B E}
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) :
     d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent := by
-  unfold arrive.Conn.sack_recovery at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨cg, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [← ok_inj h]
-  · split at h
-    · rw [← ok_inj h]
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        split at h
-        · rw [← ok_inj h]
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]
+  cases (TcpEffect.sack_recovery_effect iR iM eR eM x d).mp h <;> rfl
 
 end AckFirst
 end TcpLayerTopDataGeneralGoSameAckCong

@@ -22,6 +22,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartKeeping
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.SegOf
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
@@ -69,7 +70,7 @@ theorem ends_of_spec (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
   cases net <;> exact ⟨_, rfl, rfl, rfl, rfl⟩
 
 theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (len : Usize)
-    (hdo : decoded.fields.data_offset.val ≤ 15)
+    (_hdo : decoded.fields.data_offset.val ≤ 15)
     (hlen : 4 * decoded.fields.data_offset.val ≤ len.val) :
     ∃ sg, arrive.seg_of decoded len = ok sg ∧
       sg.seq = decoded.fields.sequence ∧
@@ -80,27 +81,16 @@ theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (len : Usize
       sg.«at».val = 4 * decoded.fields.data_offset.val ∧
       sg.text.val = len.val - 4 * decoded.fields.data_offset.val ∧
       sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo)) := by
-  unfold arrive.seg_of
-  have hcast : (UScalar.cast .Usize decoded.fields.data_offset).val = decoded.fields.data_offset.val := by
-    rw [UScalar.cast_val_eq]
-    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; omega)
-  have h40 : 60 ≤ Usize.max := by
-    rw [Usize.max_def]
-    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
-  obtain ⟨at_, hat_, hat_v⟩ := ok_of_spec (UScalar.mul_spec (x := 4#usize)
-    (y := UScalar.cast .Usize decoded.fields.data_offset)
-    (by rw [usize_max_eq, hcast]; simp; omega))
-  have hat_eq : at_.val = 4 * decoded.fields.data_offset.val := by simpa [hcast] using hat_v
-  obtain ⟨txt, htxt, htxtv⟩ := ok_of_spec (UScalar.sub_spec (x := len) (y := at_) (by omega))
-  simp only [lift, bind_ok]
-  rw [hat_, bind_ok]
-  cases decoded.options.timestamps with
-  | none =>
-    simp only [bind_ok, htxt]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_eq, by rw [htxtv.1, hat_eq], rfl⟩
-  | some t =>
-    simp only [bind_ok, htxt]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_eq, by rw [htxtv.1, hat_eq], rfl⟩
+  obtain ⟨sg, hrun, heff⟩ := TcpEffect.seg_of_exists decoded len hlen
+  have hat_eq := heff.out_at_val
+  have htxt_eq := heff.out_text_val
+  have hstamps : TcpEffect.segStamps decoded.options =
+      decoded.options.timestamps.map (fun t => (t.value, t.echo)) := by
+    unfold TcpEffect.segStamps
+    cases decoded.options.timestamps <;> rfl
+  cases heff with
+  | mk mul_ok sub_ok =>
+    exact ⟨_, hrun, rfl, rfl, rfl, rfl, rfl, hat_eq, htxt_eq.2, hstamps⟩
 
 /-! ## Datagram & ICMP slice `*_spec` helpers -/
 

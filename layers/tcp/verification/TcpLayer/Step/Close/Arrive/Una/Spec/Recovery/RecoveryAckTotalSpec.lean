@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Recovery.FinishFastRecoveryTotal
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Effect.Arrive.RecoveryAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,6 @@ theorem recovery_ack_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B
       sc.rxt = c.incarnation.send_cold.rxt ∧ sc.path_mss = c.incarnation.send_cold.path_mss ∧
       sc.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧ sc.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
       sc.ts_offset = c.incarnation.send_cold.ts_offset := by
-  unfold arrive.Conn.recovery_ack
   obtain ⟨ep_s, hep⟩ := ep_round_ack_total iR iM eR eM c ack
   obtain ⟨cg1, hcg1, hm1, hrec1, _⟩ := TcpLayerTopCloseArriveCcSpec.recovery_ack_total_spec c.incarnation.congestion acked ack
   let c1 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.send_cold := { c.incarnation.send_cold with ep_seg_sent := ep_s } }
@@ -81,7 +81,6 @@ theorem recovery_ack_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B
   let self1 : conn.Conn B E := { c1 with
     incarnation.resend := rs, incarnation.congestion := { cg1 with cwnd := cw' },
     incarnation.karn := { c.incarnation.karn with active := ka }, incarnation.send_cold := sc1 }
-  rw [hep, bind_ok, hcg1, bind_ok, hra, bind_ok]
   by_cases hgt : ack > c.incarnation.congestion.recover
   · obtain ⟨windowEnd, finished⟩ := finish_fast_recovery_total iR iM eR eM self1 ack
     let c2 : conn.Conn B E := { self1 with
@@ -96,14 +95,13 @@ theorem recovery_ack_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B
       c2.incarnation.send_cold, ?_,
       ⟨by rw [hm1]; exact hwf.1, by rw [hrec1]; exact hwf.2.1, by rw [hrec1]; exact hwf.2.2⟩,
       hdef, hu, hua, hrxt, hpm, htba, htb, hto⟩
-    simp only [hgt, ↓reduceIte]
-    change Std.bind (arrive.Conn.finish_fast_recovery iR iM eR eM self1 ack) _ = _
-    rw [finished, bind_ok]
-    exact hcm
+    exact (TcpEffect.recovery_ack_effect iR iM eR eM c acked ack _).mpr
+      (.exited hep hcg1 hra hgt finished hcm)
   · refine ⟨c.incarnation.cold_mask, rs, { cg1 with cwnd := cw' }, ka, sc1, ?_,
       ⟨by rw [hm1]; exact hwf.1, by rw [hrec1]; exact hwf.2.1, by rw [hrec1]; exact hwf.2.2⟩,
       rfl, hu, hua, hrxt, hpm, htba, htb, hto⟩
-    simp only [hgt, ↓reduceIte, self1, c1]
+    exact (TcpEffect.recovery_ack_effect iR iM eR eM c acked ack _).mpr
+      (.stayed hep hcg1 hra (Nat.le_of_not_lt hgt))
 
 end ConnUna
 end TcpLayerTopCloseArriveUnaSpec

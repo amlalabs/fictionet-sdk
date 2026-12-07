@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Arrive.AckBeforeSynAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -112,11 +113,11 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
   · exact ⟨_, _, .noAck checks accepted hsyn hack⟩
   cases hunsent : r.unsent
   swap
-  · obtain ⟨reply, row, run⟩ : ∃ reply row,
-        arrive.Conn.ack_before_syn_ack iR iM eR eM c seg.ack = ok (reply, row) := by
-      unfold arrive.Conn.ack_before_syn_ack
-      split <;> exact ⟨_, _, rfl⟩
-    exact ⟨_, _, .beforeSynAck checks accepted hsyn hack hunsent run⟩
+  · by_cases hz : seg.ack = 0#u32
+    · exact ⟨_, _, .beforeSynAck checks accepted hsyn hack hunsent
+        (TcpEffect.ack_before_syn_ack_zero_eq iR iM eR eM c hz)⟩
+    · exact ⟨_, _, .beforeSynAck checks accepted hsyn hack hunsent
+        (TcpEffect.ack_before_syn_ack_nonzero_eq iR iM eR eM c hz)⟩
   obtain ⟨step, ackRow, run, onGo⟩ := ack
   cases step with
   | Drop => exact ⟨_, _, .stopped checks accepted hsyn hack hunsent run (fun go => by cases go)⟩

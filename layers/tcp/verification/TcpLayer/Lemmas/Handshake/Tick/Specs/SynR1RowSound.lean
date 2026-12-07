@@ -36,6 +36,8 @@ import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Output.BackoffWaitingFirst
 import TcpLayer.Effect.Output.RetransmitTimeout
+import TcpLayer.Effect.Arrive.CloseRow
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,7 +396,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           (TcpEffect.runs_clear_eq eR eM self1.sacked) ?_)
       rw [haged, hrep]
       dsimp only [R1x]
-      unfold arrive.Conn.close_row
+      rw [TcpEffect.close_row_eq]
       simp only [lift, bind_ok, hrst', uncurry_apply_pair, reopenState_NONE_lit]
       rfl
     rcases hsyn' with hss | hsr
@@ -437,8 +439,19 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           (.restore_time_wait hcl (by rw [hsince]; exact hel) hr2exp hsr htw.1
             (by rewrite [conn.ReopenState.has_saved_eq]; simp only [self1, hsaved]) ?_)
         rw [haged]
-        unfold arrive.Conn.restore_time_wait_at
-        exact bind_ok_congr hrtw hpost
+        let restored := { TcpLayerTopTimersTickRto.timeWaitRestoreRow R1x saved with
+          incarnation.cold_mask := mask, changed := true }
+        cases hb4' : b4
+        · rw [hb4'] at hb4
+          have hkept : arrive.Conn.restore_time_wait_at bR bM eR eM R1x now = ok restored :=
+            (TcpEffect.restore_time_wait_at_effect bR bM eR eM R1x now restored).mpr (.keep hrtw hb4)
+          simp only [hb4, bind_ok, Bool.false_eq_true, ↓reduceIte] at hpost
+          rw [← ok_inj hpost]
+          exact hkept
+        · rw [hb4'] at hb4
+          simp only [hb4, bind_ok, ↓reduceIte] at hpost
+          exact (TcpEffect.restore_time_wait_at_effect bR bM eR eM R1x now c').mpr
+            (.due hrtw hb4 hpost)
       · by_cases hop : c.incarnation.opened = .Passive
         · obtain ⟨_, row', -, hla, -⟩ := listen_again_spec bR bM eR eM R1x
           refine ⟨row', ?_, fun _ => ⟨(fun _ h1 h2 => absurd ⟨h1, h2⟩ htw), (fun _ _ _ => hla),

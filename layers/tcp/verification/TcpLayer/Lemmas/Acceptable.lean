@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpProtoSpec
 import TcpSerialEquivalence
+import TcpLayer.Effect.Arrive.Acceptable
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.InWindow
 import TcpLayer.Effect.Seq.LiftSeq
@@ -225,46 +226,49 @@ theorem acceptable_spec (next window : U64) (sequence : U32) (len : U64)
     (hW : window.val ≤ 1073741824) (hL : len.val < 1073741824) :
     arrive.acceptable next window sequence len ⦃ b =>
       b = layerOk next.val window.val sequence.val len.val ⦄ := by
-  unfold arrive.acceptable
-  step with lift_seq_spec as ⟨p, hp⟩
+  obtain ⟨p, hlift, hp⟩ := ok_of_spec (lift_seq_spec next sequence hB2)
   have hs := sequence.hBounds
   have hpl : p.val < 2 ^ 62 + 4294967296 := by
     rw [hp]; unfold lifted dist; split <;> omega
-  split
-  · rename_i h0
-    have hl0 : len.val = 0 := by scalar_tac
-    split
-    · rename_i hw0
-      have hw : window.val = 0 := by scalar_tac
-      simp only [WP.spec_ok]
+  by_cases h0 : len = 0#u64
+  · have hl0 : len.val = 0 := by scalar_tac
+    by_cases hw0 : window = 0#u64
+    · have hw : window.val = 0 := by scalar_tac
+      have hrun := (TcpEffect.acceptable_effect next window sequence len (decide (p = next))).mpr
+        (.zero_closed hlift h0 hw0)
+      rw [hrun, WP.spec_ok]
       unfold layerOk
       simp only [hl0, hw, ↓reduceIte, ← hp]
       rw [decide_eq_decide]
-      constructor
-      · intro e; rw [e]
-      · intro e; exact UScalar.eq_of_val_eq e
-    · rename_i hw0
-      have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
-      step with in_window_spec as ⟨b, hb⟩
+      exact ⟨fun e => by rw [e], fun e => UScalar.eq_of_val_eq e⟩
+    · have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
+      obtain ⟨b, hinw, hb⟩ := ok_of_spec (in_window_spec next window p (by omega))
+      have hrun := (TcpEffect.acceptable_effect next window sequence len b).mpr
+        (.zero_open hlift h0 hw0 hinw)
+      rw [hrun, WP.spec_ok]
       unfold layerOk
       simp only [hl0, hw, ↓reduceIte, ← hp, hb]
-  · rename_i h0
-    have hl0 : len.val ≠ 0 := by intro e; exact h0 (by scalar_tac)
-    split
-    · rename_i hw0
-      have hw : window.val = 0 := by scalar_tac
-      simp only [WP.spec_ok]
+  · have hl0 : len.val ≠ 0 := by intro e; exact h0 (by scalar_tac)
+    by_cases hw0 : window = 0#u64
+    · have hw : window.val = 0 := by scalar_tac
+      have hrun := (TcpEffect.acceptable_effect next window sequence len false).mpr
+        (.nonempty_closed hlift h0 hw0)
+      rw [hrun, WP.spec_ok]
       unfold layerOk
       simp [hl0, hw]
-    · rename_i hw0
-      have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
-      step with in_window_spec as ⟨b, hb⟩
-      step*
-      step with in_window_spec as ⟨b1, hb1⟩
+    · have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
+      obtain ⟨b, hinw, hb⟩ := ok_of_spec (in_window_spec next window p (by omega))
+      obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := p) (y := len) (by scalar_tac))
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.sub_spec (x := i) (y := 1#u64) (by scalar_tac))
+      obtain ⟨b1, hinw1, hb1⟩ := ok_of_spec (in_window_spec next window i1 (by omega))
+      have hrun := (TcpEffect.acceptable_effect next window sequence len (b || b1)).mpr
+        (.nonempty_open hlift h0 hw0 hinw hi hi1 hinw1)
+      rw [hrun, WP.spec_ok]
       unfold layerOk
       simp only [hl0, hw, ↓reduceIte, ← hp, hb, hb1]
-      have hi1 : i1.val = p.val + len.val - 1 := by omega
-      rw [hi1]
+      have h1 : (1#u64).val = 1 := rfl
+      have hval : i1.val = p.val + len.val - 1 := by omega
+      rw [hval]
 
 /-! ## The top theorem -/
 

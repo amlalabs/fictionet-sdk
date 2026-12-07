@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Arrive.SegOf
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.MatchesPeer
@@ -147,29 +148,18 @@ theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Sli
       seg.at.val = 4 * decoded.fields.data_offset.val ∧
       seg.text.val = bytes.length - 4 * decoded.fields.data_offset.val ∧
       seg.stamps = (match decoded.options.timestamps with | none => none | some t => some (t.value, t.echo)) := by
-  have hnb32 : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
-    rcases System.Platform.numBits_eq with h | h
-    · rw [h]
-    · rw [h]; decide
-  have hdo_cast : (UScalar.cast .Usize decoded.fields.data_offset).val = decoded.fields.data_offset.val := by
-    rw [UScalar.cast_val_eq]
-    have hb := decoded.fields.data_offset.hBounds; change decoded.fields.data_offset.val < 2 ^ 8 at hb
-    exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using (by omega : decoded.fields.data_offset.val < 2 ^ System.Platform.numBits))
-  have hmul_le : 4 * (UScalar.cast .Usize decoded.fields.data_offset).val ≤ Usize.max := by
-    have hb := decoded.fields.data_offset.hBounds; change decoded.fields.data_offset.val < 2 ^ 8 at hb
-    rw [Usize.max_def]
-    rcases System.Platform.numBits_eq with h | h <;> (simp [Usize.numBits, h]; omega)
-  obtain ⟨atU, hatU, hatUv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#usize)
-    (y := UScalar.cast .Usize decoded.fields.data_offset) (by rw [usize_max_eq]; simp; omega))
-  have hat_val : atU.val = 4 * decoded.fields.data_offset.val := by rw [hatUv, hdo_cast]; simp
-  obtain ⟨txtU, htxtU, htxtUv, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := atU)
-    (by rw [Slice.len_val, hat_val]; exact h4do))
-  have htxt_val : txtU.val = bytes.length - 4 * decoded.fields.data_offset.val := by
-    rw [htxtUv, Slice.len_val, hat_val]
-  unfold arrive.seg_of
-  rw [lift, bind_ok, hatU, bind_ok]
-  cases hts : decoded.options.timestamps <;>
-    (simp only [bind_ok, htxtU]; exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_val, htxt_val, rfl⟩)
+  obtain ⟨seg, hrun, heff⟩ :=
+    TcpEffect.seg_of_exists decoded (Slice.len bytes) (by rw [Slice.len_val]; exact h4do)
+  have hat_val := heff.out_at_val
+  have htxt_val := heff.out_text_val
+  rw [Slice.len_val] at htxt_val
+  have hstamps : TcpEffect.segStamps decoded.options =
+      (match decoded.options.timestamps with | none => none | some t => some (t.value, t.echo)) := by
+    unfold TcpEffect.segStamps
+    cases decoded.options.timestamps <;> rfl
+  cases heff with
+  | mk mul_ok sub_ok =>
+    exact ⟨_, hrun, rfl, rfl, rfl, rfl, rfl, hat_val, htxt_val.2, hstamps⟩
 
 variable {M Bf Rn Rw Ow : Type}
 

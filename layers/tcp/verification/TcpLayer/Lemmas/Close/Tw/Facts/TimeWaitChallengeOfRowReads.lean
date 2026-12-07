@@ -51,6 +51,9 @@ import TcpLayer.Effect.Conn.IncarnationEmpty
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Conn.ResetClosedInPlace
 
+import TcpLayer.Effect.Arrive.Agree
+import TcpLayer.Effect.Arrive.OfferWindow
+
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -530,24 +533,12 @@ theorem agree_tw_challenge_facts {B E : Type}
     c'.reopen = c.reopen ∧
     c'.incarnation.challenge = c.incarnation.challenge ∧
     c'.now = c.now := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, hm, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
-  rw [hm] at h
-  obtain rfl := ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  match (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack_perm offered_shift c').mp h with
+  | .agreed (refresh_ok := hrf) .. =>
+    obtain ⟨_, hm, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+    rw [hm] at hrf
+    obtain rfl := ok_inj hrf
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Helper: `arrive.Conn.offer_syn_window` preserves `state`, `probes_unanswered`,
 `ecn`, `reopen`, `challenge`, and `now`. -/
@@ -578,14 +569,8 @@ theorem offer_window_tw_challenge_facts {B E : Type}
     c'.reopen = c.reopen ∧
     c'.incarnation.challenge = c.incarnation.challenge ∧
     c'.now = c.now := by
-  unfold arrive.Conn.offer_window at h; simp only [TcpEffect.max64_eq, TcpEffect.greater] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> simp only [bind_ok] at h <;>
-    (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  match (TcpEffect.offer_window_effect bR bM eR eM c c').mp h with
+  | .offered .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `user.Conn.open_active` preserves `RowTwFacts`. -/
 theorem RowTwFacts.of_open_active {B E : Type}

@@ -32,6 +32,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Effect.Arrive.SynAcked
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -207,23 +208,18 @@ theorem syn_acked_initial_count_spec {B E : Type}
             incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample
             incarnation.karn := sampledKarn
             incarnation.congestion := c'.congestion } := by
-  unfold arrive.Conn.syn_acked
   obtain ⟨rtt1, hbd, hbdv⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.rtt)
-  rw [hbd, bind_ok]
   have hrb1 : (RttProofs.tcp rtt1).Bounded := by
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.rtt) hbnd
   obtain ⟨rtt2, minRtt, karn2, r, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una hvalid hrb1
-  rw [hs1, bind_ok]
-  rw [show ∀ x : U8, lift x = ok x from fun _ => rfl, bind_ok]
-  let pre : conn.Conn B E :=
+  let self1 : conn.Conn B E :=
     { c with
       incarnation.rtt := rtt2
       incarnation.min_rtt_sample := minRtt
       incarnation.karn := karn2
-      incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max r
-      incarnation.cold_mask := c.cold_mask ||| conn.COLD_IW
-      incarnation.retrans := { c.retrans with probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } }
+      incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max r }
+  let pre : conn.Conn B E := TcpEffect.synAckedPreRefresh self1
   obtain ⟨m, hm, hcd_m, hiw_m⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_stored_bits bR bM eR eM pre
   have iwSet : (m.val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
@@ -234,19 +230,12 @@ theorem syn_acked_initial_count_spec {B E : Type}
     intro bit
     simp only [Nat.testBit_and, Nat.testBit_or]
     cases conn.COLD_IW.val.testBit bit <;> simp
-  dsimp only [pre] at hm
-  rw [hm, bind_ok]
   let c1 : conn.Conn B E := { pre with incarnation.cold_mask := m }
+  have hcd1 : (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    exact hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask))
   have hstep2 : ∃ c2 : conn.Conn B E,
-      (if c1.send.una >= c1.send.max then
-        conn.Conn.set_retransmit bR bM eR eM c1 seq.FAR
-      else do
-        let i ← conn.Conn.rto_ms bR bM eR eM
-          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
-        let at' ← lift (core.num.U64.saturating_add c1.now i)
-        conn.Conn.set_retransmit bR bM eR eM
-          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } } at')
-      = ok c2 ∧
+      (∀ {out : conn.Conn B E}, TcpEffect.SynAckedIdle bR bM eR eM c2 out →
+        arrive.Conn.syn_acked bR bM eR eM c seg = ok out) ∧
       c2.state = c.state ∧ c2.generation = c.generation ∧ c2.ends = c.ends ∧ c2.bound = c.bound ∧
       c2.opened = c.opened ∧ c2.reopen = c.reopen ∧ c2.send = c.send ∧ c2.recv = c.recv ∧
       c2.agreed = c.agreed ∧
@@ -268,50 +257,52 @@ theorem syn_acked_initial_count_spec {B E : Type}
       c2.send_cold.iw_sent = c.send_cold.iw_sent ∧
       c2.incarnation.min_rtt_sample = minRtt := by
     by_cases hge : c1.send.una >= c1.send.max
-    · simp only [hge, ↓reduceIte]
-      obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM c1 seq.FAR
-      rw [hw]
-      refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl,
+    · obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM c1 seq.FAR
+      refine ⟨{ c1 with incarnation.timers := { c1.timers with retransmit := seq.FAR, wake := w } },
+        fun hidle => TcpEffect.syn_acked_drained_eq bR bM eR eM hbd hs1 hm hge hw hidle,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, hcd1, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl,
         fun hlt => by
           change c.send.max.val ≤ c.send.una.val at hge
           exact (Nat.not_le_of_gt hlt hge).elim, hwv, iwSet, rfl, rfl⟩
-    · simp only [hge, ↓reduceIte]
-      obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM
-        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
-      rw [hrto, bind_ok]
-      simp only [lift, bind_ok]
+    · obtain ⟨rto, hrto, hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM
+        (TcpEffect.synAckedWithRetrySince c1)
       let at' := core.num.U64.saturating_add c1.now rto
       have hatv : at'.val = min (c.now.val + rto.val) U64.max := sat_add_val c.now rto
       obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM
-        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } } at'
-      rw [hw]
-      refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl,
+        (TcpEffect.synAckedWithRetrySince c1) at'
+      refine ⟨{ TcpEffect.synAckedWithRetrySince c1 with
+          incarnation.timers := { (TcpEffect.synAckedWithRetrySince c1).timers with
+            retransmit := at', wake := w } },
+        fun hidle => TcpEffect.syn_acked_armed_eq bR bM eR eM hbd hs1 hm (Nat.lt_of_not_le hge) hrto hw hidle,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, hcd1, rfl, rfl, rfl, rfl, rfl, rfl,
         fun h => by
           change ¬ c.send.max.val ≤ c.send.una.val at hge
           exact (hge h).elim, fun _ => by rw [hatv, hrtov]; rfl, hwv, iwSet, rfl, rfl⟩
-  obtain ⟨c2, hc2, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
+  obtain ⟨c2, hsyn, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
     h2_rc, h2_rtt, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm, h2_txb, h2_txm,
     h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, h2_rlt, h2_tw, h2_iw, h2_count, h2_min⟩ := hstep2
-  rw [hc2, bind_ok]
-  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn]
-  cases c2.incarnation.idle with
+  cases hi : c2.incarnation.idle with
   | Off =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨c2, ⟨rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
+    refine ⟨c2, ⟨hsyn (TcpEffect.SynAckedIdle.off (TcpLayerIdleOn.idle_on_of_off bR bM eR eM hi)),
+      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
-      h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩, h2_iw, h2_count, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
+      h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩,
+      h2_iw, h2_count, rtt1, karn2, hbd, hbdv, ?_, hrb1, ?_⟩
     · rw [hbdv]; rfl
     · rw [h2_rtt, h2_min, h2_cg]; exact hs1
   | On =>
-    simp only [bind_ok, ↓reduceIte]
     obtain ⟨ka, ut, idle1, w, harm, -, htw, -, -, -⟩ := arm_idle_spec bR bM eR eM c2
-    rw [harm]
-    refine ⟨_, ⟨rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
+    refine ⟨{ c2 with
+        incarnation.timers := { c2.incarnation.timers with idle := idle1, wake := w }
+        incarnation.keep_alive_at := ka
+        incarnation.user_timeout_at := ut },
+      ⟨hsyn (TcpEffect.SynAckedIdle.on (TcpLayerIdleOn.idle_on_of_on bR bM eR eM hi) harm),
+      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge,
-      fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, h2_iw, h2_count, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
+      fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, h2_iw, h2_count, rtt1, karn2, hbd, hbdv, ?_, hrb1, ?_⟩
     · rw [hbdv]; rfl
     · change arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una =
         ok { c with

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,55 +281,44 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       rw [Usize.max_def]
       rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
     omega
-  have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  unfold arrive.Conn.arrive_text at run
-  rw [state] at run
-  simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, lift] at run
-  obtain ⟨position, liftRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  obtain ⟨textPos, posRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
-    rw [← state, unchanged]
-  simp only [sameState, Bool.and_true] at run
-  have textAfter : c.recv.next.val - textPos.val < 2 ^ UScalarTy.Usize.numBits := by
-    have offset := TcpLayerArrive.add_ok position
-      (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)) textPos posRun
-    have := skip position liftRun
-    omega
-  obtain ⟨input, urgentRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  -- The urgent pointer.
-  have inputFrame : TextShape c input ∧ TextKeep lwB c input ∧
-      input.incarnation.state = .Established ∧
-      ColdMaskSound input ∧ input.recv.next = c.recv.next ∧ input.recv.edge = c.recv.edge ∧
-      input.recv_buffer = c.recv_buffer ∧ input.early = c.early ∧
-      input.incarnation.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin input := by
-    split at urgentRun
-    · obtain ⟨_, _, _, _, actual, _, sound, close, _⟩ :=
-        TcpLayerTopCloseArriveTextSpec.note_urgent_total_spec iR iM eR eM c seg c.recv.next
-          bounded bufferBound mask
-      have marker := note_urgent_early_fin iR iM eR eM _ _ _ _ urgentRun
-      rw [urgentRun] at actual
-      obtain rfl := TcpLayerArrive.ok_inj actual
-      refine ⟨TextShape.of_eq rfl, ⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, close,
-        Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩, state, sound, rfl, rfl, rfl, rfl, fresh, ?_⟩
-      intro kept
-      exact hnk ⟨by rw [← marker]; exact kept.1, by rw [← marker]; exact kept.2⟩
-    · rw [← TcpLayerArrive.ok_inj urgentRun]
-      exact ⟨TextShape.refl c, TextKeep.refl lwB c, state, mask, rfl, rfl, rfl, rfl, fresh, hnk⟩
-  obtain ⟨inputShape, inputKeep, inputState, inputMask, inputNext, inputEdge, inputRing,
-    inputEarly, inputFin, inputKept⟩ := inputFrame
-  obtain ⟨⟨body, whole⟩, textRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  simp only [uncurry_apply_pair, bind_ok, TcpLayerHas.has_eq] at run
-  -- The text.
-  have bodyFrame : TextShape input body ∧ TextKeep lwB input body ∧
-      body.incarnation.state = .Established ∧
-      body.incarnation.recv.fin = false ∧ body.recv.next.val ≤ c.recv.edge.val ∧
-      body.recv.edge = c.recv.edge := by
-    split at textRun
-    · obtain ⟨wnd, _, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
-      split at textRun
-      · obtain ⟨⟨takenWhole, taken⟩, takeRun, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
-        simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at textRun
-        obtain ⟨rfl, rfl⟩ := textRun
+  cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes final).mp run with
+  | @run position textPos syn whole input body next _ liftRun _ posRun urgent textStep finStep limitRun =>
+    have htakes : TcpEffect.takesText c.incarnation.state = true := by
+      simp [TcpEffect.takesText, state]
+    have textAfter : c.recv.next.val - textPos.val < 2 ^ UScalarTy.Usize.numBits := by
+      have offset := TcpLayerArrive.add_ok position (core.convert.num.FromU64Bool.from syn) textPos posRun
+      have := skip position liftRun
+      have hbool : (core.convert.num.FromU64Bool.from syn).val ≤ 1 := by cases syn <;> decide
+      omega
+    -- The urgent pointer.
+    have inputFrame : TextShape c input ∧ TextKeep lwB c input ∧
+        input.incarnation.state = .Established ∧
+        ColdMaskSound input ∧ input.recv.next = c.recv.next ∧ input.recv.edge = c.recv.edge ∧
+        input.recv_buffer = c.recv_buffer ∧ input.early = c.early ∧
+        input.incarnation.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin input := by
+      cases urgent with
+      | noted _ _ _ urgentRun =>
+        obtain ⟨_, _, _, _, actual, _, sound, close, _⟩ :=
+          TcpLayerTopCloseArriveTextSpec.note_urgent_total_spec iR iM eR eM c seg c.recv.next
+            bounded bufferBound mask
+        have marker := note_urgent_early_fin iR iM eR eM _ _ _ _ urgentRun
+        rw [urgentRun] at actual
+        obtain rfl := TcpLayerArrive.ok_inj actual
+        refine ⟨TextShape.of_eq rfl, ⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, close,
+          Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩, state, sound, rfl, rfl, rfl, rfl, fresh, ?_⟩
+        intro kept
+        exact hnk ⟨by rw [← marker]; exact kept.1, by rw [← marker]; exact kept.2⟩
+      | kept _ _ =>
+        exact ⟨TextShape.refl c, TextKeep.refl lwB c, state, mask, rfl, rfl, rfl, rfl, fresh, hnk⟩
+    obtain ⟨inputShape, inputKeep, inputState, inputMask, inputNext, inputEdge, inputRing,
+      inputEarly, inputFin, inputKept⟩ := inputFrame
+    -- The text.
+    have bodyFrame : TextShape input body ∧ TextKeep lwB input body ∧
+        body.incarnation.state = .Established ∧
+        body.incarnation.recv.fin = false ∧ body.recv.next.val ≤ c.recv.edge.val ∧
+        body.recv.edge = c.recv.edge := by
+      cases textStep with
+      | taken _ _ _ _ takeRun =>
         obtain ⟨_, _, _, _, tm, nxt', buf', _, _, _, actual, lower, upper, cap, _, used, _, _, _, _,
             _, rt, tw, per, idl, wake, _⟩ :=
           TcpLayerTopCloseArriveTextSpec.take_text_total_spec iR iM eR eM lwB lwE input seg bytes
@@ -342,36 +332,34 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
           inputState, inputFin, by rw [← inputEdge]; exact upper, inputEdge⟩
         show buf'.len.val + input.recv.next.val ≤ input.recv_buffer.len.val + nxt'.val
         omega
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj textRun)
+      | shut _ _ _ _ =>
         exact ⟨TextShape.refl _, TextKeep.refl lwB _, inputState, inputFin,
           by rw [inputNext]; exact window, inputEdge⟩
-    · simp only [↓reduceIte] at textRun
-      obtain ⟨⟨owed, ws⟩, _, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
-      simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at textRun
-      obtain ⟨rfl, _⟩ := textRun
-      exact ⟨TextShape.of_eq rfl, ⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl,
-        Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩, inputState, inputFin,
-        by show input.recv.next.val ≤ _; rw [inputNext]; exact window, inputEdge⟩
-  obtain ⟨bodyShape, bodyKeep, bodyState, bodyFin, bodyUpper, bodyEdge⟩ := bodyFrame
-  have bodyBound : body.recv.next.val < seq.LIMIT.val := Nat.lt_of_le_of_lt bodyUpper edge
-  obtain ⟨next, finRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-  -- The FIN.
-  have nextFrame : TextKeep lwB body next ∧ next.recv.next.val < seq.LIMIT.val := by
-    split at finRun
-    · split at finRun
-      · rename_i reached
+      | atNext _ _ _ =>
+        exact ⟨TextShape.refl _, TextKeep.refl lwB _, inputState, inputFin,
+          by rw [inputNext]; exact window, inputEdge⟩
+      | away _ _ _ _ =>
+        exact ⟨TextShape.of_eq rfl, ⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl,
+          Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩, inputState, inputFin,
+          by show input.recv.next.val ≤ _; rw [inputNext]; exact window, inputEdge⟩
+      | ignored notTakes => rw [htakes] at notTakes; cases notTakes
+    obtain ⟨bodyShape, bodyKeep, bodyState, bodyFin, bodyUpper, bodyEdge⟩ := bodyFrame
+    have bodyBound : body.recv.next.val < seq.LIMIT.val := Nat.lt_of_le_of_lt bodyUpper edge
+    -- The FIN.
+    have nextFrame : TextKeep lwB body next ∧ next.recv.next.val < seq.LIMIT.val := by
+      cases finStep with
+      | arrived _ _ pending finRun =>
         have below : body.recv.next.val < body.recv.edge.val := by
-          have hb : body.recv.fin = false := bodyFin
-          simp only [hb, Bool.false_or, decide_eq_true_eq] at reached
-          exact reached
+          rcases pending with hfin | hlt
+          · rw [bodyFin] at hfin; cases hfin
+          · exact hlt
         exact arrive_fin_keep lwB state bodyState bodyFin below (by rw [bodyEdge]; exact edge)
           (inputShape.trans bodyShape) (inputKeep.trans bodyKeep) hiss idleMin idleOn finRun
-      · rw [← TcpLayerArrive.ok_inj finRun]
+      | acked _ _ _ _ =>
         exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _, rfl,
           rfl⟩, bodyBound⟩
-    · split at finRun
-      · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM body next positionFin finRun with
+      | held _ _ _ _ finRun =>
+        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM body next _ finRun with
           same | ⟨_, _, held, _, _⟩ | ⟨_, _, -, held, _⟩
         · rw [same]; exact ⟨TextKeep.refl lwB _, bodyBound⟩
         · rw [held]
@@ -380,16 +368,14 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         · rw [held]
           exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
             rfl, rfl⟩, bodyBound⟩
-      · rw [← TcpLayerArrive.ok_inj finRun]
-        exact ⟨TextKeep.refl lwB _, bodyBound⟩
-  obtain ⟨nextKeep, nextBound⟩ := nextFrame
-  -- No LIMIT reset.
-  split at run
-  · rename_i reached
-    have : seq.LIMIT.val ≤ next.recv.next.val := reached
-    omega
-  · rw [← TcpLayerArrive.ok_inj run]
-    exact inputKeep.trans (bodyKeep.trans nextKeep)
+      | kept _ _ => exact ⟨TextKeep.refl lwB _, bodyBound⟩
+    obtain ⟨nextKeep, nextBound⟩ := nextFrame
+    -- No LIMIT reset.
+    cases limitRun with
+    | reset past _ =>
+      have : seq.LIMIT.val ≤ next.recv.next.val := past
+      omega
+    | below _ => exact inputKeep.trans (bodyKeep.trans nextKeep)
 
 #print axioms synAck_text_keep
 

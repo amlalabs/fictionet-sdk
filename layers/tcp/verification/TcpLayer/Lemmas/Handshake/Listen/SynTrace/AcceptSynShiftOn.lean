@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Arrive.Agree
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -568,36 +570,16 @@ theorem agree_shift_off {B E : Type}
     (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
     (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
     c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0 := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨ours, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨s2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨repair, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  intro off
-  cases ws with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    rfl
-  | some sh =>
-    dsimp only at hws
-    obtain ⟨i4, -, hws⟩ := bind_ok_inv hws
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    cases off
+  cases (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
+  | agreed _ _ _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
+    intro off
+    cases ws with
+    | none => rfl
+    | some sh =>
+      unfold TcpEffect.agreePreRefresh TcpEffect.agreeScaling at off
+      simp only at off
+      cases off
 
 /-- `agree` turns scaling on only with the peer's Window Scale option, and the send shift is
 that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
@@ -608,47 +590,27 @@ theorem agree_shift_on {B E : Type}
     (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
     (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
     c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨ours, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨s2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨repair, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  intro on
-  cases ws with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    cases on
-  | some sh =>
-    dsimp only at hws
-    obtain ⟨i4, hi4, hws⟩ := bind_ok_inv hws
-    simp only [ok.injEq, Prod.mk.injEq] at hws
-    obtain ⟨rfl, rfl, rfl⟩ := hws
-    refine ⟨sh, rfl, ?_⟩
-    show i4.val = min sh.val 14
-    split at hi4
-    · rename_i hgt
-      obtain rfl := ok_inj hi4
-      have : (14 : Nat) < sh.val := hgt
-      have h14 : (14#u8 : U8).val = 14 := rfl
-      rw [h14]; omega
-    · rename_i hle
-      obtain rfl := ok_inj hi4
-      have : ¬ (14 : Nat) < sh.val := hle
-      rw [Nat.min_eq_left (by omega)]
+  cases (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
+  | agreed _ _ _ _ refresh_ok =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
+    intro on
+    cases ws with
+    | none =>
+      unfold TcpEffect.agreePreRefresh TcpEffect.agreeScaling at on
+      simp only at on
+      cases on
+    | some sh =>
+      refine ⟨sh, rfl, ?_⟩
+      unfold TcpEffect.agreePreRefresh TcpEffect.agreeSendShift
+      simp only
+      split
+      · rename_i hgt
+        have : (14 : Nat) < sh.val := hgt
+        have h14 : (14#u8 : U8).val = 14 := rfl
+        rw [h14]; omega
+      · rename_i hle
+        have : ¬ (14 : Nat) < sh.val := hle
+        rw [Nat.min_eq_left (by omega)]
 
 /-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
 send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/

@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.Offered
+import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -203,20 +205,11 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       cases hack with
       | no_ack _ => exact hs4_p
       | ack_syn _ _ hc0 =>
-        unfold arrive.Conn.offered_syn at hc0
-        simp only [lift, bind_ok] at hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain rfl := ok_inj hc0
-        exact hs4_p
+        cases (TcpEffect.offered_syn_effect bR bM eR eM _ _ _).mp hc0 with
+        | offered => exact hs4_p
       | ack _ _ hc0 =>
-        unfold arrive.Conn.offered at hc0
-        simp only [lift, bind_ok] at hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain rfl := ok_inj hc0
-        exact hs4_p
+        cases (TcpEffect.offered_effect bR bM eR eM _ _ _).mp hc0 with
+        | offered => exact hs4_p
     have hs6_p : self6.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self6.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self6.reopen = c.reopen ∨ self6.reopen.from_tw = false) ∧

@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.RetransmissionAllowed
 
 /-! # `Conn::retransmission_allowed`: the R1/R2 gate with the first SYN,ACK exempt
 
@@ -85,10 +86,11 @@ theorem retransmission_allowed_ite {B E : Type}
     arrive.Conn.retransmission_allowed bR bM eR eM row flags now =
       if FirstSynAckExempt row flags then ok (true, row)
       else arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now := by
-  unfold arrive.Conn.retransmission_allowed FirstSynAckExempt
-  rw [first_syn_ack_owed_eq]
+  rw [TcpEffect.retransmission_allowed_eq_of_owed bR bM eR eM row flags now
+    (first_syn_ack_owed_eq bR bM eR eM row)]
+  unfold FirstSynAckExempt
   by_cases h1 : row.incarnation.send_cold.first_syn_ack = conn.FirstSynAck.Owed <;>
-    by_cases h2 : (flags &&& arrive.SYN) = 0#u8 <;> simp [h1, h2, TcpLayerHas.has_eq]
+    by_cases h2 : (flags &&& arrive.SYN) = 0#u8 <;> simp [h1, h2]
 
 /-- `check_retrans_r1_r2_spec` for the gate `plan_row` asks: a denied resend is blocked by R2 and
 leaves the row with no resend owed; an allowed one leaves the row as it was and, unless it is the

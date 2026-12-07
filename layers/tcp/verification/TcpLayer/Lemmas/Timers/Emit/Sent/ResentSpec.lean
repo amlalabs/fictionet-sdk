@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.Offered
+import TcpLayer.Effect.Arrive.OfferedSyn
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -574,14 +576,11 @@ theorem offered_spec {B E : Type}
       arrive.Conn.offered bR bM eR eM row field =
         ok { row with incarnation.recv := { row.incarnation.recv with edge := edge' } } ∧
       edge'.val = max row.incarnation.recv.edge.val (row.incarnation.recv.next.val + field.val * 2 ^ row.incarnation.agreed.receive_shift.val) := by
-  unfold arrive.Conn.offered
-  simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U16.from field).val = field.val := rfl
   have hsh_lt : row.incarnation.agreed.receive_shift.val < 64 := by omega
   obtain ⟨i1, hi1, hi1v, _⟩ := ok_of_spec
     (U64.ShiftLeft_spec (core.convert.num.FromU64U16.from field)
       row.incarnation.agreed.receive_shift hsh_lt)
-  rw [hi1, bind_ok]
   have hpow : 2 ^ row.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by omega) hsh
   have hf_le : field.val ≤ 65535 := by have := field.hBounds; simp [U16.max] at this; omega
@@ -600,10 +599,11 @@ theorem offered_spec {B E : Type}
     have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.recv.next) (y := i1) hadd_ok)
-  rw [hedge, bind_ok]
   obtain ⟨edge', hedge', hedge'v⟩ := TcpEffect.max64_exists row.incarnation.recv.edge edge
-  rw [hedge', bind_ok]
-  exact ⟨edge', rfl, by omega⟩
+  have hrun := (TcpEffect.offered_effect bR bM eR eM row field
+    { row with incarnation.recv := { row.incarnation.recv with edge := edge' } }).mpr
+    (.offered hi1 hedge hedge')
+  exact ⟨edge', hrun, by omega⟩
 
 /-- `arrive.Conn.offered_syn`: the right edge becomes the larger of the old edge and
 RCV.NXT plus the SYN's window field, unscaled (RFC 7323 section 2.2). -/
@@ -616,8 +616,6 @@ theorem offered_syn_spec {B E : Type}
       arrive.Conn.offered_syn bR bM eR eM row field =
         ok { row with incarnation.recv := { row.incarnation.recv with edge := edge' } } ∧
       edge'.val = max row.incarnation.recv.edge.val (row.incarnation.recv.next.val + field.val) := by
-  unfold arrive.Conn.offered_syn
-  simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U16.from field).val = field.val := rfl
   have hf_le : field.val ≤ 65535 := by have := field.hBounds; simp [U16.max] at this; omega
   have hadd_ok : row.incarnation.recv.next.val + (core.convert.num.FromU64U16.from field).val ≤
@@ -629,11 +627,12 @@ theorem offered_syn_spec {B E : Type}
     rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec
     (UScalar.add_spec (x := row.incarnation.recv.next) (y := core.convert.num.FromU64U16.from field) hadd_ok)
-  rw [hedge, bind_ok]
   obtain ⟨edge', hedge', hedge'v⟩ := TcpEffect.max64_exists row.incarnation.recv.edge edge
-  rw [hedge', bind_ok]
+  have hrun := (TcpEffect.offered_syn_effect bR bM eR eM row field
+    { row with incarnation.recv := { row.incarnation.recv with edge := edge' } }).mpr
+    (.offered hedge hedge')
   rw [hfrom] at hedgev
-  exact ⟨edge', rfl, by omega⟩
+  exact ⟨edge', hrun, by omega⟩
 
 #print axioms resent_spec
 #print axioms idle_sent_spec

@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Window
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.TakeWindow
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 open Aeneas Aeneas.Std Result
@@ -103,9 +105,9 @@ theorem duplicate_quiet_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
 private theorem update_window_scaled_cold {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     d.send_cold = x.send_cold ∧ d.congestion = x.congestion := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl⟩)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  rw [← ok_inj h, TcpEffect.updateWindowScaled_frame x p a w]
+  exact ⟨rfl, rfl⟩
 
 private theorem zwp_acked_cold {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
@@ -117,17 +119,15 @@ private theorem zwp_acked_cold {x d : conn.Conn B E}
 private theorem take_window_cold {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
     d.send_cold = x.send_cold ∧ d.congestion = x.congestion := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_cold hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨b1, b2⟩ := zwp_acked_cold h
-      exact ⟨b1.trans a1.1, b2.trans a1.2⟩
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
+  cases (TcpEffect.take_window_effect iR iM eR eM x p u a w d).mp h with
+  | matched update_ok _ _ => exact update_window_scaled_cold update_ok
+  | shrunk_zero update_ok _ _ _ zwp_ok =>
+    obtain ⟨a1, a2⟩ := update_window_scaled_cold update_ok
+    obtain ⟨b1, b2⟩ := zwp_acked_cold zwp_ok
+    exact ⟨b1.trans a1, b2.trans a2⟩
+  | shrunk_nonzero update_ok _ _ _ _ =>
+    obtain ⟨a1, a2⟩ := update_window_scaled_cold update_ok
+    exact ⟨a1, a2⟩
 
 private theorem after_ack_cold {x d : conn.Conn B E} {st : arrive.Step}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) (hst : x.state = .Established) :

@@ -34,6 +34,7 @@ import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Output.BackoffWaitingFirst
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 /-! # `retransmit_timeout` does not raise a row's burst measure
 
@@ -210,9 +211,6 @@ theorem retransmit_timeout_burst {B E : Type}
     obtain ⟨saved, present⟩ := actualSaved
     obtain ⟨mask, hspec, _⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM (TcpEffect.retransAged before) saved present
-    unfold arrive.Conn.restore_time_wait_at at hrest
-    erw [hspec, bind_ok] at hrest
-    obtain ⟨_, _, hrest⟩ := bind_ok_inv hrest
     let restored : conn.Conn B E :=
       { TcpLayerTopTimersTickRto.timeWaitRestoreRow (TcpEffect.retransAged before) saved with
         incarnation.cold_mask := mask, changed := true }
@@ -221,11 +219,16 @@ theorem retransmit_timeout_burst {B E : Type}
       unfold restored probeAnsBit TcpLayerTopTimersTickRto.timeWaitRestoreRow
       simp only [conn.ReopenState.NONE_eq, fromTimeWait, Bool.false_eq_true, ↓reduceIte]
       cases saved.probe_answered <;> cases row.incarnation.probe_answered <;> decide
-    split at hrest
-    · obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hrest
-      exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
-    · obtain rfl := ok_inj hrest
+    cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM (TcpEffect.retransAged before) now row').mp hrest with
+    | keep restore_ok _ =>
+      rw [hspec] at restore_ok
+      obtain rfl := ok_inj restore_ok
       exact Or.inl hpa_lt
+    | due restore_ok _ close_ok =>
+      rw [hspec] at restore_ok
+      obtain rfl := ok_inj restore_ok
+      obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' close_ok
+      exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
   | .listen_again (clear_ok := hclr) (syn_recv := hsr) (listen_ok := hlis) .. =>
     rw [cleared, Result.ok.injEq] at hclr
     subst hclr

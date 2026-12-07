@@ -20,6 +20,7 @@ import TcpLayer.Effect.Output.TsByteRoom
 import TcpLayer.Effect.Output.StampHeld
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanOwed
+import TcpLayer.Effect.Arrive.SackRecovery
 public import TcpLayer.Effect.Congestion.Flight
 public import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Seq.Sub0
@@ -514,99 +515,85 @@ theorem sack_recovery_kept (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
             congestion := c'.congestion,
             send_cold := { c.send_cold with sack_resent := 0#u64 } } })) := by
   intro p hp
-  unfold arrive.Conn.sack_recovery at h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨pv, hpipe, h⟩ := bind_ok_inv h
-  obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
-  obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
-  have hedge' := hedge
-  rw [runs_lost_edge_eq rE mE lw] at hedge'
-  rw [runs_pipe_eq rE mE lw] at hpipe
-  have hE := lost_edge_kept _ _ _ _ _ hedge' hap
-  have hP := pipe_kept _ _ c.congestion.mss c.sacked.dropped _ _ _ _ _ hpipe hap hin hE
-  have hpe : pv.val = p := hP.unique hp
-  have hfl : flight.val = c.send.max.val - c.send.una.val := by
-    rw [TcpEffect.Congestion.flight_eq] at hflight
-    exact sub0_val hflight
-  obtain ⟨j, j2, hj, hj2, hcgv⟩ := (TcpEffect.Congestion.sack_window_effect _ _ _ _).mp hcg
-  have hjv := sub0_val hj
-  have hj2v := TcpEffect.min64_val hj2
-  subst hcgv
-  have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
-  have hcwnd_le : c.congestion.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
-  have hcw : j2.val = min c.congestion.cwnd.val
-      (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) := by
-    simp only [conn.Conn.congestion] at hsatv hj2v hcwnd_le ⊢
-    omega
-  rcases resend_cases c.resend with hr | hr | hr
-  rotate_left
-  · -- A fast retransmit is owed.
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
-    have hc := ok_inj h
-    subst hc
-    refine ⟨rfl, hcw, fun _ => ?_, fun hne => absurd hr hne⟩
-    simp [hr]
-  all_goals
-    have hne : c.resend ≠ conn.Resend.First := by rw [hr]; simp
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] at h
-    split at h
-    · rename_i hbud
-      have hbudv : c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val := hbud
-      have hc := ok_inj h
-      subst hc
-      refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hcond => ?_, fun _ => rfl⟩⟩
+  have sackCase : ∀ (edge pipe flight : U64) (cg : congestion.Congestion),
+      assemble.Runs.lost_edge rE mE c.sacked c.incarnation.congestion.mss = ok edge →
+      assemble.Runs.pipe rE mE c.sacked c.incarnation.send.una c.incarnation.send.max
+        edge c.incarnation.send_cold.rxt = ok pipe →
+      congestion.flight c.incarnation.send.una c.incarnation.send.max = ok flight →
+      congestion.sack_window c.incarnation.congestion flight pipe = ok cg →
+      pipe.val = p ∧
+      cg = { c.incarnation.congestion with cwnd := cg.cwnd } ∧
+      cg.cwnd.val =
+        min c.incarnation.congestion.cwnd.val
+          (c.incarnation.congestion.ssthresh.val + (c.incarnation.send.max.val - c.incarnation.send.una.val - p)) := by
+    intro edge pipe flight cg hedge hpipe hflight hcg
+    have hedge' := hedge
+    rw [runs_lost_edge_eq rE mE lw] at hedge'
+    rw [runs_pipe_eq rE mE lw] at hpipe
+    have hE := lost_edge_kept _ _ _ _ _ hedge' hap
+    have hP := pipe_kept _ _ c.congestion.mss c.sacked.dropped _ _ _ _ _ hpipe hap hin hE
+    have hpe : pipe.val = p := hP.unique hp
+    have hfl : flight.val = c.send.max.val - c.send.una.val := by
+      rw [TcpEffect.Congestion.flight_eq] at hflight
+      exact sub0_val hflight
+    obtain ⟨j, j2, hj, hj2, hcgv⟩ := (TcpEffect.Congestion.sack_window_effect _ _ _ _).mp hcg
+    have hjv := sub0_val hj
+    have hj2v := TcpEffect.min64_val hj2
+    have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
+    have hm : UScalar.max .U64 = U64.max := by scalar_tac
+    have hcwnd_le : c.congestion.cwnd.val ≤ U64.max := by
+      have hc : c.congestion.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
       omega
-    · rename_i hbud
-      have hbudv : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val := by
-        have : ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val) := hbud
-        omega
-      obtain ⟨i, hi, h⟩ := bind_ok_inv h
-      have hiv := add_ok pv c.congestion.mss i hi
-      split at h
-      · rename_i hlt
-        have hltv : c.congestion.ssthresh.val < i.val := hlt
-        have hc := ok_inj h
-        subst hc
-        refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => rfl⟩⟩
-        have hro := hroom.2.1
-        unfold RoomOk at hro
-        omega
-      · rename_i hge
-        have hgev : ¬ (c.congestion.ssthresh.val < i.val) := hge
-        obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-        obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-        have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
-          (fun r hr => (hin r hr).2)
-        simp only [uncurry_apply_pair] at h
-        split at h
-        · rename_i hhe
-          have hhev : ¬ (hs.val < he.val) := by
-            have : he.val ≤ hs.val := hhe
-            omega
-          have hc := ok_inj h
-          subst hc
-          refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => rfl⟩⟩
-          obtain ⟨s, hs1⟩ := hroom.2.2
-          exact absurd hs1 (hN.2 hhev s)
-        · rename_i hhe
-          have hhev : hs.val < he.val := by
-            have : ¬ (he.val ≤ hs.val) := hhe
-            omega
-          obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-          have hi4v := sub_ok c.congestion.ssthresh pv i4 hi4
-          have hc := ok_inj h
-          subst hc
-          have hroom : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
-              RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
-              ∃ s, Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
-                c.send.una.val c.send.max.val c.send_cold.rxt.val s := by
-            refine ⟨hbudv, ?_, hs.val, (hN.1 hhev).1⟩
-            unfold RoomOk
-            omega
-          refine ⟨rfl, hcw, fun hh => absurd hh hne,
-            fun _ => ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd hroom hn⟩⟩
-          show i4.val = c.congestion.ssthresh.val - p
-          omega
+    refine ⟨hpe, by rw [hcgv], ?_⟩
+    rw [hcgv]
+    change j2.val = _
+    rw [hj2v]
+    dsimp only [conn.Conn.congestion, conn.Conn.send] at hsatv hjv hfl hcwnd_le ⊢
+    rw [hsatv, hjv, hfl, hpe, hm]
+    omega
+  cases (TcpEffect.sack_recovery_effect rB mB rE mE c c').mp h with
+  | keep_first hedge hpipe hflight hcg hfirst =>
+    obtain ⟨_, hcgeq, hcw⟩ := sackCase _ _ _ _ hedge hpipe hflight hcg
+    refine ⟨by rw [hcgeq], hcw, fun _ => ?_, fun hne => absurd hfirst hne⟩
+    dsimp only; rw [hcgeq, hfirst]
+  | budget_exhausted hedge hpipe hflight hcg hne hbud =>
+    obtain ⟨hpe, hcgeq, hcw⟩ := sackCase _ _ _ _ hedge hpipe hflight hcg
+    have hbudv : c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val := hbud
+    refine ⟨by rw [hcgeq], hcw, fun hh => absurd hh hne,
+      fun _ => ⟨fun hcond => by omega, fun _ => by rw [hcgeq]⟩⟩
+  | window_full hedge hpipe hflight hcg hne _ hneeded hlt =>
+    obtain ⟨hpe, hcgeq, hcw⟩ := sackCase _ _ _ _ hedge hpipe hflight hcg
+    have hiv := add_ok _ c.congestion.mss _ hneeded
+    have hltv : c.congestion.ssthresh.val < _ := hlt
+    refine ⟨by rw [hcgeq], hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => by rw [hcgeq]⟩⟩
+    have hro := hroom.2.1
+    unfold RoomOk at hro
+    omega
+  | no_hole hedge hpipe hflight hcg hne _ _ _ hfrm hhole hhe =>
+    obtain ⟨hpe, hcgeq, hcw⟩ := sackCase _ _ _ _ hedge hpipe hflight hcg
+    have hN := plan_lost_hole rE mE lw c _ _ _ _ hfrm hedge hhole hap (fun r hr => (hin r hr).2)
+    refine ⟨by rw [hcgeq], hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => by rw [hcgeq]⟩⟩
+    obtain ⟨s, hs1⟩ := hroom.2.2
+    exact absurd hs1 (hN.2 (Nat.not_lt_of_le hhe) s)
+  | resend_lost hedge hpipe hflight hcg hne hbud hneeded hge hfrm hhole hhe hroomOk =>
+    obtain ⟨hpe, hcgeq, hcw⟩ := sackCase _ _ _ _ hedge hpipe hflight hcg
+    have hbudv : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val := hbud
+    have hiv := add_ok _ c.congestion.mss _ hneeded
+    have hgev : ¬ c.congestion.ssthresh.val < _ := Nat.not_lt_of_le hge
+    have hN := plan_lost_hole rE mE lw c _ _ _ _ hfrm hedge hhole hap (fun r hr => (hin r hr).2)
+    have hi4v := sub_ok c.congestion.ssthresh _ _ hroomOk
+    have hroom : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+        RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+        ∃ s, Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
+          c.send.una.val c.send.max.val c.send_cold.rxt.val s := by
+      refine ⟨hbudv, ?_, _, (hN.1 hhe).1⟩
+      unfold RoomOk
+      dsimp only [conn.Conn.congestion] at hiv hgev ⊢
+      omega
+    refine ⟨by rw [hcgeq], hcw, fun hh => absurd hh hne,
+      fun _ => ⟨fun _ => ⟨by rw [hcgeq], ?_⟩, fun hn => absurd hroom hn⟩⟩
+    dsimp only [conn.Conn.congestion, conn.Conn.send_cold] at hi4v hpe ⊢
+    omega
 
 /-- RFC 6675 section 5, steps B and C: after `sack_recovery`, on a
 scoreboard that is `Apart` and within `una ≤ start`, `stop ≤ max` (under
@@ -1164,25 +1151,45 @@ theorem witness_sack_recovery :
     ∃ c', arrive.Conn.sack_recovery bufRef bufMut runsRef runsMut
         (exConn c0 conn.Resend.No 8#u64) = ok c' ∧
       c'.resend = conn.Resend.Lost := by
-  simp [arrive.Conn.sack_recovery, runs_lost_edge_eq runsRef runsMut runsLawful,
-    runs_pipe_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
-    runsLawful, exConn, witness_lost_edge, witness_pipe,
-    witness_first_hole, TcpEffect.Congestion.flight_eq,
-    TcpEffect.Congestion.sack_window_of_sub0 (flight := 14#u64) (pipe := 4#u64) (diff := 10#u64)
-      (by simp [TcpEffect.sub0_eq, sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp)]),
-    TcpEffect.sub0_eq, TcpEffect.min64_eq, TcpEffect.lesser,
-    TcpEffect.max64_eq, TcpEffect.greater, lift,
-    sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
-    sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),
-    show core.num.U64.saturating_add 6#u64 10#u64 = 16#u64 by
+  have hedge : assemble.Runs.lost_edge runsRef runsMut
+      (exConn c0 conn.Resend.No 8#u64).sacked
+      (exConn c0 conn.Resend.No 8#u64).incarnation.congestion.mss = ok 12#u64 := by
+    rw [runs_lost_edge_eq runsRef runsMut runsLawful]
+    simpa [exConn, runsLawful] using witness_lost_edge
+  have hpipe : assemble.Runs.pipe runsRef runsMut
+      (exConn c0 conn.Resend.No 8#u64).sacked 10#u64 24#u64 12#u64 10#u64 = ok 4#u64 := by
+    rw [runs_pipe_eq runsRef runsMut runsLawful]
+    simpa [exConn, runsLawful] using witness_pipe
+  have hfl : congestion.flight 10#u64 24#u64 = ok 14#u64 := by
+    rw [TcpEffect.Congestion.flight_eq]
+    simp [TcpEffect.sub0_eq, sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp)]
+  have hsw : congestion.sack_window (exConn c0 conn.Resend.No 8#u64).incarnation.congestion
+      14#u64 4#u64 = ok { (exConn c0 conn.Resend.No 8#u64).incarnation.congestion with cwnd := 8#u64 } := by
+    have hsat : core.num.U64.saturating_add 6#u64 10#u64 = 16#u64 := by
       apply UScalar.eq_of_val_eq
       rw [core.num.U64.saturating_add_val_eq]
       have h16 : (16#u64).val ≤ UScalar.max .U64 := by scalar_tac
       have h16v : (16#u64).val = 16 := rfl
       change min (UScalar.max .U64) (6 + 10) = 16
-      omega,
-    add_lit (x := 4#u64) (y := 2#u64) (z := 6#u64) (by simp),
-    sub_lit (x := 6#u64) (y := 4#u64) (z := 2#u64) (by simp)]
+      omega
+    have hwin := TcpEffect.Congestion.sack_window_of_sub0
+      (c := (exConn c0 conn.Resend.No 8#u64).incarnation.congestion) (flight := 14#u64)
+      (pipe := 4#u64) (diff := 10#u64)
+      (by simp [TcpEffect.sub0_eq, sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp)])
+    simpa [exConn, hsat, TcpEffect.min64_eq, TcpEffect.lesser] using hwin
+  have hneeded : (4#u64 + 2#u64 : Result U64) = ok 6#u64 :=
+    add_lit (x := 4#u64) (y := 2#u64) (z := 6#u64) (by simp)
+  have hfrom : seq.max64 10#u64 10#u64 = ok 10#u64 := by
+    simp [TcpEffect.max64_eq, TcpEffect.greater]
+  have hhole : assemble.Runs.first_hole runsRef runsMut
+      (exConn c0 conn.Resend.No 8#u64).sacked 10#u64 12#u64 = ok (10#u64, 12#u64) := by
+    rw [runs_first_hole_eq runsRef runsMut runsLawful]
+    simpa [exConn, runsLawful] using witness_first_hole
+  have hroom : (6#u64 - 4#u64 : Result U64) = ok 2#u64 :=
+    sub_lit (x := 6#u64) (y := 4#u64) (z := 2#u64) (by simp)
+  exact ⟨_, (TcpEffect.sack_recovery_effect bufRef bufMut runsRef runsMut _ _).mpr
+    (.resend_lost hedge hpipe hfl hsw (by simp [exConn]) (by simp [exConn]) hneeded (by simp [exConn])
+      hfrom hhole (by decide) hroom), rfl⟩
 
 /-- `sack_recovery_rfc` on the example: its hypotheses hold together. -/
 example (c' : conn.Conn (Slice U8) (Slice assemble.Run))

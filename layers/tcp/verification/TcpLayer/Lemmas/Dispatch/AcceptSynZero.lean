@@ -1,4 +1,6 @@
 import AddressesRoutes
+import TcpLayer.Effect.Arrive.ResetFor
+import TcpLayer.Effect.Arrive.Has
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -171,23 +173,27 @@ theorem reset_for_spec (sg : arrive.Seg) (s : TcpProtoSpec.Segment)
       (s.header.flags.rst = false → s.header.flags.ack = true → rep = .Reset sg.ack) ∧
       (s.header.flags.rst = false → s.header.flags.ack = false →
         ∃ a : U32, rep = .ResetAck a ∧ UInt32.ofNat a.val = s.header.seq + UInt32.ofNat s.segLen) := by
-  unfold arrive.reset_for
-  rw [has_rst, bind_ok, ← hf]
+  have hrst_eq : ((sg.flags &&& arrive.RST) != 0#u8) = s.header.flags.rst := by
+    rw [hf]
+    exact ok_inj ((TcpLayerHas.has_eq sg.flags arrive.RST).symm.trans (has_rst sg.flags))
+  have hack_eq : ((sg.flags &&& arrive.ACK) != 0#u8) = s.header.flags.ack := by
+    rw [hf]
+    exact ok_inj ((TcpLayerHas.has_eq sg.flags arrive.ACK).symm.trans (has_ack sg.flags))
   cases hrst : s.header.flags.rst with
   | true =>
-    simp only [↓reduceIte]
-    refine ⟨.None, rfl, fun _ => rfl, ?_, ?_⟩ <;> simp
+    have hr : (sg.flags &&& arrive.RST) ≠ 0#u8 := bne_iff_ne.mp (hrst_eq.trans hrst)
+    refine ⟨.None, TcpEffect.reset_for_rst hr, fun _ => rfl, ?_, ?_⟩ <;> simp
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [has_ack, bind_ok, ← hf]
+    have hnr : (sg.flags &&& arrive.RST) = 0#u8 := by
+      have h0 := hrst_eq.trans hrst; simpa using h0
     cases hackf : s.header.flags.ack with
     | true =>
-      simp only [↓reduceIte]
-      refine ⟨.Reset sg.ack, rfl, ?_, fun _ _ => rfl, ?_⟩ <;> simp
+      have ha : (sg.flags &&& arrive.ACK) ≠ 0#u8 := bne_iff_ne.mp (hack_eq.trans hackf)
+      refine ⟨.Reset sg.ack, TcpEffect.reset_for_ack hnr ha, ?_, fun _ _ => rfl, ?_⟩ <;> simp
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+      have hna : (sg.flags &&& arrive.ACK) = 0#u8 := by
+        have h0 := hack_eq.trans hackf; simpa using h0
       obtain ⟨L, hL, hLv⟩ := ok_of_spec (segment_length_spec sg hlt)
-      rw [hL, bind_ok]
       have hcast : (UScalar.cast UScalarTy.U64 sg.seq).val = sg.seq.val := by
         rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
         exact Nat.mod_eq_of_lt (by have := sg.seq.hBounds; simp at this; omega)
@@ -203,10 +209,9 @@ theorem reset_for_spec (sg : arrive.Seg) (s : TcpProtoSpec.Segment)
         omega
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
         (UScalar.add_spec (x := UScalar.cast UScalarTy.U64 sg.seq) (y := L) hadd_le)
-      rw [hi2, bind_ok]
       obtain ⟨i3, hi3, hi3v⟩ := seq_wire_spec i2
-      rw [hi3, bind_ok]
-      refine ⟨.ResetAck i3, rfl, by simp, by simp, fun _ _ => ⟨i3, rfl, ?_⟩⟩
+      have hrun := (TcpEffect.reset_for_effect sg (.ResetAck i3)).mpr (.no_ack hnr hna hL hi2 hi3)
+      refine ⟨.ResetAck i3, hrun, by simp, by simp, fun _ _ => ⟨i3, rfl, ?_⟩⟩
       rw [hseq, segLen_eq s sg hf ht, ← hLv, ← ofNat32_add, ofNat32_eq]
       rw [hi3v, hi2v, hcast, Nat.mod_mod]
 

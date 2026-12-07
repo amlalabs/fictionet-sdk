@@ -29,6 +29,7 @@ import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Effect.Arrive.CloseRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,10 +288,9 @@ theorem idle_due_syn_spec {B E : Type}
       fun _ => ⟨rfl, { saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
       fun hn => absurd hut hn⟩
     have hrst' : c.reset = conn.Reset.None := hrst
-    unfold arrive.Conn.close_row
-    simp only [lift, bind_ok]
+    rw [TcpEffect.close_row_eq]
     rw [hrst']
-    simp [bind_ok, TcpEffect.closeReport]
+    simp [TcpEffect.closeRowOwes, TcpEffect.closeReport]
   · have utReached : seq.reached c.incarnation.user_timeout_at now = ok false := by
       rw [TcpLayerTier1.reached_eq_ne_far, Bool.eq_false_iff.mpr (fun h => hut (dueIff.mp (.inl h)))]
     have notFar : ¬ TcpEffect.UserTimeoutAtFar c now el := fun far => hut (dueIff.mp (.inr far))

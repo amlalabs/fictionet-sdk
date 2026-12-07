@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.TimeWaitAgain
 import TcpLayer.Effect.Assemble.RunsAdd
 import TcpLayer.Effect.Assemble.RunsAddAt
 import TcpLayer.Effect.Tcp.Be32
@@ -125,13 +126,8 @@ theorem arrive_time_wait_again_ne_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flags : U8) (sequence : U32) (text : Usize)
     (hne : c.incarnation.state ≠ .TimeWait) :
-    arrive.Conn.time_wait_again bR bM eR eM c flags sequence text = ok c := by
-  unfold arrive.Conn.time_wait_again
-  cases hst : c.incarnation.state with
-  | TimeWait => exact absurd hst hne
-  | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    simp only [bind_ok, uncurry_apply_pair, TcpLayerHas.has_eq, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    rw [← hst]
+    arrive.Conn.time_wait_again bR bM eR eM c flags sequence text = ok c :=
+  TcpEffect.time_wait_again_not_time_wait_eq bR bM eR eM c flags sequence text hne
 
 theorem be32_spec (bytes : Slice U8) (at_ : Usize) (hfit : at_.val + 4 ≤ bytes.length) :
     ∃ w : U32, be32 bytes at_ = ok w := by

@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Effect.Arrive.UpdateWindow
 import TcpLayer.Effect.Conn.RtoMs
 
 open Aeneas Aeneas.Std Result
@@ -65,9 +66,8 @@ theorem update_window_spec (c : conn.Conn B E) (position ack : U64) (field : U16
       omega
     exact Nat.mod_eq_of_lt (by simpa [UScalar.size_def, UScalarTy.numBits] using hprod)
   obtain ⟨c', hc', hspec⟩ := update_window_scaled_spec iR iM eR eM c position ack wnd
-  refine ⟨wnd, c', ?_, hwnd_val, hspec⟩
-  unfold arrive.Conn.update_window
-  simp only [lift, bind_ok, hwnd, hc']
+  exact ⟨wnd, c', (TcpEffect.update_window_effect iR iM eR eM c position ack field c').mpr (.update hwnd hc'),
+    hwnd_val, hspec⟩
 
 theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
     ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)

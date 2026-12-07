@@ -12,6 +12,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
@@ -85,8 +86,8 @@ abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
 reset still leaves output owed. -/
 theorem close_row_spec (c : conn.Conn B E) :
     arrive.Conn.close_row iR iM eR eM c = ok (closedRow c) := by
-  unfold arrive.Conn.close_row
-  cases h : c.reset <;> simp [closedRow, reopenStateNoneVal, lift, h, resetOwes]
+  rw [TcpEffect.close_row_eq]
+  cases h : c.reset <;> simp [closedRow, reopenStateNoneVal, h, resetOwes, TcpEffect.closeRowOwes]
 
 /-- The states CLOSE refuses with "connection closing" when no FIN is
 queued yet (`close_refusal`): FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK

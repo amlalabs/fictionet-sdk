@@ -27,6 +27,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Output.RetransmitTimeout
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -228,9 +229,14 @@ private theorem retransmit_timeout_r2 {B E : Type}
         arrive.Conn.restore_time_wait_at bR bM eR eM (TcpEffect.retransAged self1) now = ok r := by
       intro r hr
       rw [haged]
-      unfold arrive.Conn.restore_time_wait_at
-      rw [hres, bind_ok, hb4, bind_ok]
-      exact hr
+      cases hb4' : b4
+      · rw [hb4'] at hr hb4
+        simp only [Bool.false_eq_true, ↓reduceIte] at hr
+        rw [← ok_inj hr]
+        exact TcpEffect.restore_time_wait_at_keep_eq bR bM eR eM rowR1 now hres hb4
+      · rw [hb4'] at hr hb4
+        simp only [↓reduceIte] at hr
+        exact (TcpEffect.restore_time_wait_at_due_eq bR bM eR eM rowR1 now hres hb4).trans hr
     cases b4 with
     | true =>
       obtain ⟨_, row', _, hcl, _, _, _, _, _⟩ := close_row_spec bR bM eR eM

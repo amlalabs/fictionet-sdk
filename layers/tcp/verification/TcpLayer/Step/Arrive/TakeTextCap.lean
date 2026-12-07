@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.JoinEarlyHeld
 import TcpLayer.Effect.Arrive.NoteTimestamp
 
 open Aeneas Aeneas.Std Result
@@ -112,21 +113,16 @@ held past it (a gap is open), and it owes an ACK at once (`ack_owed`),
 whether or not the text reaches the first early run. -/
 theorem join_early_held_ack_owed (y d : conn.Conn B E)
     (h : arrive.Conn.join_early_held iR iM eR eM y = ok d) : d.incarnation.ack_owed = true := by
-  unfold arrive.Conn.join_early_held at h
-  obtain ⟨⟨en, e⟩, he, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  have hs1a : s1.ack_owed = true := by
-    split at hs1
-    · obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
-      obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask iR iM eR eM _ s1 hs1
-      rfl
-    · rw [← ok_inj hs1]
-  split at h
-  · exact arrive_fin_ack_owed iR iM eR eM _ d h
-  · rw [← ok_inj h]; exact hs1a
+  cases (TcpEffect.join_early_held_effect iR iM eR eM y d).mp h with
+  | advanced _ _ _ _ refresh_ok fin =>
+    obtain ⟨_, h1⟩ := refresh_cold_mask_only_mask iR iM eR eM _ _ refresh_ok
+    cases fin with
+    | arrived _ _ arrive_ok => exact arrive_fin_ack_owed iR iM eR eM _ d arrive_ok
+    | kept _ => rw [h1]; rfl
+  | unchanged _ _ fin =>
+    cases fin with
+    | arrived _ _ arrive_ok => exact arrive_fin_ack_owed iR iM eR eM _ d arrive_ok
+    | kept _ => rfl
 
 end text
 

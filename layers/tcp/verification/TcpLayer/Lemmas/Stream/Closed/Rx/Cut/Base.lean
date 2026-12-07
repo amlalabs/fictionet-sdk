@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.HandleEce
 
 /-! # The ECN-Echo cut's congestion values (`TcpLayerTopStreamClosedRxCutBase`)
 
@@ -129,70 +130,59 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
         simp only [isCubic, lossThresholdFor, ↓reduceIte]
         exact nat_le_beta_max (by simpa [TcpProtoSpec.Cubic.cubicSsthresh] using hss)
     · -- at most one SMSS: cwnd kept, ssthresh lowered to at most the loss threshold
-      unfold arrive.Conn.handle_ece at h
-      rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
-      split at h
-      · rename_i hg
-        simp only [Bool.or_eq_true, decide_eq_true_eq] at hg
+      cases (TcpEffect.handle_ece_effect iR iM eR eM c c').mp h with
+      | guarded data_end_ok hg =>
+        rw [TcpLayerTier1.eceDataEnd_read] at data_end_ok
+        obtain rfl := ok_inj data_end_ok
         exfalso
-        rcases hg with (hi | hl) | hd
+        rcases hg with hi | hl | hd
         · exact hne' hi
         · exact absurd h1 (Nat.not_le.mpr hl)
         · exact absurd h2 (Nat.not_lt.mpr hd)
-      obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
-      split at h
-      swap
-      · rename_i hgt
-        exact absurd (show c.incarnation.congestion.cwnd ≤ c.incarnation.congestion.mss from
-          Nat.le_of_not_lt hbig) hgt
-      obtain ⟨rto, -, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨⟨i1, cc1⟩, halgo, h⟩ := bind_ok_inv h
-      change conn.Conn.refresh_cold_mask iR iM eR eM _ = ok c' at h
-      have hcg := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion h
-      have e1 : self1.incarnation.congestion = c.incarnation.congestion := by
-        split at hself1
-        · rewrite [conn.Conn.set_retransmit_eq] at hself1
-          obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
-          rw [← ok_inj hself1]
-        · rw [← ok_inj hself1]
-      have flightVal : flight.val = c.send.max.val - c.send.una.val := by
-        obtain ⟨f, fRun, fVal⟩ :=
-          TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
-        have same : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok f := fRun
-        rw [same] at hflight
-        rw [← ok_inj hflight]; exact fVal
-      change c'.incarnation.congestion.ssthresh.val ≤ _
-      rw [hcg]
-      change i1.val ≤ _
-      rw [← flightVal]
-      cases halg : c.settings.algorithm <;> rw [halg] at halgo
-      · obtain ⟨th, thRun, halgo⟩ := bind_ok_inv halgo
-        obtain ⟨i2, i2Run, halgo⟩ := bind_ok_inv halgo
-        obtain ⟨i3, i3Run, halgo⟩ := bind_ok_inv halgo
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj halgo)
-        rw [e1] at thRun
-        obtain ⟨th', thRun', thVal⟩ :=
-          TcpLayerTopCloseArriveAckSpec.loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
-        rw [thRun'] at thRun
-        obtain rfl := ok_inj thRun
-        rw [TcpEffect.min64_val i3Run, TcpEffect.min64_val i2Run]
-        simp only [isCubic, lossThresholdFor, lossThreshold, Bool.false_eq_true, ↓reduceIte]
-        rw [← thVal]
-        exact (Nat.min_le_left _ _).trans (Nat.min_le_right _ _)
-      · obtain ⟨⟨c1, x⟩, hc1, halgo⟩ := bind_ok_inv halgo
-        obtain ⟨i2, i2Run, halgo⟩ := bind_ok_inv halgo
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj halgo)
-        obtain ⟨s_rfc, hdec, -, -, -, -, -, -, hss, -⟩ :=
-          TcpLayerCubic.cubic_on_ece_rfc _ _ _ _ flight hc1
-        obtain ⟨-, -, -, hsss, -⟩ := hdec
-        rw [hsss] at hss
-        rw [TcpEffect.min64_val i2Run]
-        simp only [isCubic, lossThresholdFor, ↓reduceIte]
-        refine (Nat.min_le_right _ _).trans (nat_le_beta_max ?_)
-        have hm1 : self1.incarnation.congestion.mss = c.incarnation.congestion.mss := by rw [e1]
-        simpa [TcpProtoSpec.Cubic.cubicSsthresh, hm1] using hss
+      | aboveMss _ _ _ _ _ hgt _ _ =>
+        exact absurd hgt (Nat.not_lt_of_ge (Nat.le_of_not_lt hbig))
+      | @minCwnd _ flight newSsthresh self1 _ _ _ _ _ flight_ok _ timer cc_step refresh_ok =>
+        have hm1 : self1.incarnation.congestion.mss = c.incarnation.congestion.mss := by
+          cases timer with
+          | rearm _ set_ok =>
+            rewrite [conn.Conn.set_retransmit_eq] at set_ok
+            obtain ⟨_, _, set_ok⟩ := bind_ok_inv set_ok
+            rw [← ok_inj set_ok]; rfl
+          | keep _ => rfl
+        have hcg := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion refresh_ok
+        have flightVal : flight.val = c.send.max.val - c.send.una.val := by
+          obtain ⟨f, fRun, fVal⟩ :=
+            TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
+          have same : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok f := fRun
+          rw [same] at flight_ok
+          rw [← ok_inj flight_ok]; exact fVal
+        change c'.incarnation.congestion.ssthresh.val ≤ _
+        rw [hcg]
+        change newSsthresh.val ≤ _
+        rw [← flightVal]
+        cases cc_step with
+        | reno halg hth =>
+          rw [halg]
+          obtain ⟨th', thRun', thVal⟩ :=
+            TcpLayerTopCloseArriveAckSpec.loss_threshold_total_spec flight c.incarnation.congestion.mss hmss
+          have hth' : congestion.loss_threshold flight self1.incarnation.congestion.mss = ok th' := by
+            rw [hm1]; exact thRun'
+          rw [hth'] at hth
+          obtain rfl := ok_inj hth
+          rw [TcpEffect.lesser_val, TcpEffect.lesser_val]
+          simp only [isCubic, lossThresholdFor, lossThreshold, Bool.false_eq_true, ↓reduceIte]
+          rw [← thVal]
+          exact (Nat.min_le_left _ _).trans (Nat.min_le_right _ _)
+        | cubic halg hc1 =>
+          rw [halg]
+          obtain ⟨s_rfc, hdec, -, -, -, -, -, -, hss, -⟩ :=
+            TcpLayerCubic.cubic_on_ece_rfc _ _ _ _ flight hc1
+          obtain ⟨-, -, -, hsss, -⟩ := hdec
+          rw [hsss] at hss
+          rw [TcpEffect.lesser_val]
+          simp only [isCubic, lossThresholdFor, ↓reduceIte]
+          refine (Nat.min_le_right _ _).trans (nat_le_beta_max ?_)
+          simpa [TcpProtoSpec.Cubic.cubicSsthresh, hm1] using hss
 
 #print axioms handle_ece_cut_cong
 

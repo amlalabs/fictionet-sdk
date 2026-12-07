@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -168,8 +169,14 @@ theorem nonProcExtra_of_sr_run {M : Type}
       have hpn : pos = c.recv.next := UScalar.eq_of_val_eq (by
         rw [hposv]; exact (TcpLayerAcceptable.at_next _ _ hB hsq).mpr hq')
       have hc1 : arrive.Conn.reset iR iM eR eM c = ok c' := by
-        unfold arrive.Conn.arrive_reset at hreset
-        rw [hpos, bind_ok, hpn] at hreset; simpa only [↓reduceIte] using hreset
+        match (TcpEffect.arrive_reset_effect iR iM eR eM c sg.seq c').mp hreset with
+        | .reset _ reset_ok => exact reset_ok
+        | .challenge_not_owed lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
+        | .challenge_owed lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
+        | .out_of_window lift_ok not_next .. =>
+          rw [hpos] at lift_ok; exact absurd ((ok_inj lift_ok).symm.trans hpn) not_next
       obtain ⟨_, htw_c, hpas_c, hact_c⟩ :=
         TcpLayerTopHandshakeSynRecvClassifyAck.reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hst' : c'.state = .SynReceived := hstate'.trans hst

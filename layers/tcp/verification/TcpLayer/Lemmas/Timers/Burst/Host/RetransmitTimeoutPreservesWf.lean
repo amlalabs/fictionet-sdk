@@ -29,6 +29,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.RetransmitTimeout
+import TcpLayer.Effect.Arrive.RestoreTimeWaitAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,24 +206,24 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       let restoring : conn.Conn B E := TcpEffect.retransAged before
       obtain ⟨mask, run, _, refresh⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM restoring sv saved
-      unfold arrive.Conn.restore_time_wait_at at restore_ok
-      erw [run, bind_ok] at restore_ok
-      obtain ⟨due, _, restore_ok⟩ := bind_ok_inv restore_ok
       have savedWf := hwf.reopen_tw synState fromTw saved
       have restored := restored_burst_wf iR iM eR eM (lwE := lwE) (now := now)
         restoring sv mask savedWf hwf.now_le refresh
-      cases due
-      · simp only [Bool.false_eq_true, ↓reduceIte] at restore_ok
+      cases (TcpEffect.restore_time_wait_at_effect iR iM eR eM restoring now out).mp restore_ok with
+      | keep restore_ok _ =>
+        rw [run] at restore_ok
         obtain rfl := ok_inj restore_ok
         refine ⟨restored, (by rintro (finished | finished) <;> cases finished), ?_⟩
         change sv.agreed.send_mss.val + 0 ≤ rowMssBudget row
         simp only [rowMssBudget, saved, Option.map_some, Option.getD_some]
         omega
-      · simp only [↓reduceIte] at restore_ok
+      | due restore_ok _ close_ok =>
+        rw [run] at restore_ok
+        obtain rfl := ok_inj restore_ok
         obtain ⟨_, closed, _, closeRun, closeShape, _, noneSaved, _, _⟩ :=
           TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-        rw [closeRun] at restore_ok
-        obtain rfl := ok_inj restore_ok
+        rw [closeRun] at close_ok
+        obtain rfl := ok_inj close_ok
         rw [closeShape]
         refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl restored.idle_off_iff hwf.now_le,
           (fun _ => rfl), ?_⟩

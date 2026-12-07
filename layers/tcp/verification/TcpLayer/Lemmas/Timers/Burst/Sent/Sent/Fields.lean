@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.Offered
+import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -209,14 +212,8 @@ theorem offer_window_fields {B E : Type}
     (c c' : conn.Conn B E)
     (h : arrive.Conn.offer_window iR iM eR eM c = ok c') :
     c' = { c with incarnation.recv := c'.incarnation.recv } := by
-  unfold arrive.Conn.offer_window at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h; rfl
+  cases (TcpEffect.offer_window_effect iR iM eR eM c c').mp h with
+  | offered => rfl
 
 theorem offered_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -224,12 +221,8 @@ theorem offered_fields {B E : Type}
     (c c' : conn.Conn B E) (f : U16)
     (h : arrive.Conn.offered iR iM eR eM c f = ok c') :
     c' = { c with incarnation.recv := c'.incarnation.recv } := by
-  unfold arrive.Conn.offered at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h; rfl
+  cases (TcpEffect.offered_effect iR iM eR eM c f c').mp h with
+  | offered => rfl
 
 theorem offered_syn_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -237,11 +230,8 @@ theorem offered_syn_fields {B E : Type}
     (c c' : conn.Conn B E) (f : U16)
     (h : arrive.Conn.offered_syn iR iM eR eM c f = ok c') :
     c' = { c with incarnation.recv := c'.incarnation.recv } := by
-  unfold arrive.Conn.offered_syn at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h; rfl
+  cases (TcpEffect.offered_syn_effect iR iM eR eM c f c').mp h with
+  | offered => rfl
 
 theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
     (h1 : a.incarnation.probe_answered = b.incarnation.probe_answered) (h2 : a.reset = b.reset)
