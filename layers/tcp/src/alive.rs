@@ -31,7 +31,7 @@
 use crate::assemble::Run;
 use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, arm, max64, min64, reached};
+use crate::seq::{FAR, max64, min64, reached};
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 
@@ -407,7 +407,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             .saturating_add(rto)
             .saturating_add(rto)
             .saturating_add(rto - rto / 2);
-        self.incarnation.timers.time_wait = arm(self.now, max64(ms, floor));
+        let delay = max64(ms, floor);
+        self.incarnation.timers.time_wait = self.now.saturating_add(delay);
+        self.incarnation.tw_at_far = delay == FAR - self.now;
         self.incarnation.timers.settle();
     }
 

@@ -16,7 +16,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.seq_arm
+public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval

@@ -878,6 +878,21 @@ fn full_close_meets_bounded_wait() {
     assert_eq!(w.b.rows[0].incarnation.state, State::Closed);
 }
 
+#[test]
+fn orphan_fin_wait_deadline_at_the_last_clock_tick() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    w.run(w.now + 100, &mut never);
+    let row = &mut w.a.rows[0];
+    assert_eq!(row.incarnation.state, State::FinWait2);
+    let release = FAR - 60_000;
+    row.release_application(release);
+    row.tick(FAR - 1);
+    assert_eq!(row.incarnation.state, State::FinWait2);
+    row.tick(FAR);
+    assert_eq!(row.incarnation.state, State::Closed);
+}
+
 /// `set_fin_timeout(FAR)` no longer waits forever: the timeout is clamped
 /// to 120 seconds, so orphaned FIN-WAIT-2 with a silent peer arms a deadline
 /// and the row is deleted at the bound.

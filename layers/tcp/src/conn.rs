@@ -982,7 +982,7 @@ pub struct Incarnation {
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
     pub(crate) probe_answered: Answered,
-    /// Whether the 2 MSL deadline equals `FAR` exactly.
+    /// Whether the closing deadline equals `FAR` exactly.
     pub(crate) tw_at_far: bool,
     /// When a segment last arrived for the row.
     pub(crate) last_heard: u64,

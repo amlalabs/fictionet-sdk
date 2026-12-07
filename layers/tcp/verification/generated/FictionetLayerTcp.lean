@@ -60,7 +60,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
-public import FictionetLayerTcp.Groups.seq_arm
+public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_PSH
@@ -91,6 +91,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_remove_loop

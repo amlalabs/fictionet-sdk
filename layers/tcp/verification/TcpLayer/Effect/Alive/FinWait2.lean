@@ -1,7 +1,6 @@
-import FictionetLayerTcp.Groups.seq_arm
+import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
-import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Max64
 import Library
 
@@ -46,9 +45,12 @@ def finWait2Delay (timeout rto : U64) : U64 :=
 /-- The exact timer update, including the resulting wake time. -/
 def armedFinWait2 (row : conn.Conn B E) : conn.Conn B E :=
   if row.orphaned then
+    let delay := finWait2Delay row.settings.fin_timeout_ms (rtoMs row)
     let timers := { row.incarnation.timers with
-      time_wait := armAt row.now (finWait2Delay row.settings.fin_timeout_ms (rtoMs row)) }
-    { row with incarnation.timers := { timers with wake := wakeOf timers } }
+      time_wait := core.num.U64.saturating_add row.now delay }
+    { row with incarnation := { row.incarnation with
+      timers := { timers with wake := wakeOf timers }
+      tw_at_far := decide (row.now.val + delay.val = seq.FAR.val) } }
   else row
 
 theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
@@ -72,7 +74,28 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
       simp only [Library.u64_saturating_add_val, UScalar.ofNatCore_val_eq, tail_val, half_value]
       omega
     rw [half_run, bind_ok, tail_run, bind_ok]
-    rw [floor, max64_eq, bind_ok, arm_eq, bind_ok, settle_eq, bind_ok]
+    rw [floor, max64_eq, bind_ok]
+    have within : row.now.val ≤ seq.FAR.val := by
+      rw [seq.FAR_val_max]
+      scalar_tac
+    obtain ⟨remaining, subtract, remaining_val, _⟩ := Library.ok_of_spec
+      (UScalar.sub_spec (x := seq.FAR) (y := row.now) within)
+    let delay := finWait2Delay row.settings.fin_timeout_ms rto
+    have exactAnchor : decide (delay = remaining) =
+        decide (row.now.val + delay.val = seq.FAR.val) := by
+      apply Bool.eq_iff_iff.mpr
+      simp only [decide_eq_true_eq]
+      constructor
+      · intro equal
+        have value := congrArg UScalar.val equal
+        omega
+      · intro equal
+        apply UScalar.eq_of_val_eq
+        omega
+    rw [subtract, bind_ok, settle_eq, bind_ok]
+    change ok { row with orphaned := true, incarnation := { row.incarnation with
+        timers := _, tw_at_far := decide (delay = remaining) } } = _
+    rw [exactAnchor]
     rfl
 
 end TcpEffect

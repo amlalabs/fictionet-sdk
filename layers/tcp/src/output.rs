@@ -1647,7 +1647,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.now = now;
         }
         let tw_due = self.time_wait_due(now);
-        if !reached(self.incarnation.timers.wake, now) && !tw_due {
+        let closing_at_far = (now == FAR) & self.incarnation.tw_at_far;
+        if !(reached(self.incarnation.timers.wake, now) | tw_due | closing_at_far) {
             return;
         }
         self.owes = true;
@@ -1657,8 +1658,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
-        if matches!(self.incarnation.state, State::FinWait2)
-            & reached(self.incarnation.timers.time_wait, now)
+        if self.orphaned
+            & matches!(self.incarnation.state, State::FinWait2)
+            & (reached(self.incarnation.timers.time_wait, now) | closing_at_far)
         {
             self.delete_timed_out(CloseReport::Aborted);
             return;
