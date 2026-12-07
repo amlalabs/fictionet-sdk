@@ -34,6 +34,11 @@ theorem Accepted4Fields.spec {cfg : HostConfig} {p : List UInt8} {link : LinkCas
   obtain ⟨x_well_formed, x_whole, x_addressed, x_clean⟩ := hview
   exact ⟨x_well_formed, x_whole, x_addressed, x_clean⟩
 
+/-- An admitted IPv4 source meets the ordinary source rules. -/
+theorem Addressed4.valid_source {cfg : HostConfig} {p : List UInt8} {link : LinkCast}
+    (addressed : Addressed4 cfg p link) : validSource4 cfg (source4 p) = true :=
+  (Bool.and_eq_true_iff.mp addressed.2.1).1
+
 /-- The facts of `validSource4 cfg a = true` (RFC 1122 3.2.1.3), by name. -/
 structure ValidSource4Fields (cfg : HostConfig) (a : List UInt8) : Prop where
   not_limited : limited4 a = false

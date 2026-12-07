@@ -305,6 +305,8 @@ structure HostConfig where
   PMTU learned across the set of all paths in use to that destination"). The
   default represents each path by itself. -/
   pmtuPath6 : PathKey → PathKey := id
+  /-- Whether ingress rejects a source assigned to this host. -/
+  rejectOwnSource4 : Bool := false
   /-- RFC 1191 3 requires support for routers reporting zero MTU. Section 5
   leaves the convergent search strategy open; its recommended plateau search
   is the default. Validity requires every alternative to lower an estimate
@@ -824,7 +826,7 @@ Section 2.4) but does not specify an IP multicast or broadcast destination
 address." `link` says how the datagram arrived; only a link-layer broadcast
 matters here, not a link-layer multicast. -/
 def Addressed4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Prop :=
-  destined4 cfg (destination4 p) = true ∧ validSource4 cfg (source4 p) = true ∧
+  destined4 cfg (destination4 p) = true ∧ validSource4InProfile cfg (source4 p) cfg.rejectOwnSource4 = true ∧
   (link = .broadcast →
     (broadcastTo4 cfg (destination4 p) || multicast4 (destination4 p)) = true)
 
@@ -3550,6 +3552,7 @@ def hostAddresses (cfg : HostConfig) : FictionetSpec.Ip.Ipv4HostConfig where
   ownAddress a := cfg.local4 (natBytes 4 a.toNat) = true
   directedBroadcast a := cfg.broadcast4 (natBytes 4 a.toNat) = true
   memberOf a := cfg.groups4 (natBytes 4 a.toNat) = true
+  rejectOwnSource := cfg.rejectOwnSource4
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (the node's addresses passed to the protocol spec, no RFC rule).

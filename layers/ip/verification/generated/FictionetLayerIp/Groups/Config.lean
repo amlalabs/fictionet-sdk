@@ -31,6 +31,7 @@ structure Config where
   mtu : Std.Usize
   reassembly_timeout_ms : Std.U64
   any_ip : Bool
+  loopback : Bool
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Config}::clone]:
     Source: 'layers/ip/src/lib.rs'
@@ -73,7 +74,10 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
         if self.reassembly_timeout_ms = other.reassembly_timeout_ms
         then
           if self.any_ip = other.any_ip
-          then ok (self.mtu = other.mtu)
+          then
+            if self.loopback = other.loopback
+            then ok (self.mtu = other.mtu)
+            else ok false
           else ok false
         else ok false
       else ok false
@@ -113,7 +117,8 @@ def Config.new (mtu : Std.Usize) : Result Config := do
       hop_limit := 64#u8,
       mtu,
       reassembly_timeout_ms := 60000#u64,
-      any_ip := false
+      any_ip := false,
+      loopback := false
     }
 
 end fictionet_layer_ip

@@ -43,7 +43,7 @@ addresses `e4` / `e6`, and dynamic multicast groups `g4` / `g6`. Definitionally
 equal to `RfcFormIpReading.ipHostOf`. -/
 def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) : HostConfig :=
-  RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms
+  RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
     (e4.map fun e => (e.address, e.«prefix»))
     (e6.map fun e => (e.address, e.«prefix»))
     g4 g6

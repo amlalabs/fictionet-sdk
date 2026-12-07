@@ -793,16 +793,7 @@ def V4SilentExpire (cfg : HostConfig) (paths : HostPaths)
     (r : FictionetSpec.Ip.Host.Reassembly) : Prop :=
   r.zero = none ∨ r.abandoned = true ∨
   ∃ z, r.zero = some z ∧
-    (FictionetSpec.Ip.Icmp4ErrorSuppressed false
-      (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
-      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-        broadcastTo4 cfg (destination4 z.header)⟩ ∨
-     (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
-     (∀ out x, FictionetSpec.Ip.Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
-        ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-          broadcastTo4 cfg (destination4 z.header)⟩
-        .reassemblyTimeout out x →
-        ¬ ∃ hop, FirstHop cfg paths (Whole.key4Datagram out) hop))
+    Whole.expireReasm4QuoteSilent cfg paths z
 
 /-- The reply an IPv4 reassembly entry `r` expires with: frames `owe`, all satisfying `P`, that carry the
 time-exceeded datagram `out` (message `x`) about the offset-zero fragment `z`. -/

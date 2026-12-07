@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.SourceAllowedByPrefix4
 import Ipv4Decode
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.SpecFields.HostRules
@@ -644,10 +645,15 @@ theorem taken_spec (p : Slice U8) :
 
 /-! ## `v4.Host.addressed4` against `Addressed4 (hostOf c e4 e6)` -/
 
+/-- This prefix rejects its directed broadcast or its address on an ordinary link. -/
+def PrefixRejects4 (loopback : Bool) (source : U32) (entry : Cidr4) : Prop :=
+  (entry.«prefix».val < 31 ∧ (directed entry).toNat = source.val) ∨
+    (loopback = false ∧ entry.address.val = source.val)
+
 /-- The source is bad for IPv4 arrival against `e4`. -/
-def SrcBad4 (e4 : List Cidr4) (s d : U32) : Prop :=
+def SrcBad4 (e4 : List Cidr4) (loopback : Bool) (s d : U32) : Prop :=
   14 ≤ s.val / 268435456 ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
-    ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
+    ∃ e ∈ e4, PrefixRejects4 loopback s e
 
 /-- The destination is one of `e4`'s addresses. -/
 def IsLocal4 (e4 : List Cidr4) (d : U32) : Prop :=
@@ -673,15 +679,48 @@ theorem broadcast_of_spec (e : Cidr4) :
     unfold directed RfcFormIpReading.ipDirected
     simp only [UScalar.bv_or, UScalar.bv_and, UScalar.bv_not, hmbv]
 
-def acquisitionBroadcast (s d : U32) (e : Cidr4) : Bool :=
-  decide (e.«prefix».val < 31 ∧ ((directed e).toNat = s.val ∨ (directed e).toNat = d.val))
+theorem source_allowed_by_prefix4_spec (entry : Cidr4) (source : U32) (loopback : Bool) :
+    v4.source_allowed_by_prefix4 entry source loopback ⦃ answer =>
+      answer = if PrefixRejects4 loopback source entry then false else true ⦄ := by
+  obtain ⟨broadcast, read, facts⟩ := ok_of_spec (broadcast_of_spec entry)
+  rw [IpEffect.source_allowed_by_prefix4_eq entry source loopback broadcast read, WP.spec_ok]
+  have isBroadcast : broadcast = some source ↔
+      entry.«prefix».val < 31 ∧ (directed entry).toNat = source.val := by
+    cases broadcast with
+    | none => simp [facts]
+    | some address =>
+      obtain ⟨small, bits⟩ := facts
+      simp only [Option.some.injEq, small, true_and]
+      constructor
+      · rintro rfl
+        rw [← bits, UScalar.bv_toNat]
+      · intro values
+        apply UScalar.eq_of_val_eq
+        rw [← bits, UScalar.bv_toNat] at values
+        exact values
+  by_cases bc : entry.«prefix».val < 31 ∧ (directed entry).toNat = source.val
+  · simp [PrefixRejects4, bc, isBroadcast.mpr bc]
+  · have differentBroadcast := mt isBroadcast.mp bc
+    have equal : entry.address.val = source.val ↔ entry.address = source :=
+      ⟨UScalar.eq_of_val_eq, congrArg UScalar.val⟩
+    cases loopback <;> by_cases own : entry.address = source <;>
+      simp [PrefixRejects4, bc, differentBroadcast, equal, own]
 
-/-- The acquisition scan rejects a directed broadcast source or destination. -/
-theorem acquired4_loop_spec (len : Usize) (src dst : U32) (addresses : Slice Cidr4)
+noncomputable def acquisitionRejects4 (loopback : Bool) (s d : U32) (e : Cidr4) : Bool :=
+  decide (PrefixRejects4 loopback s e ∨ (e.«prefix».val < 31 ∧ (directed e).toNat = d.val))
+
+theorem acquisitionRejects4_true (loopback : Bool) (s d : U32) (e : Cidr4) :
+    acquisitionRejects4 loopback s d e = true ↔
+      PrefixRejects4 loopback s e ∨ (e.«prefix».val < 31 ∧ (directed e).toNat = d.val) := by
+  unfold acquisitionRejects4
+  exact ⟨of_decide_eq_true, decide_eq_true⟩
+
+/-- The acquisition scan validates the source and excludes directed broadcast destinations. -/
+theorem acquired4_loop_spec (c : Config) (len : Usize) (src dst : U32) (addresses : Slice Cidr4)
     (fits : len.val ≤ addresses.length) :
     ∀ (fuel : Nat) (i : Usize), len.val - i.val ≤ fuel →
-      v4.Host.acquired4_loop len src dst addresses i ⦃ b =>
-        b = !(((addresses.val.take len.val).drop i.val).any (acquisitionBroadcast src dst)) ⦄ := by
+      v4.Host.acquired4_loop c len src dst addresses i ⦃ b =>
+        b = !(((addresses.val.take len.val).drop i.val).any (acquisitionRejects4 c.loopback src dst)) ⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -704,37 +743,34 @@ theorem acquired4_loop_spec (len : Usize) (src dst : U32) (addresses : Slice Cid
           addresses.val[i.val] :: (addresses.val.take len.val).drop (i.val + 1) := by
         rw [List.drop_eq_getElem_cons iTake, List.getElem_take]
       step with Slice.index_usize_spec addresses i iFits as ⟨entry, read⟩
-      step with broadcast_of_spec entry as ⟨broadcast, shape⟩
-      have step_next (skip : acquisitionBroadcast src dst entry = false) :
-          (do
-            let next ← i + 1#usize
-            v4.Host.acquired4_loop len src dst addresses next) ⦃ b =>
-              b = !(((addresses.val.take len.val).drop i.val).any (acquisitionBroadcast src dst)) ⦄ := by
-        simp only [take, List.any_cons, ← read, skip, Bool.false_or]
-        step as ⟨next, nextVal⟩
-        rw [← nextVal]
-        exact ih next (by omega)
-      cases broadcast with
-      | none =>
-        simp only
-        exact step_next (by simp [acquisitionBroadcast, shape])
-      | some b =>
-        obtain ⟨narrow, value⟩ := shape
-        have matchesSrc : b = src ↔ (directed entry).toNat = src.val := by
-          rw [← value]
-          exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-        have matchesDst : b = dst ↔ (directed entry).toNat = dst.val := by
-          rw [← value]
-          exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-        have gate : ((b = src) || (b = dst)) =
-            acquisitionBroadcast src dst entry := by
-          apply Bool.eq_iff_iff.mpr
-          simp [acquisitionBroadcast, matchesSrc, matchesDst, narrow]
-        simp only [gate]
-        cases conflict : acquisitionBroadcast src dst entry
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          exact step_next conflict
-        · simp [conflict, take, ← read, WP.spec_ok]
+      obtain ⟨allowed, runAllowed, resultAllowed⟩ :=
+        ok_of_spec (source_allowed_by_prefix4_spec entry src c.loopback)
+      rw [runAllowed, bind_ok, resultAllowed]
+      by_cases rejected : PrefixRejects4 c.loopback src entry
+      · simp [rejected, acquisitionRejects4, take, ← read, WP.spec_ok]
+      · simp only [rejected, ↓reduceIte]
+        step with broadcast_of_spec entry as ⟨broadcast, shape⟩
+        have step_next (skip : acquisitionRejects4 c.loopback src dst entry = false) :
+            (do
+              let next ← i + 1#usize
+              v4.Host.acquired4_loop c len src dst addresses next) ⦃ b =>
+                b = !(((addresses.val.take len.val).drop i.val).any (acquisitionRejects4 c.loopback src dst)) ⦄ := by
+          simp only [take, List.any_cons, ← read, skip, Bool.false_or]
+          step as ⟨next, nextVal⟩
+          rw [← nextVal]
+          exact ih next (by omega)
+        cases broadcast with
+        | none =>
+          exact step_next (by simp [acquisitionRejects4, rejected, shape])
+        | some broadcastAddress =>
+          obtain ⟨narrow, value⟩ := shape
+          have matchesDst : broadcastAddress = dst ↔ (directed entry).toNat = dst.val := by
+            rw [← value]
+            exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+          by_cases conflict : broadcastAddress = dst
+          · simp [conflict, acquisitionRejects4, rejected, narrow, matchesDst.mp conflict, take, ← read, WP.spec_ok]
+          · simp only [conflict, ↓reduceIte]
+            exact step_next (by simp [acquisitionRejects4, rejected, narrow, mt matchesDst.mpr conflict])
     · have empty : (addresses.val.take len.val).drop i.val = [] := by
         rw [List.drop_eq_nil_iff, List.length_take]
         have : ¬ i.val < len.val := live

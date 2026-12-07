@@ -203,7 +203,7 @@ theorem Accepted4InProfile_unrestricted (cfg : HostConfig) (p : List UInt8) (lin
   unfold Accepted4InProfile Accepted4 Addressed4InProfile Clean4InProfile
   simp only [validSource4InProfile_unrestricted, Bool.false_eq_true, false_implies, and_true]
   exact ⟨fun ⟨wellFormed, whole, ⟨addressed, _⟩, clean⟩ => ⟨wellFormed, whole, addressed, clean⟩,
-    fun ⟨wellFormed, whole, addressed, clean⟩ => ⟨wellFormed, whole, ⟨addressed, addressed.2.1⟩, clean⟩⟩
+    fun ⟨wellFormed, whole, addressed, clean⟩ => ⟨wellFormed, whole, ⟨addressed, (Bool.and_eq_true_iff.mp addressed.2.1).1⟩, clean⟩⟩
 
 /-- A framed option's octets as received: the type octet, then for a
 type-length-value option the length octet and the data (RFC 791 3.1: "Case 2:
@@ -320,13 +320,9 @@ def Recv4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
 acquiring an IPv4 address, before the offered address belongs to the host. -/
 def AcceptedAcquiring4 (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)
     (link : LinkCast) (timestamps : Bool) : Prop :=
-  let addresses : Ipv4HostConfig := {
-    ownAddress := fun a => cfg.local4 (natBytes 4 a.toNat) = true
-    directedBroadcast := fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true
-    memberOf := fun a => cfg.groups4 (natBytes 4 a.toNat) = true }
   WellFormed4 p ∧ Clean4 p timestamps ∧
     ∃ d, ipv4Meaning p false timestamps = some d ∧
-      Ipv4AcquiringTakes addresses acquiring (decide (link = .unicast)) d
+      Ipv4AcquiringTakes (hostAddresses cfg) acquiring (decide (link = .unicast)) d
 
 /-- A source route is discarded even while a binding acquires its address. -/
 def AcceptedAcquiring4InProfile (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.Accept4
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 import IpLayer.Lemmas.WireMut
@@ -242,7 +243,7 @@ theorem v4_timed_out_spec
         key_v4 := hk_v4
         timed_out := hexp
         unfinished := hunf
-        reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
+        reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))⟩
         state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] },
       inv := hinv_silent,
       limit := rfl,
@@ -405,7 +406,7 @@ theorem v4_timed_out_spec
       BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) srcU dstU .Unicast)
+        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -454,72 +455,81 @@ theorem v4_timed_out_spec
     · -- Suppressed by `may_report4`: prove `Icmp4ErrorSuppressed`!
       have hsupp : Icmp4ErrorSuppressed false
           (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-          ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-        unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
-        left
-        by_cases h0 : s24 = 0#u32
-        · have hs0 : srcU.val / 2 ^ 24 = 0 := by rw [← hs24v, h0]; rfl
-          right; right; right; right; right; right; right; left
-          unfold v4IsThisNetwork; rw [hsrc_bv]; simpa using hs0
-        · have hne0 : (s24 != 0#u32) = true := bne_iff_ne.mpr h0
-          rw [hne0, Bool.and_true] at hmay
-          cases hac_c : ac with
-          | Ours => simp [isOurs, hac_c] at hmay
-          | Acquiring =>
-            exfalso; rw [hac_c] at hac_eq; revert hac_eq
-            split_ifs <;> intro h <;> cases h
-          | Broadcast =>
-            obtain ⟨_, hbi, _⟩ := hbc.mp hac_c
-            rcases hbi with h1 | h2 | ⟨e, he, hp, hd⟩
-            · right; right; right; left; unfold v4IsLimitedBroadcast; rw [hdst_bv]; simpa using h1
-            · right; right; right; right; left; unfold v4IsThisNetwork; rw [hdst_bv]
-              show dstU.bv.toNat / 2 ^ 24 = 0; simp [h2]
-            · right; left; rw [hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff]; exact Or.inr (Or.inr ⟨e, he, hp, hd⟩)
-          | Multicast =>
-            obtain ⟨_, hgrp_d, _⟩ := hmc.mp hac_c
-            have hmc_d : dstU.val / 2 ^ 28 = 14 := by
-              rcases hgrp_d with h1 | hmem_g
-              · omega
-              · exact (hinv.cfgOk.groups4_ok dstU hmem_g).1
-            right; right; left; unfold v4IsMulticast; rw [hdst_bv]; simpa using hmc_d
-          | Not =>
-            have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) z.invoking .unicast := fun h => hne_not.mpr h hac_c
-            have hvs_f : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = false := by
-              by_contra hvs
-              have hvst : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = true :=
-                Bool.eq_true_of_not_eq_false hvs
-              apply hna
-              exact ⟨hdest_inv, hvst, by simp⟩
-            have hvs_n : ¬ validSource4 (hostOf c e4 e6 g4 g6) (natBytes 4 srcU.val) = true := by
-              rw [← hsrc_inv_u, hvs_f]; simp
-            rw [validSource4_hostOf_iff] at hvs_n
-            -- `srcU` is multicast, class E, loopback, or broadcast
-            by_cases hloop : srcU.val / 2 ^ 24 = 127
-            · right; right; right; right; right; right; right; right; left
-              unfold v4IsLoopback; rw [hsrc_bv]; simpa using hloop
-            · by_cases hmc_s : srcU.val / 2 ^ 28 = 14
-              · right; right; right; right; right; right; right; right; right; right; right; left
-                unfold v4IsMulticast; rw [hsrc_bv]; simpa using hmc_s
-              · by_cases hlim_s : srcU = core.num.U32.MAX
-                · right; right; right; right; right; right; right; right; right; right; left
-                  unfold v4IsLimitedBroadcast; rw [hsrc_bv]
-                  have hv := congrArg UScalar.val hlim_s
-                  simpa [core.num.U32.MAX, U32.rMax] using hv
-                · by_cases hce_s : 15 ≤ srcU.val / 2 ^ 28
-                  · right; right; right; right; right; right; right; right; right; right; right; right
-                    unfold v4IsClassE; rw [hsrc_bv]
-                    have hlt32 := u32_lt srcU
-                    refine ⟨by change srcU.val / 2 ^ 28 = 15; omega, fun hlim =>
-                      hlim_s (UScalar.eq_of_val_eq (by unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
-                  · right; right; right; right; right; right; right; right; right; left
-                    dsimp only
-                    rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
-                    by_contra hnb
-                    apply hvs_n
-                    rintro (hge14 | h127 | hbc)
-                    · omega
-                    · omega
-                    · exact hnb hbc
+          ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ ∨
+          ((hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧
+            (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true) := by
+        by_cases own : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧
+            (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true
+        · exact Or.inr own
+        · left
+          unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
+          left
+          by_cases h0 : s24 = 0#u32
+          · have hs0 : srcU.val / 2 ^ 24 = 0 := by rw [← hs24v, h0]; rfl
+            right; right; right; right; right; right; right; left
+            unfold v4IsThisNetwork; rw [hsrc_bv]; simpa using hs0
+          · have hne0 : (s24 != 0#u32) = true := bne_iff_ne.mpr h0
+            rw [hne0, Bool.and_true] at hmay
+            cases hac_c : ac with
+            | Ours => simp [isOurs, hac_c] at hmay
+            | Acquiring =>
+              exfalso; rw [hac_c] at hac_eq; revert hac_eq
+              split_ifs <;> intro h <;> cases h
+            | Broadcast =>
+              obtain ⟨_, hbi, _⟩ := hbc.mp hac_c
+              rcases hbi with h1 | h2 | ⟨e, he, hp, hd⟩
+              · right; right; right; left; unfold v4IsLimitedBroadcast; rw [hdst_bv]; simpa using h1
+              · right; right; right; right; left; unfold v4IsThisNetwork; rw [hdst_bv]
+                show dstU.bv.toNat / 2 ^ 24 = 0; simp [h2]
+              · right; left; rw [hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff]; exact Or.inr (Or.inr ⟨e, he, hp, hd⟩)
+            | Multicast =>
+              obtain ⟨_, hgrp_d, _⟩ := hmc.mp hac_c
+              have hmc_d : dstU.val / 2 ^ 28 = 14 := by
+                rcases hgrp_d with h1 | hmem_g
+                · omega
+                · exact (hinv.cfgOk.groups4_ok dstU hmem_g).1
+              right; right; left; unfold v4IsMulticast; rw [hdst_bv]; simpa using hmc_d
+            | Not =>
+              have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) z.invoking .unicast := fun h => hne_not.mpr h hac_c
+              have hvs_f : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = false := by
+                by_contra hvs
+                have hvst : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = true :=
+                  Bool.eq_true_of_not_eq_false hvs
+                apply hna
+                have permitted : ((hostOf c e4 e6 g4 g6).rejectOwnSource4 &&
+                    (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking)) = false :=
+                  Bool.eq_false_iff.mpr (mt Bool.and_eq_true_iff.mp own)
+                exact ⟨hdest_inv, by simp [validSource4InProfile, hvst, permitted], by simp⟩
+              have hvs_n : ¬ validSource4 (hostOf c e4 e6 g4 g6) (natBytes 4 srcU.val) = true := by
+                rw [← hsrc_inv_u, hvs_f]; simp
+              rw [validSource4_hostOf_iff] at hvs_n
+              -- `srcU` is multicast, class E, loopback, or broadcast
+              by_cases hloop : srcU.val / 2 ^ 24 = 127
+              · right; right; right; right; right; right; right; right; left
+                unfold v4IsLoopback; rw [hsrc_bv]; simpa using hloop
+              · by_cases hmc_s : srcU.val / 2 ^ 28 = 14
+                · right; right; right; right; right; right; right; right; right; right; right; left
+                  unfold v4IsMulticast; rw [hsrc_bv]; simpa using hmc_s
+                · by_cases hlim_s : srcU = core.num.U32.MAX
+                  · right; right; right; right; right; right; right; right; right; right; left
+                    unfold v4IsLimitedBroadcast; rw [hsrc_bv]
+                    have hv := congrArg UScalar.val hlim_s
+                    simpa [core.num.U32.MAX, U32.rMax] using hv
+                  · by_cases hce_s : 15 ≤ srcU.val / 2 ^ 28
+                    · right; right; right; right; right; right; right; right; right; right; right; right
+                      unfold v4IsClassE; rw [hsrc_bv]
+                      have hlt32 := u32_lt srcU
+                      refine ⟨by change srcU.val / 2 ^ 28 = 15; omega, fun hlim =>
+                        hlim_s (UScalar.eq_of_val_eq (by unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
+                    · right; right; right; right; right; right; right; right; right; left
+                      dsimp only
+                      rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
+                      by_contra hnb
+                      apply hvs_n
+                      rintro (hge14 | h127 | hbc)
+                      · omega
+                      · omega
+                      · exact hnb hbc
       exact ⟨s.host, [], {
         run := by rw [hto_prefix, hmay]; rfl,
         step := StepExpireReasm4Facts.step {
@@ -677,7 +687,7 @@ theorem v4_timed_out_spec
           obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk dstU hloc_d
           have hvs_src : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
               srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val := by
-            have hv := haddr_z.2.1
+            have hv := Addressed4.valid_source haddr_z
             rw [hsrc_inv_u, validSource4_hostOf_iff] at hv
             refine ⟨by omega, by omega, fun e => ?_, fun h => hv (Or.inr (Or.inr h))⟩
             have hv2 := congrArg UScalar.val e
@@ -817,7 +827,7 @@ theorem v4_timed_out_spec
               key_v4 := hk_v4
               timed_out := hexp
               unfinished := hunf
-              reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
+              reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))⟩
               state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] },
             inv := hinv_silent,
             limit := rfl,

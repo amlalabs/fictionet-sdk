@@ -295,16 +295,7 @@ structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : 
   unfinished : (¬ ∃ n z, Finished r n z)
   reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
               ∃ z, r.zero = some z ∧
-                (FictionetSpec.Ip.Icmp4ErrorSuppressed false
-                  (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
-                  ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-                    broadcastTo4 cfg (destination4 z.header)⟩ ∨
-                 (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
-                 (∀ out x, Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
-                    ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-                      broadcastTo4 cfg (destination4 z.header)⟩
-                    .reassemblyTimeout out x →
-                    ¬ ∃ hop, FirstHop cfg q.paths (key4Datagram out) hop)))) ∨
+                expireReasm4QuoteSilent cfg q.paths z)) ∨
            (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
               Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
               Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)

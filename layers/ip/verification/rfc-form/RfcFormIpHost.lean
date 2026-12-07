@@ -816,6 +816,21 @@ RFC 8201 5.4:
   in packets larger than the PMTU, except to probe during PMTU
   Discovery (this probe packet must not be fragmented to the PMTU).
 -/
+/-- A saved offset-zero fragment whose source was filtered or whose reply
+cannot be sent needs no reassembly timeout error. -/
+def expireReasm4QuoteSilent (cfg : HostConfig) (paths : HostPaths) (z : Zero) : Prop :=
+  (FictionetSpec.Ip.Icmp4ErrorSuppressed false
+      (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
+      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+        broadcastTo4 cfg (destination4 z.header)⟩ ∨
+    (cfg.rejectOwnSource4 = true ∧ cfg.local4 (source4 z.invoking) = true)) ∨
+  (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
+  (∀ out x, Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
+      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+        broadcastTo4 cfg (destination4 z.header)⟩
+      .reassemblyTimeout out x →
+      ¬ ∃ hop, FirstHop cfg paths (key4Datagram out) hop)
+
 /-- One event, over the state, by the rules of `rfc/ip`. A next hop the link
 could not resolve (`linkUnreachable`) takes with it the ICMP messages owed to
 it: they are this host's own replies and errors, so the indication RFC 4861
@@ -993,16 +1008,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
             ∃ z, r.zero = some z ∧
-              (FictionetSpec.Ip.Icmp4ErrorSuppressed false
-                (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
-                ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-                  broadcastTo4 cfg (destination4 z.header)⟩ ∨
-               (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
-               (∀ out x, Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
-                  ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-                    broadcastTo4 cfg (destination4 z.header)⟩
-                  .reassemblyTimeout out x →
-                  ¬ ∃ hop, FirstHop cfg q.paths (key4Datagram out) hop)))) ∨
+              expireReasm4QuoteSilent cfg q.paths z)) ∨
          (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
             Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
             Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)

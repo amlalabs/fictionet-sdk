@@ -163,7 +163,7 @@ theorem v4_held_spec
     have hdst := htk.destination_eq
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq hg4le hg4eq
-        (by rw [hcfg]; exact hnoany) h.source h.destination cast)
+        (by rw [hcfg]; exact hnoany) (by rw [hcfg]) h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hok (wire unit.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, _⟩ := haddr_iff
@@ -595,7 +595,10 @@ theorem v4_expirable_of_zero
       by_cases hsupp : Icmp4ErrorSuppressed false
           (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
           ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩
-      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))
+      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))
+      by_cases own : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧
+          (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true
+      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inr own)⟩))
       by_cases hdir_d : (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (addr4 (destination4 z.header))
       · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl hdir_d)⟩))
       have hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = src.bv := by

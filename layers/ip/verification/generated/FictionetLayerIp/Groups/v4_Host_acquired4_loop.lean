@@ -12,6 +12,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.UDP
+public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -46,24 +47,28 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[rust_loop]
 def v4.Host.acquired4_loop
-  (i : Std.Usize) (i1 : Std.U32) (i2 : Std.U32) (addresses : Slice Cidr4)
-  («at» : Std.Usize) :
+  (c : Config) (i : Std.Usize) (i1 : Std.U32) (i2 : Std.U32)
+  (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i
   then
-    let c ← Slice.index_usize addresses «at»
-    let o ← v4.broadcast_of c
-    match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      v4.Host.acquired4_loop i i1 i2 addresses at1
-    | some b =>
-      if (b = i1) || (b = i2)
-      then ok false
-      else
+    let cidr ← Slice.index_usize addresses «at»
+    let b ← v4.source_allowed_by_prefix4 cidr i1 c.loopback
+    if b
+    then
+      let o ← v4.broadcast_of cidr
+      match o with
+      | none =>
         let at1 ← «at» + 1#usize
-        v4.Host.acquired4_loop i i1 i2 addresses at1
+        v4.Host.acquired4_loop c i i1 i2 addresses at1
+      | some b1 =>
+        if b1 = i2
+        then ok false
+        else
+          let at1 ← «at» + 1#usize
+          v4.Host.acquired4_loop c i i1 i2 addresses at1
+    else ok false
   else ok true
 partial_fixpoint
 
@@ -106,7 +111,8 @@ def v4.Host.acquired4
     let addresses ←
       memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         self.v4
-    v4.Host.acquired4_loop self.v4_len h.source h.destination addresses 0#usize
+    v4.Host.acquired4_loop self.config self.v4_len h.source h.destination
+      addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::acquired]:
     Source: 'layers/ip/src/v4.rs' -/

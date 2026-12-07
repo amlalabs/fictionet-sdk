@@ -64,6 +64,17 @@ const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
     Some((cidr.address & mask) | !mask)
 }
 
+/// Whether this prefix accepts a source seen on the link.
+#[cfg_attr(not(feature = "small"), inline(always))]
+const fn source_allowed_by_prefix4(cidr: Cidr4, source: u32, loopback: bool) -> bool {
+    if let Some(broadcast) = broadcast_of(cidr)
+        && broadcast == source
+    {
+        return false;
+    }
+    (cidr.address != source) | loopback
+}
+
 /// How `destination` stands to this host after the interface address
 /// `cidr`, given how it stood before it (`cast`): one of the host's
 /// addresses, or the broadcast address of its prefix.
@@ -121,8 +132,9 @@ impl<M: Memory> Host<M> {
     /// never a loopback address, which "MUST NOT appear outside a host"
     /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
     /// directed broadcast of one of the host's prefixes, a multicast group,
-    /// a loopback address or class E; {0, 0} stays valid, the source of a
-    /// host learning its address.
+    /// a loopback address or class E. One of the host's addresses is
+    /// allowed as a source on a loopback link. {0, 0} stays valid for
+    /// a host learning its address.
     #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
@@ -140,9 +152,7 @@ impl<M: Memory> Host<M> {
         let mut at = 0;
         while at < self.v4_len {
             let cidr = addresses[at];
-            if let Some(b) = broadcast_of(cidr)
-                && b == source
-            {
+            if !source_allowed_by_prefix4(cidr, source, self.config.loopback) {
                 return Cast4::Not;
             }
             cast = classify4(cast, cidr, destination);
@@ -262,8 +272,12 @@ impl<M: Memory> Host<M> {
         let addresses = self.v4.as_ref();
         let mut at = 0;
         while at < self.v4_len {
-            if let Some(b) = broadcast_of(addresses[at])
-                && ((b == h.source) | (b == h.destination))
+            let cidr = addresses[at];
+            if !source_allowed_by_prefix4(cidr, h.source, self.config.loopback) {
+                return false;
+            }
+            if let Some(b) = broadcast_of(cidr)
+                && b == h.destination
             {
                 return false;
             }

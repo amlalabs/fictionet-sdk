@@ -73,7 +73,7 @@ def ipPmtuPath6 (k : PathKey) : PathKey :=
 /-- The `rfc/ip` `HostConfig` read off the IP layer's configuration parameters,
 initial IPv4/IPv6 CIDR address lists, and initial dynamic multicast groups. -/
 def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
-    (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
+    (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
     (g4 : List U32) (g6 : List U128) : HostConfig where
   local4 := fun a => e4.any (fun e => a == natBytes 4 e.1.val)
   broadcast4 := fun a => e4.any (fun e =>
@@ -113,6 +113,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   discover4 := false
   discover6 := true
   pmtuPath6 := ipPmtuPath6
+  rejectOwnSource4 := !loopback
 
 /-- The host choices fixed by `layers/ip`. -/
 def ipHostChoices : Whole.Choices where

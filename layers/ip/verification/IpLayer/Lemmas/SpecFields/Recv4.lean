@@ -104,12 +104,7 @@ structure AcceptedAcquiring4Fields (cfg : HostConfig) (acquiring : Bool) (p : Li
   clean : Clean4 p timestamps
   d : FictionetSpec.Ip.Ipv4Datagram
   meaning : ipv4Meaning p false timestamps = some d
-  takes :
-    let addresses : Ipv4HostConfig := {
-      ownAddress := fun a => cfg.local4 (natBytes 4 a.toNat) = true
-      directedBroadcast := fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true
-      memberOf := fun a => cfg.groups4 (natBytes 4 a.toNat) = true }
-    Ipv4AcquiringTakes addresses acquiring (decide (link = .unicast)) d
+  takes : Ipv4AcquiringTakes (hostAddresses cfg) acquiring (decide (link = .unicast)) d
 
 /-- `AcceptedAcquiring4`, read by name. -/
 theorem AcceptedAcquiring4.fields {cfg : HostConfig} {acquiring : Bool} {p : List UInt8}

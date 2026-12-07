@@ -259,16 +259,16 @@ theorem addressed4_iff (cfg : HostConfig) (p : List UInt8) (b : LinkCast) (long 
   unfold Addressed4
   generalize destination4 p = d at *
   generalize source4 p = src at *
-  simp only [destined4, broadcastTo4, validSource4, Ipv4DestinedForHost,
+  simp only [destined4, broadcastTo4, validSource4InProfile, validSource4, Ipv4DestinedForHost,
     Ipv4SourceInvalid, own4_iff cfg d dl, directed4_iff cfg d dl, member4_iff cfg d dl,
     limited4_iff d dl, zero4_iff d dl, multicast4_iff d dl, loopback4_iff d dl,
     directed4_iff cfg src sl, limited4_iff src sl, multicast4_iff src sl, loopback4_iff src sl,
-    classE4_iff src sl, true_and]
+    classE4_iff src sl, own4_iff cfg src sl, show (hostAddresses cfg).rejectOwnSource = cfg.rejectOwnSource4 from rfl, true_and]
   refine and_congr ?_ (and_congr ?_ ?_)
   · cases cfg.local4 d <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
       cases multicast4 d <;> cases cfg.groups4 d <;> cases loopback4 d <;> simp
   · cases limited4 src <;> cases cfg.broadcast4 src <;> cases multicast4 src <;>
-      cases loopback4 src <;> cases classE4 src <;> simp
+      cases loopback4 src <;> cases classE4 src <;> cases cfg.rejectOwnSource4 <;> cases cfg.local4 src <;> simp
   · cases b <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
       cases multicast4 d <;> simp
 

@@ -623,8 +623,9 @@ theorem expire4_nothing_owed_negative_with_ring_room :
       rw [h0] at hz
       exact (Option.some.inj hz).symm
     subst hzz
-    rcases hcases with hsup | hdb | hall
+    rcases hcases with (hsup | own) | hdb | hall
     · exact te4_not_suppressed hsup
+    · simp [testCfg] at own
     · exact te4_not_directed_broadcast hdb
     · obtain ⟨hop, hhop⟩ := te4_first_hop
       exact hall te4Out te4X te4_response ⟨hop, hhop⟩

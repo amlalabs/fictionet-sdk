@@ -69,7 +69,7 @@ theorem ip_meets_rfc
             (U32 × U32 × U8) (U32 × U32))
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-            config.reassembly_timeout_ms
+            config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
             groups4.val groups6.val)
@@ -189,7 +189,7 @@ theorem reasm4_delivers_rfc
     (hdeliver : ∀ code < 4,
       let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
       let host := RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-        config.reassembly_timeout_ms
+        config.reassembly_timeout_ms config.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val
@@ -323,7 +323,7 @@ theorem reasm6_delivers_rfc
     (hdeliver : ∀ code < 4,
       let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
       let host := RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-        config.reassembly_timeout_ms
+        config.reassembly_timeout_ms config.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val

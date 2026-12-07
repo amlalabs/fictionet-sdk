@@ -47,6 +47,7 @@ theorem acquired_spec
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length)
     (list : addresses.val.take host.v4_len.val = e4)
+    (loopback : host.config.loopback = c.loopback)
     (acquiring : Bool)
     (mode : acquiring = (match host.acquiring4 with | .No => false | .OnLink => true))
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -70,7 +71,7 @@ theorem acquired_spec
   let cfg := hostOf c e4 e6 g4 g6
   change WellFormed4 w at hw
   change h.total_len.val = v4TotalLength w at totalLen
-  have accept := acquired4_accepted mem host h c e4 e6 g4 g6 addresses read fits list acquiring
+  have accept := acquired4_accepted mem host h c e4 e6 g4 g6 addresses read fits list loopback acquiring
     mode link w hw clean d meaning ordinary src dst pr mf fo
   have ordinaryDrop : Recv4 cfg w (castOf link) .none true := fun a => ordinary a.1.fields.addressed
   obtain ⟨yes, ran, accepted⟩ := ok_of_spec accept
@@ -86,9 +87,9 @@ theorem acquired_spec
     have gate := acquired4_gate_open mem host h link addresses read fits ran
     have udp := gate.udp
     have validDest := gate.dst_not_zero
-    have scanClear := gate.no_broadcast
+    have scanClear := gate.allowed_prefixes
     rw [list] at scanClear
-    simp only [List.any_eq_false, acquisitionBroadcast, decide_eq_true_eq] at scanClear
+    simp only [List.any_eq_false, acquisitionRejects4_true] at scanClear
     have slen : 20 ≤ w.length := hw.fields.len_ge_20
     have hdlen : (destination4 w).length = 4 := by simp [destination4, slice]; omega
     have hslen : (source4 w).length = 4 := by simp [source4, slice]; omega
@@ -99,13 +100,13 @@ theorem acquired_spec
       change ¬ (hostOf c e4 e6 g4 g6).broadcast4 (destination4 w) = true
       rw [← natBytes_addr4 _ hdlen, hdBits, UScalar.bv_toNat, broadcast4_hostOf_iff]
       rintro ⟨e, isMember, short, hit⟩
-      exact scanClear e isMember ⟨short, Or.inr hit⟩
+      exact scanClear e isMember (Or.inr ⟨short, hit⟩)
     have srcB : cfg.broadcast4 (source4 w) = false := by
       apply Bool.eq_false_iff.mpr
       change ¬ (hostOf c e4 e6 g4 g6).broadcast4 (source4 w) = true
       rw [← natBytes_addr4 _ hslen, hsBits, UScalar.bv_toNat, broadcast4_hostOf_iff]
       rintro ⟨e, isMember, short, hit⟩
-      exact scanClear e isMember ⟨short, Or.inl hit⟩
+      exact scanClear e isMember (Or.inl (Or.inl ⟨short, hit⟩))
     have notZero : zero4 (destination4 w) = false := by
       apply Bool.eq_false_iff.mpr
       intro zero
@@ -191,6 +192,7 @@ theorem unaddressed4_arrive_spec
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addresses)
     (fits : s.host.v4_len.val ≤ addresses.length)
     (list : addresses.val.take s.host.v4_len.val = e4)
+    (loopback : s.host.config.loopback = c.loopback)
     (mode : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true))
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (taken : v4.taken p = ok (some h))
@@ -218,7 +220,7 @@ theorem unaddressed4_arrive_spec
     rw [unchanged]
   | OnLink =>
     obtain ⟨a, u, acquired⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
-      addresses read fits list q.acquiring4 mode link p taken ordinary
+      addresses read fits list loopback q.acquiring4 mode link p taken ordinary
     have run := acquired.run
     refine ⟨a, u, { run := ?_, step := receiveStep u acquired.recv, outcome := acquired.outcome }⟩
     have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
@@ -308,7 +310,7 @@ theorem datagram_spec
         simp [List.getElem?_take, List.getElem?_drop]
       rw [hbe, Nat.mod_eq_of_lt (u32_lt h.destination)]
     have hsh : singleHost4 (hostOf c e4 e6 g4 g6) (source4 w) = (s24 != 0#u32) := by
-      have hvs := validSource4_fields haddr.2.1
+      have hvs := validSource4_fields haddr.valid_source
       unfold singleHost4
       simp only [hvs.not_limited, hvs.not_broadcast, hvs.not_multicast, hvs.not_loopback,
         hvs.not_class_e, Bool.not_false, Bool.and_true]
@@ -486,7 +488,7 @@ theorem datagram_spec
       simp only [Bool.false_eq_true, false_and, iff_false, not_or]
       exact ⟨fun h => hnb (Or.inr (Or.inr h)), fun h => hnb (Or.inr (Or.inl h))⟩
   have hsdb : (hostOf c e4 e6 g4 g6).broadcast4 (source4 w) = false := by
-    exact (validSource4_fields haddr.2.1).not_broadcast
+    exact (validSource4_fields haddr.valid_source).not_broadcast
   have hifaces : InterfaceAddresses (hostOf c e4 e6 g4 g6) false (e4.map (fun e => natBytes 4 e.address.val)) := by
     intro a; simp only [Bool.false_eq_true, ↓reduceIte, hostOf_local4, List.any_eq_true, List.mem_map, beq_iff_eq]
     exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩

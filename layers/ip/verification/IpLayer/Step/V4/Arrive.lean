@@ -114,14 +114,14 @@ theorem v4_arrive_spec
     obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) h.source h.destination link)
+        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) h.source h.destination link)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
     by_cases hac_not : ac = .Not
     · have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := fun ha => hne_not.mpr ha hac_not
       obtain ⟨a, out, hun⟩ := unaddressed4_arrive_spec mem s h q c e4 e6 g4 g6
-        s4 hs4 hs4le hs4eq hinv.acquiring4 now link p hot (hac_not ▸ hac) hna
+        s4 hs4 hs4le hs4eq (by rw [hinv.cfgEq]) hinv.acquiring4 now link p hot (hac_not ▸ hac) hna
       have run := hun.run
       have hstep := hun.step
       have result := hun.outcome

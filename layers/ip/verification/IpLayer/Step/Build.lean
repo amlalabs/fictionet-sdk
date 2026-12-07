@@ -44,7 +44,7 @@ structure IpBuilt
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4' : List U32) (g6' : List U128) : Prop where
   host_eq : hostOf config addrs4.val addrs6.val g4' g6' =
     RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-      config.reassembly_timeout_ms
+      config.reassembly_timeout_ms config.loopback
       (addrs4.val.map fun e => (e.address, e.«prefix»))
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
@@ -392,7 +392,7 @@ theorem ip_build_spec
     hgrp6_any
   have hcfg_eq_host : hostOf config addrs4.val addrs6.val g4' g6' =
       RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-        config.reassembly_timeout_ms
+        config.reassembly_timeout_ms config.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val :=

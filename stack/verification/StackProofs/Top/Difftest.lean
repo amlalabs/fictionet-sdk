@@ -1651,7 +1651,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     rw [bind_pair_ok rfl, hfill_ms, Std.bind_ok]
   let cfg : fictionet_layer_ip.Config :=
     { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
-      reassembly_timeout_ms := 60000#u64, any_ip := false }
+      reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false }
   let h0 : fictionet_layer_ip.Host IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)

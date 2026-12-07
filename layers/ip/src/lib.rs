@@ -263,6 +263,8 @@ pub struct Config {
     /// When `true`, accept non-local unicast destinations whose longest-prefix
     /// unexpired static route points to one of this host's own addresses.
     pub any_ip: bool,
+    /// Whether the interface receives packets sent by this host.
+    pub loopback: bool,
 }
 
 impl Config {
@@ -277,6 +279,7 @@ impl Config {
             mtu,
             reassembly_timeout_ms: 60_000,
             any_ip: false,
+            loopback: false,
         }
     }
 }

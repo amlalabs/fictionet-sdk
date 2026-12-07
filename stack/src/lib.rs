@@ -516,6 +516,11 @@ impl Stack {
         self.configure6();
     }
 
+    /// Sets whether this stack receives its own transmissions over the link.
+    pub const fn set_loopback(&mut self, loopback: bool) {
+        self.ip.host.config.loopback = loopback;
+    }
+
     /// Sets the packet reassembly timeout in milliseconds.
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;

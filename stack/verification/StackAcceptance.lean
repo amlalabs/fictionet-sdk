@@ -93,7 +93,7 @@ def baseIp : ArrayIp :=
             hop_limit := 64#u8
             mtu := 1500#usize
             reassembly_timeout_ms := 60000#u64
-            any_ip := false }
+            any_ip := false, loopback := false }
         v4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
         v4_len := 0#usize
         v6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6

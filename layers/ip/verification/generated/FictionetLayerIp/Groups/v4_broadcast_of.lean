@@ -79,6 +79,18 @@ def v4.classify4
         else ok v4.Cast4.Not
   else ok cast
 
+/-- [fictionet_layer_ip::v4::source_allowed_by_prefix4]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.source_allowed_by_prefix4
+  (cidr : Cidr4) (source : Std.U32) (loopback : Bool) : Result Bool := do
+  let o ← v4.broadcast_of cidr
+  match o with
+  | none => ok ((cidr.address != source) || loopback)
+  | some broadcast =>
+    if broadcast = source
+    then ok false
+    else ok ((cidr.address != source) || loopback)
+
 /-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::addressed4]: loop 0:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
@@ -114,23 +126,15 @@ def v4.Host.addressed4_loop
   if «at» < i
   then
     let cidr ← Slice.index_usize addresses «at»
-    let o ← v4.broadcast_of cidr
-    match o with
-    | none =>
+    let b3 ← v4.source_allowed_by_prefix4 cidr source c.loopback
+    if b3
+    then
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2
         t6 source destination link cast1 addresses at1
-    | some b3 =>
-      if b3 = source
-      then ok v4.Cast4.Not
-      else
-        let cast1 ← v4.classify4 cast cidr destination
-        let at1 ← «at» + 1#usize
-        v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2
-          t6 source destination link cast1 addresses at1
+    else ok v4.Cast4.Not
   else
     let b3 ←
       match cast with

@@ -92,27 +92,32 @@ private theorem unicast_top_iff (a : BitVec 32) :
     exact notClassE ⟨last, notBig⟩
 
 private theorem acquisition_scan_iff (e4 : List Cidr4) (s d : U32) (cfg : HostConfig)
+    (loopback : Bool)
     (src : (hostAddresses cfg).directedBroadcast s.bv ↔
       ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val)
     (dst : (hostAddresses cfg).directedBroadcast d.bv ↔
-      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = d.val) :
-    e4.any (fun e => decide
-      (e.«prefix».val < 31 ∧ ((directed e).toNat = s.val ∨ (directed e).toNat = d.val))) = false ↔
-      ¬ (hostAddresses cfg).directedBroadcast s.bv ∧
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = d.val)
+    (own : (hostAddresses cfg).ownAddress s.bv ↔ ∃ e ∈ e4, e.address.val = s.val)
+    (ordinary : (hostAddresses cfg).rejectOwnSource = true ↔ loopback = false) :
+    e4.any (acquisitionRejects4 loopback s d) = false ↔
+      (¬ (hostAddresses cfg).directedBroadcast s.bv ∧
+        ¬ ((hostAddresses cfg).rejectOwnSource = true ∧ (hostAddresses cfg).ownAddress s.bv)) ∧
       ¬ (hostAddresses cfg).directedBroadcast d.bv := by
-  rw [src, dst]
-  simp only [List.any_eq_false, decide_eq_true_eq]
+  rw [src, dst, own, ordinary]
+  simp only [List.any_eq_false, acquisitionRejects4_true, PrefixRejects4]
   constructor
   · intro clear
-    constructor
-    · rintro ⟨e, mem, p, eq⟩
-      exact clear e mem ⟨p, Or.inl eq⟩
-    · rintro ⟨e, mem, p, eq⟩
-      exact clear e mem ⟨p, Or.inr eq⟩
-  · rintro ⟨left, right⟩ e mem
-    rintro ⟨p, eq | eq⟩
-    · exact left ⟨e, mem, p, eq⟩
-    · exact right ⟨e, mem, p, eq⟩
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · rintro ⟨entry, member, small, equal⟩
+      exact clear entry member (Or.inl (Or.inl ⟨small, equal⟩))
+    · rintro ⟨ordinaryLink, entry, member, equal⟩
+      exact clear entry member (Or.inl (Or.inr ⟨ordinaryLink, equal⟩))
+    · rintro ⟨entry, member, small, equal⟩
+      exact clear entry member (Or.inr ⟨small, equal⟩)
+  · rintro ⟨⟨noSrcBroadcast, noOwn⟩, noDstBroadcast⟩ entry member ((⟨small, equal⟩ | ⟨ordinaryLink, equal⟩) | ⟨small, equal⟩)
+    · exact noSrcBroadcast ⟨entry, member, small, equal⟩
+    · exact noOwn ⟨ordinaryLink, entry, member, equal⟩
+    · exact noDstBroadcast ⟨entry, member, small, equal⟩
 
 /-- The native acquisition gate reads the configured mode, unicast link,
 whole UDP header and source and destination broadcast checks. -/
@@ -128,7 +133,7 @@ theorem acquired4_gate
         h.fragment_offset.val = 0 ∧ h.destination.val / 2 ^ 24 ≠ 0 ∧
         h.destination.val / 2 ^ 24 ≠ 127 ∧ h.destination.val / 2 ^ 28 < 14 ∧
         h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127) &&
-        !(addresses.val.take host.v4_len.val).any (acquisitionBroadcast h.source h.destination)) := by
+        !(addresses.val.take host.v4_len.val).any (acquisitionRejects4 host.config.loopback h.source h.destination)) := by
   unfold v4.Host.acquired4
   have frag : v4.is_fragment h = ok (h.more_fragments || (h.fragment_offset != 0#u16)) := rfl
   obtain ⟨high, highRun, highVal, _⟩ := ok_of_spec
@@ -150,10 +155,10 @@ theorem acquired4_gate
     rw [← octetValue]
     exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
   obtain ⟨scan, scanRun, scanVal⟩ := ok_of_spec
-    (acquired4_loop_spec host.v4_len h.source h.destination addresses fits host.v4_len.val
+    (acquired4_loop_spec host.config host.v4_len h.source h.destination addresses fits host.v4_len.val
       0#usize (by simp))
-  have loopResult : v4.Host.acquired4_loop host.v4_len h.source h.destination addresses 0#usize =
-      ok (!(addresses.val.take host.v4_len.val).any (acquisitionBroadcast h.source h.destination)) := by
+  have loopResult : v4.Host.acquired4_loop host.config host.v4_len h.source h.destination addresses 0#usize =
+      ok (!(addresses.val.take host.v4_len.val).any (acquisitionRejects4 host.config.loopback h.source h.destination)) := by
     simpa [scanVal] using scanRun
   cases mode : host.acquiring4 <;> cases frame : link <;>
     simp [bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
@@ -194,8 +199,8 @@ structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   dst_unicast : h.destination.val / 2 ^ 28 < 14
   src_unicast : h.source.val / 2 ^ 28 < 14
   src_not_loopback : h.source.val / 2 ^ 24 ≠ 127
-  no_broadcast : (addresses.val.take host.v4_len.val).any
-    (acquisitionBroadcast h.source h.destination) = false
+  allowed_prefixes : (addresses.val.take host.v4_len.val).any
+    (acquisitionRejects4 host.config.loopback h.source h.destination) = false
 
 /-- When the native acquisition gate passes, its checks, read by name. -/
 theorem acquired4_gate_open
@@ -225,6 +230,7 @@ theorem acquired4_accepted
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length)
     (list : addresses.val.take host.v4_len.val = e4)
+    (loopback : host.config.loopback = c.loopback)
     (acquiring : Bool) (mode : acquiring = (match host.acquiring4 with | .No => false | .OnLink => true))
     (link : fictionet_interface_packets.LinkCast) (p : List UInt8)
     (hw : WellFormed4 p) (clean : Clean4 p)
@@ -237,7 +243,7 @@ theorem acquired4_accepted
       b = true ↔ AcceptedAcquiring4 (hostOf c e4 e6 g4 g6) acquiring p (castOf link) true ⦄ := by
   rw [acquired4_gate mem host h link addresses read fits]
   simp only [WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', list]
-  rw [← mode]
+  rw [← mode, loopback]
   let cfg := hostOf c e4 e6 g4 g6
   have model :=
     acquisition_meaning_fields p d meaning
@@ -280,10 +286,19 @@ theorem acquired4_accepted
     · exact fun take => AcceptedAcquiring4Fields.spec {
         well_formed := hw, clean := clean, d := d, meaning := meaning, takes := take }
   have linkEq : castOf link = .unicast ↔ link = .Unicast := by cases link <;> simp [castOf]
+  have sourceOwn : (hostAddresses cfg).ownAddress h.source.bv ↔
+      ∃ entry ∈ e4, entry.address.val = h.source.val := by
+    change cfg.local4 (natBytes 4 h.source.bv.toNat) = true ↔ _
+    rw [UScalar.bv_toNat]
+    exact local4_hostOf_iff c e4 e6 g4 g6 h.source
+  have ordinaryLink : (hostAddresses cfg).rejectOwnSource = true ↔ c.loopback = false := by
+    change (!c.loopback) = true ↔ _
+    simp only [Bool.not_eq_true']
   have forwardSrc :
       ¬ Ipv4SourceInvalid (hostAddresses cfg) true h.source.bv ↔
       h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
-        ¬ (hostAddresses cfg).directedBroadcast h.source.bv := by
+        (¬ (hostAddresses cfg).directedBroadcast h.source.bv ∧
+          ¬ ((hostAddresses cfg).rejectOwnSource = true ∧ (hostAddresses cfg).ownAddress h.source.bv)) := by
     simp only [Ipv4SourceInvalid, not_or, true_and, v4IsLoopback, UScalar.bv_toNat]
     rw [show h.source.val / 2 ^ 28 < 14 ↔ _ from unicast_top_iff h.source.bv]
     tauto
@@ -292,10 +307,7 @@ theorem acquired4_accepted
   unfold Ipv4AcquiringTakes
   simp only [decide_eq_true_eq, linkEq, proto, off, modelMf, ← more, modelSrc, modelDst,
     srcBits, dstBits, v4IsThisNetwork, v4IsLoopback, UScalar.bv_toNat, forwardSrc]
-  change ((_ ∧
-      e4.any (fun e => decide (e.«prefix».val < 31 ∧
-        ((directed e).toNat = h.source.val ∨ (directed e).toNat = h.destination.val))) = false) ↔ _)
-  rw [acquisition_scan_iff e4 h.source h.destination cfg sourceBc destBc]
+  rw [acquisition_scan_iff e4 h.source h.destination cfg c.loopback sourceBc destBc sourceOwn ordinaryLink]
   constructor
   · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, _⟩
     have sourceOk := forwardSrc.mpr ⟨srcHi, srcLo, noSrc⟩

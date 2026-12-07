@@ -81,6 +81,8 @@ pub struct DeviceCapabilities {
     /// checksum: the IP engine and the TCP and UDP layers are written that
     /// way, so this field is read by nothing.
     pub checksum: ChecksumCapabilities,
+    /// Whether the device carries this host's own transmissions back to it.
+    pub loopback: bool,
 }
 
 impl DeviceCapabilities {
@@ -213,6 +215,7 @@ impl Device for Loopback {
             max_transmission_unit: self.mtu,
             max_burst_size: None,
             checksum: ChecksumCapabilities::default(),
+            loopback: true,
         }
     }
 }
@@ -388,6 +391,7 @@ impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, M
             max_transmission_unit: MTU,
             max_burst_size: Some(PACKETS),
             checksum: ChecksumCapabilities::default(),
+            loopback: true,
         }
     }
 }

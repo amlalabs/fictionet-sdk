@@ -583,7 +583,7 @@ theorem iface_reach_joined_of_link_and_tcp
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
@@ -816,7 +816,7 @@ theorem stack_reach_joined_of_link_and_tcp
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
@@ -985,7 +985,7 @@ theorem iface_reach_joined_of_link_real
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
@@ -1122,7 +1122,7 @@ theorem stack_reach_joined_of_link_real
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
@@ -1271,7 +1271,7 @@ theorem iface_reach_joined_of_link_open_api
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
@@ -1403,7 +1403,7 @@ theorem stack_reach_joined_of_link_open_api
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
-        ipCfg.reassembly_timeout_ms
+        ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)

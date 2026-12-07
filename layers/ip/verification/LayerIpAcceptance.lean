@@ -88,7 +88,7 @@ def hostCfg : Config :=
     hop_limit := 64#u8
     mtu := 1280#usize
     reassembly_timeout_ms := 60000#u64
-    any_ip := false }
+    any_ip := false, loopback := false }
 
 /-- `192.0.2.1/24` (RFC 5737 TEST-NET-1). -/
 def hostV4 : Cidr4 := { address := 3221225985#u32, «prefix» := 24#u8 }
@@ -732,7 +732,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     -- `d0` is `.frame f` with `f.bytes = ipWire zeroBuf.val` (28 zero bytes)
     have hmem_d : d0 ∈ es.flatMap (FictionetSpec.Ip.Host.Whole.whole
         (RfcFormIpReading.ipHostOf hostCfg.gateway4 hostCfg.gateway6 hostCfg.hop_limit hostCfg.mtu
-          hostCfg.reassembly_timeout_ms
+          hostCfg.reassembly_timeout_ms hostCfg.loopback
           (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
           (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
           emptyG4.val emptyG6.val)
@@ -796,7 +796,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 12559877174412434485)
+  (pin := 11356528066055489038)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -835,7 +835,7 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     Host Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { config := { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := 1280#usize,
-                reassembly_timeout_ms := 60000#u64, any_ip := anyIp }
+                reassembly_timeout_ms := 60000#u64, any_ip := anyIp, loopback := false }
     v4 := c4Ex, v4_len := 2#usize
     v6 := c6Ex, v6_len := 2#usize
     routes4 := r4Ex, routes4_len := 2#usize
@@ -1379,7 +1379,7 @@ private theorem reasmV4_witness :
         (∀ code < 4,
           let off := (0#usize).val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
           let host := RfcFormIpReading.ipHostOf hostCfg.gateway4 hostCfg.gateway6 hostCfg.hop_limit hostCfg.mtu
-            hostCfg.reassembly_timeout_ms
+            hostCfg.reassembly_timeout_ms hostCfg.loopback
             (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
             (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
             emptyG4.val emptyG6.val
@@ -1506,7 +1506,7 @@ private theorem reasmV4_witness :
         hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 2664180924787563901)
+  (pin := 8314611044547952449)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1641,7 +1641,7 @@ private theorem reasmV6_witness :
         (∀ code < 4,
           let off := (0#usize).val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
           let host := RfcFormIpReading.ipHostOf hostCfg.gateway4 hostCfg.gateway6 hostCfg.hop_limit hostCfg.mtu
-            hostCfg.reassembly_timeout_ms
+            hostCfg.reassembly_timeout_ms hostCfg.loopback
             (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
             (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
             emptyG4.val emptyG6.val
@@ -1742,7 +1742,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 1066872339269903976)
+  (pin := 17459543329929253031)
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc

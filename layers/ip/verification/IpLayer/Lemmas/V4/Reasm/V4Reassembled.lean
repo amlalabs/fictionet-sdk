@@ -650,7 +650,7 @@ StepCompleteReasmIcmp4Facts.step {
         · have hp1v : v4Protocol (wire unit1.val) = 1 := by rw [← hpr1, hp1]; rfl
           obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
             (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-              hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+              hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq])
               h1.source h1.destination sl.cast)
           have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire unit1.val) hwf1.1
             h1.source h1.destination hsrc1 hdst1 sl.cast

@@ -73,7 +73,7 @@ theorem V4HeldData.released_cache
       obtain ⟨ac, addressed, castEq⟩ := ok_of_spec
         (addressed4_spec mem c e4 e6 g4 g6 hd.hostInv.cfgOk s.host as4 as4Read as4Len as4Eq
           hd.hostInv.groups4Len hd.hostInv.groups4Take
-          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.anyIpOff) h.source h.destination hd.cast)
+          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.anyIpOff) (by rw [hd.hostInv.cfgEq]) h.source h.destination hd.cast)
       have matched := addressed4_iff_spec c e4 e6 g4 g6 hd.hostInv.cfgOk packet wf.1
         h.source h.destination src dst link
       rw [← castEq] at matched

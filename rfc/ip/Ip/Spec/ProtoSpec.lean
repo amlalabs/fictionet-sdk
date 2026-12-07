@@ -52,6 +52,8 @@ structure Ipv4HostConfig where
   directedBroadcast : BitVec 32 → Prop
   /-- Multicast groups joined on the arrival interface. -/
   memberOf : BitVec 32 → Prop
+  /-- Whether the network-facing interface rejects its assigned addresses as sources. -/
+  rejectOwnSource : Bool := false
 
 /- RFC text (verbatim):
 RFC 1122 3.2.1.3:
@@ -83,7 +85,8 @@ address is invalid if it is a special IP address ... or is not a unicast
 address." -/
 def Ipv4SourceInvalid (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (src : BitVec 32) : Prop :=
   v4IsLimitedBroadcast src ∨ cfg.directedBroadcast src ∨ v4IsMulticast src ∨
-  (arrivedFromNetwork ∧ v4IsLoopback src) ∨ v4IsClassE src
+  (arrivedFromNetwork ∧ v4IsLoopback src) ∨ v4IsClassE src ∨
+  (arrivedFromNetwork ∧ cfg.rejectOwnSource = true ∧ cfg.ownAddress src)
 
 /- RFC text (verbatim):
 RFC 1122 3.2.1.7:

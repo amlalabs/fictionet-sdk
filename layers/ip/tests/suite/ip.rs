@@ -245,6 +245,28 @@ fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
 }
 
 #[test]
+fn own_ipv4_sources_are_allowed_only_on_a_loopback_link() {
+    let mut l = ip();
+    let unicast = v4(17, ME, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &unicast), Arrival::Done));
+    let broadcast = v4(17, ME, u32::MAX, &[1; 8]);
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &broadcast),
+        Arrival::Done
+    ));
+    l.set_acquiring4(true);
+    let acquisition = v4(17, ME, YOU, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &acquisition), Arrival::Done));
+    l.set_acquiring4(false);
+    l.host.config.loopback = true;
+    assert!(matches!(arrive4(&mut l, &unicast), Arrival::Up(_)));
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &broadcast),
+        Arrival::Up(_)
+    ));
+}
+
+#[test]
 fn what_ip_says_of_a_datagram_follows_rfc_1122() {
     let mut l = ip();
     // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.

@@ -12,3 +12,14 @@
 - **Why** The configured storage bounds the memory used by incomplete
   datagrams.
 - **Goes away** No.
+
+## Ordinary links reject packets sourced from an assigned IPv4 address
+
+- **Does** When receiving an IPv4 packet, the host rejects a source address
+  assigned to the receiving interface. A loopback device permits its own
+  transmissions to return.
+- **RFC 1122 section 3.2.1.3** Describes source address validation on receipt.
+- **Kind** Adds an ingress policy.
+- **Why** A packet arriving from an ordinary link should name a source on
+  that link or beyond it.
+- **Goes away** No.
