@@ -72,7 +72,6 @@ abbrev tickAcked (self2 : conn.Conn B E) (ackDue : Bool) : conn.Conn B E :=
       ack_owed := tickAckOwed self2 ackDue,
       timers := { self2.incarnation.timers with ack := tickAckTimer self2 ackDue } } }
 
-/-- Whether a connection state is `FinWait2`. -/
 /-- Whether a `FinWait2` row's deadline is due at `now`. -/
 def isFinWait2Due (self : conn.Conn B E) (now : U64) : Bool :=
   finWait2State self.incarnation.state &&

@@ -51,4 +51,19 @@ theorem Tcp.host_call_eq
         Tcp.host_set memoryMemoryInst self1 now1 «name» setting
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
+/-- Application release looks up the owned name before updating its row. -/
+theorem Tcp.host_release_eq
+    {M B E R O : Type} (mem : memory.Memory M B E R O) (tcp : Tcp M B E R O)
+    (now : U64) (name : fictionet_interface_streams.tcp.TcpName) :
+    fictionet_layer_tcp.Tcp.host_release mem tcp now name = (do
+      let (row, restore) ← stream.Tcp.named_mut mem tcp name
+      match row with
+      | none => ok (.Refused .ConnectionDoesNotExist, restore none)
+      | some row =>
+        let closed ← user.Conn.release_application mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now
+        let next := restore (some closed)
+        ok (.Taken, { next with reports_owed := next.reports_owed || closed.reports.pending })) := rfl
+
 end TcpEffect

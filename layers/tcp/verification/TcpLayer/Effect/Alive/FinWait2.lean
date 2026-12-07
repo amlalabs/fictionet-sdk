@@ -17,6 +17,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- Whether a connection state is `FinWait2`. -/
 def finWait2State : conn.State → Bool
   | .FinWait2 => true
   | _ => false
