@@ -54,9 +54,9 @@ theorem Tcp.host_call_eq
 /-- Application release looks up the owned name before updating its row. -/
 theorem Tcp.host_release_eq
     {M B E R O : Type} (mem : memory.Memory M B E R O) (tcp : Tcp M B E R O)
-    (now : U64) (name : fictionet_interface_streams.tcp.TcpName) :
-    fictionet_layer_tcp.Tcp.host_release mem tcp now name = (do
-      let (row, restore) ← stream.Tcp.named_mut mem tcp name
+    (now : U64) (slot : fictionet_interface_streams.tcp.TcpName) :
+    fictionet_layer_tcp.Tcp.host_release mem tcp now slot = (do
+      let (row, restore) ← stream.Tcp.named_mut mem tcp slot
       match row with
       | none => ok (.Refused .ConnectionDoesNotExist, restore none)
       | some row =>
