@@ -28,6 +28,7 @@ theorem conn.Settings.DEFAULT_eq
     r2_ms := conn.DEFAULT_R2_MS,
     user_timeout_ms := seq.FAR,
     keep_alive_ms := seq.FAR,
+    fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := conn.ReportSwitch.On,
     tos := 0#u8,
     hop_limit := none,

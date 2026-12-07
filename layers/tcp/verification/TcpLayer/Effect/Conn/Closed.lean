@@ -43,6 +43,7 @@ theorem conn.Conn.closed_eq
       incarnation := i,
       recovery_exit := none,
       settings := conn.Settings.DEFAULT,
+      orphaned := false,
       next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT,
       owes := false,
       changed := false,
